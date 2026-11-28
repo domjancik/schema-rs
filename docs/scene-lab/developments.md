@@ -603,3 +603,9 @@ Six native regressions cover the external probe's unequal-length two-stage sweep
 - Native (235 full-suite tests and seven installed-renderer tests), Chrome Studio/WASM, and a Linux ARMv7 core cross-check passed. The coverage matrix distinguishes geometry smoke cases from the Solid and Blink reference comparisons.
 - Activation is limited to isolated output-disabled native and Chrome sessions. The renderer is an optional separately licensed companion. No live host, public browser package, or physical output was activated.
 - Suggested lab retest with the companion installed. Open the Fire, Scrolling Text and Copy Segment [examples](../../examples/wled/). Try a palette edit, serpentine 17×9 mapping, a saved Fire session, and a two-frame GIF in a project bundle. See the [install and authoring guide](../wled-renderer-integration.md).
+
+## Consolidated native WLED source, 2026-11-28
+
+- 605d53773332 introduces one native WLED source with 16 usable modes, a searchable inspector grouped by family, and one-step switching that archives authored values, drivers, and ranges. The old WLED registrations and companion loader have been removed from app builds.
+- Native tests, real Chrome Studio/WASM, and the ARMv7 core check passed. Validation used isolated, output-disabled hosts. The standalone C++ reference remains a separate developer tool.
+- Suggested lab retest. Choose WLED once from the picker, drive Chase Width, switch to Blink, then switch back and verify the driver and its endpoints. Try the Fire checkpoint, 17×9 Plasma panel, and audio slot for Gravimeter. See the [native WLED guide](../wled-effects.md) and [examples](../../examples/wled/).
