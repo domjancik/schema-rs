@@ -3,6 +3,7 @@ pub(crate) mod pixels;
 pub(crate) mod providers;
 pub(crate) mod spatial;
 pub(crate) mod timed;
+pub(crate) mod wled;
 use crate::model::{Bank, Fixture};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -14,6 +15,8 @@ pub(crate) struct Spec {
     pub defaults: BTreeMap<String, Value>,
     pub types: BTreeMap<String, String>,
     pub options: BTreeMap<String, Vec<String>>,
+    #[serde(default)]
+    pub ranges: BTreeMap<String, [f64; 2]>,
 }
 pub(crate) fn specs() -> &'static BTreeMap<String, Spec> {
     static SPECS: std::sync::OnceLock<BTreeMap<String, Spec>> = std::sync::OnceLock::new();
@@ -24,6 +27,7 @@ pub(crate) fn supported(key: &str) -> bool {
     pure_supported(key)
         || timed::supported(key)
         || pixels::supported(key)
+        || wled::supported(key)
         || providers::supported(key)
         || spatial::supported(key)
         || actions::supported(key)

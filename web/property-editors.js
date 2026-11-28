@@ -7,6 +7,8 @@
   function spec(behavior={},key=''){
     const integer=integerKeys.test(key)||/^(Int|UInt|EnumIndex)/.test(behavior.parameter_types?.[key]||'');
     const result={step:integer?1:0.01,integer};
+    const range=behavior.property_ranges?.[key];
+    if(range)return {...result,min:range[0],max:range[1],suggested:range};
     if(key==='Period')return {...result,suggested:[0.05,30],step:0.05,unit:'s'};
     if(timeKeys.test(key))return {...result,suggested:[0,10],unit:'s'};
     if(/^(Value|Opacity|Probability|Randomness|Saturation|Brightness|Phase|Mix|Damping|Fixture dimmer)$/.test(key))result.suggested=[0,1];

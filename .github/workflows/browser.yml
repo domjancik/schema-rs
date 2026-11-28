@@ -35,6 +35,8 @@ jobs:
         run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/schema-browser-tests/node_modules/playwright" node tests/library-manager-wasm.cjs
       - name: Test actual WASM in Chrome
         run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/schema-browser-tests/node_modules/playwright" node tests/browser-runtime.cjs
+      - name: Test WLED pixel blocks in Studio and WASM
+        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/schema-browser-tests/node_modules/playwright" node tests/wled-effects-browser.cjs
       - name: Test historical storage upgrades in Chrome
         run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/schema-browser-tests/node_modules/playwright" node tests/browser-migrations.cjs
       - name: Test block attribute inspection in Chrome

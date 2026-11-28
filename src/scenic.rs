@@ -135,11 +135,15 @@ fn build_catalog() -> Vec<Behavior> {
         .collect();
     for (key, spec) in crate::native::specs() {
         if crate::native::supported(key) && !catalog.iter().any(|b| b.key == key) {
+            let mut info = metadata[key].clone();
+            if !spec.ranges.is_empty() {
+                info.insert("property_ranges".into(), json!(spec.ranges));
+            }
             catalog.push(Behavior {
                 key: key.as_str(),
                 defaults: spec.defaults.clone(),
-                extension: false,
-                info: metadata[key].clone(),
+                extension: crate::native::wled::supported(key),
+                info,
             });
         }
     }
@@ -326,6 +330,7 @@ pub fn validate(stack: &Stack) -> Result<()> {
                 defs.entry(key.to_owned()).or_insert(value);
             }
         }
+        let spec = crate::native::specs().get(&n.behavior);
         for (k, v) in &n.properties {
             let default = defs
                 .get(k)
@@ -345,7 +350,12 @@ pub fn validate(stack: &Stack) -> Result<()> {
                     return Err(format!("{k} must be 0..2"));
                 }
 
-                if let Some(spec) = crate::native::specs().get(&n.behavior) {
+                if let Some(spec) = spec {
+                    if let Some([min, max]) = spec.ranges.get(k) {
+                        if !(*min..=*max).contains(&parsed) {
+                            return Err(format!("{k} must be {min}..{max}"));
+                        }
+                    }
                     if spec
                         .types
                         .get(k)
@@ -370,7 +380,11 @@ pub fn validate(stack: &Stack) -> Result<()> {
             } else if default.is_array() {
                 vector(v)?;
             }
-            if k == "Color" {
+            if k == "Color"
+                || spec
+                    .and_then(|s| s.types.get(k))
+                    .is_some_and(|t| t == "Color")
+            {
                 color(v.as_str().ok_or("Expected color")?)?;
             }
             if k == "Code" && v.as_str().unwrap_or("").len() > 4096 {

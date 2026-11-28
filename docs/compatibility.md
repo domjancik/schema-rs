@@ -22,9 +22,13 @@ ScenicScript retains ordered children, separate numeric/boolean drivers, enum na
 
 These extension keys are not claims about native gamma registrations. Their programs require schema-rs or an extension implementation in another runtime. Most routine work should use native blocks. Use Script.Value for custom math, for example `input * (x + 5.0) / 10.0`; constants/index are exposed as floating-point values.
 
-Drivers retain the inspected export's owner-before-driver timing; they do not use the sibling mock editor's immediate-driver evaluation. Custom driver mapping ranges and non-scalar driver payloads are not serialized by this version. Vector literals for extensions use three-element numeric arrays; complex original typed .NET literal encodings are unsupported.
+Drivers retain the inspected export's owner-before-driver timing; they do not use the sibling mock editor's immediate-driver evaluation. ScenicScript saves custom numeric and boolean driver endpoints under `driver ranges`. Property drivers read scalar values from their output banks. Vector literals for extensions use three-element numeric arrays; complex original typed .NET literal encodings are unsupported.
 
 This is source-informed structural interoperability plus tested Rust behavior, not full Schéma runtime conformance. The repository tests establish explicit cases, including ordered children, typed parameters, driver delay, higher-layer input, map/dimmer-to-DMX output and state-edit history.
+
+## WLED pixel effects
+
+[WLED pixel blocks](wled-effects.md) provide editable one-dimensional Breath, Running, Wipe, Chase and Twinkle sources in the native and browser engines. They compose with Schéma palettes, drivers and layers and serialize as schema-rs extensions. See the coverage inventory and reference comparisons for the pinned firmware.
 
 ## Lighting and motion additions
 

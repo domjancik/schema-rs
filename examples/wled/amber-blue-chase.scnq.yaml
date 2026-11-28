@@ -1,0 +1,13 @@
+name: Amber to blue chase
+stack:
+  Modify.Color.Dim:
+    Value: 0.65
+    in:
+      - Create.Color.Pixel.WLED.Chase:
+          Speed: 0.22
+          Width: 0.28
+          Palette: Child stops
+          in:
+            - Create.Color.Color: {Color: '#ff8c24'}
+            - Create.Color.Color: {Color: '#a92ba0'}
+            - Create.Color.Color: {Color: '#235aff'}

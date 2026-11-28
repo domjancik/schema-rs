@@ -1,0 +1,17 @@
+name: Rainbow wave with sparks
+stack:
+  Combine.Color.Max:
+    in:
+      - Create.Color.Pixel.WLED.Running:
+          Speed: 0.17
+          Width: 0.8
+          Palette: Rainbow
+          Intensity:
+            Create.Value.LFO: {Period: 7.0, Type: Sine}
+          driver ranges:
+            Intensity: [0.55, 0.95]
+      - Create.Color.Pixel.WLED.Twinkle:
+          Color: '#c8e5ff'
+          Speed: 0.6
+          Intensity: 0.38
+          Seed: 184

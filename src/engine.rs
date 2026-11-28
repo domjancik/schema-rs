@@ -2502,6 +2502,14 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                 &inputs,
                 &mut bank,
                 c.fixture,
+            ) && !crate::native::wled::evaluate(
+                &n.behavior,
+                &props,
+                &inputs,
+                &mut bank,
+                c.fixture,
+                &mut state.native,
+                (c.time, &id),
             ) && !crate::native::timed::evaluate(
                 &n.behavior,
                 &props,

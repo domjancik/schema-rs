@@ -1,0 +1,141 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const http = require("node:http");
+const path = require("node:path");
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE);
+
+const root = path.resolve("target/browser-site");
+const contentTypes = {
+  ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript",
+  ".json": "application/json", ".wasm": "application/wasm", ".css": "text/css",
+  ".svg": "image/svg+xml",
+};
+assert(fs.existsSync(path.join(root, "wasm/schema_web_bg.wasm")), "Build the browser host first");
+const server = http.createServer((request, response) => {
+  const url = new URL(request.url, "http://localhost");
+  const route = url.pathname === "/play" ? "/studio.html" : url.pathname;
+  const file = path.resolve(root, "." + route);
+  if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+    response.writeHead(404).end();
+    return;
+  }
+  response.setHeader("Content-Type", contentTypes[path.extname(file)] || "application/octet-stream");
+  fs.createReadStream(file).pipe(response);
+});
+
+async function testStudio(page, base) {
+  await page.goto(base + "/play?view=studio");
+  await page.waitForFunction(() => window.SchemaEngine?.kind === "browser" && document.querySelector("#world .block"));
+  await page.evaluate(async () => {
+    const data = await SchemaEngine.request("/api/state");
+    const catalog = await SchemaEngine.request("/api/catalog");
+    if (catalog.filter(row => row.key.startsWith("Create.Color.Pixel.WLED.")).length !== 5) {
+      throw Error("WLED blocks are missing from the actual WASM catalog");
+    }
+    await SchemaEngine.request("/api/import", {
+      fixture: "fixture-1", layer: 0, expected_revision: data.snapshot.revision,
+      yaml: "name: Studio chase\nstack:\n  Create.Color.Pixel.WLED.Chase: {Color: '#ff0000', Speed: 0.0}\n",
+    });
+    await refresh(true);
+  });
+  await page.locator('#world .block[data-node="1"]').click();
+  await page.getByRole("heading", { name: "WLED Chase" }).waitFor();
+  const speed = page.getByRole("spinbutton", { name: "Speed", exact: true });
+  assert.equal(await speed.getAttribute("min"), "0");
+  assert.equal(await speed.getAttribute("max"), "1");
+  assert.equal(await page.getByLabel("Background", { exact: true }).getAttribute("type"), "color");
+  await page.getByRole("radio", { name: "Rainbow", exact: true }).click();
+  await page.waitForFunction(async () => {
+    const data = await SchemaEngine.request("/api/state");
+    return data.project.content["fixture-1"][0].root.properties.Palette === 1;
+  });
+  await speed.fill("0.75");
+  await speed.press("Enter");
+  await page.waitForFunction(async () => {
+    const data = await SchemaEngine.request("/api/state");
+    return data.project.content["fixture-1"][0].root.properties.Speed === 0.75;
+  });
+  const preview = await page.evaluate(() => SchemaEngine.request("/api/state"));
+  assert.equal(preview.project.output.enabled, false);
+  assert.equal(preview.snapshot.diagnostics.length, 0);
+  assert(preview.snapshot.fixtures[0].result.colors.length > 0);
+}
+
+async function testWorker(page) {
+  await page.evaluate(async () => {
+    const { SchemaPlayer } = await import("/schema-player.mjs");
+    const player = await SchemaPlayer.create({ autoTick: false, persist: false });
+    const check = (value, message) => { if (!value) throw Error(message); };
+    let revision = 0;
+    async function command(edit) {
+      revision = (await player.command(edit, revision)).revision;
+    }
+    const importScene = async (fixture, yaml) => {
+      const result = await player.request("/api/import", { fixture, layer: 0, yaml, expected_revision: revision });
+      revision = result.revision;
+    };
+    const twinkle = "name: Counted sparks\nstack:\n  Create.Color.Pixel.WLED.Twinkle: {Speed: 0.5, Intensity: 0.75, Seed: 184}\n";
+    try {
+      const state = await player.request("/api/state");
+      const project = structuredClone(state.project);
+      project.fixtures = project.fixtures.slice(0, 2);
+      project.fixtures.forEach((fixture, i) => {
+        fixture.address = 1 + 3 * i;
+        fixture.pixel_positions = Array.from({ length: [1, 13][i] }, () => fixture.position);
+      });
+      project.content = Object.fromEntries(project.fixtures.map(fixture => [fixture.id, [null, null, null]]));
+      await command({ type: "replace_project", project });
+      for (const fixture of project.fixtures) await importScene(fixture.id, twinkle);
+      await player.advance(0);
+      const first = (await player.advance(0.25)).snapshot;
+      check(!first.diagnostics.length, "WASM rejected a valid WLED stack");
+      check(first.fixtures[0].result.colors.length === 1 && first.fixtures[1].result.colors.length === 13, "Wrong WASM pixel counts");
+      await command({ type: "pause", paused: true });
+      const checkpoint = await player.checkpointText();
+      check(JSON.parse(checkpoint).undo.length > 0, "WLED authoring history missing");
+      await player.restore(checkpoint);
+      const paused = (await player.advance(0.25)).snapshot;
+      check(JSON.stringify(paused.universes) === JSON.stringify(first.universes), "Paused checkpoint changed output");
+      await command({ type: "pause", paused: false });
+      const next = (await player.advance(0.125)).snapshot;
+      check(JSON.stringify(next.universes) !== JSON.stringify(first.universes), "WLED phase did not advance");
+      const before = await player.checkpointText();
+      let rejected = false;
+      try {
+        await command({ type: "set_property", fixture: project.fixtures[0].id, layer: 0, node: 1, key: "Intensity", value: 1.1 });
+      } catch (error) {
+        rejected = error.message.includes("Intensity");
+      }
+      check(rejected && await player.checkpointText() === before, "Invalid edit changed the WLED session");
+    } finally {
+      player.dispose();
+    }
+  });
+}
+
+(async () => {
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1500, height: 1000 } });
+    const errors = [], apiRequests = [];
+    page.on("pageerror", error => errors.push(error.message));
+    page.on("request", request => {
+      if (new URL(request.url()).pathname.startsWith("/api/")) apiRequests.push(request.url());
+    });
+    await testStudio(page, "http://127.0.0.1:" + server.address().port);
+    await testWorker(page);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(apiRequests, []);
+    console.log("WLED pixel blocks passed in Chrome Studio and the WASM Worker");
+  } finally {
+    await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+  server.close();
+});

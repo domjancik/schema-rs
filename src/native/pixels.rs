@@ -27,7 +27,7 @@ pub(crate) fn count(bank: &Bank, fixture: &Fixture) -> usize {
         .map_or(fixture.pixel_positions.len(), Vec::len)
         .clamp(1, 512)
 }
-fn sample(colors: &[[f64; 4]], position: f64, wrap: bool) -> [f64; 4] {
+pub(crate) fn sample(colors: &[[f64; 4]], position: f64, wrap: bool) -> [f64; 4] {
     if colors.is_empty() {
         return [0.; 4];
     }
