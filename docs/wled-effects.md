@@ -33,6 +33,12 @@ The inspector shows the selected mode's controls. Property drivers and saved ran
 - [Copy transpose](../examples/wled/native-copy.scnq.yaml) transposes a child bank on an eight-pixel fixture.
 - [Layer blend](../examples/wled/native-layer-blend.scnq.yaml) combines Fire with an authored color branch.
 
+## Mask a WLED source with a moving point
+
+Load the [point emitter](../examples/wled/moving-point-emitter.scnq.yaml) on `fixture-2` and the [WLED mask stack](../examples/wled/moving-point-mask.scnq.yaml) on `fixture-1`. Arrange the strip's five pixels at world X positions −2, −1, 0, 1 and 2 metres, with Y and Z zero. Evaluate the emitter first for same-tick tracking. The example moves the center from X = −1 to X = 1 and uses a 0.75 m falloff.
+
+**Point Distance** produces one grayscale sample per pixel from its transformed position. **Multiply** applies those samples to the color bank after the WLED effect runs. This changes where the effect is visible. The effect's internal parameters stay per segment, so multiplying an existing Fire bank leaves its spawn rate and cooling unchanged. A local spatial field can feed a future effect that explicitly supports it without running one whole simulation per pixel.
+
 ## Fidelity and next families
 
 The native modes use independently authored Rust algorithms with recognizable WLED patterns. Wipe matches four normalized source-derived masks from the [v0.15.1 reference](wled-effect-coverage.md). Blink duty cycle, chase widths, color interpolation, timing, gamma and Fire's heat coefficients use Schéma's exposed controls. Firmware byte parity remains unverified for 16.0.1. The [216-ID release ledger](wled-16-coverage.md) records current native behavior and the remaining work. Image and Copy Segment adapt the upstream resource and segment roles to Schéma bundles and banks. GIF scaling, blur, playback timing, RGB color adjustment and fixture frame selection follow the rules above.

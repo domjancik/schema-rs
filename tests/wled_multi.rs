@@ -335,3 +335,35 @@ fn image_reports_unavailable_or_invalid_bundle_data_without_emitting_light() {
         &vec![[0.; 4]; 8]
     );
 }
+
+#[test]
+fn moving_point_falloff_masks_each_wled_pixel_at_its_position() {
+    let mask = include_str!("../examples/wled/moving-point-mask.scnq.yaml");
+    let emitter = include_str!("../examples/wled/moving-point-emitter.scnq.yaml");
+    let mut project = Project::demo();
+    project.fixtures.truncate(2);
+    project.fixtures.swap(0, 1);
+    project
+        .content
+        .retain(|key, _| key == "fixture-1" || key == "fixture-2");
+    project.fixtures[0].address = 1;
+    project.fixtures[1].address = 4;
+    project.fixtures[1].position = [0.; 3];
+    project.fixtures[1].rotation = [0.; 3];
+    project.fixtures[1].pixel_positions = [-2., -1., 0., 1., 2.].map(|x| [x, 0., 0.]).to_vec();
+    project.content.get_mut("fixture-2").unwrap()[0] = Some(scenic::parse(emitter).unwrap());
+    project.content.get_mut("fixture-1").unwrap()[0] = Some(scenic::parse(mask).unwrap());
+    project.output.enabled = false;
+    let mut scene = Engine::new(project).unwrap();
+    for (dt, expected) in [
+        (0., [0., 1., 0., 0., 0.]),
+        (0.25, [0., 0., 1., 0., 0.]),
+        (0.25, [0., 0., 0., 1., 0.]),
+    ] {
+        scene.tick(dt);
+        let frame = scene.snapshot();
+        assert!(frame.diagnostics.is_empty(), "{:?}", frame.diagnostics);
+        let colors = frame.fixtures[1].result.colors.as_ref().unwrap();
+        assert_eq!(colors, &expected.map(|level| [0., level, level, 1.]));
+    }
+}

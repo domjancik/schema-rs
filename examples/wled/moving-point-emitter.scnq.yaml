@@ -1,0 +1,9 @@
+name: Point mask emitter
+stack:
+  Create.Position.Bezier:
+    P0: [-1, 0, 0]
+    P1: [-1, 0, 0]
+    P2: [1, 0, 0]
+    P3: [1, 0, 0]
+    Duration: 0.5
+    Loop: false

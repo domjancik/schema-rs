@@ -1,0 +1,6 @@
+name: WLED wash through moving point falloff
+stack:
+  Combine.Multiply:
+    in:
+      - Create.Color.Pixel.WLED: {Effect: Solid, Color: '#00ffff'}
+      - Create.Color.Pixel.Distance.Point: {Fixture: fixture-2, Radius: 0.75}
