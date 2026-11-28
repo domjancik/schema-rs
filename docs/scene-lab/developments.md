@@ -596,3 +596,10 @@ Six native regressions cover the external probe's unequal-length two-stage sweep
 - `8b0798af7c59` adds **Pixel Matrix Order** for row-major banks and four physical wiring layouts. Native and actual browser tests verify serpentine mapping, and the native suite also checks incomplete rows.
 - `845dea8ae660` adds the [exact v0.15.1 coverage matrix](../wled-effect-coverage.md) and a [separately built renderer proof](../wled-renderer-integration.md) for v16.0.1. The registry matches 214 of 216 official v16.0.1 names. Seed isolation, checkpoint continuation, matrix text and supplied audio were verified in the standalone renderer. Studio currently exposes the original five WLED-inspired blocks.
 - Validation used isolated output-disabled sessions. For lab retest, apply **Pixel Matrix Order** to a row-major gradient on an unequal rectangular matrix. Verify a serpentine row and an incomplete-row diagnostic.
+
+## WLED 16.0.1 library integration, 2026-11-28
+
+- `dc98eacaa919` adds 216 versioned IDs to native and browser Studio when the independent renderer is installed. The source-derived renderer provides 214 IDs. Image reads GIFs from project bundles and Copy Segment reads Schéma color banks.
+- Native (235 full-suite tests and seven installed-renderer tests), Chrome Studio/WASM, and a Linux ARMv7 core cross-check passed. The coverage matrix distinguishes geometry smoke cases from the Solid and Blink reference comparisons.
+- Activation is limited to isolated output-disabled native and Chrome sessions. The renderer is an optional separately licensed companion. No live host, public browser package, or physical output was activated.
+- Suggested lab retest with the companion installed. Open the Fire, Scrolling Text and Copy Segment [examples](../../examples/wled/). Try a palette edit, serpentine 17×9 mapping, a saved Fire session, and a two-frame GIF in a project bundle. See the [install and authoring guide](../wled-renderer-integration.md).
