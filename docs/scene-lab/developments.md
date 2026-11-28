@@ -658,3 +658,11 @@ Performance: single-threaded release CPU, 90 warm-up +450 measured full-engine t
 Activation: an isolated output-disabled native Studio is running at `http://127.0.0.1:18964/?view=studio`, rooted under the implementation checkout's `target/shared-spatial-preview`. Existing studios, Orange Pi, physical output and public deployment were not changed.
 
 Lab retest requested: import the example in isolation; inspect World fixture/System block selectors and exact typed emitter selections; compare multiple samplers of the same system; gate and bypass sources/samplers; edit cooling/rate while running; undo without rewinding surviving systems; save/reload a session; check the Kfir map without altering its authored geometry or enabling output.
+
+### Independent scene-lab verification — 2026-11-29
+
+The scene lab independently retested native executable SHA256 `7275143851afd9c4afb68d571429013438e998bcc8b8144ace8392fa48c71a36` in disposable output-disabled localhost workspaces. All checks passed: closed/open gates; typed emitter bypass; three consumers sharing a 270-pixel Fire domain; sampler bypass retaining domain membership; emitter selection changes and Undo; emitter deletion cleaning references with exact authored Undo; paused Fire/Sparks state and DMX surviving disk reopen exactly, then resuming steps.
+
+The isolated Kfir variant retained the canonical physical fixture records and all 6,480 mapped pixels. The Fire domain contained 6,480 heat samples; capture covered six destinations and seven universes each, with zero padding. No diagnostics were reported. This was a software capture/recovery test, not hardware output or firmware parity validation. The live scene, devices and user-facing preview were untouched.
+
+Reviewed evidence: `C:/Users/magne/.codex/visualizations/2026/10/27/01a17f23-52a2-7fb2-b6b3-4bc7aebde853/shared-spatial-retest.json` (local lab artifact). No implementation fixes were requested by this retest.
