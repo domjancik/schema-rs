@@ -3,7 +3,8 @@ stack:
   Modify.Color.Dim:
     Value: 0.65
     in:
-      - Create.Color.Pixel.WLED.Chase:
+      - Create.Color.Pixel.WLED:
+          Effect: Chase
           Speed: 0.22
           Width: 0.28
           Palette: Child stops

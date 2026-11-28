@@ -43,6 +43,7 @@ fn every_catalog_default_constructs_evaluates_and_serializes() {
                 children: vec![],
                 drivers: Default::default(),
                 driver_ranges: Default::default(),
+                effect_presets: Default::default(),
             },
         });
         match Engine::new(p) {

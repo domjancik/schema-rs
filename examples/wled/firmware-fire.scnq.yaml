@@ -1,9 +1,0 @@
-name: WLED Fire 2012 with a cooling driver
-stack:
-  Create.Color.Pixel.WLED16.66:
-    Palette: 35
-    Seed: 149
-    Speed:
-      Create.Value.LFO: {Period: 8.0, Type: Sine}
-    driver ranges:
-      Speed: [0.25, 0.65]

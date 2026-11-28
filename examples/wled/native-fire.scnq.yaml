@@ -1,0 +1,10 @@
+name: Native Fire with driven cooling
+stack:
+  Create.Color.Pixel.WLED:
+    Effect: Fire
+    Seed: 149
+    Palette: Fire ramp
+    Cooling:
+      Create.Value.LFO: {Period: 8.0, Type: Sine}
+    driver ranges:
+      Cooling: [0.25, 0.65]

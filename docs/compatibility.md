@@ -28,7 +28,7 @@ This is source-informed structural interoperability plus tested Rust behavior, n
 
 ## WLED pixel effects
 
-[WLED pixel blocks](wled-effects.md) provide editable one-dimensional Breath, Running, Wipe, Chase and Twinkle sources in the native and browser engines. They compose with Schéma palettes, drivers and layers and serialize as schema-rs extensions. See the coverage inventory and reference comparisons for the pinned firmware.
+The [native WLED source](wled-effects.md) provides editable effect modes in the native and browser engines through Create.Color.Pixel.WLED. They compose with Schéma palettes, drivers and layers and serialize as schema-rs extensions. See the coverage inventory and reference comparisons for the pinned firmware.
 
 ## Lighting and motion additions
 

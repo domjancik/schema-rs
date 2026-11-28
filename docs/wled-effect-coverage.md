@@ -2,7 +2,7 @@
 
 The baseline is WLED [v0.15.1, commit `4f3992b4dc57`](https://github.com/wled/WLED/commit/4f3992b4dc57c888b53d9576c894a278e03e4cfc). The list below joins the registrations and metadata in [FX.cpp](https://github.com/wled/WLED/blob/4f3992b4dc57c888b53d9576c894a278e03e4cfc/wled00/FX.cpp) with the numeric definitions in [FX.h](https://github.com/wled/WLED/blob/4f3992b4dc57c888b53d9576c894a278e03e4cfc/wled00/FX.h). Reserved IDs 53, 142, 151, 161 and 169–171 have no registration.
 
-Schéma ships five interpretations and has convenient graph analogues for twelve other effects. There are zero verified full ports against this baseline. Wipe has four matching masks at normalized phase samples. An analogue or a successful run in a separate renderer keeps its individual entry open for exact port validation. The dependency column records what to verify or implement for each row before claiming coverage.
+The table records the initial investigation of five interpretations and twelve graph analogues. See the [current native mode list](wled-effects.md) for implemented modes. There are zero verified full ports against this baseline. Wipe has four matching masks at normalized phase samples. An analogue or a successful run in a separate renderer keeps its individual entry open for exact port validation. The dependency column records what to verify or implement for each row before claiming coverage.
 
 | ID | WLED name | Registered function | Schéma status | Upstream comparison | Remaining dependencies |
 | ---: | --- | --- | --- | --- | --- |

@@ -1,0 +1,11 @@
+name: Blend fire with a blue wash
+stack:
+  Combine.Color.Max:
+    in:
+      - Create.Color.Pixel.WLED:
+          Effect: Fire
+          Seed: 149
+      - Modify.Color.Dim:
+          Value: 0.18
+          in:
+            - Create.Color.Pixel.WLED: {Effect: Solid, Color: '#1733ff'}

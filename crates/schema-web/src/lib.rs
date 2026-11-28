@@ -9,12 +9,6 @@ pub struct BrowserEngine {
 fn error(message: impl ToString) -> JsValue {
     JsValue::from_str(&message.to_string())
 }
-#[cfg(feature = "wled-renderer")]
-#[wasm_bindgen]
-pub fn install_wled_renderer(bytes: &[u8]) -> Result<(), JsValue> {
-    schema_rs::install_wled_renderer(bytes).map_err(error)
-}
-
 #[wasm_bindgen]
 impl BrowserEngine {
     #[wasm_bindgen(constructor)]

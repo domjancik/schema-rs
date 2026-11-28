@@ -1,0 +1,10 @@
+name: Plasma across a 17 by 9 panel
+stack:
+  Modify.Color.Pixel.MatrixOrder:
+    Columns: 17
+    Layout: Serpentine rows
+    in:
+      - Create.Color.Pixel.WLED:
+          Effect: Plasma Rotozoom
+          Columns: 17
+          Speed: 0.12

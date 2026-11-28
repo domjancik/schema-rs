@@ -68,9 +68,3 @@ pub mod library;
 pub mod library_api;
 
 pub mod output_patch;
-
-/// Installs a separately obtained WLED rendering module before any engine starts.
-#[cfg(feature = "wled-renderer")]
-pub fn install_wled_renderer(bytes: &[u8]) -> model::Result<()> {
-    native::wled16::install(bytes)
-}

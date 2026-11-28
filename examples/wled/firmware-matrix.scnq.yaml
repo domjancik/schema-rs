@@ -1,9 +1,0 @@
-name: WLED scrolling text on a 17 by 9 panel
-stack:
-  Modify.Color.Pixel.MatrixOrder:
-    Columns: 17
-    Layout: Serpentine rows
-    in:
-      - Create.Color.Pixel.WLED16.122:
-          Columns: 17
-          Text: 'SCHEMA'

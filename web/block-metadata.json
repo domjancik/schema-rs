@@ -4271,137 +4271,20 @@
       "Duration": "Float32"
     }
   },
-  "Create.Color.Pixel.WLED.Breath": {
-    "name": "WLED Breath",
+  "Create.Color.Pixel.WLED": {
+    "name": "WLED",
     "category": "Create",
     "domain": "Color",
-    "summary": "Ease an entire strip between its palette and background.",
-    "description": "Ease an entire strip between its palette and background. Intensity controls the depth of the pulse. Speed zero holds phase. Choose Child stops to use the first color from each input as an ordered palette.",
+    "summary": "Run a native WLED-style effect.",
+    "description": "Select an effect and use the resulting strip as a Sch\u00e9ma color bank.",
     "keywords": [
       "wled",
       "pixel",
       "strip",
-      "breath"
+      "effect"
     ],
-    "inputs": "Optional ordered Colors",
+    "inputs": "Optional ordered palette Colors",
     "output": "Colors",
-    "icon": "icons/Create.Color.Pixel.Pulse.Manual.svg",
-    "options": {
-      "Palette": [
-        "Color",
-        "Rainbow",
-        "Child stops"
-      ]
-    },
-    "parameter_types": {
-      "Background": "Color"
-    }
-  },
-  "Create.Color.Pixel.WLED.Running": {
-    "name": "WLED Running",
-    "category": "Create",
-    "domain": "Color",
-    "summary": "Move a smooth brightness wave along the strip.",
-    "description": "Move a smooth brightness wave along the strip. Width controls spatial wavelength and Intensity controls contrast. Speed zero holds phase. Choose Child stops to use the first color from each input as an ordered palette.",
-    "keywords": [
-      "wled",
-      "pixel",
-      "strip",
-      "running"
-    ],
-    "inputs": "Optional ordered Colors",
-    "output": "Colors",
-    "icon": "icons/Create.Color.Pixel.Rainbow.svg",
-    "options": {
-      "Palette": [
-        "Color",
-        "Rainbow",
-        "Child stops"
-      ]
-    },
-    "parameter_types": {
-      "Background": "Color"
-    }
-  },
-  "Create.Color.Pixel.WLED.Wipe": {
-    "name": "WLED Wipe",
-    "category": "Create",
-    "domain": "Color",
-    "summary": "Fill the strip in order, then clear it in the same order.",
-    "description": "Fill the strip in order, then clear it in the same order. Softness widens the moving edge. Speed zero holds phase. Choose Child stops to use the first color from each input as an ordered palette.",
-    "keywords": [
-      "wled",
-      "pixel",
-      "strip",
-      "wipe"
-    ],
-    "inputs": "Optional ordered Colors",
-    "output": "Colors",
-    "icon": "icons/Create.Color.Pixel.Segment.svg",
-    "options": {
-      "Palette": [
-        "Color",
-        "Rainbow",
-        "Child stops"
-      ]
-    },
-    "parameter_types": {
-      "Background": "Color"
-    }
-  },
-  "Create.Color.Pixel.WLED.Chase": {
-    "name": "WLED Chase",
-    "category": "Create",
-    "domain": "Color",
-    "summary": "Move a band of color around the strip.",
-    "description": "Move a band of color around the strip. Width controls the fraction of the strip inside the band. Speed zero holds phase. Choose Child stops to use the first color from each input as an ordered palette.",
-    "keywords": [
-      "wled",
-      "pixel",
-      "strip",
-      "chase"
-    ],
-    "inputs": "Optional ordered Colors",
-    "output": "Colors",
-    "icon": "icons/Create.Color.Pixel.Segment.svg",
-    "options": {
-      "Palette": [
-        "Color",
-        "Rainbow",
-        "Child stops"
-      ]
-    },
-    "parameter_types": {
-      "Background": "Color"
-    }
-  },
-  "Create.Color.Pixel.WLED.Twinkle": {
-    "name": "WLED Twinkle",
-    "category": "Create",
-    "domain": "Color",
-    "summary": "Pulse individual LEDs with deterministic timing.",
-    "description": "Pulse individual LEDs with deterministic timing. Intensity controls pulse density. Seed changes the pattern for this block. Speed zero holds phase. Choose Child stops to use the first color from each input as an ordered palette.",
-    "keywords": [
-      "wled",
-      "pixel",
-      "strip",
-      "twinkle"
-    ],
-    "inputs": "Optional ordered Colors",
-    "output": "Colors",
-    "icon": "icons/Create.Color.Pixel.Pulse.Manual.svg",
-    "options": {
-      "Palette": [
-        "Color",
-        "Rainbow",
-        "Child stops"
-      ]
-    },
-    "parameter_types": {
-      "Background": "Color"
-    },
-    "driver_exclusions": [
-      "Seed"
-    ]
+    "icon": "icons/Create.Color.Pixel.Rainbow.svg"
   }
 }

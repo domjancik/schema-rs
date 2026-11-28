@@ -270,7 +270,8 @@ fn valid_deep_program_can_be_restored_from_a_checkpoint() {
         properties: BTreeMap::new(),
         children: vec![],
         drivers: BTreeMap::new(),
-        driver_ranges: BTreeMap::new(),
+        driver_ranges: Default::default(),
+        effect_presets: Default::default(),
     };
     for id in (1..64).rev() {
         root = Node {
@@ -280,7 +281,8 @@ fn valid_deep_program_can_be_restored_from_a_checkpoint() {
             properties: BTreeMap::new(),
             children: vec![root],
             drivers: BTreeMap::new(),
-            driver_ranges: BTreeMap::new(),
+            driver_ranges: Default::default(),
+            effect_presets: Default::default(),
         };
     }
     let mut p = Project::demo();

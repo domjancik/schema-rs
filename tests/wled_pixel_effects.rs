@@ -52,7 +52,7 @@ fn colors(frame: &Snapshot, index: usize) -> &[[f64; 4]] {
 #[test]
 fn chase_renders_on_single_and_unequal_strips_with_palette_and_modifier() {
     let scene = stack(
-        "  Modify.Color.Dim:\n    Value: 0.5\n    in:\n      - Create.Color.Pixel.WLED.Chase:\n          Palette: 2\n          Speed: 1.0\n          Width: 0.5\n          in:\n            - Create.Color.Color:\n                Color: '#ff0000'\n            - Create.Color.Color:\n                Color: '#0000ff'\n",
+        "  Modify.Color.Dim:\n    Value: 0.5\n    in:\n      - Create.Color.Pixel.WLED:\n          Effect: Chase\n          Palette: 2\n          Speed: 1.0\n          Width: 0.5\n          in:\n            - Create.Color.Color:\n                Color: '#ff0000'\n            - Create.Color.Color:\n                Color: '#0000ff'\n",
     );
     let exported = scenic::encode(&scene).unwrap();
     assert_eq!(
@@ -77,7 +77,7 @@ fn chase_renders_on_single_and_unequal_strips_with_palette_and_modifier() {
 
 #[test]
 fn wipe_fills_and_clears_in_order_and_speed_edits_keep_phase() {
-    let scene = stack("  Create.Color.Pixel.WLED.Wipe:\n    Speed: 1.0\n    Color: '#ff0000'\n    Background: '#0000ff'\n");
+    let scene = stack("  Create.Color.Pixel.WLED:\n    Effect: Wipe\n    Speed: 1.0\n    Color: '#ff0000'\n    Background: '#0000ff'\n");
     let mut engine = Engine::new(project(&[4])).unwrap();
     install(&mut engine, &scene);
     assert_eq!(colors(&engine.snapshot(), 0), &[BLUE; 4]);
@@ -106,7 +106,7 @@ fn wipe_fills_and_clears_in_order_and_speed_edits_keep_phase() {
 #[test]
 fn twinkle_replays_by_clock_and_survives_pause_and_serialized_history() {
     let scene = stack(
-        "  Create.Color.Pixel.WLED.Twinkle:\n    Seed: 184\n    Speed: 0.5\n    Intensity: 0.75\n",
+        "  Create.Color.Pixel.WLED:\n    Effect: Twinkle\n    Seed: 184\n    Speed: 0.5\n    Intensity: 0.75\n",
     );
     let mut engine = Engine::new(project(&[13, 13])).unwrap();
     let mut direct = Engine::new(project(&[13, 13])).unwrap();
@@ -141,7 +141,7 @@ fn twinkle_replays_by_clock_and_survives_pause_and_serialized_history() {
 
 #[test]
 fn invalid_settings_are_atomic_and_output_uses_normal_dimming_and_spillover() {
-    let scene = stack("  Create.Color.Pixel.WLED.Breath:\n    Intensity: 0.0\n");
+    let scene = stack("  Create.Color.Pixel.WLED:\n    Effect: Breath\n    Intensity: 0.0\n");
     let mut project = project(&[512]);
     project.fixtures[0].dimmer = 0.5;
     project.dimming.master = 0.5;
@@ -186,7 +186,7 @@ fn invalid_settings_are_atomic_and_output_uses_normal_dimming_and_spillover() {
 #[test]
 fn running_wave_uses_saved_driver_ranges() {
     let scene = stack(
-        "  Create.Color.Pixel.WLED.Running:\n    Width: 1.0\n    Color: '#ff0000'\n    Speed: 1.0\n    Intensity:\n      Create.Value.Constant:\n        Value: 1.0\n    driver ranges:\n      Intensity: [0.25, 0.5]\n",
+        "  Create.Color.Pixel.WLED:\n    Effect: Running\n    Width: 1.0\n    Color: '#ff0000'\n    Speed: 1.0\n    Intensity:\n      Create.Value.Constant:\n        Value: 1.0\n    driver ranges:\n      Intensity: [0.25, 0.5]\n",
     );
     let scene = scenic::parse(&scenic::encode(&scene).unwrap()).unwrap();
     let mut engine = Engine::new(project(&[4])).unwrap();
@@ -206,10 +206,10 @@ fn layer_above_blends_wled_sources_after_bundle_roundtrip() {
     let mut project = project(&[7]);
     let layers = project.content.get_mut("fixture-1").unwrap();
     layers[1] = Some(stack(
-        "  Create.Color.Pixel.WLED.Breath:\n    Color: '#ff0000'\n    Speed: 0.0\n",
+        "  Create.Color.Pixel.WLED:\n    Effect: Breath\n    Color: '#ff0000'\n    Speed: 0.0\n",
     ));
     layers[0] = Some(stack(
-        "  Combine.Color.Mix:\n    in:\n      - Create.Layer.Above: {Layer: 0}\n      - Create.Color.Pixel.WLED.Breath: {Color: '#0000ff', Speed: 0.0}\n",
+        "  Combine.Color.Mix:\n    in:\n      - Create.Layer.Above: {Layer: 0}\n      - Create.Color.Pixel.WLED: {Effect: Breath, Color: '#0000ff', Speed: 0.0}\n",
     ));
     let original = Engine::new(project).unwrap();
     let portable = schema_rs::bundle::Bundle::from_session(&original.checkpoint());
@@ -246,7 +246,8 @@ fn documented_scenes_render_at_unequal_strip_lengths() {
 
 #[test]
 fn color_source_respects_per_destination_510_packing() {
-    let scene = stack("  Create.Color.Pixel.WLED.Breath: {Color: '#ff8000', Intensity: 0.0}\n");
+    let scene =
+        stack("  Create.Color.Pixel.WLED: {Effect: Breath, Color: '#ff8000', Intensity: 0.0}\n");
     let mut project = project(&[512, 1]);
     project.fixtures[0].output = "strip".into();
     project.fixtures[1].universe = 0;
@@ -271,7 +272,7 @@ fn color_source_respects_per_destination_510_packing() {
 #[test]
 fn chase_can_feed_a_per_pixel_alpha_mask() {
     let scene = stack(
-        "  Modify.Color.Alpha.AsAlpha:\n    in:\n      - Create.Color.Pixel.WLED.Chase: {Speed: 0.0, Width: 0.5}\n",
+        "  Modify.Color.Alpha.AsAlpha:\n    in:\n      - Create.Color.Pixel.WLED: {Effect: Chase, Speed: 0.0, Width: 0.5}\n",
     );
     let mut engine = Engine::new(project(&[4])).unwrap();
     install(&mut engine, &scene);

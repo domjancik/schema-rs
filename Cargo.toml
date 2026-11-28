@@ -11,10 +11,9 @@ members = ["crates/schema-web"]
 default-members = ["."]
 
 [features]
-default = ["native", "wled-renderer"]
+default = ["native"]
 native = ["dep:axum", "dep:tokio", "dep:crossterm", "dep:reqwest"]
 browser = ["rhai/wasm-bindgen", "dep:web-time"]
-wled-renderer = ["dep:wasmi", "dep:gif"]
 
 [[bin]]
 name = "schema-rs"
@@ -35,8 +34,6 @@ rhai = { version = "1", features = ["sync", "no_module"] }
 
 sha2 = "0.10"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"], optional = true }
-wasmi = { version = "0.46.0", default-features = false, features = ["std"], optional = true }
-gif = { version = "0.14", optional = true }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

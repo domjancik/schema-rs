@@ -8,7 +8,7 @@ function proof(data) {
   const newInstance = () => {
     const wasm = new WebAssembly.Instance(compiled).exports;
     wasm._initialize();
-    if (wasm.abi_version() !== 3) throw Error("Unsupported renderer ABI");
+    if (wasm.abi_version() !== 1) throw Error("Unsupported renderer ABI");
     return wasm;
   };
   function cstr(wasm, pointer) {

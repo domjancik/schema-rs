@@ -17,7 +17,18 @@ pub struct Node {
     pub drivers: BTreeMap<String, Node>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub driver_ranges: BTreeMap<String, [f64; 2]>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub effect_presets: BTreeMap<String, EffectPreset>,
 }
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct EffectPreset {
+    pub properties: BTreeMap<String, Value>,
+    pub drivers: BTreeMap<String, Node>,
+    pub driver_ranges: BTreeMap<String, [f64; 2]>,
+}
+
 impl Node {
     pub fn find(&self, id: u64) -> Option<&Node> {
         if self.id == id {
@@ -43,6 +54,11 @@ impl Node {
         self.children
             .iter()
             .chain(self.drivers.values())
+            .chain(
+                self.effect_presets
+                    .values()
+                    .flat_map(|preset| preset.drivers.values()),
+            )
             .map(Node::max_id)
             .max()
             .unwrap_or(0)
@@ -51,8 +67,17 @@ impl Node {
     pub fn reidentify(&mut self, next: &mut u64) {
         self.id = *next;
         *next += 1;
-        for c in self.children.iter_mut().chain(self.drivers.values_mut()) {
-            c.reidentify(next)
+        for child in self
+            .children
+            .iter_mut()
+            .chain(self.drivers.values_mut())
+            .chain(
+                self.effect_presets
+                    .values_mut()
+                    .flat_map(|preset| preset.drivers.values_mut()),
+            )
+        {
+            child.reidentify(next);
         }
     }
 }

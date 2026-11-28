@@ -282,7 +282,8 @@ fn transitioned(
                 properties: BTreeMap::from([("Duration".into(), serde_json::json!(duration))]),
                 children: vec![previous.root.clone(), next.root],
                 drivers: BTreeMap::new(),
-                driver_ranges: BTreeMap::new(),
+                driver_ranges: Default::default(),
+                effect_presets: Default::default(),
             };
             root.reidentify(&mut 1);
             next.root = root;

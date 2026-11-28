@@ -80,7 +80,7 @@ impl Item {
             }
         }
         fn walk(n: &crate::model::Node) -> bool {
-            let mut properties = crate::scenic::defaults(&n.behavior).unwrap_or_default();
+            let mut properties = crate::scenic::node_defaults(n).unwrap_or_default();
             properties.extend(n.properties.clone());
             properties.values().any(contains)
                 || n.children.iter().chain(n.drivers.values()).any(walk)

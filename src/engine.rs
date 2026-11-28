@@ -112,6 +112,12 @@ pub enum Command {
         key: String,
         value: Value,
     },
+    SetWledEffect {
+        fixture: String,
+        layer: usize,
+        node: u64,
+        effect: String,
+    },
     SetDriverRange {
         fixture: String,
         layer: usize,
@@ -170,20 +176,12 @@ pub(crate) struct NodeState {
     motion: crate::motion::MotionState,
     #[serde(default)]
     native: crate::native::timed::State,
-    #[cfg(feature = "wled-renderer")]
-    #[serde(
-        default,
-        skip_serializing_if = "crate::native::wled16::State::is_empty"
-    )]
-    wled16: crate::native::wled16::State,
 }
 impl NodeState {
     pub(crate) fn validate_for(&self, node: &Node, time: f64) -> Result<()> {
         self.native.validate(time)?;
-        #[cfg(feature = "wled-renderer")]
-        self.wled16.validate(time)?;
         self.held.validate_payload()?;
-        let defs = scenic::defaults(&node.behavior)?;
+        let defs = scenic::node_defaults(node)?;
         if !self.accumulator.is_finite() || !self.motion.valid(time) {
             return Err("Invalid session runtime values".into());
         }
@@ -420,7 +418,7 @@ impl Engine {
                 accumulator: bank.value.unwrap_or(0.),
                 ..NodeState::default()
             };
-            let defaults = scenic::defaults(&n.behavior).unwrap_or_default();
+            let defaults = scenic::node_defaults(n).unwrap_or_default();
             for (key, driver) in &n.drivers {
                 let value = trace
                     .get(&format!("{layer}/{}", driver.id))
@@ -878,6 +876,7 @@ impl Engine {
                                 let retained_native = current.zip(before).is_some_and(|(a, b)| {
                                     a.behavior == b.behavior
                                         && crate::native::supported(&a.behavior)
+                                        && a.properties.get("Effect") == b.properties.get("Effect")
                                         && a.properties.get("Seed") == b.properties.get("Seed")
                                 });
                                 if current == before
@@ -1146,8 +1145,6 @@ impl Engine {
                     let mut ctx = Context {
                         fixture,
                         host: &self.inputs,
-                        #[cfg(feature = "wled-renderer")]
-                        resources: &self.resources,
                         frame: self.frame,
                         prior: &self.last,
                         index,
@@ -1293,8 +1290,6 @@ impl Engine {
                     let mut ctx = Context {
                         fixture,
                         host: &self.inputs,
-                        #[cfg(feature = "wled-renderer")]
-                        resources: &self.resources,
                         frame: self.frame,
                         prior: &self.last,
                         index: 0,
@@ -1519,10 +1514,21 @@ fn edit(p: &mut Project, c: Command, depth: usize) -> Result<()> {
             value,
         } => {
             let n = target(p, &fixture, layer, node)?;
-            if !scenic::defaults(&n.behavior)?.contains_key(&key) {
+            if n.behavior == crate::native::wled::KEY && key == "Effect" {
+                return Err("Use SetWledEffect to switch WLED profiles".into());
+            }
+            if !scenic::node_defaults(n)?.contains_key(&key) {
                 return Err("Unknown property".into());
             }
             n.properties.insert(key, value);
+        }
+        Command::SetWledEffect {
+            fixture,
+            layer,
+            node,
+            effect,
+        } => {
+            crate::native::wled::switch(target(p, &fixture, layer, node)?, &effect)?;
         }
         Command::SetDriverRange {
             fixture,
@@ -1795,8 +1801,6 @@ fn compile_scripts(p: &Project, e: &rhai::Engine) -> Result<HashMap<String, rhai
 }
 struct Context<'a> {
     host: &'a crate::inputs::Inputs,
-    #[cfg(feature = "wled-renderer")]
-    resources: &'a BTreeMap<String, Vec<u8>>,
     frame: u64,
     prior: &'a Snapshot,
     fixture: &'a Fixture,
@@ -1909,7 +1913,7 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
 
     let id = format!("{}/{}", c.prefix, n.id);
     let mut state = c.nodes.remove(&id).unwrap_or_default();
-    let mut props = scenic::defaults(&n.behavior).unwrap_or_default();
+    let mut props = scenic::node_defaults(n).unwrap_or_default();
     props.extend(n.properties.clone());
     props.extend(state.driven.clone());
     if let Some(bindings) = c.bindings.last().and_then(|b| b.get(&n.id)) {
@@ -2457,28 +2461,23 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                 }
             }
         }
-        #[cfg(feature = "wled-renderer")]
-        _ if crate::native::wled16::supported(&n.behavior) => {
-            let context = crate::native::wled16::Context {
+        crate::native::wled::KEY => {
+            let effect = crate::native::wled::name(n).expect("validated WLED mode");
+            props.insert("Effect".into(), json!(effect));
+            let context = crate::native::wled::Context {
                 fixture: c.fixture,
-                inputs: c.host,
-                prior: c.prior,
-                resources: c.resources,
                 identity: &id,
                 time: c.time,
+                inputs: c.host,
             };
-            if let Err(error) = crate::native::wled16::evaluate(
-                &n.behavior,
+            if let Err(error) = crate::native::wled::evaluate(
                 &props,
                 &inputs,
                 &mut bank,
-                &mut state.wled16,
+                &mut state.native,
                 context,
             ) {
-                c.diagnostics.push(format!(
-                    "{}: WLED rendering failed: {error}",
-                    c.fixture.name
-                ));
+                c.diagnostics.push(format!("{}: {error}", c.fixture.name));
                 bank.colors = Some(vec![
                     [0.; 4];
                     crate::native::pixels::count(&bank, c.fixture)
@@ -2545,14 +2544,6 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                 &mut bank,
                 c.fixture,
                 c.diagnostics,
-            ) && !crate::native::wled::evaluate(
-                &n.behavior,
-                &props,
-                &inputs,
-                &mut bank,
-                c.fixture,
-                &mut state.native,
-                (c.time, &id),
             ) && !crate::native::timed::evaluate(
                 &n.behavior,
                 &props,
@@ -2570,7 +2561,7 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
     // Preserve selected-export driver timing: owner update precedes driver writes.
     for (key, driver) in &n.drivers {
         let result = driver_value(n, key, evaluate(driver, c).value.unwrap_or(0.));
-        let default = scenic::defaults(&n.behavior)
+        let default = scenic::node_defaults(n)
             .ok()
             .and_then(|m| m.get(key).cloned())
             .unwrap_or(json!(0.));

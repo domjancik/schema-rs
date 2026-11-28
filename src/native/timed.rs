@@ -19,6 +19,8 @@ pub(crate) struct State {
     pub phase: f64,
     pub rng: u64,
     pub colors: Vec<[f64; 4]>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub heat: Vec<f64>,
     pub samples: VecDeque<(f64, Bank)>,
     pub playing: bool,
 }
@@ -39,6 +41,8 @@ impl State {
             || self
                 .start
                 .is_some_and(|v| !v.is_finite() || v < 0. || v > time + 1e-6)
+            || self.heat.len() > 512
+            || self.heat.iter().any(|value| !(0. ..=1.).contains(value))
             || self.colors.len() > 512
             || self.colors.iter().flatten().any(|v| !v.is_finite())
             || self.samples.len() > 1024

@@ -9,15 +9,9 @@ pub struct Behavior {
     pub defaults: BTreeMap<String, Value>,
     pub extension: bool,
 }
-static CATALOG: std::sync::OnceLock<Vec<Behavior>> = std::sync::OnceLock::new();
-
 pub fn catalog() -> &'static [Behavior] {
+    static CATALOG: std::sync::OnceLock<Vec<Behavior>> = std::sync::OnceLock::new();
     CATALOG.get_or_init(build_catalog).as_slice()
-}
-
-#[cfg(feature = "wled-renderer")]
-pub(crate) fn catalog_initialized() -> bool {
-    CATALOG.get().is_some()
 }
 fn build_catalog() -> Vec<Behavior> {
     let metadata: BTreeMap<String, serde_json::Map<String, Value>> =
@@ -109,14 +103,22 @@ fn build_catalog() -> Vec<Behavior> {
         ),
         ("Script.Value", json!({"Code":"input"})),
         ("Script.Pixel", json!({"Code":"1.0", "Color":"#ffffff"})),
+        (
+            crate::native::wled::KEY,
+            json!(crate::native::wled::defaults(crate::native::wled::DEFAULT)
+                .expect("default WLED mode")),
+        ),
     ];
     let mut catalog: Vec<Behavior> = entries
         .into_iter()
         .map(|(key, v)| Behavior {
-            info: metadata
-                .get(key)
-                .expect("metadata for every behavior")
-                .clone(),
+            info: {
+                let mut info = metadata[key].clone();
+                if key == crate::native::wled::KEY {
+                    crate::native::wled::catalog_info(&mut info);
+                }
+                info
+            },
             key,
             defaults: v
                 .as_object()
@@ -141,18 +143,14 @@ fn build_catalog() -> Vec<Behavior> {
         .collect();
     for (key, spec) in crate::native::specs() {
         if crate::native::supported(key) && !catalog.iter().any(|b| b.key == key) {
-            let info = metadata.get(key).cloned();
-            #[cfg(feature = "wled-renderer")]
-            let info = info.or_else(|| crate::native::wled16::info(key));
-            let mut info = info.expect("metadata for every registered behavior");
+            let mut info = metadata[key].clone();
             if !spec.ranges.is_empty() {
                 info.insert("property_ranges".into(), json!(spec.ranges));
             }
             catalog.push(Behavior {
                 key: key.as_str(),
                 defaults: spec.defaults.clone(),
-                extension: crate::native::wled::supported(key)
-                    || key.starts_with("Create.Color.Pixel.WLED16."),
+                extension: false,
                 info,
             });
         }
@@ -190,6 +188,24 @@ pub fn defaults(key: &str) -> Result<BTreeMap<String, Value>> {
         .map(|b| b.defaults.clone())
         .ok_or_else(|| format!("Unsupported behavior: {key}"))
 }
+pub(crate) fn node_defaults(node: &Node) -> Result<BTreeMap<String, Value>> {
+    if node.behavior == crate::native::wled::KEY {
+        crate::native::wled::defaults(crate::native::wled::name(node)?)
+    } else {
+        defaults(&node.behavior)
+    }
+}
+
+fn node_spec(node: &Node) -> Result<Option<&'static crate::native::Spec>> {
+    if node.behavior == crate::native::wled::KEY {
+        Ok(Some(crate::native::wled::spec(crate::native::wled::name(
+            node,
+        )?)?))
+    } else {
+        Ok(crate::native::specs().get(&node.behavior))
+    }
+}
+
 pub fn new_node(key: &str, id: u64) -> Result<Node> {
     Ok(Node {
         bypassed: false,
@@ -198,7 +214,8 @@ pub fn new_node(key: &str, id: u64) -> Result<Node> {
         properties: defaults(key)?,
         children: vec![],
         drivers: BTreeMap::new(),
-        driver_ranges: BTreeMap::new(),
+        driver_ranges: Default::default(),
+        effect_presets: Default::default(),
     })
 }
 pub fn parse(text: &str) -> Result<Stack> {
@@ -252,7 +269,42 @@ fn parse_node(v: &Value, next: &mut u64, depth: usize, parent: Option<&str>) -> 
         return Ok(node);
     }
     let fields = fields.as_object().ok_or("Block fields must be a map")?;
+    if key == crate::native::wled::KEY {
+        if let Some(effect) = fields.get("Effect") {
+            node.properties =
+                crate::native::wled::defaults(effect.as_str().ok_or("WLED Effect must be text")?)?;
+        }
+    }
     for (k, v) in fields {
+        if k == "effect presets" && key == crate::native::wled::KEY {
+            let presets = v.as_object().ok_or("WLED effect presets must be a map")?;
+            for (mode, values) in presets {
+                let mut profile = values
+                    .as_object()
+                    .ok_or("WLED effect preset must be a map")?
+                    .clone();
+                profile.insert("Effect".into(), json!(mode));
+                let mut archived = parse_node(&json!({key: profile}), next, depth + 1, None)?;
+                if !archived.children.is_empty()
+                    || !archived.effect_presets.is_empty()
+                    || archived.bypassed
+                {
+                    return Err(
+                        "WLED effect presets may only hold values and property drivers".into(),
+                    );
+                }
+                archived.properties.remove("Effect");
+                node.effect_presets.insert(
+                    mode.clone(),
+                    EffectPreset {
+                        properties: archived.properties,
+                        drivers: archived.drivers,
+                        driver_ranges: archived.driver_ranges,
+                    },
+                );
+            }
+            continue;
+        }
         if k == "bypassed" {
             node.bypassed = v.as_bool().ok_or("bypassed must be boolean")?;
             continue;
@@ -299,8 +351,7 @@ fn parse_node(v: &Value, next: &mut u64, depth: usize, parent: Option<&str>) -> 
                     Some("Sine") => json!(2),
                     _ => v.clone(),
                 }
-            } else if let Some(index) = crate::native::specs()
-                .get(key)
+            } else if let Some(index) = node_spec(&node)?
                 .and_then(|spec| spec.options.get(k))
                 .and_then(|options| {
                     v.as_str().and_then(|label| {
@@ -323,12 +374,22 @@ pub fn validate(stack: &Stack) -> Result<()> {
     if stack.name.is_empty() || stack.name.len() > 200 || stack.name.chars().any(char::is_control) {
         return Err("Invalid stack name".into());
     }
-    fn walk(n: &Node, depth: usize, ids: &mut HashSet<u64>, parent: Option<&str>) -> Result<()> {
-        if depth > 64 || ids.len() >= 2048 || n.id == 0 || n.id > 1_000_000_000 || !ids.insert(n.id)
+    fn walk(
+        n: &Node,
+        depth: usize,
+        ids: &mut HashSet<u64>,
+        parent: Option<&str>,
+        profile: bool,
+    ) -> Result<()> {
+        if depth > 64
+            || ids.len() >= 2048
+            || n.id == 0
+            || n.id > 1_000_000_000
+            || (!profile && !ids.insert(n.id))
         {
             return Err("Invalid depth, node count or duplicate node identity".into());
         }
-        let mut defs = defaults(&n.behavior)?;
+        let mut defs = node_defaults(n)?;
         for (owner, key, value) in [
             ("Pick.Group", "Group", json!("")),
             ("Pick.Audio.Power", "Power", json!(0.5)),
@@ -340,7 +401,7 @@ pub fn validate(stack: &Stack) -> Result<()> {
                 defs.entry(key.to_owned()).or_insert(value);
             }
         }
-        let spec = crate::native::specs().get(&n.behavior);
+        let spec = node_spec(n)?;
         for (k, v) in &n.properties {
             let default = defs
                 .get(k)
@@ -457,18 +518,40 @@ pub fn validate(stack: &Stack) -> Result<()> {
                 return Err("Driver ranges require an attached numeric/boolean property driver and finite endpoints within ±1e9".into());
             }
         }
+        if !n.effect_presets.is_empty() {
+            if n.behavior != crate::native::wled::KEY || profile {
+                return Err("Only the WLED source may store effect presets".into());
+            }
+            let active = crate::native::wled::name(n)?;
+            for (mode, saved) in &n.effect_presets {
+                if mode == active || saved.properties.contains_key("Effect") {
+                    return Err("Invalid inactive WLED preset".into());
+                }
+                let mut archived = new_node(crate::native::wled::KEY, n.id)?;
+                archived.properties = saved.properties.clone();
+                archived.properties.insert("Effect".into(), json!(mode));
+                archived.drivers.clone_from(&saved.drivers);
+                archived.driver_ranges.clone_from(&saved.driver_ranges);
+                walk(&archived, depth + 1, ids, parent, true)?;
+            }
+        }
         for (k, d) in &n.drivers {
+            if n.behavior == crate::native::wled::KEY
+                && matches!(k.as_str(), "Columns" | "Audio slot")
+            {
+                return Err(format!("{k} is a static WLED effect setting"));
+            }
             if !defs.get(k).is_some_and(|v| v.is_number() || v.is_boolean()) {
                 return Err("Drivers currently require numeric or boolean properties".into());
             }
-            walk(d, depth + 1, ids, Some(&n.behavior))?
+            walk(d, depth + 1, ids, Some(&n.behavior), false)?
         }
         for child in &n.children {
-            walk(child, depth + 1, ids, Some(&n.behavior))?
+            walk(child, depth + 1, ids, Some(&n.behavior), false)?
         }
         Ok(())
     }
-    walk(&stack.root, 0, &mut HashSet::new(), None)
+    walk(&stack.root, 0, &mut HashSet::new(), None, false)
 }
 pub fn number(v: &Value) -> Option<f64> {
     v.as_f64().or_else(|| v.as_str()?.parse().ok())
@@ -514,6 +597,27 @@ pub fn encode(stack: &Stack) -> Result<String> {
         }
         for (k, d) in &n.drivers {
             fields.insert(k.clone(), node(d));
+        }
+        if !n.effect_presets.is_empty() {
+            let presets: serde_json::Map<String, Value> = n
+                .effect_presets
+                .iter()
+                .map(|(mode, preset)| {
+                    let mut values: serde_json::Map<String, Value> =
+                        preset.properties.clone().into_iter().collect();
+                    if !preset.driver_ranges.is_empty() {
+                        values.insert("driver ranges".into(), json!(preset.driver_ranges));
+                    }
+                    values.extend(
+                        preset
+                            .drivers
+                            .iter()
+                            .map(|(key, driver)| (key.clone(), node(driver))),
+                    );
+                    (mode.clone(), Value::Object(values))
+                })
+                .collect();
+            fields.insert("effect presets".into(), Value::Object(presets));
         }
         if !n.children.is_empty() {
             fields.insert(

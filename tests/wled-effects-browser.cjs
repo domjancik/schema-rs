@@ -31,17 +31,34 @@ async function testStudio(page, base) {
   await page.evaluate(async () => {
     const data = await SchemaEngine.request("/api/state");
     const catalog = await SchemaEngine.request("/api/catalog");
-    if (catalog.filter(row => row.key.startsWith("Create.Color.Pixel.WLED.")).length !== 5) {
+    if (catalog.filter(row => row.key.startsWith("Create.Color.Pixel.WLED")).length !== 1) {
       throw Error("WLED blocks are missing from the actual WASM catalog");
     }
     await SchemaEngine.request("/api/import", {
       fixture: "fixture-1", layer: 0, expected_revision: data.snapshot.revision,
-      yaml: "name: Studio chase\nstack:\n  Create.Color.Pixel.WLED.Chase: {Color: '#ff0000', Speed: 0.0}\n",
+      yaml: "name: Studio chase\nstack:\n  Create.Color.Pixel.WLED: {Effect: Chase, Color: '#ff0000', Speed: 0.0}\n",
     });
     await refresh(true);
   });
   await page.locator('#world .block[data-node="1"]').click();
-  await page.getByRole("heading", { name: "WLED Chase" }).waitFor();
+  await page.getByRole("heading", { name: "WLED", exact: true }).waitFor();
+  const search = page.getByRole("searchbox", { name: "Search WLED effects" });
+  await search.fill("Color cycle");
+  await page.getByLabel("WLED effect", {exact: true}).selectOption("Colorloop");
+  await page.getByRole("button", {name:"Apply effect",exact:true}).click();
+  await page.waitForFunction(async () => {
+    const data = await SchemaEngine.request("/api/state");
+    return data.project.content["fixture-1"][0].root.properties.Effect === "Colorloop";
+  });
+  assert.equal(await page.getByRole("spinbutton", {name:"Width",exact:true}).count(),0);
+  await search.fill("Chase");
+  await page.getByLabel("WLED effect", {exact: true}).selectOption("Chase");
+  await page.getByRole("button", {name:"Apply effect",exact:true}).click();
+  await page.waitForFunction(async () => {
+    const data = await SchemaEngine.request("/api/state");
+    const root = data.project.content["fixture-1"][0].root;
+    return root.properties.Effect === "Chase" && root.properties.Color === "#ff0000";
+  });
   const speed = page.getByRole("spinbutton", { name: "Speed", exact: true });
   assert.equal(await speed.getAttribute("min"), "0");
   assert.equal(await speed.getAttribute("max"), "1");
@@ -63,76 +80,6 @@ async function testStudio(page, base) {
   assert(preview.snapshot.fixtures[0].result.colors.length > 0);
 }
 
-
-async function testFirmware(page) {
-  await page.evaluate(async () => {
-    const data = await SchemaEngine.request("/api/state");
-    const catalog = await SchemaEngine.request("/api/catalog");
-    const rows = catalog.filter(row => row.key.startsWith("Create.Color.Pixel.WLED16."));
-    if (rows.length !== 216) throw Error("Expected 216 installed official effect IDs, got " + rows.length);
-    await SchemaEngine.request("/api/import", {
-      fixture: "fixture-1", layer: 0, expected_revision: data.snapshot.revision,
-      yaml: "name: Firmware fire\nstack:\n  Create.Color.Pixel.WLED16.66: {Palette: 35, Seed: 149}\n",
-    });
-    await refresh(true);
-  });
-  await page.locator('#world .block[data-node="1"]').click();
-  await page.getByRole("heading", { name: "WLED Fire 2012" }).waitFor();
-  await page.getByRole("spinbutton", { name: "Cooling", exact: true }).waitFor();
-  const chooser = page.getByLabel("Palette", {exact: true});
-  assert.equal(await chooser.locator("option").count(), 72);
-  await chooser.selectOption("6");
-  await page.waitForFunction(async () => {
-    const data = await SchemaEngine.request("/api/state");
-    return data.project.content["fixture-1"][0].root.properties.Palette === 6;
-  });
-  const preview = await page.evaluate(() => SchemaEngine.request("/api/state"));
-  assert.equal(preview.project.output.enabled, false);
-  assert.equal(preview.snapshot.diagnostics.length, 0);
-  await page.evaluate(async () => {
-    const { SchemaPlayer } = await import("/schema-player.mjs");
-    const player = await SchemaPlayer.create({ autoTick: false, persist: false });
-    const bytes = "R0lGODlhAgABAIEAAP8AAAAA/wAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAAgABAAAIBQABBAgIACH5BAEKAAIALAAAAAACAAEAgf8AAAAA/wAAAAAAAAgFAAMACAgAOw==";
-    try {
-      const state = await player.request("/api/state");
-      const bundle = await player.request("/api/projects/bundle");
-      bundle.project.fixtures = bundle.project.fixtures.slice(0, 1);
-      const fixture = bundle.project.fixtures[0];
-      fixture.pixel_positions = [fixture.position, fixture.position];
-      bundle.project.content = {
-        [fixture.id]: [{ name: "GIF image", root: {
-          id: 1, behavior: "Create.Color.Pixel.WLED16.53", properties: { Image: "test.gif" },
-          children: [], drivers: {},
-        } }, null, null],
-      };
-      bundle.resources = { "test.gif": [...atob(bytes)].map(character => character.charCodeAt(0)) };
-      const imported = await player.request("/api/projects/bundle", { bundle, expected_revision: state.snapshot.revision });
-      let published = await player.advance(0);
-      if (JSON.stringify(published.snapshot.universes[0].slice(0, 6)) !== "[255,0,0,0,0,255]") {
-        throw Error("GIF first frame was not rendered in the browser engine");
-      }
-      published = await player.advance(0.125);
-      const frozen = await player.checkpointText();
-      await player.restore(frozen);
-      published = await player.advance(0);
-      if (JSON.stringify(published.snapshot.universes[0].slice(0, 6)) !== "[0,0,255,255,0,0]") {
-        throw Error("GIF playback time changed across checkpoint restore");
-      }
-      const copied = await player.request("/api/import", {
-        fixture: fixture.id, layer: 0, expected_revision: imported.revision,
-        yaml: "name: Copy RGB\nstack:\n  Create.Color.Pixel.WLED16.77:\n    in:\n      - Create.Color.Pixel.WLED16.0: {Color: '#ff0000'}\n",
-      });
-      published = await player.advance(0);
-      if (!copied.revision || published.snapshot.diagnostics.length ||
-          JSON.stringify(published.snapshot.universes[0].slice(0, 6)) !== "[255,0,0,255,0,0]") {
-        throw Error("Browser Copy Segment did not receive the current-frame color bank");
-      }
-    } finally {
-      player.dispose();
-    }
-  });
-}
-
 async function testWorker(page) {
   await page.evaluate(async () => {
     const { SchemaPlayer } = await import("/schema-player.mjs");
@@ -146,7 +93,7 @@ async function testWorker(page) {
       const result = await player.request("/api/import", { fixture, layer: 0, yaml, expected_revision: revision });
       revision = result.revision;
     };
-    const twinkle = "name: Counted sparks\nstack:\n  Create.Color.Pixel.WLED.Twinkle: {Speed: 0.5, Intensity: 0.75, Seed: 184}\n";
+    const twinkle = "name: Counted sparks\nstack:\n  Create.Color.Pixel.WLED: {Effect: Twinkle, Speed: 0.5, Intensity: 0.75, Seed: 184}\n";
     try {
       const state = await player.request("/api/state");
       const project = structuredClone(state.project);
@@ -191,6 +138,25 @@ async function testWorker(page) {
       const wired = await player.advance(0);
       const red = wired.snapshot.universes[panel.universe].slice(0, 18).filter((_, index) => index % 3 === 0);
       check(JSON.stringify(red) === "[1,2,3,6,5,4]", "Matrix row order changed in WASM");
+      const panelResult = await player.request("/api/import", {
+        fixture: panel.id, layer: 0, expected_revision: revision,
+        yaml: "name: Plasma panel\nstack:\n  Create.Color.Pixel.WLED: {Effect: Plasma Rotozoom, Columns: 3, Speed: 0.0}\n",
+      });
+      revision = panelResult.revision;
+      const plasma = await player.advance(0);
+      const colors = plasma.snapshot.fixtures[0].result.colors;
+      check(colors.length === 6 && JSON.stringify(colors[0]) !== JSON.stringify(colors[3]),
+        "Native matrix did not distinguish two rows");
+      const meter = await player.request("/api/import", {
+        fixture: panel.id, layer: 0, expected_revision: revision,
+        yaml: "name: Audio meter\nstack:\n  Create.Color.Pixel.WLED: {Effect: Gravimeter, Audio slot: 1}\n",
+      });
+      revision = meter.revision;
+      const silent = await player.advance(0);
+      await player.input({type:"audio", slot:1, audio:{level:0.85}});
+      const audioFrame = await player.advance(0.05);
+      check(JSON.stringify(silent.snapshot.universes) !== JSON.stringify(audioFrame.snapshot.universes),
+        "Native meter did not respond to audio input");
     } finally {
       player.dispose();
     }
@@ -209,7 +175,6 @@ async function testWorker(page) {
     });
     await testStudio(page, "http://127.0.0.1:" + server.address().port);
     await testWorker(page);
-    if (process.env.SCHEMA_EXPECT_WLED_RENDERER === "1") await testFirmware(page);
     assert.deepEqual(errors, []);
     assert.deepEqual(apiRequests, []);
     console.log("WLED pixel blocks passed in Chrome Studio and the WASM Worker");
