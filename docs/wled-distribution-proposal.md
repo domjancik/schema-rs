@@ -33,10 +33,10 @@ Publish versioned plugin releases with native artifacts, browser WASM, all requi
 
 The generator uses pinned Clang 21.1.4 and an explicit C++ primitive interface. It extracts named effect bodies, preprocesses macros through Clang, and emits Rust from its typed AST. The inventory records all 216 official registrations and their controls. C-only transpilers do not handle the upstream C++ classes, references, templates and member calls directly. The prototype replaces device context with checked host shims and rejects unmatched AST constructs with source locations.
 
-The separate local preview at 88cbf0971436 has 146 native Rust modes
+The separate local preview at 12ddfa51eb9c adds the latest retained ports, for 145 active native Rust modes
 out of the 216 official registrations. Windows native, Linux native and a
-Chrome Worker matched 6,912 sampled frames against the development reference.
-Another 5,760 cross-runtime frames exercise boundary combinations. The preview
+Chrome Worker matched 6,960 sampled frames against the development reference.
+Another 5,800 cross-runtime frames exercise boundary combinations. The preview
 package contains a separate browser WASM module and Windows x64, Linux x64 and
 Linux ARM64 runners, with the corresponding plugin source and notices. Its
 44 packaged file hashes were checked. ARM64 was cross-built. Testing did not
@@ -47,13 +47,6 @@ spectrum and pitch. A seeded reference build aligns narrow-range random draws
 with the pinned firmware's arithmetic. Its Rain matrix divisor was restored
 to the one in WLED 16.0.1. The samples leave wider settings and physical
 hardware behavior unverified.
-
-Image and Copy Segment have separate Schéma input tests. Image reads a
-bundle GIF through the bounded host decoder and the engine's saved clock.
-Copy Segment reads an ordered child bank or the previous published layer
-or composite, and applies its WLED controls to the copied RGB pixels.
-Both keep transparency, compose as normal Schéma banks, and ran inside
-the Chrome engine Worker. No shared segment resource is required.
 
 PS Spray 1D is the first mode to use the source-derived Rust particle pool.
 The preview checks 48 source-reference frames. At 512 LEDs, a 65-frame
@@ -97,3 +90,5 @@ The remaining 103 registered effects stay open. An automated lowering
 probe records unsupported dependencies per ID. Typical uncovered constructs
 include pointer scratch, analyzed audio, typed 1D/2D particles and
 shared firmware color primitives. Clock-driven effects receive explicit engine time and elapsed-step input. Progressive variants need an accumulated phase or simulation state per node. The current output mask composes outside the plugin. New internal per-pixel field behavior is reserved for the separate simulation review.
+
+Image and Copy Segment are deferred pending a dedicated asset workflow and any further fixture-copy requirements. The WLED preview does not include a private GIF decoder or its own segment model.

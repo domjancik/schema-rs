@@ -23,17 +23,8 @@ pub struct Frame<'a> {
     pub seed: u32,
     pub parameters: &'a BTreeMap<String, Value>,
     pub audio: Option<AudioFrame<'a>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub raster: Option<Raster<'a>>,
     pub input_colors: &'a [[f64; 4]],
     pub state: Option<&'a Value>,
-}
-
-#[derive(Serialize)]
-pub struct Raster<'a> {
-    pub width: usize,
-    pub height: usize,
-    pub rgba8: &'a [u32],
 }
 
 #[derive(Serialize)]

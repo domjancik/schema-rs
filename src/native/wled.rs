@@ -1,7 +1,7 @@
 use super::{num, pixels, rgb, text, timed::State, Spec};
 use crate::{
     inputs::Inputs,
-    model::{Bank, Fixture, Node, Result, Snapshot},
+    model::{Bank, Fixture, Node, Result},
     scenic,
 };
 use serde_json::{json, Map, Value};
@@ -137,8 +137,6 @@ pub(crate) struct Context<'a> {
     pub identity: &'a str,
     pub time: f64,
     pub inputs: &'a Inputs,
-    pub resources: &'a BTreeMap<String, Vec<u8>>,
-    pub prior: &'a Snapshot,
 }
 
 fn meter_peak(state: &mut State, now: f64, level: f64, gravity: f64) -> f64 {
@@ -167,23 +165,8 @@ pub(crate) fn evaluate(
         identity,
         time: now,
         inputs: host,
-        ..
     } = engine;
     let count = pixels::count(bank, fixture);
-    let output = match effect {
-        "Image" => Some(super::wled_image::evaluate(props, count, state, &engine)?),
-        "Copy Segment" => Some(super::wled_segments::copy_segment(
-            props, inputs, count, &engine,
-        )?),
-        _ => None,
-    };
-    if let Some(mut output) = output {
-        if fixture.pixel_reverse {
-            output.reverse();
-        }
-        bank.colors = Some(output);
-        return Ok(());
-    }
     let unit = |key, default| num(props, key, default).clamp(0., 1.);
     let rate = if effect == "Fire" { 40. } else { 4. };
     let position = phase(state, now, rate * unit("Speed", 0.));

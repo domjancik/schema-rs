@@ -1162,7 +1162,6 @@ impl Engine {
                         host: &self.inputs,
                         frame: self.frame,
                         prior: &self.last,
-                        resources: &self.resources,
                         pixel_runtime: self.pixel_runtime.as_deref(),
                         pixel_budget: &mut pixel_budget,
                         pixel_providers: Vec::new(),
@@ -1311,7 +1310,6 @@ impl Engine {
                         host: &self.inputs,
                         frame: self.frame,
                         prior: &self.last,
-                        resources: &self.resources,
                         pixel_runtime: self.pixel_runtime.as_deref(),
                         pixel_budget: &mut pixel_budget,
                         pixel_providers: Vec::new(),
@@ -1826,7 +1824,6 @@ struct Context<'a> {
     host: &'a crate::inputs::Inputs,
     frame: u64,
     prior: &'a Snapshot,
-    resources: &'a BTreeMap<String, Vec<u8>>,
     pixel_runtime: Option<&'a dyn crate::pixel_extension::Runtime>,
     pixel_budget: &'a mut crate::pixel_extension::Budget,
     pixel_providers: Vec<String>,
@@ -2001,10 +1998,10 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                     return Err("Invalid pixel extension geometry or operation".into());
                 }
                 let height = count / width;
-                let saved = state.external_pixels.as_ref().filter(|state| {
+                let state = state.external_pixels.as_ref().filter(|state| {
                     state.operation == operation && state.width == width && state.height == height
                 });
-                let child_colors = inputs
+                let input_colors = inputs
                     .iter()
                     .find_map(|bank| bank.colors.as_deref())
                     .or_else(|| {
@@ -2013,36 +2010,6 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                             .and_then(|bank| bank.colors.as_deref())
                     })
                     .unwrap_or(&[]);
-                let text_param = |name| parameters.get(name).and_then(Value::as_str).unwrap_or("");
-                let flag = |name| props.get(name).and_then(Value::as_bool).unwrap_or(false);
-                let fixture = text_param("Fixture");
-                let input_colors = if flag("Fixture input") && !fixture.is_empty() {
-                    crate::native::wled_segments::published_pixels(
-                        c.prior,
-                        fixture,
-                        setting("Source layer").min(usize::MAX as u64) as usize,
-                    )?
-                    .unwrap_or(&[])
-                } else {
-                    child_colors
-                };
-                let resource = text_param("Resource");
-                let clip = if flag("Raster input") && !resource.is_empty() {
-                    let bytes = c
-                        .resources
-                        .get(resource)
-                        .ok_or_else(|| format!("Project resource {resource} is unavailable"))?;
-                    Some(crate::native::wled_image::clip(bytes)?)
-                } else {
-                    None
-                };
-                let raster = clip.as_ref().map(|clip| {
-                    let speed = parameters
-                        .get("Speed")
-                        .and_then(scenic::number)
-                        .unwrap_or(0.5);
-                    clip.raster(&mut state.native, c.time, speed)
-                });
                 let frame = crate::pixel_extension::Frame {
                     protocol: 1,
                     operation,
@@ -2059,9 +2026,8 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                         .audio
                         .get(&(audio_slot.min(u64::from(u16::MAX)) as usize))
                         .map(Into::into),
-                    raster,
                     input_colors,
-                    state: saved.map(|state| &state.value),
+                    state: state.map(|state| &state.value),
                 };
                 c.pixel_budget.draw(runtime, provider, &frame)
             })();
@@ -2603,8 +2569,6 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                 identity: &id,
                 time: c.time,
                 inputs: c.host,
-                resources: c.resources,
-                prior: c.prior,
             };
             if let Err(error) = crate::native::wled::evaluate(
                 &props,

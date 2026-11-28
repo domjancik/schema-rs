@@ -1,9 +1,0 @@
-name: Copy and transpose an eight-pixel bank
-stack:
-  Create.Color.Pixel.WLED:
-    Effect: Copy Segment
-    Source Columns: 2
-    Columns: 4
-    Transpose: true
-    in:
-      - Script.Pixel: {Code: '[(pixel+1)/8,0,0]'}

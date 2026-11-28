@@ -187,8 +187,6 @@ pub fn defaults(key: &str) -> Result<BTreeMap<String, Value>> {
             ("Operation".into(), json!("")),
             ("Columns".into(), json!(0)),
             ("Audio slot".into(), json!(0)),
-            ("Raster input".into(), json!(false)),
-            ("Fixture input".into(), json!(false)),
         ]));
     }
     if key == "Plugin.Input" {

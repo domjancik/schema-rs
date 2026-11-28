@@ -2,7 +2,7 @@
 
 This ledger uses the 216 registered IDs in the [official WLED 16.0.1 release](https://github.com/wled/WLED/releases/tag/v16.0.1), pinned to [29b389df1c1a](https://github.com/wled/WLED/tree/29b389df1c1aaec6ff53aea742d17063b985906c). The numeric IDs and names come from [FX.h](https://github.com/wled/WLED/blob/29b389df1c1aaec6ff53aea742d17063b985906c/wled00/FX.h) and [FX.cpp](https://github.com/wled/WLED/blob/29b389df1c1aaec6ff53aea742d17063b985906c/wled00/FX.cpp). IDs 142 and 169–171 have no registration. Geometry and input notes describe the release inventory.
 
-Schéma implements behavior for 18 IDs and has 198 open. There are zero full firmware parity verifications against this release. The evidence column names the current mode's known checks. A Schéma output check establishes our own semantics. The Wipe comparison uses historical v0.15.1. Prior renderer-only results are in [the development reference](wled-renderer-integration.md). See [the native source guide](wled-effects.md) for authoring and known deviations.
+The built-in source implements behavior for 16 IDs. Image and Copy Segment are deferred. There are zero full firmware parity verifications against this release. The evidence column names the current mode's known checks. A Schéma output check establishes our own semantics. The Wipe comparison uses historical v0.15.1. Prior renderer-only results are in [the development reference](wled-renderer-integration.md). See [the native source guide](wled-effects.md) for authoring and known deviations.
 
 | ID | Upstream effect | Upstream geometry | Native mode and behavior | Current evidence | Input or outstanding dependency |
 | ---: | --- | --- | --- | --- | --- |
@@ -59,7 +59,7 @@ Schéma implements behavior for 18 IDs and has 198 open. There are zero full fir
 | 50 | Two Dots | Strip | Open | — | Native algorithm |
 | 51 | Fairytwinkle | Strip | Open | — | Native algorithm |
 | 52 | Running Dual | Strip | Open | — | Native algorithm |
-| 53 | Image | Strip + matrix | `Image`. GIF frame compositor with blur | Two-frame GIF, bundle and exact Schéma checkpoint replay | GIF resource |
+| 53 | Image | Strip + matrix | Deferred | — | First-class Schéma asset path |
 | 54 | Chase 3 | Strip | Open | — | Native algorithm |
 | 55 | Tri Wipe | Strip | Open | — | Native algorithm |
 | 56 | Tri Fade | Strip | Open | — | Native algorithm |
@@ -83,7 +83,7 @@ Schéma implements behavior for 18 IDs and has 198 open. There are zero full fir
 | 74 | Colortwinkles | Strip | Open | — | Native algorithm |
 | 75 | Lake | Strip | Open | — | Native algorithm |
 | 76 | Meteor | Strip | Open | — | Native algorithm |
-| 77 | Copy Segment | Strip + matrix | `Copy Segment`. Copy child or prior fixture, transpose and color adjustment | Schéma source matrix transpose | Child color bank or fixture |
+| 77 | Copy Segment | Strip + matrix | Deferred | — | Existing Copy Cat covers fixture copying |
 | 78 | Railway | Strip | Open | — | Native algorithm |
 | 79 | Ripple | Strip + matrix | `Ripple`. Expanding ring on the strip | No firmware samples | — |
 | 80 | Twinklefox | Strip | Open | — | Native algorithm |

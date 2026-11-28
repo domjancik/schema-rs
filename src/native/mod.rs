@@ -4,8 +4,6 @@ pub(crate) mod providers;
 pub(crate) mod spatial;
 pub(crate) mod timed;
 pub(crate) mod wled;
-pub(crate) mod wled_image;
-pub(crate) mod wled_segments;
 use crate::model::{Bank, Fixture};
 use serde::Deserialize;
 use serde_json::{json, Value};

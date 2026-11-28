@@ -614,7 +614,7 @@ Six native regressions cover the external probe's unequal-length two-stage sweep
 
 - 3a7abcec30f2 adds Image and Copy Segment to the existing WLED source. Image reads a GIF from the project bundle. Copy Segment reads an ordered child bank or a previous published fixture layer. The pinned [216-ID ledger](../wled-16-coverage.md) records 18 implemented behaviors and 198 open IDs.
 - Verification passed on Windows native, Chrome with the real browser WASM, and the ARMv7 portable build. Production Vercel stays on its existing release. No live project changes or physical lighting output were needed.
-- Suggested lab retest. Load the [eight-pixel copy example](../../examples/wled/native-copy.scnq.yaml) on an output-disabled fixture and confirm that its red samples transpose from two columns into four. For Image, import a portable bundle with a two-color GIF, enter its resource path and verify that playback resumes on the same frame after a checkpoint roundtrip. The [authoring guide](../wled-effects.md) documents both flows.
+- Suggested lab retest. Load the retired eight-pixel copy example on an output-disabled fixture and confirm that its red samples transpose from two columns into four. For Image, import a portable bundle with a two-color GIF, enter its resource path and verify that playback resumes on the same frame after a checkpoint roundtrip. The [authoring guide](../wled-effects.md) documents both flows.
 
 ## Oscillator clocks and WLED masking, 2026-11-28
 
@@ -666,10 +666,4 @@ Six native regressions cover the external probe's unequal-length two-stage sweep
   Puddles responds to host audio level. Puddlepeak needs the selected-bin
   spectrum input and stays outside the preview menu.
 
-- Separate plugin preview 88cbf0971436 has 146 modes. PS Fire 1D matched its
-  sampled strip trace using a supplied palette. The current Schéma browser
-  preview plays a two-frame GIF from a portable bundle, restores the GIF
-  clock and transposes a child color bank with Copy Segment. Native tests also
-  check previous fixture output with unequal strips. The lab can retest
-  package input with a two-color GIF and the existing transpose example on
-  an isolated fixture. No deployment or physical output was activated.
+- Image and Copy Segment are deferred. The experimental GIF and pixel copy modes were removed from both WLED menus. Use the existing Schéma Copy Cat for fixture copying. The earlier resource preview is historical.
