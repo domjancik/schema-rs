@@ -3317,6 +3317,34 @@
       "Axis": "EnumIndex"
     }
   },
+  "Modify.Color.Pixel.MatrixOrder": {
+    "name": "Pixel Matrix Order",
+    "category": "Modify",
+    "domain": "Color",
+    "summary": "Arrange row-major pixels in matrix wiring order.",
+    "description": "Set Columns to the number of pixels across the logical matrix. The input color count determines the number of rows. Choose straight or serpentine wiring along rows or columns, starting at the top left.",
+    "keywords": [
+      "matrix",
+      "panel",
+      "wiring",
+      "serpentine",
+      "pixel"
+    ],
+    "inputs": "Row-major Colors",
+    "output": "Colors in wiring order",
+    "icon": "icons/Modify.Color.RangeSlice.svg",
+    "options": {
+      "Layout": [
+        "Rows",
+        "Serpentine rows",
+        "Columns",
+        "Serpentine columns"
+      ]
+    },
+    "parameter_types": {
+      "Columns": "Int32"
+    }
+  },
   "Modify.Color.RangeSlice": {
     "name": "Color RangeSlice",
     "category": "Modify",

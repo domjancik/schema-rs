@@ -109,6 +109,18 @@ async function testWorker(page) {
         rejected = error.message.includes("Intensity");
       }
       check(rejected && await player.checkpointText() === before, "Invalid edit changed the WLED session");
+
+      const matrixProject = structuredClone((await player.request("/api/state")).project);
+      matrixProject.fixtures = matrixProject.fixtures.slice(0, 1);
+      const panel = matrixProject.fixtures[0];
+      panel.pixel_positions = Array.from({length: 6}, () => panel.position);
+      matrixProject.content = {[panel.id]: [null, null, null]};
+      await command({ type: "replace_project", project: matrixProject });
+      const matrix = "name: Panel wiring\nstack:\n  Modify.Color.Pixel.MatrixOrder:\n    Columns: 3\n    Layout: Serpentine rows\n    in:\n      - Script.Pixel:\n          Code: '[(pixel+1)/255,0,0]'\n";
+      await importScene(panel.id, matrix);
+      const wired = await player.advance(0);
+      const red = wired.snapshot.universes[panel.universe].slice(0, 18).filter((_, index) => index % 3 === 0);
+      check(JSON.stringify(red) === "[1,2,3,6,5,4]", "Matrix row order changed in WASM");
     } finally {
       player.dispose();
     }

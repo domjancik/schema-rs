@@ -8,6 +8,7 @@ pub(crate) fn supported(key: &str) -> bool {
         "Create.Color.Pixel.Segment"
             | "Create.Color.Pixel.Rainbow"
             | "Create.Color.Pixel.Pulse.Manual"
+            | "Modify.Color.Pixel.MatrixOrder"
             | "Modify.Color.RangeSlice"
             | "Modify.Color.Shift"
             | "Modify.Color.Blur"
@@ -45,12 +46,42 @@ pub(crate) fn sample(colors: &[[f64; 4]], position: f64, wrap: bool) -> [f64; 4]
     let t = p.fract();
     std::array::from_fn(|i| colors[a][i] + (colors[b][i] - colors[a][i]) * t)
 }
+fn matrix_order(colors: &[[f64; 4]], columns: usize, layout: usize) -> Option<Vec<[f64; 4]>> {
+    if columns == 0 || colors.len() < columns || !colors.len().is_multiple_of(columns) {
+        return None;
+    }
+    let rows = colors.len() / columns;
+    let column_first = layout >= 2;
+    let serpentine = layout % 2 == 1;
+    let line_length = if column_first { rows } else { columns };
+    Some(
+        (0..colors.len())
+            .map(|wire_index| {
+                let line = wire_index / line_length;
+                let offset = wire_index % line_length;
+                let along = if serpentine && line % 2 == 1 {
+                    line_length - 1 - offset
+                } else {
+                    offset
+                };
+                let (x, y) = if column_first {
+                    (line, along)
+                } else {
+                    (along, line)
+                };
+                colors[y * columns + x]
+            })
+            .collect(),
+    )
+}
+
 pub(crate) fn evaluate(
     key: &str,
     p: &BTreeMap<String, Value>,
     inputs: &[Bank],
     bank: &mut Bank,
     f: &Fixture,
+    diagnostics: &mut Vec<String>,
 ) -> bool {
     let n = |key, default| num(p, key, default);
     let count = count(bank, f);
@@ -179,6 +210,21 @@ pub(crate) fn evaluate(
                 }
             }
             bank.colors = Some(out);
+        }
+        "Modify.Color.Pixel.MatrixOrder" => {
+            if let Some(colors) = bank.colors.as_mut() {
+                let columns = n("Columns", 1.) as usize;
+                let layout = n("Layout", 0.).clamp(0., 3.) as usize;
+                if let Some(mapped) = matrix_order(colors, columns, layout) {
+                    *colors = mapped;
+                } else {
+                    diagnostics.push(format!(
+                        "Matrix Order needs a whole number of rows: {} colors, {columns} columns",
+                        colors.len()
+                    ));
+                    colors.fill([0.; 4]);
+                }
+            }
         }
         "Modify.Color.RangeSlice"
         | "Modify.Color.Shift"

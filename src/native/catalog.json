@@ -1518,6 +1518,31 @@
       ]
     }
   },
+  "Modify.Color.Pixel.MatrixOrder": {
+    "defaults": {
+      "Columns": 1,
+      "Layout": 0
+    },
+    "types": {
+      "Columns": "Int32",
+      "Layout": "EnumIndex"
+    },
+    "options": {
+      "Layout": [
+        "Rows",
+        "Serpentine rows",
+        "Columns",
+        "Serpentine columns"
+      ]
+    },
+    "ranges": {
+      "Columns": [
+        1,
+        512
+      ]
+    },
+    "basis": "first"
+  },
   "Modify.Color.RangeSlice": {
     "defaults": {
       "From": 0.0,
