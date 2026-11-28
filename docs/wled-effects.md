@@ -33,7 +33,7 @@ For Wipe, source-derived reference frames at normalized phases 0, ¼, ½ and ¾ 
 
 ## Effect coverage
 
-The following lists cover all 180 registrations in the pinned firmware, using numeric IDs from the upstream header. Seven reserved gaps (53, 142, 151, 161, 169–171) have no effect registration.
+See the [per-effect matrix](wled-effect-coverage.md) for exact IDs, names, evidence and remaining dependencies. The [renderer integration notes](wled-renderer-integration.md) describe source reuse and matrix wiring. The following groups summarize the same 180 registrations. Seven reserved gaps (53, 142, 151, 161, 169–171) have no effect registration.
 
 | Disposition | WLED IDs | Schéma support |
 | --- | --- | --- |
