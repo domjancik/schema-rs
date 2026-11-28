@@ -38,8 +38,31 @@ pub struct Component {
     pub domain: String,
     #[serde(default)]
     pub defaults: BTreeMap<String, Value>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) effect_modes: BTreeMap<String, EffectMode>,
     pub graph: Value,
 }
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct EffectMode {
+    upstream_id: u16,
+    family: String,
+    summary: String,
+    #[serde(default)]
+    labels: BTreeMap<String, String>,
+    pub(crate) spec: crate::native::Spec,
+}
+
+impl Component {
+    fn profile_defaults(&self, effect: &str) -> Option<BTreeMap<String, Value>> {
+        let mut defaults = self.defaults.clone();
+        let mode = self.effect_modes.get(effect)?;
+        defaults.extend(mode.spec.defaults.clone());
+        defaults.insert("Effect".into(), json!(effect));
+        Some(defaults)
+    }
+}
+
 fn category() -> String {
     "Plugin".into()
 }
@@ -147,7 +170,7 @@ impl Registry {
     pub fn components(&self) -> impl Iterator<Item = &Compiled> {
         self.compiled.values()
     }
-    pub fn defaults(&self, key: &str) -> Option<BTreeMap<String, Value>> {
+    fn definition(&self, key: &str) -> Option<&Component> {
         let (id, name) = key.strip_prefix("Plugin.")?.split_once('.')?;
         self.state
             .packages
@@ -156,7 +179,28 @@ impl Registry {
             .components
             .iter()
             .find(|component| component.name == name)
-            .map(|component| component.defaults.clone())
+    }
+    pub fn defaults(&self, key: &str) -> Option<BTreeMap<String, Value>> {
+        let component = self.definition(key)?;
+        if component.effect_modes.is_empty() {
+            Some(component.defaults.clone())
+        } else {
+            component.profile_defaults(component.defaults.get("Effect")?.as_str()?)
+        }
+    }
+    pub(crate) fn has_effects(&self, key: &str) -> bool {
+        self.definition(key)
+            .is_some_and(|component| !component.effect_modes.is_empty())
+    }
+    pub(crate) fn effect_defaults(
+        &self,
+        key: &str,
+        effect: &str,
+    ) -> Option<BTreeMap<String, Value>> {
+        self.definition(key)?.profile_defaults(effect)
+    }
+    pub(crate) fn effect_spec(&self, key: &str, effect: &str) -> Option<crate::native::Spec> {
+        Some(self.definition(key)?.effect_modes.get(effect)?.spec.clone())
     }
     pub fn load_json(&self, folder: &str, text: &str) -> Result<Self> {
         if !valid_name(folder) || text.len() > 1024 * 1024 {
@@ -206,7 +250,17 @@ impl Registry {
         for p in self.state.packages.values().filter(|p| p.enabled) {
             for c in &p.manifest.components {
                 let key = format!("Plugin.{}.{}", p.manifest.id, c.name);
-                rows.push(json!({"key":key,"name":c.name,"category":c.category,"domain":c.domain,"summary":c.description,"description":c.description,"defaults":c.defaults,"extension":true,"plugin":p.manifest.id,"plugin_version":p.manifest.version,"keywords":[p.manifest.id,c.name,"component","plugin"],"icon":"icons/plugin-component.svg","inputs":"Incoming child channels via Plugin.Input","output":c.domain}));
+                let mut info = json!({"key":key,"name":c.name,"category":c.category,"domain":c.domain,"summary":c.description,"description":c.description,"defaults":c.defaults,"extension":true,"plugin":p.manifest.id,"plugin_version":p.manifest.version,"keywords":[p.manifest.id,c.name,"component","plugin"],"icon":"icons/plugin-component.svg","inputs":"Incoming child channels via Plugin.Input","output":c.domain});
+                if !c.effect_modes.is_empty() {
+                    info["wled_modes"] =
+                        json!(c.effect_modes.iter().map(|(name, mode)| json!({
+                        "name": name, "upstream_id": mode.upstream_id, "family": mode.family,
+                        "summary": mode.summary, "defaults": mode.spec.defaults,
+                        "options": mode.spec.options, "parameter_types": mode.spec.types,
+                        "property_ranges": mode.spec.ranges, "property_labels": mode.labels,
+                    })).collect::<Vec<_>>());
+                }
+                rows.push(info);
             }
         }
         rows
@@ -258,6 +312,35 @@ impl Registry {
                         return Err(format!("Invalid plugin parameter {k}"));
                     }
                 }
+                let key = format!("Plugin.{id}.{}", c.name);
+                if !c.effect_modes.is_empty() {
+                    let initial = c.defaults.get("Effect").and_then(Value::as_str);
+                    let mut upstream_ids = BTreeSet::new();
+                    if c.effect_modes.len() > 256
+                        || !initial.is_some_and(|name| c.effect_modes.contains_key(name))
+                    {
+                        return Err("Invalid plugin effect menu or default mode".into());
+                    }
+                    for (name, mode) in &c.effect_modes {
+                        if name.is_empty()
+                            || name.len() > 80
+                            || name.chars().any(char::is_control)
+                            || mode.family.is_empty()
+                            || mode.family.len() > 80
+                            || mode.summary.is_empty()
+                            || mode.summary.len() > 512
+                            || mode.spec.defaults.len() > 64
+                            || mode.spec.defaults.contains_key("Effect")
+                            || !upstream_ids.insert(mode.upstream_id)
+                        {
+                            return Err("Invalid plugin effect metadata".into());
+                        }
+                        let example = json!({"name": c.name, "stack": {&key: {"Effect":name}}});
+                        crate::scenic::with_plugins(provisional.clone(), || {
+                            crate::scenic::parse(&example.to_string())
+                        })?;
+                    }
+                }
                 let mut graph = c.graph.clone();
                 resolve(&mut graph, &c.defaults)?;
                 let text = serde_json::to_string(&json!({"name":c.name,"stack":graph}))
@@ -274,7 +357,6 @@ impl Registry {
                 }
                 let mut bindings = Bindings::new();
                 bind(&c.graph, &stack.root, &c.defaults, &mut bindings)?;
-                let key = format!("Plugin.{id}.{}", c.name);
                 if compiled
                     .insert(
                         key.clone(),

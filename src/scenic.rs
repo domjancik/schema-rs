@@ -1,6 +1,9 @@
 use crate::model::*;
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, HashSet};
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, HashSet},
+};
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct Behavior {
     #[serde(flatten)]
@@ -198,22 +201,83 @@ pub fn defaults(key: &str) -> Result<BTreeMap<String, Value>> {
         .map(|b| b.defaults.clone())
         .ok_or_else(|| format!("Unsupported behavior: {key}"))
 }
+pub(crate) fn has_effects(key: &str) -> bool {
+    key == crate::native::wled::KEY
+        || (key.starts_with("Plugin.") && active_plugins().has_effects(key))
+}
+
+fn effect_name(node: &Node) -> Result<String> {
+    if let Some(value) = node.properties.get("Effect") {
+        return value
+            .as_str()
+            .map(str::to_owned)
+            .ok_or_else(|| "Effect must be text".into());
+    }
+    defaults(&node.behavior)?
+        .get("Effect")
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+        .ok_or_else(|| "No default effect for this component".into())
+}
+
+fn effect_defaults(key: &str, effect: &str) -> Result<BTreeMap<String, Value>> {
+    if key == crate::native::wled::KEY {
+        crate::native::wled::defaults(effect)
+    } else {
+        active_plugins()
+            .effect_defaults(key, effect)
+            .ok_or_else(|| format!("Unknown effect {effect} for {key}"))
+    }
+}
+
 pub(crate) fn node_defaults(node: &Node) -> Result<BTreeMap<String, Value>> {
-    if node.behavior == crate::native::wled::KEY {
-        crate::native::wled::defaults(crate::native::wled::name(node)?)
+    if has_effects(&node.behavior) {
+        effect_defaults(&node.behavior, &effect_name(node)?)
     } else {
         defaults(&node.behavior)
     }
 }
 
-fn node_spec(node: &Node) -> Result<Option<&'static crate::native::Spec>> {
-    if node.behavior == crate::native::wled::KEY {
-        Ok(Some(crate::native::wled::spec(crate::native::wled::name(
-            node,
-        )?)?))
+fn node_spec(node: &Node) -> Result<Option<Cow<'static, crate::native::Spec>>> {
+    let key = &node.behavior;
+    if key == crate::native::wled::KEY {
+        Ok(Some(Cow::Borrowed(crate::native::wled::spec(
+            &effect_name(node)?,
+        )?)))
+    } else if key.starts_with("Plugin.") && active_plugins().has_effects(key) {
+        active_plugins()
+            .effect_spec(key, &effect_name(node)?)
+            .map(|spec| Some(Cow::Owned(spec)))
+            .ok_or_else(|| "Unknown component effect".into())
     } else {
-        Ok(crate::native::specs().get(&node.behavior))
+        Ok(crate::native::specs().get(key).map(Cow::Borrowed))
     }
+}
+
+pub(crate) fn switch_effect(node: &mut Node, effect: &str) -> Result<()> {
+    if !has_effects(&node.behavior) {
+        return Err("Select a source with an effect menu".into());
+    }
+    let current = effect_name(node)?;
+    let mut values = effect_defaults(&node.behavior, effect)?;
+    if effect == current {
+        return Ok(());
+    }
+    let saved = node.effect_presets.remove(effect).unwrap_or_default();
+    values.extend(saved.properties);
+    let mut properties = std::mem::replace(&mut node.properties, values);
+    properties.remove("Effect");
+    let drivers = std::mem::replace(&mut node.drivers, saved.drivers);
+    let driver_ranges = std::mem::replace(&mut node.driver_ranges, saved.driver_ranges);
+    node.effect_presets.insert(
+        current,
+        EffectPreset {
+            properties,
+            drivers,
+            driver_ranges,
+        },
+    );
+    Ok(())
 }
 
 pub fn new_node(key: &str, id: u64) -> Result<Node> {
@@ -279,19 +343,18 @@ fn parse_node(v: &Value, next: &mut u64, depth: usize, parent: Option<&str>) -> 
         return Ok(node);
     }
     let fields = fields.as_object().ok_or("Block fields must be a map")?;
-    if key == crate::native::wled::KEY {
+    if has_effects(key) {
         if let Some(effect) = fields.get("Effect") {
-            node.properties =
-                crate::native::wled::defaults(effect.as_str().ok_or("WLED Effect must be text")?)?;
+            node.properties = effect_defaults(key, effect.as_str().ok_or("Effect must be text")?)?;
         }
     }
     for (k, v) in fields {
-        if k == "effect presets" && key == crate::native::wled::KEY {
-            let presets = v.as_object().ok_or("WLED effect presets must be a map")?;
+        if k == "effect presets" && has_effects(key) {
+            let presets = v.as_object().ok_or("Effect presets must be a map")?;
             for (mode, values) in presets {
                 let mut profile = values
                     .as_object()
-                    .ok_or("WLED effect preset must be a map")?
+                    .ok_or("Effect preset must be a map")?
                     .clone();
                 profile.insert("Effect".into(), json!(mode));
                 let mut archived = parse_node(&json!({key: profile}), next, depth + 1, None)?;
@@ -299,9 +362,7 @@ fn parse_node(v: &Value, next: &mut u64, depth: usize, parent: Option<&str>) -> 
                     || !archived.effect_presets.is_empty()
                     || archived.bypassed
                 {
-                    return Err(
-                        "WLED effect presets may only hold values and property drivers".into(),
-                    );
+                    return Err("Effect presets may only hold values and property drivers".into());
                 }
                 archived.properties.remove("Effect");
                 node.effect_presets.insert(
@@ -361,16 +422,12 @@ fn parse_node(v: &Value, next: &mut u64, depth: usize, parent: Option<&str>) -> 
                     Some("Sine") => json!(2),
                     _ => v.clone(),
                 }
-            } else if let Some(index) = node_spec(&node)?
-                .and_then(|spec| spec.options.get(k))
-                .and_then(|options| {
-                    v.as_str().and_then(|label| {
-                        options
-                            .iter()
-                            .position(|option| option.eq_ignore_ascii_case(label))
-                    })
+            } else if let Some(index) = node_spec(&node)?.and_then(|spec| {
+                spec.options.get(k)?.iter().position(|option| {
+                    v.as_str()
+                        .is_some_and(|label| option.eq_ignore_ascii_case(label))
                 })
-            {
+            }) {
                 json!(index)
             } else {
                 v.clone()
@@ -431,7 +488,7 @@ pub fn validate(stack: &Stack) -> Result<()> {
                     return Err(format!("{k} must be 0..2"));
                 }
 
-                if let Some(spec) = spec {
+                if let Some(spec) = spec.as_deref() {
                     if let Some([min, max]) = spec.ranges.get(k) {
                         if !(*min..=*max).contains(&parsed) {
                             return Err(format!("{k} must be {min}..{max}"));
@@ -463,6 +520,7 @@ pub fn validate(stack: &Stack) -> Result<()> {
             }
             if k == "Color"
                 || spec
+                    .as_deref()
                     .and_then(|s| s.types.get(k))
                     .is_some_and(|t| t == "Color")
             {
@@ -529,15 +587,15 @@ pub fn validate(stack: &Stack) -> Result<()> {
             }
         }
         if !n.effect_presets.is_empty() {
-            if n.behavior != crate::native::wled::KEY || profile {
-                return Err("Only the WLED source may store effect presets".into());
+            if !has_effects(&n.behavior) || profile {
+                return Err("This component cannot store effect presets".into());
             }
-            let active = crate::native::wled::name(n)?;
+            let active = effect_name(n)?;
             for (mode, saved) in &n.effect_presets {
-                if mode == active || saved.properties.contains_key("Effect") {
+                if mode == &active || saved.properties.contains_key("Effect") {
                     return Err("Invalid inactive WLED preset".into());
                 }
-                let mut archived = new_node(crate::native::wled::KEY, n.id)?;
+                let mut archived = new_node(&n.behavior, n.id)?;
                 archived.properties = saved.properties.clone();
                 archived.properties.insert("Effect".into(), json!(mode));
                 archived.drivers.clone_from(&saved.drivers);
@@ -546,10 +604,8 @@ pub fn validate(stack: &Stack) -> Result<()> {
             }
         }
         for (k, d) in &n.drivers {
-            if n.behavior == crate::native::wled::KEY
-                && matches!(k.as_str(), "Columns" | "Audio slot")
-            {
-                return Err(format!("{k} is a static WLED effect setting"));
+            if has_effects(&n.behavior) && matches!(k.as_str(), "Columns" | "Audio slot") {
+                return Err(format!("{k} is a static effect setting"));
             }
             if !defs.get(k).is_some_and(|v| v.is_number() || v.is_boolean()) {
                 return Err("Drivers currently require numeric or boolean properties".into());

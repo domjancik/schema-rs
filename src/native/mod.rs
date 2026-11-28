@@ -10,7 +10,7 @@ use crate::model::{Bank, Fixture};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
-#[derive(Deserialize)]
+#[derive(Clone, Debug, Deserialize, serde::Serialize, PartialEq)]
 pub(crate) struct Spec {
     #[serde(default)]
     pub basis: String,

@@ -33,25 +33,29 @@ Publish versioned plugin releases with native artifacts, browser WASM, all requi
 
 The generator uses pinned Clang 21.1.4 and an explicit C++ primitive interface. It extracts named effect bodies, preprocesses macros through Clang, and emits Rust from its typed AST. The inventory records all 216 official registrations and their controls. C-only transpilers do not handle the upstream C++ classes, references, templates and member calls directly. The prototype replaces device context with checked host shims and rejects unmatched AST constructs with source locations.
 
-The stage has 14 generated effect modes. Each matched 48 sampled frames in
-the separately built WLED-derived reference, and all 672 frames matched
-across the Rust executable and actual Chrome Worker. Noise 1 and Hiphotic
-used explicit multi-color palettes in their reference traces. Matripix
-has two recorded normalizations replacing device scratch allocation and
-untyped audio pointers. The sampled configurations test the translation
+The stage has 41 generated effect modes and the seven fixed FastLED
+palettes. Each mode matched 48 sampled frames in the WLED-derived
+reference. The same 1,968 frames agreed across native Windows and the Rust module in an actual Chrome Worker. Linux verification is run from the same source with a separate native build. Noise 1 and Hiphotic used explicit multi-color palettes. Random wipes and color cycles used a known per-effect seed after reference palette setup. The 2D samples exercised persistent pixel trails and blur. Matripix and Pixelwave
+use recorded normalizations for scratch allocation or audio pointers. The sampled configurations test the translation
 pipeline. They leave wider firmware settings and edge cases unverified.
 
-The integrated Schéma prototype supported a generated Blink component, an
-Intensity driver, Dim composition, host-owned checkpoint replay and a
-diagnostic with transparent output after runner removal. The native Windows
-debug engine rendered 24 strips of 96 pixels over 80 frames with p50 7.02 ms
-and p95 7.86 ms, with no dropped frame diagnostics in that run. CPU use
-across those frames was about 516 ms for the host and 78 ms for the Rust
-runner. The standalone pipelined runner was much faster than this ordered
-graph path. These are local measurements for a light effect and do not
-represent the cost of the particle families or a target-device guarantee.
+The generated manifest provides one effect component with typed
+controls. An actual Chrome Studio test switched between Solid and
+Noise 1 and checked the dynamic controls. Blink was evaluated with an
+Intensity driver, Dim composition, checkpoint replay and transparent
+output with a diagnostic when the runtime was absent. Native loading
+and removal also passed through the hosted Components endpoints on
+loopback.
 
-The remaining 202 source-derived effects stay open. An automated lowering
+The optimized native Windows engine rendered 24 strips of 96 pixels
+for 80 frames with p50 1.99 ms, p95 2.59 ms and zero drop diagnostics
+in that run. The host and runner consumed approximately 141 ms and
+16 ms of CPU respectively. Debug builds under concurrent compilation
+dropped frames against the bounded deadline. These measurements cover
+a light effect with one call per bank. Particle workloads and slower
+target hardware still need measurement.
+
+The remaining 175 source-derived effects stay open. An automated lowering
 probe records unsupported dependencies per ID. Typical uncovered constructs
 include pointer scratch, analyzed audio, typed 1D/2D particles and
-shared firmware color primitives. Clock-driven effects receive explicit engine time and elapsed-step input. Progressive variants need an accumulated phase or simulation state per node. The frame interface can add typed per-pixel fields for color mixing and local sampling where an algorithm supports them. Clock, particle budget and shared feedback usually belong to the segment. The current output mask composes outside the plugin and does not alter those global internals.
+shared firmware color primitives. Clock-driven effects receive explicit engine time and elapsed-step input. Progressive variants need an accumulated phase or simulation state per node. The current output mask composes outside the plugin. New internal per-pixel field behavior is reserved for the separate simulation review.

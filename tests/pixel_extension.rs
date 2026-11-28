@@ -121,15 +121,21 @@ fn installed_generated_rust_runner_renders_and_restores_through_the_engine() {
         return;
     };
     let path = PathBuf::from(path);
-    let registry = Arc::new(Registry::default().load_json("wled", &json!({
-        "api_version":1, "id":"wled", "version":"0.0.1",
-        "components":[{
-            "name":"WLED", "description":"WLED renderer prototype", "domain":"Color",
-            "defaults":{"Speed":253.0/255.0,"Intensity":1.0,"Color":"#ff0000","Background":"#0000ff"},
-            "graph":{"Plugin.Pixel":{"Operation":"Blink"}}
-        }]
-    }).to_string()).unwrap());
-    let scene = "name: WLED guest with a driver\nstack:\n  Modify.Color.Dim:\n    Value: 0.5\n    in:\n      - Plugin.wled.WLED:\n          Intensity:\n            Create.Value.Constant: {Value: 0.0}\n";
+    let manifest =
+        std::env::var("SCHEMA_TEST_WLED_MANIFEST").expect("Generated WLED plugin.json path");
+    let registry = Arc::new(
+        Registry::default()
+            .load_json("wled", &std::fs::read_to_string(manifest).unwrap())
+            .unwrap(),
+    );
+    assert!(
+        registry.catalog()[0]["wled_modes"]
+            .as_array()
+            .unwrap()
+            .len()
+            >= 14
+    );
+    let scene = "name: WLED guest with a driver\nstack:\n  Modify.Color.Dim:\n    Value: 0.5\n    in:\n      - Plugin.wled.WLED:\n          Effect: Blink\n          Speed: 0.9803921568627451\n          Color: '#ff0000'\n          Background: '#0000ff'\n          Intensity:\n            Create.Value.Constant: {Value: 0.0}\n";
     let stack = scenic::with_plugins(registry.clone(), || scenic::parse(scene)).unwrap();
     let mut project = Project::demo();
     let mut fixture = project.fixtures[0].clone();
@@ -167,8 +173,8 @@ fn installed_generated_rust_runner_renders_and_restores_through_the_engine() {
     let checkpoint = serde_json::to_vec(&engine.checkpoint()).unwrap();
     let mut restored = Engine::from_session(session::decode(&checkpoint).unwrap()).unwrap();
     restored.set_pixel_runtime(Some(runtime.clone()));
-    engine.tick(0.046);
-    restored.tick(0.046);
+    engine.tick(0.115);
+    restored.tick(0.115);
     assert_eq!(&restored.snapshot().universes[&0][..3], &[128, 0, 0]);
     assert_eq!(engine.snapshot().universes, restored.snapshot().universes);
     let mut compute = Vec::new();
@@ -221,4 +227,59 @@ fn cpu_ticks(ids: [u32; 2]) -> Option<[u64; 2]> {
         .collect::<Result<_, _>>()
         .ok()?;
     values.try_into().ok()
+}
+
+#[test]
+fn plugin_effect_profiles_keep_typed_controls_and_archived_drivers() {
+    use schema_rs::engine::Command;
+    let profiles = json!({
+        "Shaded":{"upstream_id":10,"family":"Pattern","summary":"Driven gain",
+            "spec":{"defaults":{"Gain":1.0},"types":{"Gain":"Float32"},"options":{},"ranges":{"Gain":[0.0,1.0]}}},
+        "Plain":{"upstream_id":11,"family":"Light","summary":"Plain rendering",
+            "spec":{"defaults":{"Color":"#ffffff"},"types":{"Color":"Color"},"options":{}}}
+    });
+    let plugins = Arc::new(
+        Registry::default()
+            .load_json(
+                "sample",
+                &json!({
+                    "api_version":1,"id":"sample","version":"1",
+                    "components":[{"name":"Effect","description":"Two modes","domain":"Color",
+                        "defaults":{"Effect":"Shaded"},"effect_modes":profiles,
+                        "graph":{"Plugin.Pixel":{"Operation":"$Effect"}}}]
+                })
+                .to_string(),
+            )
+            .unwrap(),
+    );
+    assert_eq!(
+        plugins.catalog()[0]["wled_modes"].as_array().unwrap().len(),
+        2
+    );
+    let mut engine = Engine::new_with_plugins(project(plugins.clone()), plugins.clone()).unwrap();
+    let effect = |mode: &str| Command::SetWledEffect {
+        fixture: "fixture-1".into(),
+        layer: 0,
+        node: 2,
+        effect: mode.into(),
+    };
+    engine.apply(effect("Plain")).unwrap();
+    let root = &engine.project().content["fixture-1"][0]
+        .as_ref()
+        .unwrap()
+        .root
+        .children[0];
+    assert!(!root.properties.contains_key("Gain"));
+    assert!(root.drivers.is_empty());
+    assert!(root.effect_presets["Shaded"].drivers.contains_key("Gain"));
+    let yaml = scenic::encode(engine.project().content["fixture-1"][0].as_ref().unwrap()).unwrap();
+    scenic::with_plugins(plugins, || scenic::parse(&yaml)).unwrap();
+    engine.apply(effect("Shaded")).unwrap();
+    let root = &engine.project().content["fixture-1"][0]
+        .as_ref()
+        .unwrap()
+        .root
+        .children[0];
+    assert!(root.drivers.contains_key("Gain"));
+    assert!(engine.apply(effect("Unsupported")).is_err());
 }

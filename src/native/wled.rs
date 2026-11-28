@@ -1,7 +1,7 @@
 use super::{num, pixels, rgb, text, timed::State, Spec};
 use crate::{
     inputs::Inputs,
-    model::{Bank, EffectPreset, Fixture, Node, Result, Snapshot},
+    model::{Bank, Fixture, Node, Result, Snapshot},
     scenic,
 };
 use serde_json::{json, Map, Value};
@@ -70,32 +70,6 @@ pub(crate) fn catalog_info(info: &mut Map<String, Value>) {
             }))
             .collect::<Vec<_>>()),
     );
-}
-
-pub(crate) fn switch(node: &mut Node, effect: &str) -> Result<()> {
-    if node.behavior != KEY {
-        return Err("Select a WLED source to change its effect".into());
-    }
-    let current = name(node)?.to_owned();
-    let mut values = defaults(effect)?;
-    if effect == current {
-        return Ok(());
-    }
-    let saved = node.effect_presets.remove(effect).unwrap_or_default();
-    values.extend(saved.properties);
-    let mut properties = std::mem::replace(&mut node.properties, values);
-    properties.remove("Effect");
-    let drivers = std::mem::replace(&mut node.drivers, saved.drivers);
-    let driver_ranges = std::mem::replace(&mut node.driver_ranges, saved.driver_ranges);
-    node.effect_presets.insert(
-        current,
-        EffectPreset {
-            properties,
-            drivers,
-            driver_ranges,
-        },
-    );
-    Ok(())
 }
 
 // Integrate the previous rate at an authored or driven speed change.

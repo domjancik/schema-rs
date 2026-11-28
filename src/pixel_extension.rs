@@ -20,6 +20,7 @@ pub struct Frame<'a> {
     pub height: usize,
     pub time: f64,
     pub delta: f64,
+    pub seed: u32,
     pub parameters: &'a BTreeMap<String, Value>,
     pub audio: Option<AudioFrame<'a>>,
     pub input_colors: &'a [[f64; 4]],

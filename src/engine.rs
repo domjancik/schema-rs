@@ -1537,7 +1537,7 @@ fn edit(p: &mut Project, c: Command, depth: usize) -> Result<()> {
             value,
         } => {
             let n = target(p, &fixture, layer, node)?;
-            if n.behavior == crate::native::wled::KEY && key == "Effect" {
+            if scenic::has_effects(&n.behavior) && key == "Effect" {
                 return Err("Use SetWledEffect to switch WLED profiles".into());
             }
             if !scenic::node_defaults(n)?.contains_key(&key) {
@@ -1551,7 +1551,7 @@ fn edit(p: &mut Project, c: Command, depth: usize) -> Result<()> {
             node,
             effect,
         } => {
-            crate::native::wled::switch(target(p, &fixture, layer, node)?, &effect)?;
+            scenic::switch_effect(target(p, &fixture, layer, node)?, &effect)?;
         }
         Command::SetDriverRange {
             fixture,
@@ -1969,8 +1969,16 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
             let count = crate::native::pixels::count(&bank, c.fixture);
             let provider = c.pixel_providers.last().map(String::as_str).unwrap_or("");
             let operation = props.get("Operation").and_then(Value::as_str).unwrap_or("");
-            let columns = props.get("Columns").and_then(Value::as_u64).unwrap_or(0);
-            let audio_slot = props.get("Audio slot").and_then(Value::as_u64).unwrap_or(0);
+            let setting = |name| {
+                c.parameters
+                    .last()
+                    .and_then(|parameters| parameters.get(name))
+                    .or_else(|| props.get(name))
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0)
+            };
+            let columns = setting("Columns");
+            let audio_slot = setting("Audio slot");
             let delta = state.native.delta(c.time).min(0.25);
             let output = (|| {
                 let parameters = c
@@ -2012,6 +2020,9 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                     height,
                     time: c.time,
                     delta,
+                    seed: id.bytes().fold(0x811c9dc5_u32, |hash, byte| {
+                        (hash ^ u32::from(byte)).wrapping_mul(0x01000193)
+                    }),
                     parameters,
                     audio: c
                         .host

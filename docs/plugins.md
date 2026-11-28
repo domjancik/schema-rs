@@ -99,6 +99,14 @@ these options. Project bundles cannot select an executable or a module URL.
 Native deadlines are enforced by the pipe transport. Browser modules run
 synchronously inside their Worker and are limited to approved artifacts.
 
-The prototype uses an operator-installed Rust WLED runner in end-to-end
-tests. It is not an installed WLED catalog in the standard Studio app.
-See the [separate WLED release design](wled-distribution-proposal.md).
+A component can supply `effect_modes`. Each mode declares its stable ID,
+family, summary, labels, and typed defaults, ranges and enum options.
+The component's base defaults name its initial `Effect`. The inspector
+uses the active profile. A single revision-checked command switches
+profiles and archives the outgoing controls and driver ranges. A pure
+graph can bind `Plugin.Pixel.Operation` to `$Effect`.
+
+An operator-installed Rust WLED runner exercises this route end to end.
+In browser Studio, trusted site bootstrap code can set
+`window.SchemaPixelExtensions` before the engine client starts. See the
+[separate WLED release design and coverage](wled-distribution-proposal.md).

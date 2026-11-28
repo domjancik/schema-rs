@@ -147,7 +147,7 @@ function wledInspector(box,node,info){
   select.onchange=()=>{apply.disabled=!select.value||select.value===active;};
   apply.onclick=()=>command({type:'set_wled_effect',fixture:ui.fixture,layer:ui.layer,node:node.id,effect:select.value},ui.data.snapshot.revision);
   label.append(select);
-  control.append(el('legend','Native WLED'),search,label,apply);
+  control.append(el('legend',info.plugin?'Plugin effect':'Native WLED'),search,label,apply);
   box.append(control);
   fill();
   box.append(el('p',mode.summary,'block-description'));
