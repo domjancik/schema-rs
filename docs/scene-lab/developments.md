@@ -627,3 +627,16 @@ Six native regressions cover the external probe's unequal-length two-stage sweep
 - d116211b6907 hosts an explicitly configured native pixel subprocess or a browser Worker module. The engine supplies normal banks and keeps portable per-node state. f92a9a92924a adds generated typed effect profiles, effect selection and archived drivers.
 - The standard Schéma WLED block retains its 18 native modes. The separately built local plugin exercises 41 direct ports through one installed effect menu. Native and browser loading, Dim composition, driver evaluation, checkpoint restore and missing-runtime behavior were verified. See the [release design](../wled-distribution-proposal.md).
 - Suggested retest. In an isolated output-disabled engine, verify that the existing WLED spatial-mask example and Oscillator clocks behave as before. If testing the local executable plugin, use the installation steps in the plugin README and switch between generated effects with different controls. Production Vercel and physical lighting remain unchanged.
+
+## Separate WLED plugin preview
+
+- The local plugin build `6076e72c3cbd` includes 75 generated Rust modes.
+  Windows, Linux and the Chrome Worker matched 3,600 sampled reference frames.
+  The generated manifest adds Orange & Teal, Tiamat and April Night.
+- Existing Schéma Chrome Studio and native engine tests passed against this
+  preview's effect controls, composable banks, restoration and removal paths.
+  To exercise the new palette options on an installed preview, select Noise 1
+  and switch among the three gradients. Keep output disabled.
+- The 75-mode build is a separate local package. Browser deployment and
+  physical activation remain pending. Spatial simulation research remains
+  outside the engine.

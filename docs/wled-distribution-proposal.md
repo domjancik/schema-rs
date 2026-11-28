@@ -33,11 +33,22 @@ Publish versioned plugin releases with native artifacts, browser WASM, all requi
 
 The generator uses pinned Clang 21.1.4 and an explicit C++ primitive interface. It extracts named effect bodies, preprocesses macros through Clang, and emits Rust from its typed AST. The inventory records all 216 official registrations and their controls. C-only transpilers do not handle the upstream C++ classes, references, templates and member calls directly. The prototype replaces device context with checked host shims and rejects unmatched AST constructs with source locations.
 
-The stage has 41 generated effect modes and the seven fixed FastLED
-palettes. Each mode matched 48 sampled frames in the WLED-derived
-reference. The same 1,968 frames agreed across native Windows and the Rust module in an actual Chrome Worker. Linux verification is run from the same source with a separate native build. Noise 1 and Hiphotic used explicit multi-color palettes. Random wipes and color cycles used a known per-effect seed after reference palette setup. The 2D samples exercised persistent pixel trails and blur. Matripix and Pixelwave
-use recorded normalizations for scratch allocation or audio pointers. The sampled configurations test the translation
-pipeline. They leave wider firmware settings and edge cases unverified.
+The separate prototype at `6076e72c3cbd` has 75 generated effect modes,
+seven fixed FastLED palettes and three WLED-authored gradients. It matched
+3,600 sampled frames against the WLED-derived development reference. The same
+frames matched across native Windows, native Linux and the Rust module in a
+Chrome Worker. Matrix and audio tests exercised persistent trails, blur,
+spectrum and pitch. A seeded reference build aligns narrow-range random draws
+with the pinned firmware's range arithmetic. The samples leave wider firmware
+settings and hardware behavior unverified.
+
+The palette inventory accounts for all 59 upstream gradients. The [cpt-city
+archive's distribution terms](https://phillips.shef.ac.uk/pub/cpt-city/notes/copyright)
+require author-by-author review. For example, its [C3G package](https://phillips.shef.ac.uk/pub/cpt-city/pkg)
+credits David Gowers for the default Fire gradient. The author record grants
+free use. An additional distribution grant would be needed to ship it under
+the archive's stated terms. The prototype leaves this asset out. The written
+audit also records 15 candidate gradients with CC BY 3.0 terms.
 
 The generated manifest provides one effect component with typed
 controls. An actual Chrome Studio test switched between Solid and
@@ -53,9 +64,10 @@ in that run. The host and runner consumed approximately 141 ms and
 16 ms of CPU respectively. Debug builds under concurrent compilation
 dropped frames against the bounded deadline. These measurements cover
 a light effect with one call per bank. Particle workloads and slower
-target hardware still need measurement.
+target hardware still need measurement. A retest with the 75-mode preview build ran
+the same fixture count at p95 3.02–3.16 ms per scene frame across two runs with zero drop diagnostics.
 
-The remaining 175 source-derived effects stay open. An automated lowering
+The remaining 141 registered effects stay open. An automated lowering
 probe records unsupported dependencies per ID. Typical uncovered constructs
 include pointer scratch, analyzed audio, typed 1D/2D particles and
 shared firmware color primitives. Clock-driven effects receive explicit engine time and elapsed-step input. Progressive variants need an accumulated phase or simulation state per node. The current output mask composes outside the plugin. New internal per-pixel field behavior is reserved for the separate simulation review.
