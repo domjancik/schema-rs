@@ -1,5 +1,6 @@
 import init,{BrowserEngine} from './wasm/schema_web.js';
 import {openStorage} from './browser-storage.mjs';
+import {pixelExtensionBridge} from './pixel-extension.mjs';
 let engine,storage,sessionId,latest,timer,persistenceError='',saving=Promise.resolve(),initialized=false,subscribed=false,manual=false,persistedSession=null,persistedNeedsBackup=false;
 const capabilities={execution:'browser-worker',network_output:false,usb_output:false,filesystem:false,scene_editing:true,session_serialization:true};
 function capture(){latest=JSON.parse(engine.request('/api/state/compact','null'));latest.snapshot.output_status='Browser preview · no physical outputs';return latest;}
@@ -16,6 +17,7 @@ async function start(options){
   if(initialized)throw Error('Worker already owns an engine');
   for(const key of ['fps','publishHz'])if(options[key]!==undefined&&(!Number.isFinite(options[key])||options[key]<1||options[key]>120))throw Error('Frame rates must be between 1 and 120 Hz');
   await init();
+  globalThis.schemaPixelExtensionRender = await pixelExtensionBridge(options.pixelExtensions);
   engine=new BrowserEngine(options.project?JSON.stringify(options.project):undefined);
   if(options.persist!==false){
     storage=await openStorage(JSON.parse(engine.request('/api/storage/versions','null')));sessionId=id(options.sessionId);

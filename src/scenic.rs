@@ -179,6 +179,13 @@ pub fn with_plugins<T>(
     f()
 }
 pub fn defaults(key: &str) -> Result<BTreeMap<String, Value>> {
+    if key == crate::pixel_extension::KEY {
+        return Ok(BTreeMap::from([
+            ("Operation".into(), json!("")),
+            ("Columns".into(), json!(0)),
+            ("Audio slot".into(), json!(0)),
+        ]));
+    }
     if key == "Plugin.Input" {
         return Ok(BTreeMap::new());
     }

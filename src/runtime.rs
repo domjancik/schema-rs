@@ -50,6 +50,12 @@ impl EngineSession {
             logs: std::sync::Mutex::new(crate::logs::Journal::new()),
         })
     }
+    pub fn set_pixel_runtime(
+        &mut self,
+        runner: Option<std::sync::Arc<dyn crate::pixel_extension::Runtime>>,
+    ) {
+        self.engine.set_pixel_runtime(runner);
+    }
     pub fn publication(&self) -> Published {
         let mut frame = Published::capture(&self.engine);
         frame

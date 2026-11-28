@@ -176,10 +176,18 @@ pub(crate) struct NodeState {
     motion: crate::motion::MotionState,
     #[serde(default)]
     native: crate::native::timed::State,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    external_pixels: Option<crate::pixel_extension::State>,
 }
 impl NodeState {
     pub(crate) fn validate_for(&self, node: &Node, time: f64) -> Result<()> {
         self.native.validate(time)?;
+        if let Some(state) = &self.external_pixels {
+            if node.behavior != crate::pixel_extension::KEY {
+                return Err("Pixel extension state belongs to a different node type".into());
+            }
+            state.validate()?;
+        }
         self.held.validate_payload()?;
         let defs = scenic::node_defaults(node)?;
         if !self.accumulator.is_finite() || !self.motion.valid(time) {
@@ -265,6 +273,7 @@ pub struct Engine {
     inspection_frame: crate::inspection::Frame,
     checkpoints: BTreeMap<String, Arc<Project>>,
     resources: Arc<BTreeMap<String, Vec<u8>>>,
+    pixel_runtime: Option<Arc<dyn crate::pixel_extension::Runtime>>,
     nodes: HashMap<String, NodeState>,
     scripts: HashMap<String, rhai::AST>,
     script_engine: rhai::Engine,
@@ -309,6 +318,7 @@ impl Engine {
             inspection_frame: crate::inspection::Frame::default(),
             checkpoints: BTreeMap::new(),
             resources: Arc::new(BTreeMap::new()),
+            pixel_runtime: None,
             nodes: HashMap::new(),
             scripts,
             script_engine,
@@ -602,8 +612,12 @@ impl Engine {
         prepared.engine.frame = self.frame;
         prepared.engine.paused = self.paused;
         prepared.engine.blackout = self.blackout;
+        prepared.engine.pixel_runtime = self.pixel_runtime.clone();
         *self = prepared.engine;
         Ok(self.revision)
+    }
+    pub fn set_pixel_runtime(&mut self, runtime: Option<Arc<dyn crate::pixel_extension::Runtime>>) {
+        self.pixel_runtime = runtime;
     }
     pub fn resources(&self) -> Arc<BTreeMap<String, Vec<u8>>> {
         self.resources.clone()
@@ -1109,6 +1123,7 @@ impl Engine {
         };
         // Match the native live-object ordering: earlier fixtures publish this tick;
         // later fixtures retain their previous evaluated Position, with setup fallback.
+        let mut pixel_budget = crate::pixel_extension::Budget::default();
         let mut live_positions: BTreeMap<String, [f64; 3]> = self
             .project
             .fixtures
@@ -1148,6 +1163,9 @@ impl Engine {
                         frame: self.frame,
                         prior: &self.last,
                         resources: &self.resources,
+                        pixel_runtime: self.pixel_runtime.as_deref(),
+                        pixel_budget: &mut pixel_budget,
+                        pixel_providers: Vec::new(),
                         index,
                         layer,
                         lighting,
@@ -1294,6 +1312,9 @@ impl Engine {
                         frame: self.frame,
                         prior: &self.last,
                         resources: &self.resources,
+                        pixel_runtime: self.pixel_runtime.as_deref(),
+                        pixel_budget: &mut pixel_budget,
+                        pixel_providers: Vec::new(),
                         index: 0,
                         layer,
                         lighting,
@@ -1806,6 +1827,9 @@ struct Context<'a> {
     frame: u64,
     prior: &'a Snapshot,
     resources: &'a BTreeMap<String, Vec<u8>>,
+    pixel_runtime: Option<&'a dyn crate::pixel_extension::Runtime>,
+    pixel_budget: &'a mut crate::pixel_extension::Budget,
+    pixel_providers: Vec<String>,
     fixture: &'a Fixture,
     index: usize,
     layer: usize,
@@ -1941,6 +1965,79 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
     let num = |key: &str, default: f64| props.get(key).and_then(scenic::number).unwrap_or(default);
     let value = bank.value.unwrap_or(0.);
     match n.behavior.as_str() {
+        crate::pixel_extension::KEY => {
+            let count = crate::native::pixels::count(&bank, c.fixture);
+            let provider = c.pixel_providers.last().map(String::as_str).unwrap_or("");
+            let operation = props.get("Operation").and_then(Value::as_str).unwrap_or("");
+            let columns = props.get("Columns").and_then(Value::as_u64).unwrap_or(0);
+            let audio_slot = props.get("Audio slot").and_then(Value::as_u64).unwrap_or(0);
+            let delta = state.native.delta(c.time).min(0.25);
+            let output = (|| {
+                let parameters = c
+                    .parameters
+                    .last()
+                    .ok_or("Pixel extension requires an installed component")?;
+                let runtime = c
+                    .pixel_runtime
+                    .ok_or("Pixel extension runtime unavailable")?;
+                let width = if columns == 0 {
+                    count
+                } else {
+                    columns.min(513) as usize
+                };
+                if width > count
+                    || !count.is_multiple_of(width)
+                    || operation.is_empty()
+                    || operation.len() > 80
+                {
+                    return Err("Invalid pixel extension geometry or operation".into());
+                }
+                let height = count / width;
+                let state = state.external_pixels.as_ref().filter(|state| {
+                    state.operation == operation && state.width == width && state.height == height
+                });
+                let input_colors = inputs
+                    .iter()
+                    .find_map(|bank| bank.colors.as_deref())
+                    .or_else(|| {
+                        c.plugin_inputs
+                            .last()
+                            .and_then(|bank| bank.colors.as_deref())
+                    })
+                    .unwrap_or(&[]);
+                let frame = crate::pixel_extension::Frame {
+                    protocol: 1,
+                    operation,
+                    width,
+                    height,
+                    time: c.time,
+                    delta,
+                    parameters,
+                    audio: c
+                        .host
+                        .audio
+                        .get(&(audio_slot.min(u64::from(u16::MAX)) as usize))
+                        .map(Into::into),
+                    input_colors,
+                    state: state.map(|state| &state.value),
+                };
+                c.pixel_budget.draw(runtime, provider, &frame)
+            })();
+            match output {
+                Ok((mut colors, saved)) => {
+                    if c.fixture.pixel_reverse {
+                        colors.reverse();
+                    }
+                    state.external_pixels = saved;
+                    bank.colors = Some(colors);
+                }
+                Err(error) => {
+                    c.diagnostics
+                        .push(format!("{}: {provider}: {error}", c.fixture.name));
+                    bank.colors = Some(vec![[0.; 4]; count]);
+                }
+            }
+        }
         "Plugin.Input" => {
             bank = c.plugin_inputs.last().cloned().unwrap_or_else(|| {
                 c.diagnostics
@@ -2492,10 +2589,17 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                 let prefix = std::mem::replace(&mut c.prefix, next_prefix);
                 c.parameters.push(props.clone());
                 c.plugin_inputs.push(bank);
+                let provider = component
+                    .key
+                    .split('.')
+                    .nth(1)
+                    .expect("compiled plugin key");
+                c.pixel_providers.push(provider.to_owned());
                 c.bindings.push(component.bindings.clone());
                 bank = evaluate(&component.root, c);
                 c.bindings.pop();
                 c.plugin_inputs.pop();
+                c.pixel_providers.pop();
                 c.parameters.pop();
                 c.prefix = prefix;
             }

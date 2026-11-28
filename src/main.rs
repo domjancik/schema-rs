@@ -119,6 +119,17 @@ async fn run() -> Result<(), String> {
                 }
                 engine
             };
+            if let Some(index) = args.iter().position(|arg| arg == "--pixel-runner") {
+                let (provider, path) = args
+                    .get(index + 1)
+                    .and_then(|arg| arg.split_once('='))
+                    .ok_or("--pixel-runner requires PROVIDER=ABSOLUTE_EXECUTABLE_PATH")?;
+                let runner = schema_rs::pixel_extension::native::Runner::start(
+                    provider,
+                    std::path::Path::new(path),
+                )?;
+                engine.set_pixel_runtime(Some(std::sync::Arc::new(runner)));
+            }
             if configured_plugins.state.generation > engine.plugins().state.generation {
                 let update = schema_rs::engine::Engine::prepare_plugin_update(
                     engine.checkpoint(),
@@ -336,7 +347,7 @@ async fn run() -> Result<(), String> {
             Ok(())
         }
         _ => {
-            println!("schema-rs desktop [--project DIR] [--bind 127.0.0.1:PORT] [--no-open]\nschema-rs serve [--project DIR] [--bind IP:PORT] [--artnet IP:PORT] [--resume-session FILE | --fresh-session]\nschema-rs tui [--server HOST:PORT]\nschema-rs plugins list|load FOLDER|reload ID|unload ID|watch on|off [--server HOST:PORT]\nschema-rs init [--project DIR]\nschema-rs validate FILE\nschema-rs capture\nLAN API authentication: SCHEMA_TOKEN environment variable");
+            println!("schema-rs desktop [--project DIR] [--bind 127.0.0.1:PORT] [--no-open]\nschema-rs serve [--project DIR] [--bind IP:PORT] [--artnet IP:PORT] [--resume-session FILE | --fresh-session] [--pixel-runner PROVIDER=ABSOLUTE_EXECUTABLE_PATH]\nschema-rs tui [--server HOST:PORT]\nschema-rs plugins list|load FOLDER|reload ID|unload ID|watch on|off [--server HOST:PORT]\nschema-rs init [--project DIR]\nschema-rs validate FILE\nschema-rs capture\nLAN API authentication: SCHEMA_TOKEN environment variable");
             Ok(())
         }
     }

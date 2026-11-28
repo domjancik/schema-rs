@@ -2,6 +2,32 @@
 use schema_rs::{engine::Command, model::Project, runtime::EngineSession};
 use serde_json::{json, Value};
 use wasm_bindgen::prelude::*;
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(catch, js_namespace = globalThis, js_name = schemaPixelExtensionRender)]
+    fn draw_extension(provider: &str, request: &str) -> Result<String, JsValue>;
+}
+
+struct PixelExtensions;
+impl schema_rs::pixel_extension::Runtime for PixelExtensions {
+    fn draw(
+        &self,
+        provider: &str,
+        frame: &schema_rs::pixel_extension::Frame<'_>,
+        _deadline: std::time::Duration,
+    ) -> Result<schema_rs::pixel_extension::Reply, String> {
+        let request = schema_rs::pixel_extension::encode(frame)?;
+        let request = std::str::from_utf8(&request).map_err(|_| "Invalid pixel extension UTF-8")?;
+        let reply = draw_extension(provider, request)
+            .map_err(|_| "Pixel extension runtime unavailable or failed")?;
+        schema_rs::pixel_extension::decode(reply.as_bytes())
+    }
+}
+
+fn attach_extensions(session: &mut EngineSession) {
+    session.set_pixel_runtime(Some(std::sync::Arc::new(PixelExtensions)));
+}
 #[wasm_bindgen]
 pub struct BrowserEngine {
     session: EngineSession,
@@ -18,13 +44,14 @@ impl BrowserEngine {
             None => Project::demo(),
         };
         project.output.enabled = false;
-        Ok(Self {
-            session: EngineSession::new(project).map_err(error)?,
-        })
+        let mut session = EngineSession::new(project).map_err(error)?;
+        attach_extensions(&mut session);
+        Ok(Self { session })
     }
     pub fn restore(&mut self, checkpoint: &str) -> Result<String, JsValue> {
-        let (session, report) =
+        let (mut session, report) =
             EngineSession::decode_session_with_report(checkpoint.as_bytes()).map_err(error)?;
+        attach_extensions(&mut session);
         let report = serde_json::to_string(&report).map_err(error)?;
         self.session = session;
         Ok(report)

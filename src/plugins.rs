@@ -313,7 +313,12 @@ impl Registry {
                 active: bool,
             ) -> Result<usize> {
                 let mut size = 1;
-                if n.behavior.starts_with("Plugin.") && n.behavior != "Plugin.Input" {
+                if n.behavior.starts_with("Plugin.")
+                    && !matches!(
+                        n.behavior.as_str(),
+                        "Plugin.Input" | crate::pixel_extension::KEY
+                    )
+                {
                     let dependency = r
                         .component(&n.behavior)
                         .ok_or("Missing plugin component dependency")?;

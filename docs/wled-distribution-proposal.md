@@ -33,8 +33,25 @@ Publish versioned plugin releases with native artifacts, browser WASM, all requi
 
 The generator uses pinned Clang 21.1.4 and an explicit C++ primitive interface. It extracts named effect bodies, preprocesses macros through Clang, and emits Rust from its typed AST. The inventory records all 216 official registrations and their controls. C-only transpilers do not handle the upstream C++ classes, references, templates and member calls directly. The prototype replaces device context with checked host shims and rejects unmatched AST constructs with source locations.
 
-The five translated modes are Solid, Blink, Percent, Matripix and Hiphotic. There are six generated Rust functions including Blink's helper. Matripix has two explicit mechanical normalizations for typed frame scratch and injected audio. The same Rust builds for a native runner and a separate browser WASM module. Initial tests compared 240 native and browser frames exactly. All five sampled configurations also matched 48 frames apiece in the standalone development reference. Hiphotic's reference sample used a single primary color. Its multicolor matrix output was checked across native and browser only. These samples establish the translation pipeline for those inputs.
+The stage has 14 generated effect modes. Each matched 48 sampled frames in
+the separately built WLED-derived reference, and all 672 frames matched
+across the Rust executable and actual Chrome Worker. Noise 1 and Hiphotic
+used explicit multi-color palettes in their reference traces. Matripix
+has two recorded normalizations replacing device scratch allocation and
+untyped audio pointers. The sampled configurations test the translation
+pipeline. They leave wider firmware settings and edge cases unverified.
 
-The prototype's Windows pipe benchmark rendered 24 × 96-pixel fixture banks for 80 frames with median 0.32 ms and p95 0.44 ms using pipelined requests. These are wall times for child evaluation and JSON transport. The host process used 47 ms CPU in the benchmark. Measure child CPU, Schéma graph evaluation, deadlines and serialized graph dependencies in the integrated test before using those figures as production sizing.
+The integrated Schéma prototype supported a generated Blink component, an
+Intensity driver, Dim composition, host-owned checkpoint replay and a
+diagnostic with transparent output after runner removal. The native Windows
+debug engine rendered 24 strips of 96 pixels over 80 frames with p50 7.02 ms
+and p95 7.86 ms, with no dropped frame diagnostics in that run. CPU use
+across those frames was about 516 ms for the host and 78 ms for the Rust
+runner. The standalone pipelined runner was much faster than this ordered
+graph path. These are local measurements for a light effect and do not
+represent the cost of the particle families or a target-device guarantee.
 
-Continuing work includes generic host integration, coverage of noise and particle constructs, reproducible oracle cases and the remaining 211 translated algorithms. Clock-driven effects receive explicit engine time and elapsed-step input. Progressive variants need an accumulated phase or simulation state per node. The frame interface can add typed per-pixel fields for color mixing and local sampling where an algorithm supports them. Clock, particle budget and shared feedback usually belong to the segment. The current output mask composes outside the plugin and does not alter those global internals.
+The remaining 202 source-derived effects stay open. An automated lowering
+probe records unsupported dependencies per ID. Typical uncovered constructs
+include pointer scratch, analyzed audio, typed 1D/2D particles and
+shared firmware color primitives. Clock-driven effects receive explicit engine time and elapsed-step input. Progressive variants need an accumulated phase or simulation state per node. The frame interface can add typed per-pixel fields for color mixing and local sampling where an algorithm supports them. Clock, particle budget and shared feedback usually belong to the segment. The current output mask composes outside the plugin and does not alter those global internals.

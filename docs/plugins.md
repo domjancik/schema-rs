@@ -1,6 +1,6 @@
 # Component plugins
 
-Component packages extend the running engine with reusable ScenicScript graphs. Common math, color, spatial, dimming, animation and lighting nodes execute in native Rust. Use a static `Script.Value` graph node for custom bounded Rhai math. This version does not load DLLs, arbitrary Rust machine code or WASM.
+Component packages extend the running engine with reusable ScenicScript graphs. Common math, color, spatial, dimming, animation and lighting nodes execute in native Rust. Use a static `Script.Value` graph node for custom bounded Rhai math. A component manifest contains declarative graph data. A host operator can also configure an independent executable pixel provider.
 
 ## Load a package
 
@@ -68,3 +68,37 @@ Load/unload/reload are runtime configuration changes, not authored edits, and cr
 `registry/config/plugins.json` stores enabled flags, watcher preference and last working manifests. `.session/session.json` embeds the registry alongside authored projects, undo/redo, clock and native component runtime state. Restart therefore does not require source files to recover the last working scene; the watcher reports missing/invalid source files and keeps recovered code. Automatic session recovery continues to disarm physical output. Saved layout/content files keep their existing boundaries and contain component instances rather than inlined implementation graphs; copy `plugins/` and the plugin configuration when transferring the project.
 
 Limits: safe folder/ID names up to 64 characters, API version 1, 1 MiB manifests, 4 MiB registry, 64 packages, 256 components, 64 parameters per component, dependency depth 8 and expanded graph size 4096. Existing parse, evaluation and Rhai execution budgets also apply. The runtime catalog and registry are isolated per engine.
+
+## Executable pixel provider prototype
+
+A package can use the internal `Plugin.Pixel` graph node. It sends the
+active component's parameters, logical dimensions, optional color or audio
+inputs, engine clock and bounded prior state to the host-configured provider
+of the same package ID. The provider returns a regular color bank and its
+successor state. The native engine emits a transparent bank with a diagnostic
+if the provider is unavailable or the frame fails validation. Normal graph
+components still work through the same package lifecycle.
+
+The native host operator supplies `--pixel-runner ID=ABSOLUTE_EXECUTABLE_PATH`
+when starting `schema-rs serve`. A package or HTTP command cannot select a
+program to launch. The runner starts as a separate process, exchanges
+versioned JSON lines over standard streams, and must identify itself before
+the engine starts. The prototype supports one runner per native host.
+A response can use normalized floating RGBA or packed RGBA8. Budget limits
+are 64 KiB per message, 24 KiB of state per node, 512 pixels, and 64 calls or
+6 ms of accumulated call time per evaluated scene. Each native call receives
+at most 3 ms. For a missing, late or invalid frame, published colors are
+transparent and the last valid provider state is retained. Plug-in paths and
+program bytes stay outside checkpoints.
+
+For browser embeds, pass `pixelExtensions` to `SchemaPlayer.create`.
+Each entry supplies an ID, same-origin WASM URL and exact SHA-256. The
+engine Worker checks the size, hash and ABI, then instantiates the separately
+built module with no imported APIs. Only trusted host code should supply
+these options. Project bundles cannot select an executable or a module URL.
+Native deadlines are enforced by the pipe transport. Browser modules run
+synchronously inside their Worker and are limited to approved artifacts.
+
+The prototype uses an operator-installed Rust WLED runner in end-to-end
+tests. It is not an installed WLED catalog in the standard Studio app.
+See the [separate WLED release design](wled-distribution-proposal.md).

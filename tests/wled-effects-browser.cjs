@@ -2,6 +2,7 @@
 
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const { createHash } = require("node:crypto");
 const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE);
@@ -13,8 +14,14 @@ const contentTypes = {
   ".svg": "image/svg+xml",
 };
 assert(fs.existsSync(path.join(root, "wasm/schema_web_bg.wasm")), "Build the browser host first");
+const pluginArtifact = process.env.SCHEMA_WLED_PLUGIN_WASM;
 const server = http.createServer((request, response) => {
   const url = new URL(request.url, "http://localhost");
+  if (pluginArtifact && url.pathname === "/wled-development.wasm") {
+    response.setHeader("Content-Type", "application/wasm");
+    fs.createReadStream(pluginArtifact).pipe(response);
+    return;
+  }
   const route = url.pathname === "/play" ? "/studio.html" : url.pathname;
   const file = path.resolve(root, "." + route);
   if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
@@ -202,6 +209,54 @@ async function testWorker(page) {
   });
 }
 
+async function testExternalPixelPlugin(page) {
+  const sha256 = createHash("sha256").update(fs.readFileSync(pluginArtifact)).digest("hex");
+  await page.evaluate(async sha256 => {
+    const { SchemaPlayer } = await import("/schema-player.mjs");
+    const options = {autoTick:false, persist:false};
+    const extension = {id:"wled", url:"/wled-development.wasm", sha256};
+    const player = await SchemaPlayer.create({...options, pixelExtensions:[extension]});
+    const without = await SchemaPlayer.create(options);
+    const check = (condition, message) => { if (!condition) throw Error(message); };
+    try {
+      const data = await player.request("/api/state");
+      const fixture = data.project.fixtures[0];
+      const bundle = JSON.parse(await player.request("/api/projects/bundle/raw"));
+      bundle.project.fixtures = [fixture];
+      bundle.project.content = {[fixture.id]: [null, null, null]};
+      bundle.plugins = {generation:1, packages:{
+        wled:{folder:"wled", enabled:true, manifest:{api_version:1,id:"wled",version:"0.0.1",components:[{
+          name:"WLED", description:"External effect", domain:"Color",
+          defaults:{Speed:253/255,Intensity:1,Color:"#ff0000",Background:"#0000ff"},
+          graph:{"Plugin.Pixel":{Operation:"Blink"}}
+        }]}}
+      }};
+      const ready = await player.request("/api/projects/bundle", {bundle,expected_revision:data.snapshot.revision});
+      await player.request("/api/import", {
+        fixture:fixture.id, layer:0, expected_revision:ready.revision,
+        yaml:"name: Browser external WLED\nstack:\n  Modify.Color.Dim:\n    Value: 0.5\n    in:\n      - Plugin.wled.WLED:\n          Intensity:\n            Create.Value.Constant: {Value: 0.0}\n",
+      });
+      const pixel = frame => frame.snapshot.universes[fixture.universe].slice(0,3).join(",");
+      const a = await player.advance(0);
+      check(a.snapshot.diagnostics.length===0, a.snapshot.diagnostics.join("; "));
+      check(pixel(a)==="128,0,0", "External WASM color did not compose through Dim");
+      const b = await player.advance(0.046);
+      check(pixel(b)==="0,0,128", "External WASM plugin did not advance");
+      const checkpoint = await player.checkpointText();
+      await player.restore(checkpoint);
+      const restored = await player.advance(0.046);
+      check(pixel(restored)==="128,0,0", "External WASM plugin did not restore");
+      await without.restore(checkpoint);
+      const missing = await without.advance(0.023);
+      check(pixel(missing)==="0,0,0" && missing.snapshot.diagnostics.some(message=>message.includes("runtime unavailable")),
+        "Missing extension should preserve the project and report dark output");
+    } finally {
+      player.dispose();
+      without.dispose();
+    }
+  },sha256);
+}
+
 (async () => {
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   const browser = await chromium.launch({ channel: "chrome", headless: true });
@@ -214,6 +269,7 @@ async function testWorker(page) {
     });
     await testStudio(page, "http://127.0.0.1:" + server.address().port);
     await testWorker(page);
+    if (pluginArtifact) await testExternalPixelPlugin(page);
     assert.deepEqual(errors, []);
     assert.deepEqual(apiRequests, []);
     console.log("WLED pixel blocks passed in Chrome Studio and the WASM Worker");

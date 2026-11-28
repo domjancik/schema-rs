@@ -25,6 +25,7 @@ pub mod io;
 
 pub mod plugins;
 
+pub mod pixel_extension;
 #[cfg(feature = "native")]
 pub mod plugin_host;
 
