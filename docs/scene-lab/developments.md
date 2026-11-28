@@ -583,3 +583,10 @@ The managed-shutdown test reader now continues draining startup stdout after dis
 The commit containing this note integrates the speak-to-stack workstream's `Script.Pixel` into the native and browser engine catalogs. It stores one ScenicScript block and evaluates bounded Rhai once per LED, exposing per-strip pixel/u plus the existing fixture/clock context. Scalar brightness uses Color; three numeric channels return RGB. [Per-pixel scripts](../pixel-scripts.md) defines the source semantics, limits and whole-fixture failure behavior. The demo contract and demo workspace remain unchanged.
 
 Six native regressions cover the external probe's unequal-length two-stage sweep, one-LED and ScenicScript/session/history roundtrips, malformed syntax and budget/type failures, plus scalar/context semantics and full-length dimming/spillover/blackout. The browser regression exercises actual WASM through SchemaPlayer's worker, rather than a native server. Validation uses output-disabled projects; no live Studio or hardware activation is part of this integration. Retest small custom strip sources alongside native blocks in the scene lab; prefer native blocks where they express the effect directly.
+
+## WLED pixel effects, 2026-11-28
+
+- Implementation `9639cd880360` adds native Breath, Running, Wipe, Chase and Twinkle sources. Studio and ScenicScript support shared palette choices, ordered color stops and normal property drivers. See the [WLED guide](../wled-effects.md) and the [example stacks](../../examples/wled/).
+- Activation is limited to verified isolated native and Chrome/WASM sessions. No live host, public browser deployment, Orange Pi or physical output was activated.
+- Validation covered the full native suite, Clippy, real Chrome Studio controls and worker execution, and an ARMv7 Linux core cross-check. The pinned Wipe comparison covers four normalized phase samples.
+- Suggested lab retest on an isolated output-disabled build. Load both examples onto one-pixel and unequal strips. Reorder the chase palette stops, edit the running wave driver endpoints, then pause, save and reopen the session and verify that Twinkle resumes from the saved frame.
