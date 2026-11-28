@@ -254,6 +254,16 @@ async function testExternalStudio(page) {
     await inspector.getByRole("spinbutton", {name:"Spark rate",exact:true}).waitFor();
     assert.equal(await inspector.getByRole("spinbutton", {name:"Columns",exact:true}).getAttribute("min"),"0");
   }
+  if (manifest.components[0].effect_modes["PS Spray 1D"]) {
+    await search.fill("Spray");
+    const spray = select.getByRole("option", {name:"PS Spray 1D", exact:true});
+    assert.equal(await spray.evaluate(option => option.parentElement.label), "Particles");
+    await select.selectOption("PS Spray 1D");
+    await inspector.getByRole("button", {name:"Apply effect",exact:true}).click();
+    await inspector.getByRole("spinbutton", {name:"Position",exact:true}).waitFor();
+    await inspector.getByRole("spinbutton", {name:"Gravity(+/-)",exact:true}).waitFor();
+    assert.equal(await inspector.getByRole("spinbutton", {name:"Columns",exact:true}).count(),0);
+  }
 }
 
 async function testExternalPixelPlugin(page) {
@@ -340,6 +350,32 @@ stack:
         const again = (await player.advance(0.023)).snapshot;
         check(JSON.stringify(again.universes) === JSON.stringify(fire.universes),
           "Restoring a Schéma checkpoint changed the next Fire frame");
+      }
+      if (manifest.components[0].effect_modes["PS Spray 1D"]) {
+        const current = await player.request("/api/state");
+        const project = structuredClone(current.project);
+        project.output.enabled = false;
+        project.fixtures[0].pixel_positions = Array.from({length:63}, () => fixture.position);
+        project.content[fixture.id] = [null, null, null];
+        await player.command({type:"replace_project", project}, current.snapshot.revision);
+        const fresh = (await player.request("/api/state")).snapshot;
+        await player.request("/api/import", {
+          fixture:fixture.id, layer:0, expected_revision:fresh.revision,
+          yaml:'name: WLED particle spray\nstack:\n  Modify.Color.Dim:\n    Value: 0.5\n    in:\n      - Plugin.wled.WLED:\n          Effect: PS Spray 1D\n          Speed: 0.64\n          Intensity:\n            Create.Value.Constant: {Value: 1.0}\n          Custom 1: 0.48\n          Custom 2: 0.72\n          Custom 3: 0.55\n          Option 2: true\n          Seed: 19\n',
+        });
+        for (let step = 0; step < 32; step++) await player.advance(.023);
+        const sprayCheckpoint = await player.checkpointText();
+        const frame = (await player.advance(.023)).snapshot;
+        const colors = frame.fixtures[0].result.colors;
+        check(!frame.diagnostics.length, frame.diagnostics.join("; "));
+        check(colors.length === 63 && new Set(colors.map(color => color.slice(0,3).join(","))).size > 3,
+          "Particle spray did not populate the imported strip");
+        check(colors.every(color => color.slice(0,3).every(channel => channel <= 0.5)),
+          "Particle spray did not compose through Dim");
+        await player.restore(sprayCheckpoint);
+        const repeated = (await player.advance(.023)).snapshot;
+        check(JSON.stringify(repeated.universes) === JSON.stringify(frame.universes),
+          "Restoring a Schéma checkpoint changed the next particle frame");
       }
       if (manifest.components[0].effect_modes.GEQ) {
         const current = await player.request("/api/state");

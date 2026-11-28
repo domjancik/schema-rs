@@ -652,3 +652,9 @@ Six native regressions cover the external probe's unequal-length two-stage sweep
   Cell, Spaceships or Swirl. Select an engine audio input for Swirl and compare
   silence with steady input. Keep output disabled. Public release remains
   pending.
+
+- The separate local plugin at revision 58e4d63e060a has 139 verified modes
+  and introduces PS Spray 1D. The Chrome Studio test checks its Particles
+  group, Position and Gravity controls, an Intensity driver in a 63-pixel
+  bank and next-frame replay after a checkpoint restore. Run any lab retest
+  on an output-disabled strip. The 77 remaining modes stay in the ledger.
