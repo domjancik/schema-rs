@@ -658,3 +658,10 @@ Six native regressions cover the external probe's unequal-length two-stage sweep
   group, Position and Gravity controls, an Intensity driver in a 63-pixel
   bank and next-frame replay after a checkpoint restore. Run any lab retest
   on an output-disabled strip. The 77 remaining modes stay in the ledger.
+
+- Plugin revision 8b4805fe1d36 adds Blends, Puddles, Matrix and Shimmer,
+  bringing the preview to 143 of 216 modes. The exact build passed the
+  Chrome Studio test and the reference traces on Windows, Linux and Chrome.
+  The 512-pixel particle state test passes with a 7,217-byte checkpoint.
+  Puddles responds to host audio level. Puddlepeak needs the selected-bin
+  spectrum input and stays outside the preview menu.

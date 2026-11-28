@@ -33,10 +33,10 @@ Publish versioned plugin releases with native artifacts, browser WASM, all requi
 
 The generator uses pinned Clang 21.1.4 and an explicit C++ primitive interface. It extracts named effect bodies, preprocesses macros through Clang, and emits Rust from its typed AST. The inventory records all 216 official registrations and their controls. C-only transpilers do not handle the upstream C++ classes, references, templates and member calls directly. The prototype replaces device context with checked host shims and rejects unmatched AST constructs with source locations.
 
-The separate local preview at 58e4d63e060a has 139 generated Rust modes
+The separate local preview at 8b4805fe1d36 has 143 generated Rust modes
 out of the 216 official registrations. Windows native, Linux native and a
-Chrome Worker matched 6,672 sampled frames against the development reference.
-Another 5,560 cross-runtime frames exercise boundary combinations. The preview
+Chrome Worker matched 6,864 sampled frames against the development reference.
+Another 5,720 cross-runtime frames exercise boundary combinations. The preview
 package contains a separate browser WASM module and Windows x64, Linux x64 and
 Linux ARM64 runners, with the corresponding plugin source and notices. Its
 44 packaged file hashes were checked. ARM64 was cross-built. Testing did not
