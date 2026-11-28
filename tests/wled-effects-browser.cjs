@@ -157,6 +157,30 @@ async function testWorker(page) {
       const audioFrame = await player.advance(0.05);
       check(JSON.stringify(silent.snapshot.universes) !== JSON.stringify(audioFrame.snapshot.universes),
         "Native meter did not respond to audio input");
+      await importScene(panel.id, "name: Copy panel\nstack:\n  Create.Color.Pixel.WLED:\n    Effect: Copy Segment\n    Source Columns: 2\n    Columns: 3\n    Transpose: true\n    in:\n      - Script.Pixel: {Code: '[(pixel+1)/255,0,0]'}\n");
+      const copied = (await player.advance(0)).snapshot;
+      check(!copied.diagnostics.length, copied.diagnostics.join("; "));
+      const copyRed = copied.universes[panel.universe].slice(0, 18).filter((_, index) => index % 3 === 0);
+      check(JSON.stringify(copyRed) === "[1,3,5,2,4,6]", "WASM Copy Segment did not transpose the child");
+
+      await importScene(panel.id, "name: GIF strip\nstack:\n  Create.Color.Pixel.WLED: {Effect: Image, Image: demo.gif}\n");
+      const bundle = JSON.parse(await player.request("/api/projects/bundle/raw"));
+      bundle.resources ??= {};
+      bundle.resources["demo.gif"] = [
+        71, 73, 70, 56, 57, 97, 2, 0, 1, 0, 128, 0, 0, 255, 0, 0, 0, 0, 255,
+        33, 249, 4, 4, 10, 0, 0, 0, 44, 0, 0, 0, 0, 2, 0, 1, 0, 0, 2, 2, 68, 10, 0,
+        33, 249, 4, 4, 10, 0, 0, 0, 44, 0, 0, 0, 0, 2, 0, 1, 0, 0, 2, 2, 12, 10, 0, 59,
+      ];
+      revision = (await player.request("/api/projects/bundle", {bundle, expected_revision: revision})).revision;
+      await player.advance(0);
+      const gif = (await player.advance(0.125)).snapshot;
+      check(!gif.diagnostics.length, gif.diagnostics.join("; "));
+      const gifPixels = gif.universes[panel.universe].slice(0, 18);
+      check(JSON.stringify(gifPixels) === "[0,0,255,0,0,255,0,0,255,255,0,0,255,0,0,255,0,0]",
+        "WASM Image did not advance the bundled GIF");
+      await player.restore(await player.checkpointText());
+      const gifNext = (await player.advance(0.125)).snapshot;
+      check(gifNext.universes[panel.universe][0] === 255, "Restored GIF did not loop");
     } finally {
       player.dispose();
     }

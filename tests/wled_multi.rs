@@ -119,8 +119,26 @@ fn listed_modes_and_native_examples_render_at_their_declared_shapes() {
         .collect();
     assert_eq!(rows.len(), 1);
     let modes = rows[0].info["wled_modes"].as_array().unwrap();
-    assert_eq!(modes.len(), 16);
+    let official = include_str!("../docs/wled-16-coverage.md");
+    let ledger: std::collections::BTreeMap<_, _> = official
+        .lines()
+        .filter_map(|line| {
+            let mut columns = line.strip_prefix("| ")?.split(" | ");
+            let id = columns.next()?.parse::<u8>().ok()?;
+            Some((id, columns.nth(2)?))
+        })
+        .collect();
+    assert_eq!(ledger.len(), 216);
+    assert_eq!(
+        modes.len(),
+        ledger.values().filter(|&&value| value != "Open").count()
+    );
+    let mut ids = std::collections::BTreeSet::new();
     for mode in modes {
+        let id = mode["upstream_id"].as_u64().unwrap() as u8;
+        let name = mode["name"].as_str().unwrap();
+        assert!(ids.insert(id));
+        assert!(ledger[&id].starts_with(&format!("`{name}`.")));
         let mut engine = setup(&format!(
             "name: Native mode\nstack:\n  Create.Color.Pixel.WLED: {{Effect: {}}}\n",
             mode["name"].as_str().unwrap()
@@ -133,6 +151,7 @@ fn listed_modes_and_native_examples_render_at_their_declared_shapes() {
     }
     for (scene, count) in [
         (include_str!("../examples/wled/native-fire.scnq.yaml"), 8),
+        (include_str!("../examples/wled/native-copy.scnq.yaml"), 8),
         (include_str!("../examples/wled/native-panel.scnq.yaml"), 153),
         (
             include_str!("../examples/wled/native-layer-blend.scnq.yaml"),
@@ -213,4 +232,106 @@ fn native_gravimeter_reads_audio_and_retains_a_falling_peak() {
     assert!(engine.snapshot().universes[&0]
         .iter()
         .all(|&byte| byte == 0));
+}
+
+#[test]
+fn copy_segment_transposes_current_frame_child_pixels() {
+    let mut player = setup("name: Copy\nstack:\n  Create.Color.Pixel.WLED:\n    Effect: Copy Segment\n    Columns: 4\n    Source Columns: 2\n    Transpose: true\n    in:\n      - Script.Pixel: {Code: '[(pixel+1)/16,0,0]'}\n");
+    player.tick(0.);
+    let snapshot = player.snapshot();
+    assert!(
+        snapshot.diagnostics.is_empty(),
+        "{:?}",
+        snapshot.diagnostics
+    );
+    let colors = snapshot.fixtures[0].result.colors.as_ref().unwrap();
+    let red: Vec<_> = colors.iter().map(|pixel| pixel[0]).collect();
+    assert_eq!(red, [1., 3., 5., 7., 2., 4., 6., 8.].map(|v| v / 16.));
+}
+
+#[test]
+fn image_plays_bundle_gif_at_engine_time_after_checkpoint_restore() {
+    let original =
+        setup("name: Image\nstack:\n  Create.Color.Pixel.WLED: {Effect: Image, Image: demo.gif}\n");
+    let mut bundle = schema_rs::bundle::Bundle::from_session(&original.checkpoint());
+    bundle.resources.insert(
+        "demo.gif".into(),
+        vec![
+            71, 73, 70, 56, 57, 97, 2, 0, 1, 0, 128, 0, 0, 255, 0, 0, 0, 0, 255, 33, 249, 4, 4, 10,
+            0, 0, 0, 44, 0, 0, 0, 0, 2, 0, 1, 0, 0, 2, 2, 68, 10, 0, 33, 249, 4, 4, 10, 0, 0, 0,
+            44, 0, 0, 0, 0, 2, 0, 1, 0, 0, 2, 2, 12, 10, 0, 59,
+        ],
+    );
+    let mut player = Engine::from_session(bundle.prepare(original.checkpoint()).unwrap()).unwrap();
+    player.tick(0.);
+    assert_eq!(&player.snapshot().universes[&0][..3], &[255, 0, 0]);
+    player.tick(0.125);
+    assert_eq!(&player.snapshot().universes[&0][..3], &[0, 0, 255]);
+    let checkpoint = serde_json::to_vec(&player.checkpoint()).unwrap();
+    let mut restored = Engine::from_session(session::decode(&checkpoint).unwrap()).unwrap();
+    restored.tick(0.);
+    assert_eq!(restored.snapshot().universes, player.snapshot().universes);
+    for player in [&mut player, &mut restored] {
+        player.tick(0.125);
+        assert_eq!(&player.snapshot().universes[&0][..3], &[255, 0, 0]);
+    }
+}
+
+#[test]
+fn copy_segment_reads_the_previous_published_fixture_after_resume() {
+    let copy = scenic::parse("name: Publish copy\nstack:\n  Create.Color.Pixel.WLED: {Effect: Copy Segment, Source fixture: fixture-2, Source layer: 1}\n").unwrap();
+    let source = scenic::parse("name: Source fixture\nstack:\n  Create.Color.Pixel.WLED: {Effect: Blink, Speed: 1.0, Intensity: 0.5, Color: '#ff0000', Background: '#0000ff'}\n").unwrap();
+    let mut project = Project::demo();
+    project.fixtures.truncate(2);
+    project
+        .content
+        .retain(|key, _| key == "fixture-1" || key == "fixture-2");
+    for (fixture, count) in project.fixtures.iter_mut().zip([2, 1]) {
+        fixture.pixel_positions = vec![[0.; 3]; count];
+    }
+    project.fixtures[1].address = 7;
+    project.content.get_mut("fixture-1").unwrap()[0] = Some(copy);
+    project.content.get_mut("fixture-2").unwrap()[0] = Some(source);
+    project.output.enabled = false;
+    let mut engine = Engine::new(project).unwrap();
+    let colors = |engine: &Engine| engine.snapshot().fixtures[0].result.colors.clone().unwrap();
+    engine.tick(0.);
+    assert_eq!(colors(&engine), vec![[0.; 4]; 2]);
+    let bytes = serde_json::to_vec(&engine.checkpoint()).unwrap();
+    let mut restored = Engine::from_session(session::decode(&bytes).unwrap()).unwrap();
+    for engine in [&mut engine, &mut restored] {
+        engine.tick(0.125);
+        assert!(
+            engine.snapshot().diagnostics.is_empty(),
+            "{:?}",
+            engine.snapshot().diagnostics
+        );
+        assert_eq!(colors(engine), vec![[1., 0., 0., 1.], [0.; 4]]);
+        engine.tick(0.);
+        assert_eq!(colors(engine), vec![[0., 0., 1., 1.], [0.; 4]]);
+    }
+}
+
+#[test]
+fn image_reports_unavailable_or_invalid_bundle_data_without_emitting_light() {
+    let mut player = setup("name: GIF validation\nstack:\n  Create.Color.Pixel.WLED: {Effect: Image, Image: bad.gif}\n");
+    player.tick(0.);
+    assert!(player
+        .snapshot()
+        .diagnostics
+        .iter()
+        .any(|message| message.contains("cannot find project resource bad.gif")));
+    let mut bundle = schema_rs::bundle::Bundle::from_session(&player.checkpoint());
+    bundle.resources.insert("bad.gif".into(), vec![0; 24]);
+    let mut player = Engine::from_session(bundle.prepare(player.checkpoint()).unwrap()).unwrap();
+    player.tick(0.);
+    let snapshot = player.snapshot();
+    assert!(snapshot
+        .diagnostics
+        .iter()
+        .any(|message| message.contains("WLED GIF")));
+    assert_eq!(
+        snapshot.fixtures[0].result.colors.as_ref().unwrap(),
+        &vec![[0.; 4]; 8]
+    );
 }

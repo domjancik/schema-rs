@@ -1,5 +1,94 @@
 {
+  "Image": {
+    "upstream_id": 53,
+    "family": "Resources",
+    "summary": "Play a project GIF on a row-major pixel grid or a strip.",
+    "spec": {
+      "defaults": {
+        "Image": "",
+        "Columns": 0,
+        "Speed": 0.5,
+        "Blur": 0
+      },
+      "types": {
+        "Image": "String",
+        "Columns": "Int32",
+        "Speed": "Float32",
+        "Blur": "Float32"
+      },
+      "options": {},
+      "ranges": {
+        "Columns": [
+          0,
+          512
+        ],
+        "Speed": [
+          0,
+          1
+        ],
+        "Blur": [
+          0,
+          1
+        ]
+      }
+    }
+  },
+  "Copy Segment": {
+    "upstream_id": 77,
+    "family": "Composition",
+    "summary": "Copy a child bank or an earlier fixture frame, with optional matrix transpose and color adjustment.",
+    "spec": {
+      "defaults": {
+        "Source fixture": "",
+        "Source layer": 0,
+        "Source Columns": 0,
+        "Columns": 0,
+        "Transpose": false,
+        "Hue shift": 0,
+        "Lighten": 0,
+        "Brighten": 0
+      },
+      "types": {
+        "Source fixture": "String",
+        "Source layer": "Int32",
+        "Source Columns": "Int32",
+        "Columns": "Int32",
+        "Transpose": "Boolean",
+        "Hue shift": "Float32",
+        "Lighten": "Float32",
+        "Brighten": "Float32"
+      },
+      "options": {},
+      "ranges": {
+        "Source layer": [
+          0,
+          64
+        ],
+        "Source Columns": [
+          0,
+          512
+        ],
+        "Columns": [
+          0,
+          512
+        ],
+        "Hue shift": [
+          0,
+          1
+        ],
+        "Lighten": [
+          0,
+          1
+        ],
+        "Brighten": [
+          0,
+          1
+        ]
+      }
+    }
+  },
   "Breath": {
+    "upstream_id": 2,
     "family": "Brightness",
     "summary": "Ease an entire strip between its palette and background.",
     "spec": {
@@ -37,6 +126,7 @@
     }
   },
   "Running": {
+    "upstream_id": 15,
     "family": "Motion",
     "summary": "Move a smooth brightness wave along the strip.",
     "spec": {
@@ -80,6 +170,7 @@
     }
   },
   "Wipe": {
+    "upstream_id": 3,
     "family": "Motion",
     "summary": "Fill the strip in order, then clear it in the same order.",
     "spec": {
@@ -117,6 +208,7 @@
     }
   },
   "Chase": {
+    "upstream_id": 28,
     "family": "Motion",
     "summary": "Move a band of color around the strip.",
     "spec": {
@@ -154,6 +246,7 @@
     }
   },
   "Twinkle": {
+    "upstream_id": 17,
     "family": "Sparkle",
     "summary": "Pulse individual LEDs with deterministic timing.",
     "spec": {
@@ -193,6 +286,7 @@
     }
   },
   "Solid": {
+    "upstream_id": 0,
     "family": "Brightness",
     "summary": "Fill the strip with a color or palette.",
     "labels": {},
@@ -216,6 +310,7 @@
     }
   },
   "Blink": {
+    "upstream_id": 1,
     "family": "Brightness",
     "summary": "Switch between foreground and background on a regular beat.",
     "labels": {
@@ -256,6 +351,7 @@
     }
   },
   "Fade": {
+    "upstream_id": 12,
     "family": "Brightness",
     "summary": "Crossfade from the foreground palette to the background and back.",
     "labels": {},
@@ -288,6 +384,7 @@
     }
   },
   "Rainbow": {
+    "upstream_id": 9,
     "family": "Color cycle",
     "summary": "Scroll a rainbow or an ordered palette along the strip.",
     "labels": {
@@ -326,6 +423,7 @@
     }
   },
   "Colorloop": {
+    "upstream_id": 8,
     "family": "Color cycle",
     "summary": "Cycle the whole strip through the selected palette.",
     "labels": {},
@@ -356,6 +454,7 @@
     }
   },
   "Scan": {
+    "upstream_id": 10,
     "family": "Motion",
     "summary": "Move a band back and forth along the strip.",
     "labels": {
@@ -396,6 +495,7 @@
     }
   },
   "Theater": {
+    "upstream_id": 13,
     "family": "Motion",
     "summary": "Advance a regular pattern of lit pixels.",
     "labels": {
@@ -436,6 +536,7 @@
     }
   },
   "Fire": {
+    "upstream_id": 66,
     "family": "Simulation",
     "summary": "Diffuse heat from seeded sparks at the start of the strip.",
     "labels": {
@@ -480,6 +581,7 @@
     }
   },
   "Plasma Rotozoom": {
+    "upstream_id": 114,
     "family": "Matrix",
     "summary": "Rotate smooth bands of color across the logical matrix.",
     "spec": {
@@ -521,6 +623,7 @@
     }
   },
   "Gravimeter": {
+    "upstream_id": 132,
     "family": "Audio",
     "summary": "Show the input level and a falling peak marker.",
     "spec": {
@@ -559,6 +662,7 @@
     }
   },
   "Ripple": {
+    "upstream_id": 79,
     "family": "Motion",
     "summary": "Send a fading outward wash from a seeded point on the strip.",
     "spec": {

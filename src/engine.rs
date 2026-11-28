@@ -1147,6 +1147,7 @@ impl Engine {
                         host: &self.inputs,
                         frame: self.frame,
                         prior: &self.last,
+                        resources: &self.resources,
                         index,
                         layer,
                         lighting,
@@ -1292,6 +1293,7 @@ impl Engine {
                         host: &self.inputs,
                         frame: self.frame,
                         prior: &self.last,
+                        resources: &self.resources,
                         index: 0,
                         layer,
                         lighting,
@@ -1803,6 +1805,7 @@ struct Context<'a> {
     host: &'a crate::inputs::Inputs,
     frame: u64,
     prior: &'a Snapshot,
+    resources: &'a BTreeMap<String, Vec<u8>>,
     fixture: &'a Fixture,
     index: usize,
     layer: usize,
@@ -2469,6 +2472,8 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                 identity: &id,
                 time: c.time,
                 inputs: c.host,
+                resources: c.resources,
+                prior: c.prior,
             };
             if let Err(error) = crate::native::wled::evaluate(
                 &props,

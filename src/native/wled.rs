@@ -1,7 +1,7 @@
 use super::{num, pixels, rgb, text, timed::State, Spec};
 use crate::{
     inputs::Inputs,
-    model::{Bank, EffectPreset, Fixture, Node, Result},
+    model::{Bank, EffectPreset, Fixture, Node, Result, Snapshot},
     scenic,
 };
 use serde_json::{json, Map, Value};
@@ -14,6 +14,7 @@ const WHITE: [f64; 4] = [1.; 4];
 
 #[derive(serde::Deserialize)]
 struct Mode {
+    upstream_id: u8,
     family: String,
     summary: String,
     #[serde(default)]
@@ -58,6 +59,7 @@ pub(crate) fn catalog_info(info: &mut Map<String, Value>) {
             .iter()
             .map(|(name, mode)| json!({
                 "name": name,
+                "upstream_id": mode.upstream_id,
                 "family": mode.family,
                 "summary": mode.summary,
                 "defaults": mode.spec.defaults,
@@ -97,7 +99,7 @@ pub(crate) fn switch(node: &mut Node, effect: &str) -> Result<()> {
 }
 
 // Integrate the previous rate at an authored or driven speed change.
-fn phase(state: &mut State, now: f64, rate: f64) -> f64 {
+pub(super) fn phase(state: &mut State, now: f64, rate: f64) -> f64 {
     let start = *state.start.get_or_insert(now);
     let position = state.phase + (now - start) * state.previous;
     if rate != state.previous {
@@ -161,6 +163,8 @@ pub(crate) struct Context<'a> {
     pub identity: &'a str,
     pub time: f64,
     pub inputs: &'a Inputs,
+    pub resources: &'a BTreeMap<String, Vec<u8>>,
+    pub prior: &'a Snapshot,
 }
 
 fn meter_peak(state: &mut State, now: f64, level: f64, gravity: f64) -> f64 {
@@ -189,7 +193,23 @@ pub(crate) fn evaluate(
         identity,
         time: now,
         inputs: host,
+        ..
     } = engine;
+    let count = pixels::count(bank, fixture);
+    let output = match effect {
+        "Image" => Some(super::wled_image::evaluate(props, count, state, &engine)?),
+        "Copy Segment" => Some(super::wled_segments::copy_segment(
+            props, inputs, count, &engine,
+        )?),
+        _ => None,
+    };
+    if let Some(mut output) = output {
+        if fixture.pixel_reverse {
+            output.reverse();
+        }
+        bank.colors = Some(output);
+        return Ok(());
+    }
     let unit = |key, default| num(props, key, default).clamp(0., 1.);
     let rate = if effect == "Fire" { 40. } else { 4. };
     let position = phase(state, now, rate * unit("Speed", 0.));
@@ -217,7 +237,6 @@ pub(crate) fn evaluate(
     } else {
         0
     };
-    let count = pixels::count(bank, fixture);
     let columns = num(props, "Columns", 4.) as usize;
     if effect == "Plasma Rotozoom"
         && (columns < 2 || columns >= count || !count.is_multiple_of(columns))
