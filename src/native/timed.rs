@@ -73,7 +73,8 @@ impl State {
 pub(crate) fn supported(key: &str) -> bool {
     matches!(
         key,
-        "Modify.Value.Edge.Rising"
+        "Create.Value.LFO"
+            | "Modify.Value.Edge.Rising"
             | "Modify.Value.Edge.Falling"
             | "Modify.Value.Toggle"
             | "Modify.Value.Hold"
@@ -186,6 +187,27 @@ pub(crate) fn evaluate(
     let rising = high && !state.high;
     let falling = !high && state.high;
     match key {
+        "Create.Value.LFO" => {
+            let period = n("Period", 1.).max(0.0001);
+            let phase = if n("Clock mode", 0.) == 1. {
+                // A skipped evaluation can leave a gap larger than a normal engine step.
+                if first {
+                    0.
+                } else {
+                    (state.phase + dt.min(0.25) * state.previous).rem_euclid(1.)
+                }
+            } else {
+                (time / period).rem_euclid(1.)
+            };
+            state.previous = 1. / period;
+            state.phase = phase;
+            bank.value = Some(match n("Type", 0.) as i64 {
+                1 => 1. - (2. * phase - 1.).abs(),
+                2 => 0.5 - 0.5 * (phase * std::f64::consts::TAU).cos(),
+                _ => phase,
+            });
+            return true;
+        }
         "Modify.Value.Edge.Rising" => bank.value = Some(if rising { 1. } else { 0. }),
         "Modify.Value.Edge.Falling" => bank.value = Some(if falling { 1. } else { 0. }),
         "Modify.Value.Toggle" => {

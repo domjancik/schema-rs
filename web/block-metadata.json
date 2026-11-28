@@ -23,7 +23,7 @@
     "category": "Create",
     "domain": "Value",
     "summary": "Generate a repeating sawtooth, triangle, or sine wave.",
-    "description": "Produces a scalar wave from the engine clock using Period and Type. Use it for repeating dimming, modulation, and parameter drivers. It continues independently of UI rendering.",
+    "description": "Produces a scalar wave. Clock-locked follows absolute engine time. Continuous accumulates phase as Period changes. Use it for dimming, modulation, and property drivers.",
     "keywords": [
       "lfo",
       "wave",
@@ -42,11 +42,16 @@
         "Sawtooth",
         "Triangle",
         "Sine"
+      ],
+      "Clock mode": [
+        "Clock-locked",
+        "Continuous"
       ]
     },
     "parameter_types": {
       "Period": "Float32",
-      "Type": "EnumIndex"
+      "Type": "EnumIndex",
+      "Clock mode": "EnumIndex"
     }
   },
   "Create.Color.Constant": {

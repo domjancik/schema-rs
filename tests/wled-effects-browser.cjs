@@ -181,6 +181,21 @@ async function testWorker(page) {
       await player.restore(await player.checkpointText());
       const gifNext = (await player.advance(0.125)).snapshot;
       check(gifNext.universes[panel.universe][0] === 255, "Restored GIF did not loop");
+
+      await importScene(panel.id, "name: Continuous oscillator\nstack:\n  Create.Value.LFO: {Period: 1, Type: Sawtooth, Clock mode: Continuous}\n");
+      await player.advance(0);
+      await player.advance(0.25);
+      await command({type:"set_property", fixture:panel.id, layer:0, node:1, key:"Period", value:2});
+      const continuous = (await player.advance(0)).snapshot.fixtures[0].result.value;
+      check(continuous === 0.25, "Period edit jumped continuous oscillator phase");
+      const oscillatorCheckpoint = await player.checkpointText();
+      await player.restore(oscillatorCheckpoint);
+      const progressing = (await player.advance(0.25)).snapshot.fixtures[0].result.value;
+      check(progressing === 0.375, "Restored oscillator changed rate or phase");
+      await command({type:"set_property", fixture:panel.id, layer:0, node:1, key:"Clock mode", value:0});
+      const tick = (await player.advance(0)).snapshot;
+      const locked = tick.fixtures[0].result.value;
+      check(Math.abs(locked - (tick.time / 2) % 1) < 1e-12, "Clock-locked oscillator did not follow engine time");
     } finally {
       player.dispose();
     }

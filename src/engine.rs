@@ -1949,14 +1949,6 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
             });
         }
         "Create.Value.Constant" => bank.value = Some(num("Value", 1.)),
-        "Create.Value.LFO" => {
-            let phase = (c.time / num("Period", 1.).max(0.0001)).rem_euclid(1.);
-            bank.value = Some(match num("Type", 0.) as i64 {
-                1 => 1. - (2. * phase - 1.).abs(),
-                2 => 0.5 - 0.5 * (phase * std::f64::consts::TAU).cos(),
-                _ => phase,
-            });
-        }
         "Create.Position.Current" => bank.position = Some(c.fixture.position),
         "Create.Position.XYZ" => bank.position = Some([num("X", 0.), num("Y", 0.), num("Z", 0.)]),
         "Create.Position.Bezier" | "Create.Value.Bezier" => {

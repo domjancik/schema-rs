@@ -50,3 +50,16 @@ python tests/artnet_routing_smoke.py --binary path/to/schema-rs.exe --test drive
 ```
 
 Set PLAYWRIGHT_MODULE to the installed Playwright module path. The runner binds a disposable loopback host, keeps live output disabled and shuts it down after the test. Coverage includes owner/driver inspector editing, mapped output, page reload, clearing and undo.
+
+## Oscillator clock modes
+
+**Clock-locked** is the default. The oscillator divides total engine time by the current Period, then takes the fractional phase. This keeps oscillators with the same Period aligned. Editing or driving Period can move the phase immediately.
+
+**Continuous** starts a new oscillator at phase zero and advances its own phase. When Period changes, elapsed time uses the previous rate and future time uses the new rate. The engine pause freezes both modes. Continuous phase and the current rate are saved in session checkpoints. A gap in evaluation, such as a bypassed block, advances by at most one normal engine step on return. The setting preserves phase across period changes. Changing the wave shape can still change the output immediately.
+
+```yaml
+Create.Value.LFO:
+  Type: Sine
+  Period: 2
+  Clock mode: Continuous
+```

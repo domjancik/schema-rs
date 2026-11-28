@@ -1227,17 +1227,23 @@
   "Create.Value.LFO": {
     "defaults": {
       "Period": 1.0,
-      "Type": 0
+      "Type": 0,
+      "Clock mode": 0
     },
     "types": {
       "Period": "Float32",
-      "Type": "EnumIndex"
+      "Type": "EnumIndex",
+      "Clock mode": "EnumIndex"
     },
     "options": {
       "Type": [
         "Sawtooth",
         "Triangle",
         "Sine"
+      ],
+      "Clock mode": [
+        "Clock-locked",
+        "Continuous"
       ]
     }
   },

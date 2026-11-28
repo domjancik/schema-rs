@@ -19,7 +19,10 @@ fn build_catalog() -> Vec<Behavior> {
             .expect("valid built-in block metadata");
     let entries: Vec<(&str, Value)> = vec![
         ("Create.Value.Constant", json!({"Value":1.0})),
-        ("Create.Value.LFO", json!({"Period":1.0,"Type":0})),
+        (
+            "Create.Value.LFO",
+            json!({"Period":1.0,"Type":0,"Clock mode":0}),
+        ),
         ("Create.Color.Constant", json!({"Value":1.0})),
         ("Create.Color.Color", json!({"Color":"#ffffff"})),
         ("Create.Layer.Above", json!({"Layer":0})),
