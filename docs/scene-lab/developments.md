@@ -590,3 +590,9 @@ Six native regressions cover the external probe's unequal-length two-stage sweep
 - Activation is limited to verified isolated native and Chrome/WASM sessions. No live host, public browser deployment, Orange Pi or physical output was activated.
 - Validation covered the full native suite, Clippy, real Chrome Studio controls and worker execution, and an ARMv7 Linux core cross-check. The pinned Wipe comparison covers four normalized phase samples.
 - Suggested lab retest on an isolated output-disabled build. Load both examples onto one-pixel and unequal strips. Reorder the chase palette stops, edit the running wave driver endpoints, then pause, save and reopen the session and verify that Twinkle resumes from the saved frame.
+
+## WLED matrix and renderer investigation, 2026-11-28
+
+- `8b0798af7c59` adds **Pixel Matrix Order** for row-major banks and four physical wiring layouts. Native and actual browser tests verify serpentine mapping, and the native suite also checks incomplete rows.
+- `845dea8ae660` adds the [exact v0.15.1 coverage matrix](../wled-effect-coverage.md) and a [separately built renderer proof](../wled-renderer-integration.md) for v16.0.1. The registry matches 214 of 216 official v16.0.1 names. Seed isolation, checkpoint continuation, matrix text and supplied audio were verified in the standalone renderer. Studio currently exposes the original five WLED-inspired blocks.
+- Validation used isolated output-disabled sessions. For lab retest, apply **Pixel Matrix Order** to a row-major gradient on an unequal rectangular matrix. Verify a serpentine row and an incomplete-row diagnostic.
