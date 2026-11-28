@@ -552,6 +552,17 @@
     "output": "Value",
     "icon": "icons/Script.Value.svg"
   },
+  "Script.Pixel": {
+    "name": "Script pixel",
+    "category": "Script",
+    "domain": "Color",
+    "summary": "Evaluate one bounded program at each LED.",
+    "description": "Returns brightness for Color or an RGB array. pixel is the zero-based LED index, u is its normalized position, and x/y/z describe the fixture position.",
+    "keywords": ["rhai", "pixel", "led", "script", "code"],
+    "inputs": "Clock, fixture and pixel context",
+    "output": "Colors",
+    "icon": "icons/Script.Value.svg"
+  },
   "Light.Emitter": {
     "name": "Light emitter",
     "category": "Spatial",

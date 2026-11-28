@@ -18,6 +18,7 @@ ScenicScript retains ordered children, separate numeric/boolean drivers, enum na
 | Spatial.Axis | Axis: 0/1/2, Minimum, Maximum | Clamped normalized fixture position along X/Y/Z. |
 | Modify.Color.Dim | Amount | Multiply RGB by a clamped 0–1 amount, preserving alpha. |
 | Script.Value | Code | Bounded Rhai expression/program returning a scalar. |
+| Script.Pixel | Code, Color | Bounded Rhai color source evaluated for each LED. Return scalar brightness using Color, or an array of three normalized RGB channels. pixel is the zero-based LED index. u spans 0 to 1 on each strip and is 0 on a one-LED fixture. The engine exposes t, s, x, y, z, index, count, and input. x/y/z describe the fixture position. |
 
 These extension keys are not claims about native gamma registrations. Their programs require schema-rs or an extension implementation in another runtime. Most routine work should use native blocks. Use Script.Value for custom math, for example `input * (x + 5.0) / 10.0`; constants/index are exposed as floating-point values.
 

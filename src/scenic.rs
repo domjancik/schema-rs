@@ -102,6 +102,7 @@ fn build_catalog() -> Vec<Behavior> {
             json!({"Start": 0.0, "Control1": 0.0, "Control2": 1.0, "End": 1.0, "Duration": 4.0, "Progress": -1.0, "Loop": true, "Ping Pong": false}),
         ),
         ("Script.Value", json!({"Code":"input"})),
+        ("Script.Pixel", json!({"Code":"1.0", "Color":"#ffffff"})),
     ];
     let mut catalog: Vec<Behavior> = entries
         .into_iter()
@@ -123,6 +124,7 @@ fn build_catalog() -> Vec<Behavior> {
                     | "Spatial.Distance"
                     | "Spatial.Axis"
                     | "Script.Value"
+                    | "Script.Pixel"
                     | "Light.Emitter"
                     | "Light.Receiver"
                     | "Create.Position.Random"

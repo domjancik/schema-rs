@@ -1738,17 +1738,21 @@ fn compile_scripts(p: &Project, e: &rhai::Engine) -> Result<HashMap<String, rhai
     fn walk(n: &Node, e: &rhai::Engine, out: &mut HashMap<String, rhai::AST>) -> Result<()> {
         if matches!(
             n.behavior.as_str(),
-            "Script.Value" | "Create.Value.Expression"
+            "Script.Value" | "Script.Pixel" | "Create.Value.Expression"
         ) {
             let code = n
                 .properties
-                .get(if n.behavior == "Script.Value" {
-                    "Code"
-                } else {
+                .get(if n.behavior == "Create.Value.Expression" {
                     "Expression"
+                } else {
+                    "Code"
                 })
                 .and_then(Value::as_str)
-                .unwrap_or("input");
+                .unwrap_or(if n.behavior == "Script.Pixel" {
+                    "1.0"
+                } else {
+                    "input"
+                });
             match e.compile(code) {
                 Ok(ast) => {
                     out.insert(code.into(), ast);
@@ -1803,6 +1807,52 @@ struct Context<'a> {
     capture: &'a mut crate::inspection::Capture,
     budget: usize,
 }
+fn script_pixel_colors(code: &str, color: [f64; 4], c: &Context<'_>) -> Option<Vec<[f64; 4]>> {
+    let ast = c.scripts.get(code)?;
+    let count = c.fixture.pixel_positions.len().clamp(1, 512);
+    let number = |value: &rhai::Dynamic| {
+        value
+            .as_float()
+            .or_else(|_| value.as_int().map(|v| v as f64))
+            .ok()
+            .filter(|v| v.is_finite())
+            .map(|v| v.clamp(0., 1.))
+    };
+    (0..count)
+        .map(|pixel| {
+            let mut scope = rhai::Scope::new();
+            scope
+                .push("t", c.time)
+                .push("s", c.time)
+                .push("input", 0.)
+                .push("x", c.fixture.position[0])
+                .push("y", c.fixture.position[1])
+                .push("z", c.fixture.position[2])
+                .push("index", c.index as f64)
+                .push("count", c.fixtures.len() as f64)
+                .push("pixel", pixel as f64)
+                .push("u", pixel as f64 / (count - 1).max(1) as f64);
+            let output = c
+                .script_engine
+                .eval_ast_with_scope::<rhai::Dynamic>(&mut scope, ast)
+                .ok()?;
+            if let Some(level) = number(&output) {
+                return Some([
+                    color[0] * level,
+                    color[1] * level,
+                    color[2] * level,
+                    color[3],
+                ]);
+            }
+            let channels = output.try_cast::<rhai::Array>()?;
+            let [red, green, blue] = channels.as_slice() else {
+                return None;
+            };
+            Some([number(red)?, number(green)?, number(blue)?, 1.])
+        })
+        .collect()
+}
+
 fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
     if c.budget == 0 {
         c.diagnostics
@@ -2304,6 +2354,20 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                 let f = scaled - index as f64;
                 let f = crate::native::timed::ease(f, num("Shape", 0.) as usize, 0);
                 bank = crate::native::actions::blend(a, b, f);
+            }
+        }
+        "Script.Pixel" => {
+            let code = props["Code"].as_str().unwrap_or("1.0");
+            let color = scenic::color(props["Color"].as_str().unwrap_or("#ffffff"));
+            bank = Bank::default();
+            bank.colors = color
+                .ok()
+                .and_then(|color| script_pixel_colors(code, color, c));
+            if bank.colors.is_none() {
+                c.diagnostics.push(format!(
+                    "{} node {}: pixel script failed, exceeded its budget or returned invalid RGB",
+                    c.fixture.name, n.id
+                ));
             }
         }
         "Script.Value" | "Create.Value.Expression" => {
