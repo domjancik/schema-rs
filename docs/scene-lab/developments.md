@@ -630,13 +630,16 @@ Six native regressions cover the external probe's unequal-length two-stage sweep
 
 ## Separate WLED plugin preview
 
-- The local plugin build `6076e72c3cbd` includes 75 generated Rust modes.
-  Windows, Linux and the Chrome Worker matched 3,600 sampled reference frames.
-  The generated manifest adds Orange & Teal, Tiamat and April Night.
+- The local plugin build `05cabf910d63` includes 100 generated Rust modes.
+  Windows, Linux and the Chrome Worker matched 4,800 sampled reference frames.
+  The generated manifest offers 25 fixed or named palettes.
 - Existing Schéma Chrome Studio and native engine tests passed against this
   preview's effect controls, composable banks, restoration and removal paths.
   To exercise the new palette options on an installed preview, select Noise 1
-  and switch among the three gradients. Keep output disabled.
-- The 75-mode build is a separate local package. Browser deployment and
-  physical activation remain pending. Spatial simulation research remains
-  outside the engine.
+  and switch among the gradients. Fire 2012 now shows Cooling and Spark rate
+  in the inspector. A 6-by-12 matrix with Dim and checkpoint replay passed in
+  the Chrome Worker. Keep output disabled.
+- The 100-mode browser-tested preview is a local package. A later local port
+  reached 103 modes in the Windows, Linux and Chrome trace suite. Vercel
+  remains at the prior release. Tests use software capture. The shared
+  spatial simulation remains a standalone prototype.
