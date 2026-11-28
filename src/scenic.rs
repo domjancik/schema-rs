@@ -9,9 +9,15 @@ pub struct Behavior {
     pub defaults: BTreeMap<String, Value>,
     pub extension: bool,
 }
+static CATALOG: std::sync::OnceLock<Vec<Behavior>> = std::sync::OnceLock::new();
+
 pub fn catalog() -> &'static [Behavior] {
-    static CATALOG: std::sync::OnceLock<Vec<Behavior>> = std::sync::OnceLock::new();
     CATALOG.get_or_init(build_catalog).as_slice()
+}
+
+#[cfg(feature = "wled-renderer")]
+pub(crate) fn catalog_initialized() -> bool {
+    CATALOG.get().is_some()
 }
 fn build_catalog() -> Vec<Behavior> {
     let metadata: BTreeMap<String, serde_json::Map<String, Value>> =
@@ -135,14 +141,18 @@ fn build_catalog() -> Vec<Behavior> {
         .collect();
     for (key, spec) in crate::native::specs() {
         if crate::native::supported(key) && !catalog.iter().any(|b| b.key == key) {
-            let mut info = metadata[key].clone();
+            let info = metadata.get(key).cloned();
+            #[cfg(feature = "wled-renderer")]
+            let info = info.or_else(|| crate::native::wled16::info(key));
+            let mut info = info.expect("metadata for every registered behavior");
             if !spec.ranges.is_empty() {
                 info.insert("property_ranges".into(), json!(spec.ranges));
             }
             catalog.push(Behavior {
                 key: key.as_str(),
                 defaults: spec.defaults.clone(),
-                extension: crate::native::wled::supported(key),
+                extension: crate::native::wled::supported(key)
+                    || key.starts_with("Create.Color.Pixel.WLED16."),
                 info,
             });
         }

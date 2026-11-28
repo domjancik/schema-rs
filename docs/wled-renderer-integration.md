@@ -1,30 +1,12 @@
-# WLED renderer integration
+# WLED 16.0.1 in Schéma
 
-Schéma's original WLED-inspired blocks remain separate from the firmware-derived renderer. The [v0.15.1 coverage matrix](wled-effect-coverage.md) lists all 180 registrations with their upstream ID, display name, implementation and evidence. The later renderer under investigation uses WLED v16.0.1. IDs in saved stacks must include their WLED revision. Registry positions in the renderer are local lookup results.
+Install the companion renderer to add the **WLED 16** group to Studio. It exposes all 216 official effect IDs from [WLED 16.0.1 at `29b389df1c1a`](https://github.com/wled/WLED/tree/29b389df1c1aaec6ff53aea742d17063b985906c). The runtime executes 214 through the source-derived C++ renderer and handles Image and Copy Segment through Schéma resource and layer adapters. Blocks output ordinary color banks and support property drivers, palette inputs, masks, blends and downstream pixel modifiers. Keys such as `Create.Color.Pixel.WLED16.66` use the published effect ID. The original five Schéma interpretations retain their existing names and behavior.
 
-## Source reuse
+See the [16.0.1 coverage matrix](wled-16-coverage.md) for runtime implementation and verification per ID. The [v0.15.1 matrix](wled-effect-coverage.md) is historical. Releases differ in names and algorithms. For example, v0.15.1 assigns ID 77 to Meteor Smooth, while 16.0.1 uses that ID for Copy Segment. The WLED 16 blocks use only 16.0.1 semantics and IDs.
 
-The C++ candidate is [esphome-wled-fx at 78361b97664e](https://github.com/bharvey88/esphome-wled-fx/tree/78361b97664e5a308eb3278fd8296f83f4fe30be). Its effect bodies, palettes, segment code, particle system and audio core derive from WLED v16.0.1. The project distributes the port under GPLv3 and retains the upstream EUPL notices in its sources. It reports 214 of 216 WLED effects and nine MoonModules effects. The separate adapter build uses a checkout of that project and keeps its sources and license intact. This repository's regular native and browser releases contain neither the derived renderer nor its palette or font data. Review the combined distribution and individual palette/font provenance before shipping a combined artifact. See the [renderer license](https://github.com/bharvey88/esphome-wled-fx/blob/78361b97664e5a308eb3278fd8296f83f4fe30be/LICENSE) and the [official EUPL text](https://eur-lex.europa.eu/eli/dec_impl/2017/863/oj/eng).
+## Install the separate renderer
 
-The [TypeScript candidate at 8685b2829573](https://github.com/wiillownet/wled-fx-sim/tree/8685b28295735dabedb3f4f3286da3145b07e335) targets WLED v16.0.0 and explicitly aims for perceptual fidelity. Its public API resets parameters with scratch state, uses built-in simulated audio and provides no checkpoint operation. It is useful as a second visual reference.
-
-## Adapter evidence and scope
-
-The standalone C++ adapter renders to a row-major packed color buffer. It receives an explicit millisecond clock, seed, authored controls, colors and optional audio analysis without host filesystem, network or clock imports. Node and Chrome tests exercise metadata, seeded fixture isolation, exact continuation from a checkpoint, a palette edit, animated matrix text, and the difference between silence and an injected audio level. The C++ project's own behavior and audio-core tests also passed on Linux. A short mixed-geometry sweep still reported black Strobe, Strobe Rainbow and Tetrix runs at 17×9. The test shows the need for per-effect geometry and timing oracles. This evidence is adapter-level and does not establish parity against the firmware.
-
-The separately built module currently exposes 223 registry entries (167 runnable on strips, 64 runnable on matrices, including eight overlaps). Registry enumeration establishes availability in the candidate and does not change Schéma's five shipped interpretations. The module's guest checkpoint was 128 KiB in the Fire 2012 test. Store one isolated state per node, including RNG, palette, audio scratch and framebuffer, and bind checkpoints to a specific binary identity. The Rust host still needs fuel and memory limits, an explicit restore format, and confirmation across stateful effect families. Gradient assets need provenance checks before distribution.
-
-## Matrix wiring and audio
-
-**Pixel Matrix Order** accepts a row-major color bank and emits physical wiring order in four layouts: rows, serpentine rows, columns and serpentine columns. All four start at the top left. The number of colors must divide evenly by Columns. A mismatched width returns black with a diagnostic. The modifier leaves fixture positions and DMX patching in physical order. This lets the renderer work in geometric row-major coordinates while normal Schéma blocks handle the final wiring.
-
-Schéma's audio input already accepts PCM, level, peak, pitch, recent beats and spectral bands. Its default PCM analyzer produces 16 adjacent DFT bins whose frequency spacing depends on the submitted sample block. WLED's effects expect defined GEQ bands, smoothed and raw volume, a dominant-frequency measurement and a peak event. Use the candidate PCM processor or an explicit analyzed WLED input contract before labeling these effects live audio-reactive. The adapter already accepts the needed fields. Per-node audio writes such as `bin_num` and `max_vol` must stay inside each renderer instance.
-
-Matching the adapter by display name against the [v16.0.1 registrations](https://github.com/wled/WLED/tree/29b389df1c1aaec6ff53aea742d17063b985906c/wled00) finds 214 of the 216 official IDs. The missing IDs are Image (53) and Copy Segment (77). Image requires a texture/file adapter and a pixel decoder. Copy Segment requires named segment/zone references and defined read order across layers. The current candidate has one canvas per engine. These are specific missing paths even after the remaining strip and matrix library is integrated.
-
-## Reproduce the standalone test
-
-Use the pinned renderer checkout and WASI SDK 29's clang++. Build outside the released Schéma assets.
+Build the companion from [esphome-wled-fx at `78361b97664e`](https://github.com/bharvey88/esphome-wled-fx/tree/78361b97664e5a308eb3278fd8296f83f4fe30be) with WASI SDK 29's clang++. Use the matching adapter from this revision of Schéma.
 
 ```sh
 python scripts/wled-renderer/build.py --source /path/to/esphome-wled-fx \
@@ -33,4 +15,28 @@ PLAYWRIGHT_MODULE=/path/to/playwright \
   node scripts/wled-renderer/verify.cjs /scratch/wled-renderer.wasm
 ```
 
-The adapter build writes its GPLv3 license beside the Wasm result. It uses the renderer checkout directly, which contains the upstream credit and EUPL notices. The Wasm artifact is reproducible from the retained source, bridge and compiler command.
+- **Native.** Set `SCHEMA_WLED_RENDERER_WASM` to the local companion path before launching the normal Schéma executable. Open an isolated, output-disabled project to preview.
+- **Browser.** Build the ordinary browser site and place `wled-renderer.wasm` and `wled-renderer.LICENSE.txt` beside `browser-worker.mjs` in an isolated site root. The worker loads this optional companion from the same origin before opening a project. A 404 leaves the regular Schéma catalog available.
+- **Projects.** Install a matching renderer on each host before opening a WLED 16 project. Project bundles and session files carry authored content and assets. The renderer is installed independently. Runtime checkpoints are tied to the exact companion binary by SHA-256.
+
+The adapter is GPLv3. Its C++ dependency derives from WLED's EUPL-licensed sources and uses GPLv3 distribution under the compatibility clause, preserving the upstream notices. The builder preserves its full license beside the output. Keep the same pinned sources, adapter and build instructions available with a distributed companion. The ordinary Schéma release contains the Rust host and no companion binary, WLED palette data or WLED font assets. Review individual gradient, font and combined-distribution terms before publishing a companion release. [Renderer license](https://github.com/bharvey88/esphome-wled-fx/blob/78361b97664e5a308eb3278fd8296f83f4fe30be/LICENSE) · [Official EUPL text](https://eur-lex.europa.eu/eli/dec_impl/2017/863/oj/eng)
+
+## Author effects
+
+The block picker groups and searches by name, ID and supported geometry. Controls and defaults come from renderer metadata, including all 72 stock palette choices, labeled sliders and checkboxes. Numeric sliders use 0–1 and are converted to WLED's byte ranges, including the five-bit Custom 3 field. Up to three ordered child color banks can set primary, secondary and accent colors. Schéma carries RGB plus alpha through composition and folds any generated white component into RGB. Physical RGBW channel and gamma parity remain outside this implementation.
+
+- [Fire with a cooling driver](../examples/wled/firmware-fire.scnq.yaml) uses Fire 2012 and a stored speed mapping.
+- [Scrolling matrix text](../examples/wled/firmware-matrix.scnq.yaml) uses a 17×9 row-major matrix. Remove or change **Pixel Matrix Order** if the physical wiring follows another layout.
+- [Copy a color bank](../examples/wled/firmware-copy.scnq.yaml) copies a current-frame child through the firmware color-adjustment routine.
+
+For **Image**, add a GIF to the exported project bundle's `resources` object as a byte array under its relative filename. Import the bundle, choose the Image block and enter that filename in **Image**. GIFs support disposal, transparency over black, a playback speed control and the firmware blur routine. The decoder is bounded to 1 MiB of compressed input, 4,096 source pixels, 512 frames, and 524,288 decoded pixels per clip. Schéma samples decoded frames on its engine clock, repeats the clip, and uses nearest-neighbor resizing. These are portable playback semantics. Firmware's internal filesystem and scaling edge cases may differ.
+
+For **Copy Segment**, leave **Fixture** blank and attach a color-producing child for a current-frame source. An explicit fixture chooses its preceding published frame. **Source Layer** selects which layer to read, and **Full stack (last frame)** selects its composite bank. Use **Source Columns** for row-major matrix sources and **Columns** for a matrix destination. A 2D-to-1D copy takes the first row or, with **Transpose**, the first column. The source and destination use Schéma fixture/layer identity instead of firmware segment numbers.
+
+For audio effects, **Audio slot** = −1 uses WLED's simulation. A nonnegative slot consumes injected Schéma audio analysis, and an absent frame reports a diagnostic. For WLED GEQ behavior, supply normalized preanalyzed bands with no PCM samples in the event. Schéma's generic PCM analyzer produces 16 adjacent DFT bins and differs from WLED's microphone pipeline. FFT front-end parity and device AGC calibration remain open.
+
+## What was verified
+
+The companion exposes 223 registry entries. 214 names match the official 216 IDs and nine names are outside the target catalog. Image and Copy Segment have native resource and composition tests. Every renderer-backed ID was smoke-tested inside Schéma on supported 31-pixel strips or 17×9 matrices through three ticks. The source-derived frame comparisons cover Solid RGB and four 23 ms Blink samples. Other renderer-backed entries are compiled source reuse with geometry smoke coverage. Per-effect firmware frame parity, long-run timing and device-specific output remain unverified.
+
+The renderer runs inside Wasmi with no host imports, a 1 MiB memory limit and a per-frame fuel limit. Its time source is Schéma's clock at a fixed 23 ms step. Renderer instances are isolated by fixture, layer and node, with bounded memory deltas stored in sessions. Native and real Chrome tests cover seeded checkpoint replay, live palette edits, audio input, row-major matrix output, Copy Segment and GIF bundle restores. Recent activity was tested on isolated, output-disabled hosts.

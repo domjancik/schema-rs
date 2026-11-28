@@ -170,10 +170,18 @@ pub(crate) struct NodeState {
     motion: crate::motion::MotionState,
     #[serde(default)]
     native: crate::native::timed::State,
+    #[cfg(feature = "wled-renderer")]
+    #[serde(
+        default,
+        skip_serializing_if = "crate::native::wled16::State::is_empty"
+    )]
+    wled16: crate::native::wled16::State,
 }
 impl NodeState {
     pub(crate) fn validate_for(&self, node: &Node, time: f64) -> Result<()> {
         self.native.validate(time)?;
+        #[cfg(feature = "wled-renderer")]
+        self.wled16.validate(time)?;
         self.held.validate_payload()?;
         let defs = scenic::defaults(&node.behavior)?;
         if !self.accumulator.is_finite() || !self.motion.valid(time) {
@@ -1138,6 +1146,8 @@ impl Engine {
                     let mut ctx = Context {
                         fixture,
                         host: &self.inputs,
+                        #[cfg(feature = "wled-renderer")]
+                        resources: &self.resources,
                         frame: self.frame,
                         prior: &self.last,
                         index,
@@ -1283,6 +1293,8 @@ impl Engine {
                     let mut ctx = Context {
                         fixture,
                         host: &self.inputs,
+                        #[cfg(feature = "wled-renderer")]
+                        resources: &self.resources,
                         frame: self.frame,
                         prior: &self.last,
                         index: 0,
@@ -1783,6 +1795,8 @@ fn compile_scripts(p: &Project, e: &rhai::Engine) -> Result<HashMap<String, rhai
 }
 struct Context<'a> {
     host: &'a crate::inputs::Inputs,
+    #[cfg(feature = "wled-renderer")]
+    resources: &'a BTreeMap<String, Vec<u8>>,
     frame: u64,
     prior: &'a Snapshot,
     fixture: &'a Fixture,
@@ -2441,6 +2455,34 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                         bank = Bank::default();
                     }
                 }
+            }
+        }
+        #[cfg(feature = "wled-renderer")]
+        _ if crate::native::wled16::supported(&n.behavior) => {
+            let context = crate::native::wled16::Context {
+                fixture: c.fixture,
+                inputs: c.host,
+                prior: c.prior,
+                resources: c.resources,
+                identity: &id,
+                time: c.time,
+            };
+            if let Err(error) = crate::native::wled16::evaluate(
+                &n.behavior,
+                &props,
+                &inputs,
+                &mut bank,
+                &mut state.wled16,
+                context,
+            ) {
+                c.diagnostics.push(format!(
+                    "{}: WLED rendering failed: {error}",
+                    c.fixture.name
+                ));
+                bank.colors = Some(vec![
+                    [0.; 4];
+                    crate::native::pixels::count(&bank, c.fixture)
+                ]);
             }
         }
         _ if c.plugins.component(&n.behavior).is_some() => {

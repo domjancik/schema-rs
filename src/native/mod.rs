@@ -4,11 +4,15 @@ pub(crate) mod providers;
 pub(crate) mod spatial;
 pub(crate) mod timed;
 pub(crate) mod wled;
+#[cfg(feature = "wled-renderer")]
+pub(crate) mod wled16;
+#[cfg(feature = "wled-renderer")]
+mod wled_image;
 use crate::model::{Bank, Fixture};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub(crate) struct Spec {
     #[serde(default)]
     pub basis: String,
@@ -20,10 +24,22 @@ pub(crate) struct Spec {
 }
 pub(crate) fn specs() -> &'static BTreeMap<String, Spec> {
     static SPECS: std::sync::OnceLock<BTreeMap<String, Spec>> = std::sync::OnceLock::new();
-    SPECS
-        .get_or_init(|| serde_json::from_str(include_str!("catalog.json")).expect("native catalog"))
+    SPECS.get_or_init(|| {
+        let specs: BTreeMap<String, Spec> =
+            serde_json::from_str(include_str!("catalog.json")).expect("native catalog");
+        #[cfg(feature = "wled-renderer")]
+        let specs = specs
+            .into_iter()
+            .chain(wled16::specs().map(|(key, spec)| (key.to_owned(), spec.clone())))
+            .collect();
+        specs
+    })
 }
 pub(crate) fn supported(key: &str) -> bool {
+    #[cfg(feature = "wled-renderer")]
+    if wled16::supported(key) {
+        return true;
+    }
     pure_supported(key)
         || timed::supported(key)
         || pixels::supported(key)

@@ -6,7 +6,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE);
 
-const root = path.resolve("target/browser-site");
+const root = path.resolve(process.env.SCHEMA_BROWSER_SITE || "target/browser-site");
 const contentTypes = {
   ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript",
   ".json": "application/json", ".wasm": "application/wasm", ".css": "text/css",
@@ -61,6 +61,76 @@ async function testStudio(page, base) {
   assert.equal(preview.project.output.enabled, false);
   assert.equal(preview.snapshot.diagnostics.length, 0);
   assert(preview.snapshot.fixtures[0].result.colors.length > 0);
+}
+
+
+async function testFirmware(page) {
+  await page.evaluate(async () => {
+    const data = await SchemaEngine.request("/api/state");
+    const catalog = await SchemaEngine.request("/api/catalog");
+    const rows = catalog.filter(row => row.key.startsWith("Create.Color.Pixel.WLED16."));
+    if (rows.length !== 216) throw Error("Expected 216 installed official effect IDs, got " + rows.length);
+    await SchemaEngine.request("/api/import", {
+      fixture: "fixture-1", layer: 0, expected_revision: data.snapshot.revision,
+      yaml: "name: Firmware fire\nstack:\n  Create.Color.Pixel.WLED16.66: {Palette: 35, Seed: 149}\n",
+    });
+    await refresh(true);
+  });
+  await page.locator('#world .block[data-node="1"]').click();
+  await page.getByRole("heading", { name: "WLED Fire 2012" }).waitFor();
+  await page.getByRole("spinbutton", { name: "Cooling", exact: true }).waitFor();
+  const chooser = page.getByLabel("Palette", {exact: true});
+  assert.equal(await chooser.locator("option").count(), 72);
+  await chooser.selectOption("6");
+  await page.waitForFunction(async () => {
+    const data = await SchemaEngine.request("/api/state");
+    return data.project.content["fixture-1"][0].root.properties.Palette === 6;
+  });
+  const preview = await page.evaluate(() => SchemaEngine.request("/api/state"));
+  assert.equal(preview.project.output.enabled, false);
+  assert.equal(preview.snapshot.diagnostics.length, 0);
+  await page.evaluate(async () => {
+    const { SchemaPlayer } = await import("/schema-player.mjs");
+    const player = await SchemaPlayer.create({ autoTick: false, persist: false });
+    const bytes = "R0lGODlhAgABAIEAAP8AAAAA/wAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAAgABAAAIBQABBAgIACH5BAEKAAIALAAAAAACAAEAgf8AAAAA/wAAAAAAAAgFAAMACAgAOw==";
+    try {
+      const state = await player.request("/api/state");
+      const bundle = await player.request("/api/projects/bundle");
+      bundle.project.fixtures = bundle.project.fixtures.slice(0, 1);
+      const fixture = bundle.project.fixtures[0];
+      fixture.pixel_positions = [fixture.position, fixture.position];
+      bundle.project.content = {
+        [fixture.id]: [{ name: "GIF image", root: {
+          id: 1, behavior: "Create.Color.Pixel.WLED16.53", properties: { Image: "test.gif" },
+          children: [], drivers: {},
+        } }, null, null],
+      };
+      bundle.resources = { "test.gif": [...atob(bytes)].map(character => character.charCodeAt(0)) };
+      const imported = await player.request("/api/projects/bundle", { bundle, expected_revision: state.snapshot.revision });
+      let published = await player.advance(0);
+      if (JSON.stringify(published.snapshot.universes[0].slice(0, 6)) !== "[255,0,0,0,0,255]") {
+        throw Error("GIF first frame was not rendered in the browser engine");
+      }
+      published = await player.advance(0.125);
+      const frozen = await player.checkpointText();
+      await player.restore(frozen);
+      published = await player.advance(0);
+      if (JSON.stringify(published.snapshot.universes[0].slice(0, 6)) !== "[0,0,255,255,0,0]") {
+        throw Error("GIF playback time changed across checkpoint restore");
+      }
+      const copied = await player.request("/api/import", {
+        fixture: fixture.id, layer: 0, expected_revision: imported.revision,
+        yaml: "name: Copy RGB\nstack:\n  Create.Color.Pixel.WLED16.77:\n    in:\n      - Create.Color.Pixel.WLED16.0: {Color: '#ff0000'}\n",
+      });
+      published = await player.advance(0);
+      if (!copied.revision || published.snapshot.diagnostics.length ||
+          JSON.stringify(published.snapshot.universes[0].slice(0, 6)) !== "[255,0,0,255,0,0]") {
+        throw Error("Browser Copy Segment did not receive the current-frame color bank");
+      }
+    } finally {
+      player.dispose();
+    }
+  });
 }
 
 async function testWorker(page) {
@@ -139,6 +209,7 @@ async function testWorker(page) {
     });
     await testStudio(page, "http://127.0.0.1:" + server.address().port);
     await testWorker(page);
+    if (process.env.SCHEMA_EXPECT_WLED_RENDERER === "1") await testFirmware(page);
     assert.deepEqual(errors, []);
     assert.deepEqual(apiRequests, []);
     console.log("WLED pixel blocks passed in Chrome Studio and the WASM Worker");

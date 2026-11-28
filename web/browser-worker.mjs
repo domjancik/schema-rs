@@ -1,4 +1,4 @@
-import init,{BrowserEngine} from './wasm/schema_web.js';
+import init,* as web from './wasm/schema_web.js';
 import {openStorage} from './browser-storage.mjs';
 let engine,storage,sessionId,latest,timer,persistenceError='',saving=Promise.resolve(),initialized=false,subscribed=false,manual=false,persistedSession=null,persistedNeedsBackup=false;
 const capabilities={execution:'browser-worker',network_output:false,usb_output:false,filesystem:false,scene_editing:true,session_serialization:true};
@@ -16,7 +16,28 @@ async function start(options){
   if(initialized)throw Error('Worker already owns an engine');
   for(const key of ['fps','publishHz'])if(options[key]!==undefined&&(!Number.isFinite(options[key])||options[key]<1||options[key]>120))throw Error('Frame rates must be between 1 and 120 Hz');
   await init();
-  engine=new BrowserEngine(options.project?JSON.stringify(options.project):undefined);
+  if (web.install_wled_renderer) {
+    const response = await fetch(new URL('./wled-renderer.wasm', import.meta.url));
+    if (response.ok) {
+      const reader = response.body.getReader(), bytes = new Uint8Array(2 * 1024 * 1024);
+      let size = 0;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value.length + size > bytes.length) throw Error('WLED renderer exceeds 2 MiB');
+          bytes.set(value, size);
+          size += value.length;
+        }
+      } finally {
+        await reader.cancel();
+      }
+      web.install_wled_renderer(bytes.subarray(0, size));
+    } else if (response.status !== 404) {
+      throw Error('WLED renderer request failed');
+    }
+  }
+  engine=new web.BrowserEngine(options.project?JSON.stringify(options.project):undefined);
   if(options.persist!==false){
     storage=await openStorage(JSON.parse(engine.request('/api/storage/versions','null')));sessionId=id(options.sessionId);
     if(navigator.locks){

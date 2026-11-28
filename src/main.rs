@@ -11,6 +11,16 @@ async fn main() {
     }
 }
 async fn run() -> Result<(), String> {
+    #[cfg(feature = "wled-renderer")]
+    if let Some(path) = std::env::var_os("SCHEMA_WLED_RENDERER_WASM") {
+        use std::io::Read;
+        let file = std::fs::File::open(path).map_err(|error| error.to_string())?;
+        let mut bytes = Vec::new();
+        file.take(2 * 1024 * 1024 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|error| error.to_string())?;
+        schema_rs::install_wled_renderer(&bytes)?;
+    }
     let args: Vec<_> = std::env::args().skip(1).collect();
     let option = |name: &str, default: &str| {
         args.iter()

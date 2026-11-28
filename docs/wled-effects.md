@@ -1,5 +1,7 @@
 # WLED-inspired pixel effects
 
+For the full versioned WLED 16.0.1 catalog and companion installation, see [WLED 16.0.1 in Schéma](wled-renderer-integration.md). This guide covers the five standalone interpretations.
+
 In Studio, search the block picker for **WLED**. Each block creates an RGBA color for every LED in the current strip and can feed the same modifiers, masks, blends and higher-layer inputs as any other Schéma color source. The blocks run locally in the native engine and the browser engine.
 
 | Block | Controls |

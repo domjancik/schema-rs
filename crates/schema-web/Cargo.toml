@@ -5,6 +5,9 @@ edition = "2021"
 license = "MIT"
 [lib]
 crate-type = ["cdylib", "rlib"]
+[features]
+default = ["wled-renderer"]
+wled-renderer = ["schema-rs/wled-renderer"]
 [dependencies]
 schema-rs = { path = "../..", default-features = false, features = ["browser"] }
 wasm-bindgen = "0.2"

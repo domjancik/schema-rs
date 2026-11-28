@@ -1,0 +1,8 @@
+name: WLED segment from a current-frame bank
+stack:
+  Create.Color.Pixel.WLED16.77:
+    Intensity: 0.15
+    in:
+      - Create.Color.Pixel.WLED16.66:
+          Palette: 35
+          Seed: 149
