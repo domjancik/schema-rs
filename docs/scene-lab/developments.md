@@ -615,3 +615,9 @@ Six native regressions cover the external probe's unequal-length two-stage sweep
 - 3a7abcec30f2 adds Image and Copy Segment to the existing WLED source. Image reads a GIF from the project bundle. Copy Segment reads an ordered child bank or a previous published fixture layer. The pinned [216-ID ledger](../wled-16-coverage.md) records 18 implemented behaviors and 198 open IDs.
 - Verification passed on Windows native, Chrome with the real browser WASM, and the ARMv7 portable build. Production Vercel stays on its existing release. No live project changes or physical lighting output were needed.
 - Suggested lab retest. Load the [eight-pixel copy example](../../examples/wled/native-copy.scnq.yaml) on an output-disabled fixture and confirm that its red samples transpose from two columns into four. For Image, import a portable bundle with a two-color GIF, enter its resource path and verify that playback resumes on the same frame after a checkpoint roundtrip. The [authoring guide](../wled-effects.md) documents both flows.
+
+## Oscillator clocks and WLED masking, 2026-11-28
+
+- 122c02f9a8bd adds Clock-locked and Continuous modes to Oscillator. In Continuous, Period edits and driver updates preserve phase and affect the rate going forward. The existing Clock-locked behavior remains the default. Checkpointed phase and rate replay in native and browser engines.
+- 998dbbaafbc4 adds a WLED stack masked by Point Distance from a moving fixture. The example exercises position-dependent visibility on each pixel, with the WLED source upstream of the mask. See the [two-stack example](../wled-effects.md#mask-a-wled-source-with-a-moving-point).
+- Verified with 242 Windows native tests, Clippy, portable ARMv7 and Chrome/WASM. Vercel production and live hardware were unchanged. Suggested retest. Drive an Oscillator Period in both clock modes, then pause and restore a session. Load the two stacks from the WLED guide and confirm the mask moves across five pixels.
