@@ -244,6 +244,16 @@ async function testExternalStudio(page) {
       && data.snapshot.diagnostics.length === 0;
   });
   assert.equal(await inspector.getByRole("spinbutton",{name:"Speed",exact:true}).count(),0);
+  if (manifest.components[0].effect_modes["Fire 2012"]) {
+    await search.fill("Fire");
+    const fire = select.getByRole("option", {name:"Fire 2012", exact:true});
+    assert.equal(await fire.evaluate(option => option.parentElement.label), "Fire");
+    await select.selectOption("Fire 2012");
+    await inspector.getByRole("button", {name:"Apply effect",exact:true}).click();
+    await inspector.getByRole("spinbutton", {name:"Cooling",exact:true}).waitFor();
+    await inspector.getByRole("spinbutton", {name:"Spark rate",exact:true}).waitFor();
+    assert.equal(await inspector.getByRole("spinbutton", {name:"Columns",exact:true}).getAttribute("min"),"0");
+  }
 }
 
 async function testExternalPixelPlugin(page) {
@@ -292,6 +302,45 @@ async function testExternalPixelPlugin(page) {
       const profile = (await player.request("/api/state")).project.content[fixture.id][0].root.children[0];
       check(!("Intensity" in profile.properties) && profile.effect_presets.Blink.drivers.Intensity,
         "Effect switch leaked or lost a typed driven control");
+      if (manifest.components[0].effect_modes["Fire 2012"]) {
+        const current = await player.request("/api/state");
+        const project = structuredClone(current.project);
+        project.output.enabled = false;
+        project.fixtures[0].pixel_positions = Array.from({length:72}, () => fixture.position);
+        project.content[fixture.id] = [null, null, null];
+        await player.command({type:"replace_project", project}, current.snapshot.revision);
+        const fresh = (await player.request("/api/state")).snapshot;
+        await player.request("/api/import", {
+          fixture:fixture.id, layer:0, expected_revision:fresh.revision,
+          yaml:`name: WLED matrix fire
+stack:
+  Modify.Color.Dim:
+    Value: 0.5
+    in:
+      - Plugin.wled.WLED:
+          Effect: Fire 2012
+          Columns: 6
+          Speed: 0.27
+          Intensity: 0.82
+          Custom 2: 0.19
+          Custom 3: 0.52
+          Seed: 42
+`,
+        });
+        for (let step = 0; step < 24; step++) await player.advance(0.023);
+        const fireCheckpoint = await player.checkpointText();
+        const fire = (await player.advance(0.023)).snapshot;
+        const colors = fire.fixtures[0].result.colors;
+        check(!fire.diagnostics.length, fire.diagnostics.join("; "));
+        check(colors.length === 72 && new Set(colors.map(color => color.slice(0,3).join(","))).size > 2,
+          "Fire should retain distinct heat across its separate matrix columns");
+        check(colors.every(color => color.slice(0,3).every(channel => channel <= 0.5)),
+          "Fire did not compose through Dim");
+        await player.restore(fireCheckpoint);
+        const again = (await player.advance(0.023)).snapshot;
+        check(JSON.stringify(again.universes) === JSON.stringify(fire.universes),
+          "Restoring a Schéma checkpoint changed the next Fire frame");
+      }
     } finally {
       player.dispose();
       without.dispose();

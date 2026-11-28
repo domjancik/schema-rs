@@ -51,7 +51,7 @@
     input.title='Focus to use the wheel or arrow keys · Shift: fine · Alt: coarse · Enter: apply · Escape: cancel';
     host.dataset.editor=id;host.append(input);
     const hint=el('small','numeric-hint');
-    if(range){range.type='range';range.step=settings.step;range.setAttribute('aria-label',options.key+' slider');range.title='Drag to set the value; release to apply';host.append(range);hint.textContent=`Suggested ${settings.suggested.join('–')}${settings.unit?' '+settings.unit:''}`;host.append(hint);}
+    if(range){range.type='range';range.step=settings.step;range.setAttribute('aria-label',(options.label||options.key)+' slider');range.title='Drag to set the value; release to apply';host.append(range);hint.textContent=`Suggested ${settings.suggested.join('–')}${settings.unit?' '+settings.unit:''}`;host.append(hint);}
     let editing=false,dirty=false,pointer=false,revision,timer,wheel=0,disposed=false;
     const control={host,get active(){return editing;},flush,cancel,dispose(){disposed=true;cancel();controls.delete(control);}};controls.add(control);
     function begin(){if(!editing){editing=true;revision=options.revision();wheel=0;}}
@@ -97,7 +97,7 @@
   }
   function enumChoices(options){
     const host=el('div','enum-choices'),index=options.labels.includes(options.value)?options.labels.indexOf(options.value):Number(options.value);
-    host.dataset.editor=options.id;host.setAttribute('role','radiogroup');host.setAttribute('aria-label',options.key);let busy=false;
+    host.dataset.editor=options.id;host.setAttribute('role','radiogroup');host.setAttribute('aria-label',options.label||options.key);let busy=false;
     const buttons=options.labels.map((label,i)=>{
       const b=el('button');b.type='button';b.textContent=label;b.setAttribute('role','radio');b.setAttribute('aria-label',label);b.setAttribute('aria-checked',String(index===i));b.tabIndex=index===i||(!Number.isInteger(index)&&i===0)?0:-1;
       b.onpointerdown=e=>{if([...controls].some(c=>c.active))e.preventDefault();};
