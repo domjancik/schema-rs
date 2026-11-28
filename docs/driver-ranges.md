@@ -1,0 +1,52 @@
+# Saved driver endpoints
+
+In Studio, select a block with an attached numeric or boolean property driver. Its inspector exposes **From (input 0)** and **To (input 1)** with **Save endpoints**. The same controls are available while editing that property's driver tree. Endpoint edits are one revision-checked, undoable engine command. Reversed and equal endpoints are valid.
+
+Without saved endpoints, drivers retain their existing mapping. An explicit range clamps the driver's scalar output to0–1 and interpolates `from + (to - from) * input`, then applies the existing destination conversion (integer rounding or boolean `>0.5`). The owner still evaluates before the driver writes the value used on its subsequent update. Editing only the endpoints keeps that prior latch, avoiding a temporary return to the stored literal. Endpoints must be finite and within±1e9. Destination-specific runtime behavior still applies after the property value is supplied.
+
+Replacing a driver preserves its endpoints. Removing the driver deletes its endpoint metadata and returns to the owner's stored property value. Promoting a surviving child into the same driver slot retains endpoints. Moving a whole driver out removes metadata from the old owner. Copy/paste, authored project/layout/content data, portable bundles and session undo/redo retain attached ranges.
+
+The JSON field belongs to the owner node. It is optional and omitted when empty:
+
+```json
+"driver_ranges": {"Period": [0.1, 8.0]}
+```
+
+The existing `drivers` map is unchanged. The command is:
+
+```json
+{
+  "type": "set_driver_range",
+  "fixture": "fixture-1",
+  "layer": 0,
+  "node": 1,
+  "key": "Period",
+  "range": [0.1, 8.0]
+}
+```
+
+Use the normal command envelope's expected revision. The owner must already have that numeric/boolean driver attached. Invalid or orphan metadata is rejected atomically. Static Seed remains excluded from drivers.
+
+ScenicScript imports/exports the optional reserved `driver ranges` field:
+
+```yaml
+name: Slow movement
+stack:
+  Create.Value.LFO:
+    driver ranges:
+      Period: [0.1, 8]
+    Period:
+      Create.Value.LFO: {Period: 12, Type: Sine}
+```
+
+`Engine::driven_property(fixture, layer, node, key) -> Option<&serde_json::Value>` reads the last typed, latched value for an attached property driver, including Director and nested driver owners. It returns None before evaluation or after removal. It is a synchronous host accessor and adds no frame telemetry. A caller implementing freeze-on-clear can read that value and explicitly submit a property write alongside driver removal. Studio uses the established authored-value fallback on removal.
+
+Existing saved nodes decode an empty map, with no change to their values, sessions or history. This is additive to version2 storage. Older engines reject the new field instead of silently discarding it. Rust hosts constructing `Node` literals add `driver_ranges: Default::default()`.
+
+Focused verification uses `cargo test --test driver_ranges`, `node --test tests/block-edit.test.cjs` and the isolated browser flow:
+
+```powershell
+python tests/artnet_routing_smoke.py --binary path/to/schema-rs.exe --test driver-ranges
+```
+
+Set PLAYWRIGHT_MODULE to the installed Playwright module path. The runner binds a disposable loopback host, keeps live output disabled and shuts it down after the test. Coverage includes owner/driver inspector editing, mapped output, page reload, clearing and undo.

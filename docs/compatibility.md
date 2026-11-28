@@ -58,3 +58,8 @@ Saved formats use shared [versioned storage migrations](storage-migrations.md). 
 Fixture `marker_color` is optional layout metadata (`#RRGGBB`, absent/null means unmarked). It participates in native edits/history and project/session/bundle storage, but never automatically contributes to evaluated light banks, DMX or preview lighting. Existing files without it load unchanged; transferring marked fixtures to an older engine requires updating that engine first.
 
 DMX slot source `lightness` is the per-pixel HSL color lightness source. Existing models and sources retain their behavior; older engines must be updated before loading a model that uses this new source. It is supported by both native and WASM encoding, including serialized projects, sessions and undo history.
+
+
+## Explicit driver endpoints
+
+Optional owner `driver_ranges` metadata and ScenicScript `driver ranges` map scalar driver input0–1 to saved destination endpoints before typed conversion. Missing metadata retains legacy behavior and the existing owner-before-driver timing. Replacing a driver preserves endpoints; clearing it removes metadata and uses the stored property literal. This is additive version2 data and requires an updated engine for files containing the new field. See [saved driver endpoints](driver-ranges.md).

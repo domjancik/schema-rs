@@ -566,3 +566,14 @@ Verified nine Rust routing regressions, including actual loopback datagrams, six
 Activation during verification was confined to disposable loopback hosts with output disabled, apart from explicit loopback transport tests. No physical WLED destination has been configured or validated. The updater was not listening when checked. The scene lab owns migration of `examples/scene-lab/kfir-burnerot/` from54 provisional sections to18 logical strips, with geometry/content preserved and controller addresses/modes still provisional.
 
 The lab independently migrated the Kfir artifacts and verified exact registry startup/bundle import, all6480 ordered positions/RGBA values within1e-12 and all19440 used DMX bytes identical to the old scene at the same paused time. Padding is zero and diagnostics are empty. Evidence is `examples/scene-lab/kfir-burnerot/validation.json`; migrated scene artifacts remain lab-owned. Final browser coverage also includes actual emulated touch dragging and named-destination channel monitoring.
+
+
+## Saved driver endpoints · 2026-11-28
+
+The commit containing this note adds optional owner `Node.driver_ranges`, `SetDriverRange` and `Engine::driven_property`, coordinated with the MPC native/Pocket workstream. [Saved driver endpoints](../driver-ranges.md) documents the exact JSON/ScenicScript contract and compatibility limits. Missing metadata retains legacy evaluation. Explicit ranges clamp input0–1, interpolate endpoints and use existing integer/boolean conversion at the original delayed driver-write point. Reversed/equal endpoints are accepted; finite endpoints are limited to±1e9. Replacement retains metadata, clear removes it and restores the authored property literal. Copy/paste and driver move/promotion preserve or clean metadata as appropriate.
+
+Studio exposes From/To and Save endpoints in the owner inspector and while editing the corresponding driver. The first polling refresh after entering a driver formerly rebuilt drafts; the navigation path now updates its publication view key after normalizing the selected driver node. Numeric drafts survive this entry refresh. No new frame telemetry is introduced.
+
+Range-only edits retain the previous typed latch until the normal subsequent driver update, avoiding a one-frame literal fallback. Verification covers seven Rust semantic/persistence/validation regressions, all-node construction, historical migration/session suites, clipboard movement and the actual Studio save/reload/driver-inspector/clear/undo flow on an isolated output-disabled host. The shared WASM source compiles. Existing uncommitted Script.Pixel, scene data and panel work are excluded from this change. Activation during validation is isolated only.
+
+The managed-shutdown test reader now continues draining startup stdout after discovering the URL. Closing that pipe early could terminate the test server during its multi-line startup print and produce an unrelated connection reset.

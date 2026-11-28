@@ -73,7 +73,7 @@ fn managed_shutdown_flushes_the_latest_project_and_history() {
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
             if let Some((_, address)) = line.split_once("http://") {
                 let _ = tx.send(address.trim().to_owned());
-                break;
+                // Drain the remaining startup lines so stdout stays open until engine shutdown.
             }
         }
     });

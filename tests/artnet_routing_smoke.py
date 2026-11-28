@@ -1,6 +1,6 @@
 """Verify routed output UI on a disposable loopback host with live output disabled."""
 import argparse, json, os, pathlib, shutil, socket, subprocess, tempfile, time, urllib.request
-parser=argparse.ArgumentParser();parser.add_argument('--binary',type=pathlib.Path,required=True);args=parser.parse_args()
+parser=argparse.ArgumentParser();parser.add_argument('--binary',type=pathlib.Path,required=True);parser.add_argument('--test',action='append',choices=['output-panel','artnet-routing','driver-ranges']);args=parser.parse_args()
 port=6993
 with socket.socket() as probe:
     if probe.connect_ex(('127.0.0.1',port))==0:raise SystemExit('Test port is occupied')
@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory(prefix='schema-artnet-routing-') as folder:
                 if proc.poll() is not None:raise RuntimeError('Disposable server exited')
                 time.sleep(.1)
         else:raise RuntimeError('Disposable server failed to start')
-        subprocess.run(['node','tests/output-panel-browser.cjs'],env=env,check=True)
-        subprocess.run(['node','tests/artnet-routing-browser.cjs'],env=env,check=True)
+        for name in args.test or ['output-panel','artnet-routing']:
+            subprocess.run(['node','tests/'+name+'-browser.cjs'],env=env,check=True,timeout=120)
     finally:
         stop.write_text('stop');proc.wait(timeout=20);log.close()

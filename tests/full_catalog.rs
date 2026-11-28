@@ -42,6 +42,7 @@ fn every_catalog_default_constructs_evaluates_and_serializes() {
                 properties: behavior.defaults.clone(),
                 children: vec![],
                 drivers: Default::default(),
+                driver_ranges: Default::default(),
             },
         });
         match Engine::new(p) {

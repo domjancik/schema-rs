@@ -31,3 +31,10 @@ test('duplicating a layer or driver root creates an independent layer in one bat
  const full=project();full.content.one=Array.from({length:32},()=>full.content.one[0]);
  assert.throws(()=>B.duplicate(full,{...source,node:1}),/32|limit/i);
 });
+
+test('driver endpoints survive clipboard and are removed only when their driver leaves',()=>{
+ const p=project();p.content.one[0].root.drivers.Value=node(5,.5);p.content.one[0].root.driver_ranges={Value:[10,-10]};
+ const clip=B.copy(p,{...source,node:1},'branch');const decoded=B.decode(JSON.stringify(clip));assert.deepEqual(decoded.node.driver_ranges,{Value:[10,-10]});
+ const moved=B.move(p,{...source,node:5},{...dest,placement:'input'},'branch');assert.deepEqual(moved.command.commands[0].stack.root.driver_ranges,{});
+ const bad=structuredClone(clip);bad.node.driver_ranges={Unknown:[0,1]};assert.throws(()=>B.decode(JSON.stringify(bad)),/range/i);
+});

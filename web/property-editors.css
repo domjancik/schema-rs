@@ -21,3 +21,5 @@
 #inspector .row:has(.enum-choices){flex-wrap:wrap;justify-content:flex-end}
 #inspector .enum-choices{flex-basis:100%}
 #inspector .enum-choices button{flex:1 1 70px}
+
+.driver-range-editor{display:grid;grid-template-columns:1fr 1fr;gap:8px;min-width:0;margin:6px 0 16px;padding:10px;border:1px solid var(--line);border-radius:7px}.driver-range-editor legend{font-size:11px;color:var(--muted)}.driver-range-editor label{min-width:0;margin:0}.driver-range-editor input{min-width:0}.driver-range-editor button,.driver-range-editor small{grid-column:1/-1}.driver-range-editor small{font-size:10px;line-height:1.5;color:var(--muted)}

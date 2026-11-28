@@ -15,6 +15,8 @@ pub struct Node {
     pub children: Vec<Node>,
     #[serde(default)]
     pub drivers: BTreeMap<String, Node>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub driver_ranges: BTreeMap<String, [f64; 2]>,
 }
 impl Node {
     pub fn find(&self, id: u64) -> Option<&Node> {

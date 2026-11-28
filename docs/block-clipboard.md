@@ -28,3 +28,6 @@ A cut is deferred: it leaves authored state untouched until successful paste. Cu
 Clipboard bounds: 512 KiB of JSON text, at most 2048 nodes and 64 tree levels, finite safe-integer IDs and known structural fields. The engine additionally validates supported behaviors, properties, script budgets and final program limits.
 
 Verification: `node --test tests/block-edit.test.cjs`; `SCHEMA_URL=<isolated capture-only frontend> node tests/block-clipboard-ui.cjs`. The browser regression uses the real clipboard, drags onto a driver, moves into/out of driver scope, cuts across fixtures/layers, checks exact undo restoration, and pastes in schémaboy. It does not edit the live studio scene.
+
+
+Saved [driver endpoints](driver-ranges.md) travel with their owner and attached property drivers. Moving an entire driver out clears its old owner’s endpoint metadata; promoting a child within that driver retains it.

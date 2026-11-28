@@ -182,6 +182,7 @@ pub fn new_node(key: &str, id: u64) -> Result<Node> {
         properties: defaults(key)?,
         children: vec![],
         drivers: BTreeMap::new(),
+        driver_ranges: BTreeMap::new(),
     })
 }
 pub fn parse(text: &str) -> Result<Stack> {
@@ -238,6 +239,12 @@ fn parse_node(v: &Value, next: &mut u64, depth: usize, parent: Option<&str>) -> 
     for (k, v) in fields {
         if k == "bypassed" {
             node.bypassed = v.as_bool().ok_or("bypassed must be boolean")?;
+            continue;
+        }
+        if k == "driver ranges" {
+            node.driver_ranges = serde_json::from_value(v.clone()).map_err(|_| {
+                "driver ranges must map property names to two finite numeric endpoints"
+            })?;
             continue;
         }
         if k == "in" {
@@ -415,6 +422,15 @@ pub fn validate(stack: &Stack) -> Result<()> {
         if n.drivers.contains_key("Seed") {
             return Err("Seed is a static generator setting, not a driven property".into());
         }
+        for (key, range) in &n.driver_ranges {
+            if !n.drivers.contains_key(key)
+                || range
+                    .iter()
+                    .any(|value| !value.is_finite() || value.abs() > 1e9)
+            {
+                return Err("Driver ranges require an attached numeric/boolean property driver and finite endpoints within ±1e9".into());
+            }
+        }
         for (k, d) in &n.drivers {
             if !defs.get(k).is_some_and(|v| v.is_number() || v.is_boolean()) {
                 return Err("Drivers currently require numeric or boolean properties".into());
@@ -466,6 +482,9 @@ pub fn encode(stack: &Stack) -> Result<String> {
         }
         for (k, v) in &n.properties {
             fields.insert(k.clone(), v.clone());
+        }
+        if !n.driver_ranges.is_empty() {
+            fields.insert("driver ranges".into(), json!(n.driver_ranges));
         }
         for (k, d) in &n.drivers {
             fields.insert(k.clone(), node(d));

@@ -112,6 +112,13 @@ pub enum Command {
         key: String,
         value: Value,
     },
+    SetDriverRange {
+        fixture: String,
+        layer: usize,
+        node: u64,
+        key: String,
+        range: [f64; 2],
+    },
     SetDriver {
         fixture: String,
         layer: usize,
@@ -601,6 +608,28 @@ impl Engine {
     pub fn revision(&self) -> u64 {
         self.revision
     }
+    /// Last typed value latched by the driver for the owner's subsequent update.
+    pub fn driven_property(
+        &self,
+        fixture: &str,
+        layer: usize,
+        node: u64,
+        key: &str,
+    ) -> Option<&Value> {
+        let layers = if fixture == "__director" {
+            &self.project.director
+        } else {
+            self.project.content.get(fixture)?
+        };
+        let owner = layers.get(layer)?.as_ref()?.root.find(node)?;
+        if !owner.drivers.contains_key(key) {
+            return None;
+        }
+        self.nodes
+            .get(&format!("{fixture}/{layer}/{node}"))?
+            .driven
+            .get(key)
+    }
     pub fn snapshot(&self) -> Snapshot {
         self.last.clone()
     }
@@ -830,12 +859,24 @@ impl Engine {
                                         && a.drivers == b.drivers
                                         && a.properties.get("Seed") == b.properties.get("Seed")
                                 });
+                                let retained_driver_range =
+                                    current.zip(before).is_some_and(|(a, b)| {
+                                        a.behavior == b.behavior
+                                            && a.properties == b.properties
+                                            && a.children == b.children
+                                            && a.drivers == b.drivers
+                                            && a.bypassed == b.bypassed
+                                    });
                                 let retained_native = current.zip(before).is_some_and(|(a, b)| {
                                     a.behavior == b.behavior
                                         && crate::native::supported(&a.behavior)
                                         && a.properties.get("Seed") == b.properties.get("Seed")
                                 });
-                                if current == before || retained_motion || retained_native {
+                                if current == before
+                                    || retained_motion
+                                    || retained_native
+                                    || retained_driver_range
+                                {
                                     let mut state = state.clone();
                                     if let Some(node) = current {
                                         state
@@ -1471,6 +1512,19 @@ fn edit(p: &mut Project, c: Command, depth: usize) -> Result<()> {
             }
             n.properties.insert(key, value);
         }
+        Command::SetDriverRange {
+            fixture,
+            layer,
+            node,
+            key,
+            range,
+        } => {
+            let owner = target(p, &fixture, layer, node)?;
+            if !owner.drivers.contains_key(&key) {
+                return Err("Attach a driver before setting its endpoints".into());
+            }
+            owner.driver_ranges.insert(key, range);
+        }
         Command::SetDriver {
             fixture,
             layer,
@@ -1486,6 +1540,7 @@ fn edit(p: &mut Project, c: Command, depth: usize) -> Result<()> {
                 n.drivers.insert(key, driver);
             } else {
                 n.drivers.remove(&key);
+                n.driver_ranges.remove(&key);
             }
         }
         Command::AddInput {
@@ -1557,8 +1612,11 @@ fn edit(p: &mut Project, c: Command, depth: usize) -> Result<()> {
                             );
                         }
                         if let Some(child) = moving.children.pop() {
-                            n.drivers.insert(key, child);
+                            n.drivers.insert(key.clone(), child);
                         }
+                    }
+                    if !n.drivers.contains_key(&key) {
+                        n.driver_ranges.remove(&key);
                     }
                     return Ok(Some(moving));
                 }
@@ -2453,6 +2511,14 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
     bank
 }
 fn driver_value(n: &Node, key: &str, value: f64) -> f64 {
+    if let Some([start, end]) = n.driver_ranges.get(key) {
+        let unit = if value.is_finite() {
+            value.clamp(0., 1.)
+        } else {
+            0.
+        };
+        return start + (end - start) * unit;
+    }
     let extended = n.behavior.starts_with("Light.")
         || n.behavior.starts_with("Create.Position.")
         || matches!(
