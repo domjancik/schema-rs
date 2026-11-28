@@ -41,3 +41,5 @@ Studio and schémaboy include Servers for saved host addresses, manual/QR pairin
 
 
 Saved formats use shared [versioned storage migrations](storage-migrations.md). Version 1 projects, sessions and bundles remain readable; first replacement preserves their originals. New saves use version 2, including every retained undo/redo project.
+
+Shared Fire/Spark systems use the same native Rust module in the Worker, with no GPU, companion renderer or network dependency. System hosts are ordinary fixtures and references/filter selections use the existing command and project model. Session exports preserve simulation state; project exports preserve authored stacks. See [shared spatial systems](shared-spatial-systems.md).

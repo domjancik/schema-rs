@@ -640,3 +640,21 @@ Six native regressions cover the external probe's unequal-length two-stage sweep
 - The 75-mode build is a separate local package. Browser deployment and
   physical activation remain pending. Spatial simulation research remains
   outside the engine.
+
+## 2026-11-29 — fixture-hosted shared spatial systems
+
+Core: `28deb78` (`Add fixture-hosted shared spatial systems`). The accompanying authoring commit adds Studio/schémaboy selectors, typed input checkboxes, guides and browser verification.
+
+- Ordinary fixtures host `Spatial.System.Fire` / `Spatial.System.Sparks`; zero-pixel fixtures reserve no DMX slots. No World resource or separate editor.
+- `Spatial.Emit.Fuel` / `Spatial.Emit.Sparks` carry typed contributions through normal result banks, respecting gates and merges. Each source explicitly targets a compatible fixture/layer/node path; systems use selected or all matching emitters.
+- Fire evolves on the distance graph of assigned mapped pixels. Temporarily bypassing/muting a sample retains its physical domain. Sparks are continuous spatial particles, with optional Fire heat buoyancy; there is no heat volume or C++/GPU dependency.
+- Sampling returns ordinary composable color banks. Systems advance once per fixed step, share state across consumers, and preserve surviving simulation state through control edits and authoring history. Removed systems restart if restored. Sessions resume heat/RNG/particles exactly; old sessions without optional state fields still load.
+- Code/behavior guide: `docs/shared-spatial-systems.md`. Output-disabled example: `examples/shared-spatial/mapped-fire-sparks.project.json`.
+
+Verification: 263 native tests, Clippy with warnings denied, formatting, five output-core JS tests, actual Chrome Rust/WASM session continuation and Studio controls, phone-sized schémaboy reference selectors and emitter checkboxes, and ARM64 Linux portable-core compilation. Browser evidence is local under `target/shared-systems-{studio,mobile}.png` and `target/shared-systems-browser.json` in the isolated implementation checkout.
+
+Performance: single-threaded release CPU, 90 warm-up +450 measured full-engine ticks, no UI/network/output transport. Small 270-pixel example ~0.9 ms p95; isolated Kfir geometry (6,480 mapped pixels, 20 fixtures including two control hosts) ~10.6 ms p95 after indexed spark sampling. These are desktop measurements, not Orange Pi timings or hardware parity claims.
+
+Activation: an isolated output-disabled native Studio is running at `http://127.0.0.1:18964/?view=studio`, rooted under the implementation checkout's `target/shared-spatial-preview`. Existing studios, Orange Pi, physical output and public deployment were not changed.
+
+Lab retest requested: import the example in isolation; inspect World fixture/System block selectors and exact typed emitter selections; compare multiple samplers of the same system; gate and bypass sources/samplers; edit cooling/rate while running; undo without rewinding surviving systems; save/reload a session; check the Kfir map without altering its authored geometry or enabling output.

@@ -68,3 +68,7 @@ DMX slot source `lightness` is the per-pixel HSL color lightness source. Existin
 ## Explicit driver endpoints
 
 Optional owner `driver_ranges` metadata and ScenicScript `driver ranges` map scalar driver input0–1 to saved destination endpoints before typed conversion. Missing metadata retains legacy behavior and the existing owner-before-driver timing. Replacing a driver preserves endpoints; clearing it removes metadata and uses the stored property literal. This is additive version2 data and requires an updated engine for files containing the new field. See [saved driver endpoints](driver-ranges.md).
+
+## Fixture-hosted shared spatial systems
+
+Native Rust `Spatial.System.Fire` / `Spatial.System.Sparks`, typed `Spatial.Emit.Fuel` / `Spatial.Emit.Sparks`, and `Spatial.Sample.Fire` / `Spatial.Sample.Sparks` run in both native and browser hosts. Systems are ordinary fixture nodes, not a new world resource. Fire is a distance graph over mapped LEDs; Sparks are continuous spatial particles. Exact fixture/layer/node references, selected/all-compatible emitter filtering, session continuation and zero-pixel control fixtures are supported. See [shared spatial systems](shared-spatial-systems.md) for evaluation ordering, simulation limits, authored Undo versus runtime and unsupported dependency types. This is an additive native extension; files containing the blocks or zero-pixel fixtures require an updated engine.

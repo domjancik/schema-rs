@@ -2,7 +2,7 @@
   'use strict';
   function footprint(project, fixture) {
     const stride = fixture.dmx_model ? project.dmx_models[fixture.dmx_model]?.slots.length : {dimmer:1,rgb:3,rgbw:4}[fixture.model];
-    return stride * (fixture.pixel_positions?.length || 1);
+    return stride * (fixture.pixel_positions?.length ?? 1);
   }
   function capacity(project, output = '') {
     const destinations = project.output?.destinations;
@@ -15,7 +15,7 @@
     if (![510,512].includes(size) || !Number.isInteger(fixture.address) || fixture.address < 1 || fixture.address > size || !Number.isInteger(fixture.universe) || fixture.universe < 0) throw Error('Select a valid universe and channel 1–' + size);
     let offset = 0, start = fixture.address - 1, universe = fixture.universe;
     const count = footprint(project, fixture), result = [];
-    if (!Number.isInteger(count) || count < 1) throw Error('Invalid fixture footprint');
+    if (!Number.isInteger(count) || count < 0) throw Error('Invalid fixture footprint');
     while (offset < count) {
       if (universe > 32767) throw Error('Fixture exceeds universe 32767');
       const length = Math.min(size - start, count - offset);
@@ -34,7 +34,7 @@
   }
   function range(project, fixture) {
     const last = spans(project, fixture).at(-1);
-    return `U${fixture.universe}:${fixture.address}–U${last.universe}:${last.start + last.length}`;
+    return last ? `U${fixture.universe}:${fixture.address}–U${last.universe}:${last.start + last.length}` : "No DMX channels";
   }
   function patch(project, id, universe, address, output) {
     const source = project.fixtures.find(f => f.id === id);
