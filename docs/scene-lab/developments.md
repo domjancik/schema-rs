@@ -609,3 +609,9 @@ Six native regressions cover the external probe's unequal-length two-stage sweep
 - 605d53773332 introduces one native WLED source with 16 usable modes, a searchable inspector grouped by family, and one-step switching that archives authored values, drivers, and ranges. The old WLED registrations and companion loader have been removed from app builds.
 - Native tests, real Chrome Studio/WASM, and the ARMv7 core check passed. Validation used isolated, output-disabled hosts. The standalone C++ reference remains a separate developer tool.
 - Suggested lab retest. Choose WLED once from the picker, drive Chase Width, switch to Blink, then switch back and verify the driver and its endpoints. Try the Fire checkpoint, 17×9 Plasma panel, and audio slot for Gravimeter. See the [native WLED guide](../wled-effects.md) and [examples](../../examples/wled/).
+
+## Native WLED resource and composition modes, 2026-11-28
+
+- 3a7abcec30f2 adds Image and Copy Segment to the existing WLED source. Image reads a GIF from the project bundle. Copy Segment reads an ordered child bank or a previous published fixture layer. The pinned [216-ID ledger](../wled-16-coverage.md) records 18 implemented behaviors and 198 open IDs.
+- Verification passed on Windows native, Chrome with the real browser WASM, and the ARMv7 portable build. Production Vercel stays on its existing release. No live project changes or physical lighting output were needed.
+- Suggested lab retest. Load the [eight-pixel copy example](../../examples/wled/native-copy.scnq.yaml) on an output-disabled fixture and confirm that its red samples transpose from two columns into four. For Image, import a portable bundle with a two-color GIF, enter its resource path and verify that playback resumes on the same frame after a checkpoint roundtrip. The [authoring guide](../wled-effects.md) documents both flows.
