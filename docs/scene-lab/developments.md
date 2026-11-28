@@ -644,3 +644,11 @@ Six native regressions cover the external probe's unequal-length two-stage sweep
   responded to audio spectrum injected into the Schéma Worker. Vercel
   remains at the prior release. Tests use software capture. The shared
   spatial simulation remains a standalone prototype.
+
+- The local package at plugin revision 1795cfb49e6f has 132 native Rust modes.
+  The ledger still has 84 open IDs. The full sample passed on Windows, Linux
+  and Chrome. The preview also passed the local Chrome Studio smoke test.
+  For a matrix-specific retest, try 11 columns by 9 rows with Pulser, Waving
+  Cell, Spaceships or Swirl. Select an engine audio input for Swirl and compare
+  silence with steady input. Keep output disabled. Public release remains
+  pending.

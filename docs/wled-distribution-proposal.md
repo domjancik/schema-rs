@@ -33,15 +33,20 @@ Publish versioned plugin releases with native artifacts, browser WASM, all requi
 
 The generator uses pinned Clang 21.1.4 and an explicit C++ primitive interface. It extracts named effect bodies, preprocesses macros through Clang, and emits Rust from its typed AST. The inventory records all 216 official registrations and their controls. C-only transpilers do not handle the upstream C++ classes, references, templates and member calls directly. The prototype replaces device context with checked host shims and rejects unmatched AST constructs with source locations.
 
-The separate prototype at `c38622a1c201` has 113 generated effect modes,
-seven fixed FastLED palettes, three WLED-authored gradients and 15 attributed
-CC BY 3.0 gradients. It matched
-5,424 sampled frames against the WLED-derived development reference. The same
-frames matched across native Windows, native Linux and the Rust module in a
-Chrome Worker. Matrix and audio tests exercised persistent trails, blur,
+The separate local preview at 1795cfb49e6f has 132 generated Rust modes
+out of the 216 official registrations. Windows native, Linux native and a
+Chrome Worker matched 6,336 sampled frames against the development reference.
+Another 5,280 cross-runtime frames exercise boundary combinations. The preview
+package contains a separate browser WASM module and Windows x64, Linux x64 and
+Linux ARM64 runners, with the corresponding plugin source and notices. Its
+44 packaged file hashes were checked. ARM64 was cross-built. Testing did not
+include physical fixtures.
+
+The sampled matrix and audio modes exercise persistent trails, blur, shifts,
 spectrum and pitch. A seeded reference build aligns narrow-range random draws
-with the pinned firmware's range arithmetic. The samples leave wider firmware
-settings and hardware behavior unverified.
+with the pinned firmware's arithmetic. Its Rain matrix divisor was restored
+to the one in WLED 16.0.1. The samples leave wider settings and physical
+hardware behavior unverified.
 
 The palette inventory accounts for all 59 upstream gradients. The [cpt-city
 archive's distribution terms](https://phillips.shef.ac.uk/pub/cpt-city/notes/copyright)
