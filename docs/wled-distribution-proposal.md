@@ -33,10 +33,10 @@ Publish versioned plugin releases with native artifacts, browser WASM, all requi
 
 The generator uses pinned Clang 21.1.4 and an explicit C++ primitive interface. It extracts named effect bodies, preprocesses macros through Clang, and emits Rust from its typed AST. The inventory records all 216 official registrations and their controls. C-only transpilers do not handle the upstream C++ classes, references, templates and member calls directly. The prototype replaces device context with checked host shims and rejects unmatched AST constructs with source locations.
 
-The separate prototype at `99dd89ffd443` has 103 generated effect modes,
+The separate prototype at `c38622a1c201` has 113 generated effect modes,
 seven fixed FastLED palettes, three WLED-authored gradients and 15 attributed
 CC BY 3.0 gradients. It matched
-4,944 sampled frames against the WLED-derived development reference. The same
+5,424 sampled frames against the WLED-derived development reference. The same
 frames matched across native Windows, native Linux and the Rust module in a
 Chrome Worker. Matrix and audio tests exercised persistent trails, blur,
 spectrum and pitch. A seeded reference build aligns narrow-range random draws
@@ -58,7 +58,9 @@ Intensity driver, Dim composition, checkpoint replay and transparent
 output with a diagnostic when the runtime was absent. Native loading
 and removal also passed through the hosted Components endpoints on
 loopback. Fire 2012 also passed through the Chrome engine Worker with a
-72-pixel matrix, Dim composition and checkpoint replay. The Studio inspector
+72-pixel matrix, Dim composition and checkpoint replay. The GEQ mode received
+16 analyzer bands through the engine audio input slot and rendered the matrix
+without a runtime diagnostic. The Studio inspector
 now exposes the effect labels for editable and drivable controls. The runner
 was cross-compiled for Linux ARM64. Device execution is still unverified.
 
@@ -73,7 +75,7 @@ the same fixture count at p95 3.02–3.16 ms per scene frame across two runs.
 The packaged 100-mode build measured p95 2.78 ms under the same test.
 All three runs had zero drop diagnostics.
 
-The remaining 113 registered effects stay open. An automated lowering
+The remaining 103 registered effects stay open. An automated lowering
 probe records unsupported dependencies per ID. Typical uncovered constructs
 include pointer scratch, analyzed audio, typed 1D/2D particles and
 shared firmware color primitives. Clock-driven effects receive explicit engine time and elapsed-step input. Progressive variants need an accumulated phase or simulation state per node. The current output mask composes outside the plugin. New internal per-pixel field behavior is reserved for the separate simulation review.

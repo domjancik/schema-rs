@@ -341,6 +341,36 @@ stack:
         check(JSON.stringify(again.universes) === JSON.stringify(fire.universes),
           "Restoring a Schéma checkpoint changed the next Fire frame");
       }
+      if (manifest.components[0].effect_modes.GEQ) {
+        const current = await player.request("/api/state");
+        const project = structuredClone(current.project);
+        project.output.enabled = false;
+        project.fixtures[0].pixel_positions = Array.from({length:72}, () => fixture.position);
+        project.content[fixture.id] = [null, null, null];
+        await player.command({type:"replace_project", project}, current.snapshot.revision);
+        const fresh = (await player.request("/api/state")).snapshot;
+        await player.request("/api/import", {
+          fixture:fixture.id, layer:0, expected_revision:fresh.revision,
+          yaml:`name: WLED spectrum display
+stack:
+  Plugin.wled.WLED:
+    Effect: GEQ
+    Columns: 6
+    Audio slot: 1
+    Color: '#44cc66'
+    Color 3: '#ffff00'
+`,
+        });
+        const silent = (await player.advance(0.023)).snapshot;
+        await player.input({type:"audio", slot:1, audio:{
+          bands:Array.from({length:16}, (_, i) => i/16 + 0.2),
+        }});
+        const spectrum = (await player.advance(0.046)).snapshot;
+        check(!spectrum.diagnostics.length, spectrum.diagnostics.join("; "));
+        check(spectrum.fixtures[0].result.colors.length===72, "GEQ returned the wrong matrix size");
+        check(JSON.stringify(silent.universes) !== JSON.stringify(spectrum.universes),
+          "GEQ did not consume the host's supplied audio bands");
+      }
     } finally {
       player.dispose();
       without.dispose();

@@ -639,7 +639,8 @@ Six native regressions cover the external probe's unequal-length two-stage sweep
   and switch among the gradients. Fire 2012 now shows Cooling and Spark rate
   in the inspector. A 6-by-12 matrix with Dim and checkpoint replay passed in
   the Chrome Worker. Keep output disabled.
-- The 100-mode browser-tested preview is a local package. A later local port
-  reached 103 modes in the Windows, Linux and Chrome trace suite. Vercel
+- The 100-mode browser-tested preview is a local package. The later local package `c38622a1c201`
+  has 113 modes verified across Windows, Linux and Chrome. Its GEQ mode
+  responded to audio spectrum injected into the Schéma Worker. Vercel
   remains at the prior release. Tests use software capture. The shared
   spatial simulation remains a standalone prototype.
