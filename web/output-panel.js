@@ -29,7 +29,7 @@ window.SchemaOutputPanel = (() => {
     enabled.type = "checkbox";
     enabled.setAttribute("aria-label", "Enable live DMX output");
     apply.type = "submit";
-    const targetLabel = el("label", "Destination");
+    const targetLabel = el("label", "Default destination");
     targetLabel.append(target);
     const enabledLabel = el("label", "Live output", "output-enable");
     enabledLabel.prepend(enabled);
@@ -54,9 +54,11 @@ window.SchemaOutputPanel = (() => {
     actions.append(blackout);
     const line = el("div", undefined, "output-universe"),
       universe = el("select"),
+      destination = el("select"),
       usage = el("span");
     universe.setAttribute("aria-label", "DMX universe");
-    line.append(universe, usage);
+    destination.setAttribute("aria-label", "DMX destination");
+    line.append(destination, universe, usage);
     const grid = el("div", undefined, "output-levels"),
       readout = el("span", undefined, "output-readout"),
       message = el("p", undefined, "output-message");
@@ -112,6 +114,7 @@ window.SchemaOutputPanel = (() => {
       read();
     };
     universe.onchange = () => update(true);
+    destination.onchange = () => { signature = ""; update(true); };
     const reload = button("Reload settings", () => {
       dirty = false;
       message.textContent = "";
@@ -189,11 +192,24 @@ window.SchemaOutputPanel = (() => {
         ? "Release blackout"
         : "Blackout";
       blackout.setAttribute("aria-pressed", String(!!data.snapshot.blackout));
+      const destinations = [["", "Default"], ...Object.keys(config.destinations || {}).map(id => [id,id])];
+      const routeKey = destinations.map(([id]) => id).join("|");
+      if (destination.dataset.routes !== routeKey) {
+        const old = destination.value;
+        destination.replaceChildren(...destinations.map(([id,label]) => new Option(label,id)));
+        destination.value = destinations.some(([id]) => id === old) ? old : "";
+        destination.dataset.routes = routeKey;
+        signature = "";
+      }
+      destination.disabled = isUsb;
+      if (isUsb) destination.value = "";
+      const route = destination.value;
+      const captures = route ? data.snapshot.destination_universes?.[route] || {} : data.snapshot.universes || {};
       const values = [
         ...new Set([
           "0",
-          ...Object.keys(data.snapshot.universes || {}),
-          ...data.project.fixtures.map((f) => String(f.universe)),
+          ...Object.keys(captures),
+          ...data.project.fixtures.filter(f => (f.output || "") === route).flatMap(f => SchemaOutputCore.spans(data.project,f).map(span => String(span.universe))),
         ]),
       ].sort((a, b) => Number(a) - Number(b));
       const key = values.join(",");
@@ -206,11 +222,11 @@ window.SchemaOutputPanel = (() => {
         signature = key;
       }
       const current = Number(universe.value);
-      bytes = data.snapshot.universes?.[universe.value] || [];
-      const used = SchemaOutputCore.usage(data.project, current).filter(
+      bytes = captures[universe.value] || [];
+      const used = SchemaOutputCore.usage(data.project, current, route).filter(
         Boolean,
       ).length;
-      usage.textContent = used + " / 512 slots patched";
+      usage.textContent = used + " / " + SchemaOutputCore.capacity(data.project,route) + " slots patched";
       for (let i = 0; i < 512; i++) {
         const value = bytes[i] || 0,
           cell = cells[i];

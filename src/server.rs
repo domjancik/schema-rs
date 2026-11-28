@@ -594,16 +594,14 @@ impl Runtime {
                         } else {
                             Ok(())
                         })
-                        .and_then(|_| {
-                            artnet.as_mut().unwrap().send(
-                                config
-                                    .target
-                                    .parse()
-                                    .map_err(|_| "Invalid output target".to_string())?,
-                                &frame.snapshot.universes,
+                        .and_then(|_| artnet.as_mut().unwrap().send_frame(config, &frame.snapshot))
+                        .map(|_| {
+                            format!(
+                                "ArtDmx → {} · {} named destinations",
+                                config.target,
+                                config.destinations.len()
                             )
                         })
-                        .map(|_| format!("ArtDmx → {}", config.target))
                         .unwrap_or_else(|e| format!("Output error: {e}"))
                     };
                     if let Some(test) = &frame.snapshot.channel_test {

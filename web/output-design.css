@@ -29,3 +29,5 @@
 
 .patch-fixture.fixture-marked{border-inline-start:4px solid var(--fixture-marker)}
 .universe-fixture-group.fixture-marked{border-color:var(--fixture-marker)}
+
+.output-destinations{grid-column:1/-1;display:grid;gap:12px}.output-destination{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;border:1px solid var(--line);padding:12px;border-radius:8px}.universe-slot.universe-padding{opacity:.35;pointer-events:none}

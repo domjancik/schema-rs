@@ -66,3 +66,5 @@ pub mod logs;
 pub mod library;
 #[cfg(feature = "native")]
 pub mod library_api;
+
+pub mod output_patch;

@@ -13,7 +13,7 @@ const base = process.env.SCHEMA_URL || "http://127.0.0.1:8823";
     page.on("pageerror", (e) => errors.push(e.message));
     const original = await fetch(base + "/api/state").then((r) => r.json());
     let publication = structuredClone(original);
-    await page.route("**/api/state", (r) => r.fulfill({ json: publication }));
+    await page.route(/\/api\/state(?:\/compact)?$/, (r) => r.fulfill({ json: publication }));
     await page.route("**/api/command", (r) => {
       const value = r.request().postDataJSON();
       commands.push(value);

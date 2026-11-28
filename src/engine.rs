@@ -1179,10 +1179,6 @@ impl Engine {
                 fixture.id.clone(),
                 result.position.unwrap_or(fixture.position),
             );
-            let universe = snap
-                .universes
-                .entry(fixture.universe)
-                .or_insert_with(|| vec![0; 512]);
             let bytes = crate::output_design::encode(
                 &self.project,
                 fixture,
@@ -1190,14 +1186,18 @@ impl Engine {
                 self.blackout,
                 dimming_level,
             );
-            let start = fixture.address as usize - 1;
-            if start + bytes.len() <= 512 {
-                universe[start..start + bytes.len()].copy_from_slice(&bytes);
-            } else {
-                snap.diagnostics.push(format!(
-                    "{}: runtime pixel footprint exceeds universe",
-                    fixture.name
-                ));
+            match crate::output_patch::spans(&self.project, fixture) {
+                Ok(spans) => {
+                    let universes = if fixture.output.is_empty() {
+                        &mut snap.universes
+                    } else {
+                        snap.destination_universes
+                            .entry(fixture.output.clone())
+                            .or_default()
+                    };
+                    crate::output_patch::write(universes, &spans, &bytes);
+                }
+                Err(error) => snap.diagnostics.push(error),
             }
             snap.fixtures.push(FixtureSnapshot {
                 fixture: fixture.clone(),
@@ -1213,6 +1213,7 @@ impl Engine {
                 .first()
                 .cloned()
                 .unwrap_or_else(|| Fixture {
+                    output: String::new(),
                     marker_color: None,
                     dmx_model: None,
                     id: "__director".into(),

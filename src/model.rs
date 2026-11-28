@@ -94,6 +94,9 @@ impl FixtureModel {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Fixture {
+    /// Empty selects the legacy default output; named destinations have independent universes.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub output: String,
     /// Editor-only organizational color; never participates in light evaluation or DMX.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub marker_color: Option<String>,
@@ -134,6 +137,13 @@ fn zero_universe(n: &u16) -> bool {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct OutputConfig {
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub destinations: BTreeMap<String, crate::output_patch::Destination>,
+    #[serde(
+        default = "crate::output_patch::default_capacity",
+        skip_serializing_if = "crate::output_patch::is_default_capacity"
+    )]
+    pub channels_per_universe: u16,
     #[serde(default, skip_serializing_if = "OutputTransport::is_art_net")]
     pub transport: OutputTransport,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -296,6 +306,8 @@ pub struct Snapshot {
     pub blackout: bool,
     pub fixtures: Vec<FixtureSnapshot>,
     pub universes: BTreeMap<u16, Vec<u8>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub destination_universes: BTreeMap<String, BTreeMap<u16, Vec<u8>>>,
     pub diagnostics: Vec<String>,
     pub can_undo: bool,
     pub can_redo: bool,
@@ -307,6 +319,7 @@ impl Project {
         let stack=crate::scenic::parse("name: Spatial wash\nstack:\n  Modify.Color.Dim:\n    Amount:\n      Combine.Multiply:\n        in:\n          - Modify.Value.MapTo:\n              Minimum: 0.25\n              Maximum: 1\n              in:\n                - Create.Value.LFO: {Period: 4, Type: 2}\n          - Modify.Value.MapTo:\n              Minimum: 0.2\n              Maximum: 1\n              in:\n                - Spatial.Axis: {Axis: 0, Minimum: -5, Maximum: 5}\n    in:\n      - Create.Color.Color: {Color: '#c7eb8b'}\n").expect("built-in demo");
         let fixtures: Vec<_> = (0..8)
             .map(|i| Fixture {
+                output: String::new(),
                 marker_color: None,
                 dmx_model: None,
                 setup_channel: 0,
@@ -336,6 +349,8 @@ impl Project {
             fixtures,
             content,
             output: OutputConfig {
+                destinations: BTreeMap::new(),
+                channels_per_universe: 512,
                 transport: OutputTransport::ArtNet,
                 device: String::new(),
                 universe: 0,
@@ -394,23 +409,19 @@ impl Project {
         {
             return Err("Open DMX requires a device serial and1..40 FPS".into());
         }
-        let target: std::net::SocketAddr = self
-            .output
-            .target
-            .parse()
-            .map_err(|_| "Art-Net target must be a numeric IP:port")?;
-        if !target.is_ipv4()
-            || target.ip().is_unspecified()
-            || target.ip().is_multicast()
-            || target.ip() == std::net::Ipv4Addr::BROADCAST
-        {
-            return Err("Art-Net requires an explicit unicast IPv4 target".into());
-        }
+        crate::output_patch::validate_outputs(&self.output)?;
         if self.director.is_empty() || self.director.len() > MAX_LAYERS {
             return Err("Director requires 1..32 layers".into());
         }
         for stack in self.director.iter().flatten() {
             crate::scenic::validate(stack)?;
+        }
+        let total_slots = self.fixtures.iter().try_fold(0usize, |total, fixture| {
+            self.footprint(fixture)
+                .map(|count| total.saturating_add(count))
+        })?;
+        if total_slots > 512 * 512 {
+            return Err("Total DMX footprint exceeds 262144 channels".into());
         }
         let mut ids = std::collections::HashSet::new();
         let mut occupied = std::collections::HashSet::new();
@@ -453,18 +464,16 @@ impl Project {
             {
                 return Err("Invalid fixture pixel/setup context".into());
             }
-            if f.universe > 32767
-                || f.address == 0
-                || f.address as usize + self.footprint(f)? - 1 > 512
-            {
-                return Err(format!("Invalid channel range for {}", f.name));
-            }
-            for c in f.address..f.address + (self.footprint(f)?) as u16 {
-                if !occupied.insert((f.universe, c)) {
-                    return Err(format!(
-                        "Channel collision at universe {}, channel {}",
-                        f.universe, c
-                    ));
+            for span in crate::output_patch::spans(self, f)? {
+                for channel in span.start..span.start + span.length {
+                    if !occupied.insert((f.output.as_str(), span.universe, channel)) {
+                        return Err(format!(
+                            "Channel collision on output '{}' at universe {}, channel {}",
+                            f.output,
+                            span.universe,
+                            channel + 1
+                        ));
+                    }
                 }
             }
             let layers = self
