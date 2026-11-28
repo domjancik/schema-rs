@@ -69,3 +69,5 @@ pub mod library;
 pub mod library_api;
 
 pub mod output_patch;
+
+pub mod spatial;

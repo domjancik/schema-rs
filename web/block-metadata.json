@@ -563,7 +563,13 @@
     "domain": "Color",
     "summary": "Evaluate one bounded program at each LED.",
     "description": "Returns brightness for Color or an RGB array. pixel is the zero-based LED index, u is its normalized position, and x/y/z describe the fixture position.",
-    "keywords": ["rhai", "pixel", "led", "script", "code"],
+    "keywords": [
+      "rhai",
+      "pixel",
+      "led",
+      "script",
+      "code"
+    ],
     "inputs": "Clock, fixture and pixel context",
     "output": "Colors",
     "icon": "icons/Script.Value.svg"
@@ -4281,7 +4287,7 @@
     "category": "Create",
     "domain": "Color",
     "summary": "Run a native WLED-style effect.",
-    "description": "Select an effect and use the resulting strip as a Sch\u00e9ma color bank.",
+    "description": "Select an effect and use the resulting strip as a Schéma color bank.",
     "keywords": [
       "wled",
       "pixel",
@@ -4291,5 +4297,249 @@
     "inputs": "Optional ordered palette Colors",
     "output": "Colors",
     "icon": "icons/Create.Color.Pixel.Rainbow.svg"
+  },
+  "Spatial.System.Fire": {
+    "name": "Fire system",
+    "category": "Spatial",
+    "description": "Evolves heat only on mapped pixels of fixtures sampling this block. Cached distance links transfer heat upward. Runs once per engine tick; no volume grid.",
+    "icon": "icons/Spatial.System.Fire.svg",
+    "driver_exclusions": [
+      "Emitters",
+      "All emitters",
+      "System",
+      "Heat system",
+      "Seed"
+    ],
+    "property_ranges": {
+      "Cooling": [
+        0,
+        3
+      ],
+      "Neighbor distance": [
+        0.001,
+        2
+      ],
+      "Transport": [
+        0,
+        5
+      ]
+    },
+    "domain": "Shared systems",
+    "summary": "Evolves heat only on mapped pixels of fixtures sampling this block.",
+    "keywords": [
+      "world",
+      "shared",
+      "spatial",
+      "fire"
+    ],
+    "inputs": "Optional child channels",
+    "output": "Shared state",
+    "parameter_types": {},
+    "spatial_contract": {
+      "role": "system",
+      "kind": "fire",
+      "input": "fuel/v1",
+      "output": "heat/v1"
+    }
+  },
+  "Spatial.System.Sparks": {
+    "name": "Spatial spark system",
+    "category": "Spatial",
+    "description": "Evolves bounded particles in scene coordinates. Can read nearby mapped-pixel heat from a Fire system. Runs once regardless of sampler count.",
+    "icon": "icons/Spatial.System.Sparks.svg",
+    "driver_exclusions": [
+      "Emitters",
+      "All emitters",
+      "System",
+      "Heat system",
+      "Seed"
+    ],
+    "property_ranges": {
+      "Rate": [
+        0,
+        10
+      ],
+      "Heat influence": [
+        0,
+        10
+      ],
+      "Heat radius": [
+        0.001,
+        3
+      ],
+      "Sample radius": [
+        0.001,
+        1.5
+      ]
+    },
+    "domain": "Shared systems",
+    "summary": "Evolves bounded particles in scene coordinates.",
+    "keywords": [
+      "world",
+      "shared",
+      "spatial",
+      "sparks"
+    ],
+    "inputs": "Optional child channels",
+    "output": "Shared state",
+    "parameter_types": {},
+    "spatial_contract": {
+      "role": "system",
+      "kind": "sparks",
+      "input": "particle-birth/v1",
+      "output": "particles/v1"
+    }
+  },
+  "Spatial.Emit.Fuel": {
+    "name": "Fuel emitter",
+    "category": "Spatial",
+    "description": "Feeds selected mapped-pixel Fire systems at incoming or animated fixture Position. Assign the system, then select this emitter in its inputs.",
+    "icon": "icons/Spatial.Emit.Fuel.svg",
+    "driver_exclusions": [
+      "Emitters",
+      "All emitters",
+      "System",
+      "Heat system",
+      "Seed"
+    ],
+    "property_ranges": {
+      "Rate": [
+        0,
+        10
+      ],
+      "Radius": [
+        0.001,
+        10
+      ]
+    },
+    "domain": "Shared systems",
+    "summary": "Feeds selected mapped-pixel Fire systems at incoming or animated fixture Position.",
+    "keywords": [
+      "world",
+      "shared",
+      "spatial",
+      "fire"
+    ],
+    "inputs": "Optional position or control channels",
+    "output": "Typed spatial source",
+    "parameter_types": {},
+    "spatial_contract": {
+      "role": "emit",
+      "kind": "fire",
+      "output": "fuel/v1"
+    }
+  },
+  "Spatial.Emit.Sparks": {
+    "name": "Spark emitter",
+    "category": "Spatial",
+    "description": "Creates particle births at incoming or animated fixture Position. Only selected, compatible Spark systems receive this typed source.",
+    "icon": "icons/Spatial.Emit.Sparks.svg",
+    "driver_exclusions": [
+      "Emitters",
+      "All emitters",
+      "System",
+      "Heat system",
+      "Seed"
+    ],
+    "property_ranges": {
+      "Rate": [
+        0,
+        200
+      ],
+      "Radius": [
+        0.001,
+        1
+      ],
+      "Lifetime": [
+        0.01,
+        10
+      ]
+    },
+    "domain": "Shared systems",
+    "summary": "Creates particle births at incoming or animated fixture Position.",
+    "keywords": [
+      "world",
+      "shared",
+      "spatial",
+      "sparks"
+    ],
+    "inputs": "Optional position or control channels",
+    "output": "Typed spatial source",
+    "parameter_types": {},
+    "spatial_contract": {
+      "role": "emit",
+      "kind": "sparks",
+      "output": "particle-birth/v1"
+    }
+  },
+  "Spatial.Sample.Fire": {
+    "name": "Fire sample",
+    "category": "Spatial",
+    "description": "Reads the referenced shared Fire system at this fixture’s mapped pixels, producing a composable color bank. Does not duplicate simulation.",
+    "icon": "icons/Spatial.Sample.Fire.svg",
+    "driver_exclusions": [
+      "Emitters",
+      "All emitters",
+      "System",
+      "Heat system",
+      "Seed"
+    ],
+    "property_ranges": {
+      "Gain": [
+        0,
+        10
+      ]
+    },
+    "domain": "Shared systems",
+    "summary": "Reads the referenced shared Fire system at this fixture’s mapped pixels, producing a composable color bank.",
+    "keywords": [
+      "world",
+      "shared",
+      "spatial",
+      "fire"
+    ],
+    "inputs": "Optional child channels",
+    "output": "Colors",
+    "parameter_types": {},
+    "spatial_contract": {
+      "role": "sample",
+      "kind": "fire",
+      "input": "heat/v1"
+    }
+  },
+  "Spatial.Sample.Sparks": {
+    "name": "Sparks sample",
+    "category": "Spatial",
+    "description": "Samples spatial spark particles at this fixture’s actual mapped pixels. Produces ordinary colors for further composition.",
+    "icon": "icons/Spatial.Sample.Sparks.svg",
+    "driver_exclusions": [
+      "Emitters",
+      "All emitters",
+      "System",
+      "Heat system",
+      "Seed"
+    ],
+    "property_ranges": {
+      "Gain": [
+        0,
+        10
+      ]
+    },
+    "domain": "Shared systems",
+    "summary": "Samples spatial spark particles at this fixture’s actual mapped pixels.",
+    "keywords": [
+      "world",
+      "shared",
+      "spatial",
+      "sparks"
+    ],
+    "inputs": "Optional child channels",
+    "output": "Colors",
+    "parameter_types": {},
+    "spatial_contract": {
+      "role": "sample",
+      "kind": "sparks",
+      "input": "particles/v1"
+    }
   }
 }
