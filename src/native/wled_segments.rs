@@ -13,6 +13,33 @@ pub(crate) fn dimensions(count: usize, columns: usize) -> Result<(usize, usize)>
     Ok((columns, count / columns))
 }
 
+pub(crate) fn published_pixels<'a>(
+    prior: &'a crate::model::Snapshot,
+    fixture: &str,
+    layer: usize,
+) -> Result<Option<&'a [[f64; 4]]>> {
+    let Some(published) = prior
+        .fixtures
+        .iter()
+        .find(|item| item.fixture.id == fixture)
+    else {
+        return if prior.frame == 0 {
+            Ok(None)
+        } else {
+            Err(format!("Could not find published fixture {fixture}"))
+        };
+    };
+    let bank = if layer == 0 {
+        Some(&published.result)
+    } else {
+        published.layers.get(layer - 1)
+    };
+    bank.and_then(|bank| bank.colors.as_deref())
+        .filter(|colors| !colors.is_empty())
+        .map(Some)
+        .ok_or_else(|| format!("Fixture {fixture} has no published pixel colors for layer {layer}"))
+}
+
 pub(crate) fn copy_segment(
     props: &BTreeMap<String, Value>,
     children: &[Bank],
@@ -27,26 +54,10 @@ pub(crate) fn copy_segment(
         Some(source)
     } else {
         let layer = num(props, "Source layer", 0.) as usize;
-        let published = context
-            .prior
-            .fixtures
-            .iter()
-            .find(|item| item.fixture.id == fixture);
-        // Before the first published frame the source has no output to copy.
-        let Some(published) = published else {
-            if context.prior.frame == 0 {
-                return Ok(vec![[0.; 4]; count]);
-            }
-            return Err(format!(
-                "WLED Copy Segment could not find fixture {fixture}"
-            ));
+        let Some(colors) = published_pixels(context.prior, fixture, layer)? else {
+            return Ok(vec![[0.; 4]; count]);
         };
-        let bank = if layer == 0 {
-            Some(&published.result)
-        } else {
-            published.layers.get(layer - 1)
-        };
-        bank.and_then(|bank| bank.colors.as_deref())
+        Some(colors)
     }
     .filter(|colors| !colors.is_empty())
     .ok_or("WLED Copy Segment needs a child color bank or a source fixture with pixel colors")?;

@@ -377,6 +377,40 @@ stack:
         check(JSON.stringify(repeated.universes) === JSON.stringify(frame.universes),
           "Restoring a Schéma checkpoint changed the next particle frame");
       }
+      if (manifest.components[0].effect_modes.Image) {
+        const current = await player.request("/api/state");
+        const bundle = JSON.parse(await player.request("/api/projects/bundle/raw"));
+        bundle.project.fixtures[0].pixel_positions = Array.from({length:6}, () => fixture.position);
+        bundle.project.content[fixture.id] = [null, null, null];
+        bundle.project.output.enabled = false;
+        bundle.resources["test/two-color.gif"] = [
+          71,73,70,56,57,97,2,0,1,0,128,0,0,255,0,0,0,0,255,33,249,4,4,10,0,0,0,
+          44,0,0,0,0,2,0,1,0,0,2,2,68,10,0,33,249,4,4,10,0,0,0,44,0,0,0,0,2,0,1,0,
+          0,2,2,12,10,0,59,
+        ];
+        const ready = await player.request("/api/projects/bundle",
+          {bundle,expected_revision:current.snapshot.revision});
+        const edit = await player.request("/api/import", {
+          fixture:fixture.id,layer:0,expected_revision:ready.revision,
+          yaml:"name: Browser GIF input\nstack:\n  Plugin.wled.WLED:\n    Effect: Image\n    Resource: test/two-color.gif\n    Speed: 0.5\n    Intensity: 0.0\n",
+        });
+        const image = await player.advance(0);
+        check(!image.snapshot.diagnostics.length, image.snapshot.diagnostics.join("; "));
+        check(pixel(image)==="255,0,0", "GIF resource did not render its first frame");
+        const saved = await player.checkpointText();
+        const later = await player.advance(.125);
+        check(pixel(later)==="0,0,255", "GIF resource did not advance with the engine clock");
+        await player.restore(saved);
+        check(pixel(await player.advance(.125))===pixel(later), "GIF resource did not resume from its checkpoint");
+        const copied = await player.request("/api/import", {
+          fixture:fixture.id,layer:0,expected_revision:(await player.request("/api/state")).snapshot.revision,
+          yaml:"name: Browser copy input\nstack:\n  Plugin.wled.WLED:\n    Effect: Copy Segment\n    Columns: 3\n    Source Columns: 2\n    Option 1: true\n    in:\n      - Script.Pixel: {Code: '[(pixel+1)/16,0,0]'}\n",
+        });
+        const copy = await player.advance(0);
+        check(copied.revision > edit.revision && !copy.snapshot.diagnostics.length, copy.snapshot.diagnostics.join("; "));
+        check(JSON.stringify(copy.snapshot.fixtures[0].result.colors.map(pixel=>Math.round(pixel[0]*255)))
+          ===JSON.stringify([1,3,5,2,4,6].map(i=>Math.round(i*255/16))), "Copy Segment did not transpose the incoming pixel bank");
+      }
       if (manifest.components[0].effect_modes.GEQ) {
         const current = await player.request("/api/state");
         const project = structuredClone(current.project);

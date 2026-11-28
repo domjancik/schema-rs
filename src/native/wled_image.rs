@@ -17,7 +17,7 @@ struct Frame {
     delay_ms: u64,
 }
 
-struct Clip {
+pub(crate) struct Clip {
     width: usize,
     height: usize,
     frames: Vec<Frame>,
@@ -25,7 +25,7 @@ struct Clip {
 
 type Cache = BTreeMap<[u8; 32], Arc<Clip>>;
 
-fn clip(bytes: &[u8]) -> Result<Arc<Clip>> {
+pub(crate) fn clip(bytes: &[u8]) -> Result<Arc<Clip>> {
     static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
     if bytes.len() > MAX_FILE_BYTES {
         return Err("WLED Image GIF exceeds 1 MiB".into());
@@ -114,13 +114,46 @@ fn decode(bytes: &[u8]) -> Result<Clip> {
     Ok(clip)
 }
 
+impl Clip {
+    pub(crate) fn raster(
+        &self,
+        state: &mut super::timed::State,
+        now: f64,
+        speed: f64,
+    ) -> crate::pixel_extension::Raster<'_> {
+        let rate = 2_f64.powf(4. * (speed.clamp(0., 1.) - 0.5));
+        let duration = |frame: &Frame| frame.delay_ms.max(20);
+        let period = self.frames.iter().map(duration).sum::<u64>();
+        let mut at =
+            ((super::wled::phase(state, now, rate) * 1000. + 1e-7).floor() as u64) % period;
+        let frame = self
+            .frames
+            .iter()
+            .find(|frame| {
+                let delay = duration(frame);
+                if at < delay {
+                    true
+                } else {
+                    at -= delay;
+                    false
+                }
+            })
+            .expect("nonempty decoded GIF with positive frame durations");
+        crate::pixel_extension::Raster {
+            width: self.width,
+            height: self.height,
+            rgba8: &frame.rgb,
+        }
+    }
+}
+
 pub(crate) fn evaluate(
     props: &BTreeMap<String, Value>,
     count: usize,
     state: &mut super::timed::State,
     context: &super::wled::Context<'_>,
 ) -> Result<Vec<[f64; 4]>> {
-    use super::{num, text, wled::phase, wled_segments::dimensions};
+    use super::{num, text, wled_segments::dimensions};
 
     let name = text(props, "Image", "");
     if name.is_empty() {
@@ -132,23 +165,7 @@ pub(crate) fn evaluate(
         .ok_or_else(|| format!("WLED Image cannot find project resource {name}"))?;
     let (width, height) = dimensions(count, num(props, "Columns", 0.) as usize)?;
     let clip = clip(bytes)?;
-    let rate = 2_f64.powf(4. * (num(props, "Speed", 0.5).clamp(0., 1.) - 0.5));
-    let duration = |frame: &Frame| frame.delay_ms.max(20);
-    let period = clip.frames.iter().map(duration).sum::<u64>();
-    let mut at = ((phase(state, context.time, rate) * 1000. + 1e-7).floor() as u64) % period;
-    let frame = clip
-        .frames
-        .iter()
-        .find(|frame| {
-            let delay = duration(frame);
-            if at < delay {
-                true
-            } else {
-                at -= delay;
-                false
-            }
-        })
-        .expect("nonempty decoded GIF with positive frame durations");
+    let frame = clip.raster(state, context.time, num(props, "Speed", 0.5));
     let rgba = |packed: u32| {
         packed
             .to_be_bytes()
@@ -157,13 +174,13 @@ pub(crate) fn evaluate(
     let colors: Vec<_> = (0..count)
         .map(|i| {
             let sample = if height == 1 {
-                i * frame.rgb.len() / count
+                i * frame.rgba8.len() / count
             } else {
                 let x = (i % width) * clip.width / width;
                 let y = (i / width) * clip.height / height;
                 y * clip.width + x
             };
-            rgba(frame.rgb[sample])
+            rgba(frame.rgba8[sample])
         })
         .collect();
     let blur = num(props, "Blur", 0.).clamp(0., 1.);

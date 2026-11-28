@@ -665,3 +665,11 @@ Six native regressions cover the external probe's unequal-length two-stage sweep
   The 512-pixel particle state test passes with a 7,217-byte checkpoint.
   Puddles responds to host audio level. Puddlepeak needs the selected-bin
   spectrum input and stays outside the preview menu.
+
+- Separate plugin preview 88cbf0971436 has 146 modes. PS Fire 1D matched its
+  sampled strip trace using a supplied palette. The current Schéma browser
+  preview plays a two-frame GIF from a portable bundle, restores the GIF
+  clock and transposes a child color bank with Copy Segment. Native tests also
+  check previous fixture output with unequal strips. The lab can retest
+  package input with a two-color GIF and the existing transpose example on
+  an isolated fixture. No deployment or physical output was activated.
