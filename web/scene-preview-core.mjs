@@ -37,8 +37,14 @@ function capturedColor(project, snapshot, fixture, index) {
       ],
     }[fixture.model] ||
     [];
-  const capture = snapshot.universes?.[fixture.universe];
-  if (!capture) return [0, 0, 0];
+  const destination = fixture.output || "";
+  const captures = destination
+    ? snapshot.destination_universes?.[destination]
+    : snapshot.universes;
+  const capacity = (destination
+    ? project.output?.destinations?.[destination]
+    : project.output)?.channels_per_universe ?? 512;
+  if (!captures || ![510, 512].includes(capacity)) return [0, 0, 0];
   const values = {};
   for (let i = 0; i < slots.length; i++) {
     const source = slots[i].source;
@@ -46,10 +52,11 @@ function capturedColor(project, snapshot, fixture, index) {
       !slots[i].fine &&
       ["value", "red", "green", "blue", "white"].includes(source) &&
       values[source] === undefined
-    )
-      values[source] = clamp(
-        capture[fixture.address - 1 + index * slots.length + i] / 255,
-      );
+    ) {
+      const offset = fixture.address - 1 + index * slots.length + i;
+      const universe = fixture.universe + Math.floor(offset / capacity);
+      values[source] = clamp(captures[universe]?.[offset % capacity] / 255);
+    }
   }
   if (
     ["red", "green", "blue", "white"].some((key) => values[key] !== undefined)
@@ -79,8 +86,7 @@ export function frameToScene(frame, overrides = {}) {
     const positions = (
       result.pixel_positions ||
       fixture.pixel_positions || [[0, 0, 0]]
-    ).slice(0, 512);
-    if (!positions.length) positions.push([0, 0, 0]);
+    ).slice(0, 65536);
     const pixels = positions.map((offset, index) => {
       const rotated = rotateTurns(offset, rotation),
         color = capturedColor(project, snapshot, fixture, index).map(
@@ -89,7 +95,7 @@ export function frameToScene(frame, overrides = {}) {
       return { position: position.map((v, i) => v + rotated[i]), color };
     });
     const color = [0, 1, 2].map(
-      (i) => pixels.reduce((sum, p) => sum + p.color[i], 0) / pixels.length,
+      (i) => pixels.length ? pixels.reduce((sum, p) => sum + p.color[i], 0) / pixels.length : 0,
     );
     return {
       id: fixture.id,

@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {frameToScene} from '../web/scene-preview-core.mjs';
+const strip={id:'strip',model:'rgb',universe:1,address:510,output:'left',position:[0,0,0],pixel_positions:[[0,0,0],[1,0,0]]};
+const frame={project:{fixtures:[strip],output:{destinations:{left:{channels_per_universe:510},right:{channels_per_universe:510}}}},snapshot:{universes:{1:Array(512).fill(255)},destination_universes:{left:{1:Array(509).fill(0).concat(255),2:[128,64,32,16,8]},right:{1:Array(512).fill(0)}}}};
+const scene=frameToScene(frame);
+assert.deepEqual(scene.fixtures[0].pixels.map(p=>p.color),[[1,128/255,64/255],[32/255,16/255,8/255]],'Destination capture and channel-level spillover must match the patch');
+const missing=structuredClone(frame);delete missing.snapshot.destination_universes.left;
+assert.equal(frameToScene(missing).fixtures[0].level,0,'Missing routed capture must not borrow another destination');
+const long=structuredClone(frame);long.project.fixtures[0].pixel_positions=Array.from({length:1080},(_,i)=>[i,0,0]);
+assert.equal(frameToScene(long).fixtures[0].pixels.length,1080,'Long logical strips must not be truncated');
+const control=structuredClone(frame);control.project.fixtures[0].pixel_positions=[];
+assert.equal(frameToScene(control).fixtures[0].pixels.length,0,'System host has no physical output pixels');
+assert.equal(frameToScene(control).fixtures[0].level,0);
+assert.equal(frameToScene({...frame,snapshot:{...frame.snapshot,blackout:true}}).fixtures[0].level,0);
+console.log('Routed preview captures, spillover, long strips, control fixtures and blackout passed');

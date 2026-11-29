@@ -445,6 +445,19 @@ export class SceneView {
     this.data = data;
     if (reset) this.compose();
     this.stats.fixtures = data.fixtures.length;
+    const requiredPixels = Math.min(65536, data.fixtures.reduce((sum, f) => sum + f.pixels.length, 0));
+    if (requiredPixels > this.markers.instanceMatrix.count) {
+      const previous = this.markers;
+      this.markers = new T.InstancedMesh(
+        previous.geometry,
+        previous.material,
+        Math.min(65536, 2 ** Math.ceil(Math.log2(requiredPixels))),
+      );
+      this.markers.frustumCulled = false;
+      this.scene.remove(previous);
+      previous.dispose();
+      this.scene.add(this.markers);
+    }
     let pixel = 0;
     this.picked = [];
     this.layouts = [];
@@ -461,7 +474,7 @@ export class SceneView {
         this.layouts.push(f.id);
       }
       for (const p of f.pixels) {
-        if (pixel >= 4096) break;
+        if (pixel >= 65536) break;
         this.matrix.position.fromArray(p.position);
         this.matrix.rotation.set(0, 0, 0);
         this.matrix.scale.setScalar(f.id === this.selected ? 1.4 : 1);

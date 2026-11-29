@@ -701,3 +701,9 @@ The independent WLED package at source revision `06750a30149f0f23362ce3c8b73d62b
 Windows native, Linux native and the Chrome Worker matched 10,272 sampled frames against the development renderer. Additional traces exercised particle lifecycles, FFT bins, geometry, pause and checkpoint replay, and 512 additional Scrolling Text comparison frames. The browser import and preview tests use the actual WASM module. Linux ARM64 compiled.
 
 Suggested lab retest in software preview: drive a particle-mode parameter, switch profiles and undo, turn an audio spectrum into a color bank, import the Scrolling Text example on a 28×9 panel, and reopen a session. Use the published browser Studio or install the separately supplied native runner for a disposable project. See [the authoring guide](../wled-effects.md).
+
+### 2026-11-29 — routed pixels in 3D preview
+
+The preview adapter now reads each fixture's destination capture, including 510/512-channel universe spillover. Missing destination captures remain dark instead of borrowing the default output. Long logical strips are no longer truncated at 512 pixels; zero-pixel system fixtures stay zero-pixel. The renderer grows its instanced pixel buffer as needed, up to 65,536 LEDs, rather than silently truncating at 4,096.
+
+Verified failing-then-passing adapter and actual Chrome/WebGPU regressions, existing preview/marker tests, native regression suite, Clippy and formatting. The Kfir-specific browser smoke can be run against the isolated port 18964 preview with `node tests/scene-preview-routing-browser.cjs` (requires PLAYWRIGHT_MODULE). It confirms all 6,480 physical LEDs reach the GPU and active routed captures are visible. Evidence: `target/shared-spatial-verification/kfir-lit-preview.{png,json}`. The local optimized preview was restarted with exact simulation/time/undo/redo restoration, output disabled. No physical device or production activation.
