@@ -1,5 +1,8 @@
 pub fn get(name: &str) -> Option<&'static str> {
     match name {
+        "Modify.Position.Takeover.svg" => {
+            Some(include_str!("../web/icons/Modify.Position.Takeover.svg"))
+        }
         "Spatial.System.Fire.svg" => Some(include_str!("../web/icons/Spatial.System.Fire.svg")),
         "Spatial.System.Sparks.svg" => Some(include_str!("../web/icons/Spatial.System.Sparks.svg")),
         "Spatial.Emit.Fuel.svg" => Some(include_str!("../web/icons/Spatial.Emit.Fuel.svg")),

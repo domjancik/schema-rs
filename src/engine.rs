@@ -170,6 +170,8 @@ pub enum Command {
 #[derive(Default, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct NodeState {
+    #[serde(skip)]
+    takeover: crate::position_takeover::Follower,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) spatial: Option<crate::spatial::State>,
     driven: BTreeMap<String, Value>,
@@ -629,6 +631,19 @@ impl Engine {
     }
     pub fn project(&self) -> &Project {
         &self.project
+    }
+    /// Lightweight transient map feedback, keyed by exact fixture/layer/node path.
+    pub fn position_takeovers(&self) -> BTreeMap<String, crate::position_takeover::Status> {
+        self.nodes
+            .iter()
+            .filter_map(|(key, state)| {
+                state
+                    .takeover
+                    .status()
+                    .cloned()
+                    .map(|status| (key.clone(), status))
+            })
+            .collect()
     }
     pub fn revision(&self) -> u64 {
         self.revision
@@ -2097,6 +2112,30 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
         }
         "Create.Value.Constant" => bank.value = Some(num("Value", 1.)),
         "Create.Position.Current" => bank.position = Some(c.fixture.position),
+        "Modify.Position.Takeover" => {
+            let name = props["Input"].as_str().unwrap_or("position");
+            let now = crate::clock::Instant::now();
+            let mut lease = c.host.position_takeovers.active_at(name, now).cloned();
+            let min = scenic::vector(&props["Minimum"]).unwrap_or([-100.; 3]);
+            let max = scenic::vector(&props["Maximum"]).unwrap_or([100.; 3]);
+            if let Some(lease) = &mut lease {
+                for i in 0..3 {
+                    lease.position[i] =
+                        lease.position[i].clamp(min[i].min(max[i]), min[i].max(max[i]));
+                }
+            }
+            let automatic = bank.position.unwrap_or(c.fixture.position);
+            let sample = state.takeover.sample_at(
+                name,
+                automatic,
+                lease.as_ref(),
+                num("Attack", 0.12).clamp(0., 10.),
+                num("Release", 0.6).clamp(0., 10.),
+                now,
+            );
+            bank.position = Some(sample.position);
+            bank.channels.insert("Position takeover".into(), json!({"input":name,"phase":sample.phase,"owner":lease.as_ref().map(|l| &l.owner),"automatic_position":automatic,"position":sample.position}));
+        }
         "Create.Position.XYZ" => bank.position = Some([num("X", 0.), num("Y", 0.), num("Z", 0.)]),
         "Create.Position.Bezier" | "Create.Value.Bezier" => {
             let t = crate::motion::progress(

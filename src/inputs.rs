@@ -192,6 +192,8 @@ pub struct Pong {
 #[serde(default, deny_unknown_fields)]
 pub struct Inputs {
     #[serde(skip)]
+    pub position_takeovers: crate::position_takeover::Registry,
+    #[serde(skip)]
     pub channel_test: Option<crate::dmx_test::Lease>,
     pub pixels: BTreeMap<String, Vec<[f64; 3]>>,
     pub serial: u64,
@@ -223,6 +225,11 @@ pub struct Inputs {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Event {
+    PositionTakeover {
+        name: String,
+        owner: String,
+        position: Option<[f64; 3]>,
+    },
     ChannelTest {
         owner: String,
         universe: u16,
@@ -310,6 +317,11 @@ pub enum Event {
 impl Event {
     pub fn prepare(&mut self) -> Result<()> {
         match self {
+            Self::PositionTakeover {
+                name,
+                owner,
+                position,
+            } => crate::position_takeover::validate(name, owner, *position)?,
             Self::ChannelTest {
                 owner,
                 universe,
@@ -564,6 +576,21 @@ impl Inputs {
         Ok(())
     }
     pub fn apply(&mut self, event: Event, frame: u64) -> Result<()> {
+        if let Event::PositionTakeover {
+            name,
+            owner,
+            position,
+        } = &event
+        {
+            self.position_takeovers.update_at(
+                name,
+                owner,
+                *position,
+                crate::clock::Instant::now(),
+            )?;
+            self.serial = self.serial.wrapping_add(1);
+            return Ok(());
+        }
         macro_rules! capacity {
             ($map:expr,$key:expr) => {
                 if $map.len() >= 256 && !$map.contains_key($key) {
@@ -617,6 +644,7 @@ impl Inputs {
 
         self.serial = self.serial.wrapping_add(1);
         match event {
+            Event::PositionTakeover { .. } => unreachable!("handled before provider mutation"),
             Event::ChannelTest {
                 owner,
                 universe,

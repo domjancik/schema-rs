@@ -19,6 +19,7 @@ mod native;
 pub mod session;
 
 pub mod inputs;
+pub mod position_takeover;
 
 #[cfg(feature = "native")]
 pub mod io;

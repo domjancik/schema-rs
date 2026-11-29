@@ -69,6 +69,10 @@ fn build_catalog() -> Vec<Behavior> {
         ("Modify.Color.Invert", json!({"Value":0.0})),
         ("Modify.Color.Dim", json!({"Value":1.,"Amount":1.})),
         ("Create.Position.Constant", json!({"Position":[0,0,0]})),
+        (
+            "Modify.Position.Takeover",
+            json!({"Input":"position","Minimum":[-100,-100,-100],"Maximum":[100,100,100],"Attack":0.12,"Release":0.6}),
+        ),
         ("Create.Reference.Fixture", json!({"Fixture":"Fixture"})),
         (
             "Create.Value.Distance",
@@ -549,6 +553,7 @@ pub fn validate(stack: &Stack) -> Result<()> {
             }
         }
         crate::spatial::validate_node(n)?;
+        crate::position_takeover::validate_node(n)?;
         let property = |key: &str| n.properties.get(key).or_else(|| defs.get(key));
         let scalar = |key: &str| property(key).and_then(number);
         for key in ["Range", "Width", "Height", "Duration"] {

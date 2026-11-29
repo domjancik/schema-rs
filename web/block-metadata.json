@@ -440,6 +440,31 @@
       "Value": "Float32"
     }
   },
+  "Modify.Position.Takeover": {
+    "name": "Live position",
+    "category": "Modify",
+    "domain": "Position",
+    "summary": "Temporarily steer an animated position with live input.",
+    "description": "Wrap an automatic Position stack. A named controller leases live XYZ movement within authored bounds, then releases smoothly back to the running animation. Ownership expires after two seconds without a heartbeat and is never restored from a saved session.",
+    "keywords": [
+      "live",
+      "touch",
+      "map",
+      "takeover",
+      "position",
+      "input"
+    ],
+    "inputs": "Automatic Position and other bank channels",
+    "output": "Position and live control status",
+    "icon": "icons/Modify.Position.Takeover.svg",
+    "parameter_types": {
+      "Input": "String",
+      "Minimum": "Vector3",
+      "Maximum": "Vector3",
+      "Attack": "Float32",
+      "Release": "Float32"
+    }
+  },
   "Create.Position.Constant": {
     "name": "Position",
     "category": "Create",
