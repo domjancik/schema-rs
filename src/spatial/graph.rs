@@ -5,6 +5,7 @@ use std::collections::HashMap;
 #[derive(Clone, Debug, Default)]
 pub(super) struct Graph {
     pub edges: Vec<Vec<(usize, f64)>>,
+    pub spacings: Vec<f64>,
     radius: f64,
     bins: HashMap<[i64; 3], Vec<usize>>,
     pub positions: Vec<V>,
@@ -52,8 +53,8 @@ impl Graph {
                             let q = points[j].position;
                             let d = distance(p.position, q);
                             if d <= radius {
-                                let up = (p.position[1] - q[1]) / d.max(1e-6);
-                                neighbors.push((j, d, (up * 2.8).exp() / (d + radius * 0.1)));
+                                let up = (p.position[1] - q[1]) / d.max(0.001);
+                                neighbors.push((j, d, (up * 2.8).exp() / (d + 0.02)));
                             }
                         }
                     }
@@ -62,6 +63,14 @@ impl Graph {
             neighbors.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
             neighbors.truncate(24);
             let sum = neighbors.iter().map(|e| e.2).sum::<f64>();
+            // Transport speed depends on physical LED spacing, not search radius.
+            graph.spacings.push(
+                neighbors
+                    .iter()
+                    .map(|e| e.1 * e.2 / sum)
+                    .sum::<f64>()
+                    .max(0.02),
+            );
             graph
                 .edges
                 .push(neighbors.into_iter().map(|e| (e.0, e.2 / sum)).collect());

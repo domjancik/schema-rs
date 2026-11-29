@@ -23,7 +23,7 @@ fn build_catalog() -> Vec<Behavior> {
     let entries: Vec<(&str, Value)> = vec![
         (
             "Spatial.System.Fire",
-            json!({"Enabled":true,"Cooling":0.35,"Neighbor distance":0.18,"Transport":1.2,"Seed":1,"Emitters":[],"All emitters":false}),
+            json!({"Enabled":true,"Cooling":0.35,"Neighbor distance":0.18,"Transport":0.9,"Seed":1,"Emitters":[],"All emitters":false}),
         ),
         (
             "Spatial.System.Sparks",

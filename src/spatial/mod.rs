@@ -615,14 +615,14 @@ fn mapped(f: &crate::model::FixtureSnapshot) -> Vec<V> {
 }
 fn step_fire(state: &mut State, system: &System, sources: &[&Source]) {
     let p = &system.properties;
-    let radius = num(p, "Neighbor distance", 0.18).max(0.001);
-    let mix = (STEP * num(p, "Transport", 1.2) / radius).clamp(0., 0.85);
+    let transport = num(p, "Transport", 0.9);
     let mut next = state
         .heat
         .iter()
         .enumerate()
         .map(|(i, h)| {
             let edges = &state.graph.edges[i];
+            let mix = (STEP * transport / state.graph.spacings[i]).clamp(0., 0.85);
             let incoming = edges.iter().map(|(j, w)| state.heat[*j] * w).sum::<f64>();
             let v = if edges.is_empty() {
                 *h
@@ -637,8 +637,13 @@ fn step_fire(state: &mut State, system: &System, sources: &[&Source]) {
             let t =
                 (1. - distance(state.pixels[i].position, source.position) / source.radius).max(0.);
             let amount = t * t * (3. - 2. * t) * source.rate.clamp(0., 10.);
-            if state.random() < amount * 0.16 {
-                *h = (*h + amount * (0.4 + 0.5 * state.random())).min(1.);
+            if amount > 0. {
+                let fuel = if state.random() < 0.16 {
+                    0.4 + 0.5 * state.random()
+                } else {
+                    0.008
+                };
+                *h = (*h + amount * fuel).min(1.);
             }
         }
     }
@@ -843,6 +848,201 @@ mod tests {
                 position: [8., 0., 0.],
             },
         ]
+    }
+    // Reference equations retained from the approved pixel-graph prototype.
+    #[test]
+    fn fire_transport_matches_prototype_on_irregular_and_duplicate_pixels() {
+        let positions = [
+            [0., 0., 0.],
+            [0., 0.025, 0.],
+            [0., 0.085, 0.],
+            [0., 0.085, 0.],
+            [0., 0.17, 0.],
+            [3., 0., 0.],
+        ];
+        let points = positions
+            .iter()
+            .enumerate()
+            .map(|(i, p)| Pixel {
+                key: i.to_string(),
+                position: *p,
+            })
+            .collect::<Vec<_>>();
+        let mut state = State::default();
+        state.sync(points, 0.18).unwrap();
+        state.heat = vec![0.8, 0.1, 0.3, 0.5, 0.05, 0.2];
+        let mut expected = state.heat.clone();
+        let system = System {
+            kind: FIRE.into(),
+            properties: BTreeMap::from([("Transport".into(), json!(0.9))]),
+        };
+        for _ in 0..24 {
+            expected = positions
+                .iter()
+                .enumerate()
+                .map(|(i, p)| {
+                    let mut edges = positions
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(j, q)| {
+                            let d = distance(*p, *q);
+                            (i != j && d <= 0.18).then(|| {
+                                (
+                                    j,
+                                    d,
+                                    (((p[1] - q[1]) / d.max(0.001)) * 2.8).exp() / (d + 0.02),
+                                )
+                            })
+                        })
+                        .collect::<Vec<_>>();
+                    edges.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
+                    edges.truncate(24);
+                    let sum = edges.iter().map(|e| e.2).sum::<f64>();
+                    let spacing = edges.iter().map(|e| e.1 * e.2 / sum).sum::<f64>().max(0.02);
+                    let mean = edges.iter().map(|e| expected[e.0] * e.2 / sum).sum::<f64>();
+                    let mix = (STEP * 0.9 / spacing).min(0.85);
+                    let h = if edges.is_empty() {
+                        expected[i]
+                    } else {
+                        expected[i] * (1. - mix) + mean * mix
+                    };
+                    (h * (-0.35 * STEP).exp() - 0.0005).max(0.)
+                })
+                .collect();
+            step_fire(&mut state, &system, &[]);
+            for (actual, expected) in state.heat.iter().zip(&expected) {
+                assert!((actual - expected).abs() < 1e-12, "{actual} != {expected}");
+            }
+        }
+    }
+    #[test]
+    fn neighbor_search_radius_does_not_change_transport_when_links_are_unchanged() {
+        let points = (0..3)
+            .map(|i| Pixel {
+                key: i.to_string(),
+                position: [0., i as f64 * 0.04, 0.],
+            })
+            .collect::<Vec<_>>();
+        let mut a = State::default();
+        a.sync(points.clone(), 0.1).unwrap();
+        a.heat = vec![1., 0., 0.];
+        let mut b = State::default();
+        b.sync(points, 0.3).unwrap();
+        b.heat = a.heat.clone();
+        for (state, radius) in [(&mut a, 0.1), (&mut b, 0.3)] {
+            let system = System {
+                kind: FIRE.into(),
+                properties: BTreeMap::from([
+                    ("Neighbor distance".into(), json!(radius)),
+                    ("Transport".into(), json!(0.9)),
+                ]),
+            };
+            step_fire(state, &system, &[]);
+        }
+        for (a, b) in a.heat.iter().zip(&b.heat) {
+            assert!((a - b).abs() < 1e-12);
+        }
+    }
+    #[test]
+    fn fuel_keeps_prototype_base_and_scales_bursts_by_local_weight() {
+        let source = Source {
+            key: "fuel".into(),
+            target: "fire".into(),
+            kind: FUEL.into(),
+            position: [0.; 3],
+            follows: false,
+            fixture: "emitter".into(),
+            rate: 0.5,
+            radius: 0.5,
+            velocity: [0.; 3],
+            life: 1.,
+        };
+        let system = System {
+            kind: FIRE.into(),
+            properties: BTreeMap::new(),
+        };
+        for seed in [0, 1] {
+            let mut state = State {
+                seed,
+                ..State::default()
+            };
+            state
+                .sync(
+                    vec![Pixel {
+                        key: "pixel".into(),
+                        position: [0.25, 0., 0.],
+                    }],
+                    0.18,
+                )
+                .unwrap();
+            let mut reference = state.clone();
+            let burst = reference.random() < 0.16;
+            let expected = 0.25
+                * if burst {
+                    0.4 + 0.5 * reference.random()
+                } else {
+                    0.008
+                };
+            step_fire(&mut state, &system, &[&source]);
+            assert!((state.heat[0] - expected).abs() < 1e-12);
+        }
+    }
+    #[test]
+    fn base_heat_travels_up_dense_mapped_pixels_instead_of_staying_near_source() {
+        let points = (0..100)
+            .flat_map(|i| {
+                [-0.025, 0., 0.025]
+                    .into_iter()
+                    .enumerate()
+                    .map(move |(face, x)| Pixel {
+                        key: format!("{i}-{face}"),
+                        position: [x, i as f64 * 0.04, 0.],
+                    })
+            })
+            .collect::<Vec<_>>();
+        let mut state = State::default();
+        state.sync(points, 0.18).unwrap();
+        state.heat = state
+            .pixels
+            .iter()
+            .map(|p| if p.position[1] < 0.17 { 1. } else { 0. })
+            .collect();
+        let mut old = state.heat.clone();
+        let system = System {
+            kind: FIRE.into(),
+            properties: BTreeMap::new(),
+        };
+        for _ in 0..60 {
+            let mix = (STEP * 1.2 / 0.18).min(0.85);
+            old = state
+                .graph
+                .edges
+                .iter()
+                .enumerate()
+                .map(|(i, edges)| {
+                    let incoming = edges.iter().map(|(j, w)| old[*j] * w).sum::<f64>();
+                    ((old[i] * (1. - mix) + incoming * mix) * (-0.35 * STEP).exp() - 0.0005).max(0.)
+                })
+                .collect();
+            step_fire(&mut state, &system, &[]);
+        }
+        let above = |heat: &[f64]| {
+            state
+                .pixels
+                .iter()
+                .zip(heat)
+                .filter(|(p, _)| p.position[1] >= 0.8)
+                .map(|(_, h)| h)
+                .sum::<f64>()
+        };
+        let restored = above(&state.heat);
+        let previous = above(&old);
+        assert!(
+            restored > previous * 2.,
+            "Restored upper heat {restored}, radius-scaled baseline {previous}"
+        );
+        assert!(restored > 0.1, "Base heat must reach the upper strip");
+        eprintln!("Upper-strip heat after two seconds: restored={restored:.6}, radius-scaled={previous:.6}");
     }
     #[test]
     fn mapped_graph_does_not_cross_gaps() {
