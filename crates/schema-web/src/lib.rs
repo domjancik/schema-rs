@@ -56,6 +56,12 @@ impl BrowserEngine {
         self.session = session;
         Ok(report)
     }
+    pub fn install_host_plugin(&mut self, id: &str, manifest: &str) -> Result<(), JsValue> {
+        self.session
+            .install_host_plugin(id, manifest)
+            .map_err(error)
+    }
+
     pub fn checkpoint(&self) -> Result<String, JsValue> {
         String::from_utf8(self.session.encode_session().map_err(error)?).map_err(error)
     }
@@ -244,7 +250,7 @@ impl BrowserEngine {
             "/api/session" => return self.checkpoint(),
             "/api/plugins" => {
                 let frame = self.session.publication();
-                let packages = frame.plugins.state.packages.iter().map(|(id,p)|json!({"id":id,"folder":p.folder,"version":p.manifest.version,"enabled":p.enabled,"components":p.manifest.components.iter().map(|c|&c.name).collect::<Vec<_>>()})).collect::<Vec<_>>();
+                let packages = frame.plugins.state.packages.iter().map(|(id,p)|json!({"id":id,"folder":p.folder,"version":p.manifest.version,"enabled":p.enabled,"components":p.manifest.components.iter().map(|c|schema_rs::plugins::component_key(id,&c.name)).collect::<Vec<_>>()})).collect::<Vec<_>>();
                 json!({"watch":false,"packages":packages,"available":[],"errors":{"browser":"Native folder loading and file watching are unavailable. Embedded session components evaluate normally."}})
             }
             "/api/output/devices" => {

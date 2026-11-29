@@ -3,7 +3,7 @@ stack:
   Combine.Color.Max:
     in:
       - Create.Color.Pixel.WLED:
-          Effect: Fire
+          Effect: Fire 2012
           Seed: 149
       - Modify.Color.Dim:
           Value: 0.18

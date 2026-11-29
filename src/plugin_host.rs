@@ -214,7 +214,7 @@ impl Manager {
         .await
         .map_err(|e| e.to_string())?;
         let registry = self.controller.current_plugins();
-        let packages=registry.state.packages.iter().map(|(id,p)|serde_json::json!({"id":id,"folder":p.folder,"version":p.manifest.version,"enabled":p.enabled,"components":p.manifest.components.iter().map(|c|format!("Plugin.{id}.{}",c.name)).collect::<Vec<_>>()})).collect();
+        let packages=registry.state.packages.iter().map(|(id,p)|serde_json::json!({"id":id,"folder":p.folder,"version":p.manifest.version,"enabled":p.enabled,"components":p.manifest.components.iter().map(|c|crate::plugins::component_key(id,&c.name)).collect::<Vec<_>>()})).collect();
         Ok(Status {
             generation: registry.state.generation,
             watch: self.watch.load(Ordering::Relaxed),

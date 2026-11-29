@@ -3,7 +3,6 @@ pub(crate) mod pixels;
 pub(crate) mod providers;
 pub(crate) mod spatial;
 pub(crate) mod timed;
-pub(crate) mod wled;
 use crate::model::{Bank, Fixture};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -27,7 +26,6 @@ pub(crate) fn supported(key: &str) -> bool {
     pure_supported(key)
         || timed::supported(key)
         || pixels::supported(key)
-        || key == wled::KEY
         || providers::supported(key)
         || spatial::supported(key)
         || actions::supported(key)

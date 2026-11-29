@@ -353,7 +353,7 @@ impl Engine {
                         && new.manifest.components.iter().any(|c| c == component)
                 });
                 if !same {
-                    changed_components.insert(format!("Plugin.{id}.{}", component.name));
+                    changed_components.insert(crate::plugins::component_key(id, &component.name));
                 }
             }
         }
@@ -2603,29 +2603,6 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                 }
             }
         }
-        crate::native::wled::KEY => {
-            let effect = crate::native::wled::name(n).expect("validated WLED mode");
-            props.insert("Effect".into(), json!(effect));
-            let context = crate::native::wled::Context {
-                fixture: c.fixture,
-                identity: &id,
-                time: c.time,
-                inputs: c.host,
-            };
-            if let Err(error) = crate::native::wled::evaluate(
-                &props,
-                &inputs,
-                &mut bank,
-                &mut state.native,
-                context,
-            ) {
-                c.diagnostics.push(format!("{}: {error}", c.fixture.name));
-                bank.colors = Some(vec![
-                    [0.; 4];
-                    crate::native::pixels::count(&bank, c.fixture)
-                ]);
-            }
-        }
         _ if c.plugins.component(&n.behavior).is_some() => {
             let component = c.plugins.component(&n.behavior).cloned().unwrap();
             if !component.enabled {
@@ -2637,12 +2614,7 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                 let prefix = std::mem::replace(&mut c.prefix, next_prefix);
                 c.parameters.push(props.clone());
                 c.plugin_inputs.push(bank);
-                let provider = component
-                    .key
-                    .split('.')
-                    .nth(1)
-                    .expect("compiled plugin key");
-                c.pixel_providers.push(provider.to_owned());
+                c.pixel_providers.push(component.provider.clone());
                 c.bindings.push(component.bindings.clone());
                 bank = evaluate(&component.root, c);
                 c.bindings.pop();

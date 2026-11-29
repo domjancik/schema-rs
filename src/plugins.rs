@@ -73,6 +73,7 @@ pub type Bindings = BTreeMap<u64, BTreeMap<String, String>>;
 #[derive(Clone)]
 pub struct Compiled {
     pub key: String,
+    pub provider: String,
     pub enabled: bool,
     pub root: Arc<Node>,
     pub bindings: Arc<Bindings>,
@@ -95,6 +96,16 @@ impl<'de> Deserialize<'de> for Registry {
         Self::compile(State::deserialize(d)?).map_err(serde::de::Error::custom)
     }
 }
+pub(crate) const WLED_KEY: &str = "Create.Color.Pixel.WLED";
+
+pub fn component_key(id: &str, name: &str) -> String {
+    if id == "wled" && name == "WLED" {
+        WLED_KEY.into()
+    } else {
+        format!("Plugin.{id}.{name}")
+    }
+}
+
 pub fn valid_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 64
@@ -171,7 +182,15 @@ impl Registry {
         self.compiled.values()
     }
     fn definition(&self, key: &str) -> Option<&Component> {
-        let (id, name) = key.strip_prefix("Plugin.")?.split_once('.')?;
+        let (id, name) = if key == WLED_KEY {
+            ("wled", "WLED")
+        } else {
+            let pair = key.strip_prefix("Plugin.")?.split_once('.')?;
+            if pair == ("wled", "WLED") {
+                return None;
+            }
+            pair
+        };
         self.state
             .packages
             .get(id)?
@@ -249,7 +268,7 @@ impl Registry {
         let mut rows = vec![];
         for p in self.state.packages.values().filter(|p| p.enabled) {
             for c in &p.manifest.components {
-                let key = format!("Plugin.{}.{}", p.manifest.id, c.name);
+                let key = component_key(&p.manifest.id, &c.name);
                 let mut info = json!({"key":key,"name":c.name,"category":c.category,"domain":c.domain,"summary":c.description,"description":c.description,"defaults":c.defaults,"extension":true,"plugin":p.manifest.id,"plugin_version":p.manifest.version,"keywords":[p.manifest.id,c.name,"component","plugin"],"icon":"icons/plugin-component.svg","inputs":"Incoming child channels via Plugin.Input","output":c.domain});
                 if !c.effect_modes.is_empty() {
                     info["wled_modes"] =
@@ -312,7 +331,7 @@ impl Registry {
                         return Err(format!("Invalid plugin parameter {k}"));
                     }
                 }
-                let key = format!("Plugin.{id}.{}", c.name);
+                let key = component_key(id, &c.name);
                 if !c.effect_modes.is_empty() {
                     let initial = c.defaults.get("Effect").and_then(Value::as_str);
                     let mut upstream_ids = BTreeSet::new();
@@ -362,6 +381,7 @@ impl Registry {
                         key.clone(),
                         Compiled {
                             key,
+                            provider: id.clone(),
                             enabled: package.enabled,
                             root: Arc::new(stack.root),
                             bindings: Arc::new(bindings),
@@ -395,7 +415,7 @@ impl Registry {
                 active: bool,
             ) -> Result<usize> {
                 let mut size = 1;
-                if n.behavior.starts_with("Plugin.")
+                if (n.behavior.starts_with("Plugin.") || n.behavior == WLED_KEY)
                     && !matches!(
                         n.behavior.as_str(),
                         "Plugin.Input" | crate::pixel_extension::KEY

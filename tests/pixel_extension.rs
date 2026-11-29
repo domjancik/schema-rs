@@ -135,7 +135,13 @@ fn installed_generated_rust_runner_renders_and_restores_through_the_engine() {
             .len()
             >= 14
     );
-    let scene = "name: WLED guest with a driver\nstack:\n  Modify.Color.Dim:\n    Value: 0.5\n    in:\n      - Plugin.wled.WLED:\n          Effect: Blink\n          Speed: 0.9803921568627451\n          Color: '#ff0000'\n          Background: '#0000ff'\n          Intensity:\n            Create.Value.Constant: {Value: 0.0}\n";
+    for path in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/examples/wled")).unwrap() {
+        let path = path.unwrap().path();
+        let source = std::fs::read_to_string(&path).unwrap();
+        scenic::with_plugins(registry.clone(), || scenic::parse(&source))
+            .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+    }
+    let scene = "name: WLED guest with a driver\nstack:\n  Modify.Color.Dim:\n    Value: 0.5\n    in:\n      - Create.Color.Pixel.WLED:\n          Effect: Blink\n          Speed: 0.9803921568627451\n          Color: '#ff0000'\n          Background: '#0000ff'\n          Intensity:\n            Create.Value.Constant: {Value: 0.0}\n";
     let stack = scenic::with_plugins(registry.clone(), || scenic::parse(scene)).unwrap();
     let mut project = Project::demo();
     let mut fixture = project.fixtures[0].clone();
@@ -282,4 +288,49 @@ fn plugin_effect_profiles_keep_typed_controls_and_archived_drivers() {
         .children[0];
     assert!(root.drivers.contains_key("Gain"));
     assert!(engine.apply(effect("Unsupported")).is_err());
+}
+
+#[test]
+fn wled_catalog_is_supplied_once_under_the_public_block_name() {
+    const KEY: &str = "Create.Color.Pixel.WLED";
+    const STACK: &str = "name: WLED\nstack:\n  Create.Color.Pixel.WLED: {Effect: Solid}\n";
+    assert!(
+        scenic::parse(STACK).is_err(),
+        "A fresh session needs the provider package"
+    );
+    let manifest = json!({
+        "api_version":1,"id":"wled","version":"test",
+        "components":[{
+            "name":"WLED","domain":"Color","description":"WLED test",
+            "defaults":{"Effect":"Solid"},
+            "effect_modes":{"Solid":{
+                "upstream_id":0,"family":"Strip","summary":"Fill one color.",
+                "spec":{"defaults":{"Color":"#ff8800"},"types":{"Color":"Color"},"options":{}}
+            }},
+            "graph":{"Plugin.Pixel":{"Operation":"effect"}}
+        }]
+    });
+    let installed = Arc::new(
+        Registry::default()
+            .load_json("wled", &manifest.to_string())
+            .unwrap(),
+    );
+    assert_eq!(installed.catalog().len(), 1);
+    assert_eq!(installed.catalog()[0]["key"], KEY);
+    let stack = scenic::with_plugins(installed.clone(), || scenic::parse(STACK)).unwrap();
+    assert_eq!(stack.root.behavior, KEY);
+    assert!(installed.component("Plugin.wled.WLED").is_none());
+
+    let disabled = Arc::new(installed.set_enabled("wled", false).unwrap());
+    assert!(disabled.catalog().is_empty());
+    let mut project = Project::demo();
+    project.content.get_mut("fixture-1").unwrap()[0] = Some(stack);
+    project.output.enabled = false;
+    let mut engine = Engine::new_with_plugins(project, disabled).unwrap();
+    engine.tick(0.023);
+    assert!(engine
+        .snapshot()
+        .diagnostics
+        .iter()
+        .any(|message| message.contains("Component Create.Color.Pixel.WLED is unloaded")));
 }

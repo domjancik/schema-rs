@@ -127,22 +127,11 @@ fn build_catalog() -> Vec<Behavior> {
         ),
         ("Script.Value", json!({"Code":"input"})),
         ("Script.Pixel", json!({"Code":"1.0", "Color":"#ffffff"})),
-        (
-            crate::native::wled::KEY,
-            json!(crate::native::wled::defaults(crate::native::wled::DEFAULT)
-                .expect("default WLED mode")),
-        ),
     ];
     let mut catalog: Vec<Behavior> = entries
         .into_iter()
         .map(|(key, v)| Behavior {
-            info: {
-                let mut info = metadata[key].clone();
-                if key == crate::native::wled::KEY {
-                    crate::native::wled::catalog_info(&mut info);
-                }
-                info
-            },
+            info: metadata[key].clone(),
             key,
             defaults: v
                 .as_object()
@@ -220,8 +209,7 @@ pub fn defaults(key: &str) -> Result<BTreeMap<String, Value>> {
         .ok_or_else(|| format!("Unsupported behavior: {key}"))
 }
 pub(crate) fn has_effects(key: &str) -> bool {
-    key == crate::native::wled::KEY
-        || (key.starts_with("Plugin.") && active_plugins().has_effects(key))
+    active_plugins().has_effects(key)
 }
 
 fn effect_name(node: &Node) -> Result<String> {
@@ -239,13 +227,9 @@ fn effect_name(node: &Node) -> Result<String> {
 }
 
 fn effect_defaults(key: &str, effect: &str) -> Result<BTreeMap<String, Value>> {
-    if key == crate::native::wled::KEY {
-        crate::native::wled::defaults(effect)
-    } else {
-        active_plugins()
-            .effect_defaults(key, effect)
-            .ok_or_else(|| format!("Unknown effect {effect} for {key}"))
-    }
+    active_plugins()
+        .effect_defaults(key, effect)
+        .ok_or_else(|| format!("Unknown effect {effect} for {key}"))
 }
 
 pub(crate) fn node_defaults(node: &Node) -> Result<BTreeMap<String, Value>> {
@@ -258,11 +242,7 @@ pub(crate) fn node_defaults(node: &Node) -> Result<BTreeMap<String, Value>> {
 
 fn node_spec(node: &Node) -> Result<Option<Cow<'static, crate::native::Spec>>> {
     let key = &node.behavior;
-    if key == crate::native::wled::KEY {
-        Ok(Some(Cow::Borrowed(crate::native::wled::spec(
-            &effect_name(node)?,
-        )?)))
-    } else if key.starts_with("Plugin.") && active_plugins().has_effects(key) {
+    if has_effects(key) {
         active_plugins()
             .effect_spec(key, &effect_name(node)?)
             .map(|spec| Some(Cow::Owned(spec)))

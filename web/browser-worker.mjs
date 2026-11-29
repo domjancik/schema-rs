@@ -1,6 +1,6 @@
 import init,{BrowserEngine} from './wasm/schema_web.js';
 import {openStorage} from './browser-storage.mjs';
-import {pixelExtensionBridge} from './pixel-extension.mjs';
+import {hostedPixelExtensions,pixelExtensionBridge} from './pixel-extension.mjs';
 let engine,storage,sessionId,latest,timer,persistenceError='',saving=Promise.resolve(),initialized=false,subscribed=false,manual=false,persistedSession=null,persistedNeedsBackup=false;
 const capabilities={execution:'browser-worker',network_output:false,usb_output:false,filesystem:false,scene_editing:true,session_serialization:true};
 function capture(){latest=JSON.parse(engine.request('/api/state/compact','null'));latest.snapshot.output_status='Browser preview · no physical outputs';return latest;}
@@ -17,7 +17,11 @@ async function start(options){
   if(initialized)throw Error('Worker already owns an engine');
   for(const key of ['fps','publishHz'])if(options[key]!==undefined&&(!Number.isFinite(options[key])||options[key]<1||options[key]>120))throw Error('Frame rates must be between 1 and 120 Hz');
   await init();
-  globalThis.schemaPixelExtensionRender = await pixelExtensionBridge(options.pixelExtensions);
+  const supplied=options.pixelExtensions??[];
+  const userRender=await pixelExtensionBridge(supplied);
+  const hosted=options.hostedPixelExtensions
+    ?await hostedPixelExtensions(new Set(supplied.map(extension=>extension.id))):new Map();
+  globalThis.schemaPixelExtensionRender=(id,request)=>(hosted.get(id)?.render??userRender)(id,request);
   engine=new BrowserEngine(options.project?JSON.stringify(options.project):undefined);
   if(options.persist!==false){
     storage=await openStorage(JSON.parse(engine.request('/api/storage/versions','null')));sessionId=id(options.sessionId);
@@ -31,6 +35,13 @@ async function start(options){
   persistedSession=saved||null;
   if(saved&&options.project)throw Error('This browser session already contains saved data. Use a new session ID for a new project.');
   if(saved){const report=JSON.parse(engine.restore(saved.text));persistedNeedsBackup=report.steps.length>0;}
+  for(const [id,provider] of hosted){
+    try{engine.install_host_plugin(id,provider.text);}
+    catch(error){
+      hosted.delete(id);
+      console.warn('Hosted pixel extension manifest unavailable',id,String(error.message||error));
+    }
+  }
   if(storage)for(const resource of await storage.all('resources'))if(resource.id.startsWith('content:'))engine.request('/api/resources/content',JSON.stringify({name:resource.id.slice(8),text:resourceText(resource)}));
   initialized=true;capture();manual=options.autoTick===false;if(manual)return capabilities;let previous=performance.now(),lastPosted=0,lastSaved=previous;
   timer=setInterval(()=>{

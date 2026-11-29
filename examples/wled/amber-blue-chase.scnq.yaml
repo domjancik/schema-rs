@@ -6,7 +6,7 @@ stack:
       - Create.Color.Pixel.WLED:
           Effect: Chase
           Speed: 0.22
-          Width: 0.28
+          Intensity: 0.28
           Palette: Child stops
           in:
             - Create.Color.Color: {Color: '#ff8c24'}

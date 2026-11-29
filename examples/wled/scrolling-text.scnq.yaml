@@ -1,0 +1,10 @@
+name: Scrolling Text on a 28 by 9 panel
+stack:
+  Create.Color.Pixel.WLED:
+    Effect: Scrolling Text
+    Columns: 28
+    Font: C64esque (9 px)
+    Text: 'LED'
+    Clock start: '2024-02-29T12:00:00'
+    Color: '#00ff00'
+    Background: '#000000'

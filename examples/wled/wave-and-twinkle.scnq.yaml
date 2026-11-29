@@ -5,7 +5,6 @@ stack:
       - Create.Color.Pixel.WLED:
           Effect: Running
           Speed: 0.17
-          Width: 0.8
           Palette: Rainbow
           Intensity:
             Create.Value.LFO: {Period: 7.0, Type: Sine}

@@ -56,6 +56,22 @@ impl EngineSession {
     ) {
         self.engine.set_pixel_runtime(runner);
     }
+    /// Attach a host-supplied component manifest without replacing projects or history.
+    pub fn install_host_plugin(&mut self, id: &str, manifest: &str) -> Result<()> {
+        let installed = self.engine.plugins();
+        if installed.state.packages.contains_key(id) {
+            return Ok(());
+        }
+        let next = installed.load_json(id, manifest)?;
+        if !next.state.packages.contains_key(id) {
+            return Err("Host plugin manifest identity differs".into());
+        }
+        let update =
+            Engine::prepare_plugin_update(self.engine.checkpoint(), std::sync::Arc::new(next))?;
+        self.engine.install_plugin_update(update)?;
+        Ok(())
+    }
+
     pub fn publication(&self) -> Published {
         let mut frame = Published::capture(&self.engine);
         frame

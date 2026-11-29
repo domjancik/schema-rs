@@ -28,7 +28,7 @@ This is source-informed structural interoperability plus tested Rust behavior, n
 
 ## WLED pixel effects
 
-The [native WLED source](wled-effects.md) provides editable effect modes in the native and browser engines through Create.Color.Pixel.WLED. They compose with Schéma palettes, drivers and layers and serialize as schema-rs extensions. See the coverage inventory and reference comparisons for the pinned firmware.
+The separately distributed [WLED Effect plugin](wled-effects.md) supplies one Create.Color.Pixel.WLED block in native and browser engines. Its Rust renderer returns ordinary color banks that compose with Schéma palettes, drivers and layers. The catalogue and reference evidence are in the plugin package.
 
 ## Lighting and motion additions
 
