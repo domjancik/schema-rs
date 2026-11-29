@@ -1,5 +1,6 @@
 """Build a small, explicit public site and verified native release archives."""
-import argparse, hashlib, json, pathlib, shutil, struct, tarfile, tomllib
+import argparse, hashlib, io, json, pathlib, re, shutil, struct, tarfile, tempfile, tomllib, zipfile
+from urllib.request import Request, urlopen
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 PLATFORMS = {'linux-x64': ('x86_64', 62), 'linux-arm64': ('ARM64', 183)}
 
@@ -99,7 +100,88 @@ def install_browser(destination, browser):
     manifest['files']={name:manifest['files'][name] for name,_ in verified}
     (destination/'browser-build.json').write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf8')
 
-def export_site(destination, downloads, browser=None):
+def install_wled_plugin(destination, package):
+    """Publish the verified browser module and its matching separately licensed archive."""
+    destination, package = map(pathlib.Path, (destination, package))
+    if package.stat().st_size > 32 * 1024 * 1024:
+        raise ValueError('WLED plugin archive is too large')
+    with zipfile.ZipFile(package) as archive:
+        entries = archive.infolist()
+        if len(entries) > 256 or sum(info.file_size for info in entries) > 64 * 1024 * 1024:
+            raise ValueError('WLED plugin archive exceeds the file or data limit')
+        build_bytes = archive.read('build.json')
+        build = json.loads(build_bytes)
+        commit = build.get('source_commit', '')
+        if (build.get('format'), build.get('protocol'), build.get('id'), build.get('effect_count')) != (1, 1, 'wled', 214) or not re.fullmatch('[0-9a-f]{40}', commit):
+            raise ValueError('A complete 214-mode WLED build is required')
+        proof = build.get('files')
+        if not isinstance(proof, dict) or set(proof) | {'build.json'} != {info.filename for info in entries} or len(entries) != len(proof) + 1:
+            raise ValueError('WLED plugin archive does not match its file list')
+
+        source_path = f'source/wled-effect-{commit[:12]}.zip'
+        required = {'plugin.json', 'browser/wled-effect.wasm', 'LICENSE', 'NOTICE', source_path}
+        if not required <= proof.keys():
+            raise ValueError('WLED plugin is missing its module, source or notices')
+
+        files = {}
+        for name, metadata in proof.items():
+            if name not in required and not re.fullmatch(
+                r'(native/[a-z0-9_-]+/schema-wled-effect-runner(?:\.exe)?|THIRD_PARTY_NOTICES/(?:dependencies/[\w.-]+/)?[\w.-]+)', name
+            ):
+                raise ValueError('Unrecognized WLED plugin file name')
+            data = archive.read(name)
+            if len(data) != metadata.get('bytes') or hashlib.sha256(data).hexdigest() != metadata.get('sha256'):
+                raise ValueError('WLED plugin archive checksum mismatch')
+            if name in required:
+                files[name] = data
+
+        manifest = json.loads(files['plugin.json'])
+        components = manifest['components']
+        actual = [mode['upstream_id'] for mode in components[0]['effect_modes'].values()]
+        expected = set(range(220)) - {53, 77, 142, 169, 170, 171}
+        if (manifest.get('id') != 'wled' or manifest.get('version') != build.get('version')
+            or len(components) != 1 or components[0]['name'] != 'WLED'
+            or len(actual) != len(expected) or set(actual) != expected):
+            raise ValueError('WLED plugin manifest differs from the in-scope effect registry')
+        if files['browser/wled-effect.wasm'][:8] != b'\0asm\x01\0\0\0':
+            raise ValueError('Expected a WLED WebAssembly module')
+        with zipfile.ZipFile(io.BytesIO(files[source_path])) as source:
+            if source.comment.decode('ascii') != commit or not {'Cargo.lock', 'LICENSE', 'src/lib.rs'} <= set(source.namelist()):
+                raise ValueError('WLED plugin source does not match its build')
+
+    root = destination / 'plugins' / 'wled'
+    root.mkdir(parents=True, exist_ok=True)
+    for name in ['plugin.json', 'browser/wled-effect.wasm', 'LICENSE', 'NOTICE', source_path]:
+        (root / pathlib.PurePosixPath(name).name).write_bytes(files[name])
+    shutil.copyfile(package, root / 'wled-effect.zip')
+    (root / 'build.json').write_bytes(build_bytes)
+    config = {'protocol': 1, 'extensions': [{
+        'id': 'wled',
+        'url': '/plugins/wled/wled-effect.wasm',
+        'sha256': proof['browser/wled-effect.wasm']['sha256'],
+        'manifest_url': '/plugins/wled/plugin.json',
+        'manifest_sha256': proof['plugin.json']['sha256'],
+    }]}
+    (destination / 'pixel-extensions.json').write_text(json.dumps(config, indent=2) + '\n', encoding='utf8')
+
+
+def fetch_wled_release(lock, destination):
+    """Carry the separately published package into subsequent core releases."""
+    proof = json.loads(lock.read_bytes())
+    expected = proof['sha256']
+    size = proof['bytes']
+    if not re.fullmatch('[0-9a-f]{64}', expected) or not isinstance(size, int) or not 0 < size <= 16 * 1024 * 1024:
+        raise ValueError('Invalid WLED release pin')
+    request = Request('https://schema-s.vercel.app/plugins/wled/wled-effect.zip',
+                      headers={'Cache-Control': 'no-cache'})
+    with urlopen(request, timeout=45) as response:
+        package = response.read(size + 1)
+    if len(package) != size or hashlib.sha256(package).hexdigest() != expected:
+        raise ValueError('Published WLED package checksum mismatch')
+    destination.write_bytes(package)
+
+
+def export_site(destination, downloads, browser=None, wled_plugin=None):
     destination, downloads = map(pathlib.Path, (destination, downloads))
     destination.mkdir(parents=True, exist_ok=True)
     html=(ROOT/'web/welcome.html').read_text(encoding='utf8')
@@ -127,6 +209,8 @@ def export_site(destination, downloads, browser=None):
     shutil.copyfile(ROOT/'scripts/publication/vercel.json',destination/'vercel.json')
     shutil.copyfile(ROOT/'docs/linux.md',destination/'linux.txt')
     shutil.copyfile(ROOT/'docs/macos.md',destination/'macos.txt')
+    if wled_plugin and not browser:
+        raise ValueError("The hosted WLED plugin requires a browser app")
     if browser:
         install_browser(destination,browser)
         commit=json.loads((pathlib.Path(browser)/'browser-build.json').read_text())['source_commit']
@@ -134,9 +218,21 @@ def export_site(destination, downloads, browser=None):
         html=connect.read_text(encoding='utf8').replace('<html ','<html data-app-host="browser" ',1)
         html=html.replace('</head>','<meta name="schema-app-build" content="'+commit+'"></head>',1)
         connect.write_text(html,encoding='utf8')
+    lock = ROOT / 'scripts/publication/wled-release.json'
+    if wled_plugin:
+        if lock.is_file() and digest(wled_plugin) != json.loads(lock.read_bytes())['sha256']:
+            raise ValueError('WLED package differs from the release pin')
+        install_wled_plugin(destination, wled_plugin)
+    elif browser:
+        if lock.is_file():
+            with tempfile.TemporaryDirectory(prefix='schema-wled-release-') as directory:
+                package = pathlib.Path(directory) / 'wled-effect.zip'
+                fetch_wled_release(lock, package)
+                install_wled_plugin(destination, package)
+
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--browser',type=pathlib.Path);p.add_argument('--linux-x64',type=pathlib.Path,required=True);p.add_argument('--linux-arm64',type=pathlib.Path,required=True);p.add_argument('--macos',type=pathlib.Path);p.add_argument('--windows',type=pathlib.Path,required=True);p.add_argument('--notices',type=pathlib.Path,required=True);p.add_argument('--commit',required=True);p.add_argument('--output',type=pathlib.Path,default=ROOT/'target/publication/downloads');p.add_argument('--site',type=pathlib.Path,default=ROOT/'target/publication/site');a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--browser',type=pathlib.Path);p.add_argument('--wled-plugin',type=pathlib.Path);p.add_argument('--linux-x64',type=pathlib.Path,required=True);p.add_argument('--linux-arm64',type=pathlib.Path,required=True);p.add_argument('--macos',type=pathlib.Path);p.add_argument('--windows',type=pathlib.Path,required=True);p.add_argument('--notices',type=pathlib.Path,required=True);p.add_argument('--commit',required=True);p.add_argument('--output',type=pathlib.Path,default=ROOT/'target/publication/downloads');p.add_argument('--site',type=pathlib.Path,default=ROOT/'target/publication/site');a=p.parse_args()
     if not __import__('re').fullmatch('[0-9a-f]{7,40}',a.commit): raise ValueError('Source commit required')
     a.output.mkdir(parents=True,exist_ok=True)
     version=tomllib.loads((ROOT/'Cargo.toml').read_text())['package']['version']+'-preview'
@@ -155,6 +251,6 @@ def main():
     manifest={'available':True,'version':version,'commit':a.commit,**artifacts['windows-x64'],'platforms':artifacts}
     (a.output/'latest.json').write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf8')
     (a.output/'SHA256SUMS.txt').write_text(''.join(f"{v['sha256']}  {v['filename']}\n" for v in artifacts.values())+digest(a.output/'install.sh')+'  install.sh\n',encoding='utf8')
-    export_site(a.site,a.output,a.browser)
+    export_site(a.site,a.output,a.browser,a.wled_plugin)
     print(json.dumps(manifest,indent=2))
 if __name__=='__main__':main()

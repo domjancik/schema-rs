@@ -693,3 +693,11 @@ The scene lab independently retested native executable SHA256 `7275143851afd9c4a
 The isolated Kfir variant retained the canonical physical fixture records and all 6,480 mapped pixels. The Fire domain contained 6,480 heat samples; capture covered six destinations and seven universes each, with zero padding. No diagnostics were reported. This was a software capture/recovery test, not hardware output or firmware parity validation. The live scene, devices and user-facing preview were untouched.
 
 Reviewed evidence: `C:/Users/magne/.codex/visualizations/2026/10/27/01a17f23-52a2-7fb2-b6b3-4bc7aebde853/shared-spatial-retest.json` (local lab artifact). No implementation fixes were requested by this retest.
+
+## WLED 16.0.1 catalog release
+
+The independent WLED package at source revision `06750a30149f0f23362ce3c8b73d62b15b5cd893` supplies 214 native Rust effects under one `Create.Color.Pixel.WLED` block. Image (53) and Copy Segment (77) stay deferred. The package includes strip and matrix particles, live audio modes, and Scrolling Text with three audited fonts. The core uses the separately licensed package and ships under MIT.
+
+Windows native, Linux native and the Chrome Worker matched 10,272 sampled frames against the development renderer. Additional traces exercised particle lifecycles, FFT bins, geometry, pause and checkpoint replay, and 512 additional Scrolling Text comparison frames. The browser import and preview tests use the actual WASM module. Linux ARM64 compiled.
+
+Suggested lab retest in software preview: drive a particle-mode parameter, switch profiles and undo, turn an audio spectrum into a color bank, import the Scrolling Text example on a 28×9 panel, and reopen a session. Use the published browser Studio or install the separately supplied native runner for a disposable project. See [the authoring guide](../wled-effects.md).

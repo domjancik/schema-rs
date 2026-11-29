@@ -67,4 +67,56 @@ class PublicRelease(unittest.TestCase):
    release.install_browser(site,browser);self.assertEqual((site/'index.html').read_text(),'landing');self.assertEqual((site/'studio.html').read_text(),'studio');self.assertNotIn('index.html',json.loads((site/'browser-build.json').read_text())['files'])
    (browser/'studio.html').write_text('tampered')
    with self.assertRaises(ValueError):release.install_browser(site,browser)
+ def test_wled_publication_requires_the_full_catalog_and_verified_source(self):
+  import hashlib,io,zipfile
+  with tempfile.TemporaryDirectory() as t:
+   root=pathlib.Path(t)
+   site=root/'site'
+   selection=set(range(220))-{53,77,142,169,170,171}
+   def package(name, ids, tampered=False):
+    commit='a'*40
+    modes={str(effect):{'upstream_id':effect} for effect in ids}
+    source=io.BytesIO()
+    with zipfile.ZipFile(source,'w') as git_archive:
+     git_archive.comment=commit.encode()
+     for filename in ['Cargo.lock','LICENSE','src/lib.rs']: git_archive.writestr(filename,'test')
+    entries={
+     'plugin.json':json.dumps({'id':'wled','version':'1','components':[{'name':'WLED','effect_modes':modes}]}).encode(),
+     'browser/wled-effect.wasm':b'\0asm\x01\0\0\0',
+     'LICENSE':b'EUPL',
+     'NOTICE':b'test',
+     f'source/wled-effect-{commit[:12]}.zip':source.getvalue(),
+    }
+    files={key:{'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest()} for key,data in entries.items()}
+    build={'format':1,'protocol':1,'effect_count':len(ids),'source_commit':commit,'id':'wled','version':'1','files':files}
+    path=root/name
+    with zipfile.ZipFile(path,'w') as archive:
+     archive.writestr('build.json',json.dumps(build))
+     for key,value in entries.items(): archive.writestr(key,value+b'changed' if tampered and key=='NOTICE' else value)
+    return path
+   with self.assertRaises(ValueError):release.install_wled_plugin(site,package('incomplete.zip',selection-{1}))
+   with self.assertRaises(ValueError):release.install_wled_plugin(site,package('tampered.zip',selection,True))
+   self.assertFalse(site.exists())
+   candidate=package('full.zip',selection)
+   release.install_wled_plugin(site,candidate)
+   config=json.loads((site/'pixel-extensions.json').read_text())['extensions'][0]
+   self.assertEqual(config['id'],'wled')
+   self.assertEqual(config['sha256'],release.digest(site/'plugins/wled/wled-effect.wasm'))
+   self.assertEqual((site/'plugins/wled/wled-effect.zip').read_bytes(),candidate.read_bytes())
+ def test_published_wled_package_is_reused_only_at_the_pinned_digest(self):
+  import hashlib,io
+  from unittest.mock import patch
+  with tempfile.TemporaryDirectory() as t:
+   root=pathlib.Path(t)
+   lock=root/'wled-release.json'
+   dest=root/'wled-effect.zip'
+   payload=b'signed-off release'
+   lock.write_text(json.dumps({'sha256':hashlib.sha256(payload).hexdigest(),'bytes':len(payload)}))
+   with patch.object(release, 'urlopen', return_value=io.BytesIO(payload)) as fetch:
+    release.fetch_wled_release(lock,dest)
+    self.assertEqual(dest.read_bytes(),payload)
+    self.assertEqual(fetch.call_args.args[0].full_url,'https://schema-s.vercel.app/plugins/wled/wled-effect.zip')
+   with patch.object(release,'urlopen',return_value=io.BytesIO(b'x'*len(payload))):
+    with self.assertRaisesRegex(ValueError,'checksum'):
+     release.fetch_wled_release(lock,dest)
 if __name__=='__main__':unittest.main()
