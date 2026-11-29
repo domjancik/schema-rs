@@ -382,6 +382,42 @@ stack:
         check(JSON.stringify(silent.universes) !== JSON.stringify(spectrum.universes),
           "GEQ did not consume the host's supplied audio bands");
       }
+      if (manifest.components[0].effect_modes.Puddlepeak) {
+        const current = await player.request("/api/state");
+        const project = structuredClone(current.project);
+        project.output.enabled = false;
+        project.fixtures[0].pixel_positions = Array.from({length:53}, () => fixture.position);
+        project.content[fixture.id] = [null, null, null];
+        await player.command({type:"replace_project", project}, current.snapshot.revision);
+        const fresh = (await player.request("/api/state")).snapshot;
+        await player.request("/api/import", {
+          fixture:fixture.id, layer:0, expected_revision:fresh.revision,
+          yaml:`name: WLED selected-bin peaks
+stack:
+  Plugin.wled.WLED:
+    Effect: Puddlepeak
+    Custom 1: 0.11764705882352941
+    Custom 2: 0.39215686274509803
+    Intensity: 1
+    Audio slot: 1
+    Color: '#44cc66'
+    Background: '#000000'
+`,
+        });
+        const sendTone = async hz => {
+          const sample_rate = 48000;
+          const samples = Array.from({length:1024}, (_, i) => 0.72 * Math.sin(2 * Math.PI * i * hz / sample_rate));
+          await player.input({type:"audio", slot:1, audio:{samples,sample_rate}});
+          return (await player.advance(0.138)).snapshot;
+        };
+        const offBin = await sendTone(3000);
+        const selectedBin = await sendTone(1292);
+        check(!selectedBin.diagnostics.length, selectedBin.diagnostics.join("; "));
+        check(offBin.fixtures[0].result.colors.every(color => color.slice(0,3).every(channel => channel === 0)),
+          "Puddlepeak triggered on audio outside its selected bin");
+        check(selectedBin.fixtures[0].result.colors.some(color => color[1] > 0.1),
+          "Puddlepeak missed the tone in its selected bin");
+      }
     } finally {
       player.dispose();
       without.dispose();

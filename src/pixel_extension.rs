@@ -35,6 +35,8 @@ pub struct AudioFrame<'a> {
     pub pitch: f64,
     pub beats: &'a [bool],
     pub bands: &'a [f64],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spectrum: Option<&'a crate::inputs::AudioSpectrum>,
 }
 
 impl<'a> From<&'a crate::inputs::Audio> for AudioFrame<'a> {
@@ -46,6 +48,7 @@ impl<'a> From<&'a crate::inputs::Audio> for AudioFrame<'a> {
             pitch: input.pitch,
             beats: &input.beats,
             bands: &input.bands,
+            spectrum: input.spectrum.as_ref(),
         }
     }
 }

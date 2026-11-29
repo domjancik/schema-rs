@@ -14,6 +14,8 @@ pub struct Audio {
     pub overall_power: f64,
     pub pitch: f64,
     pub bands: Vec<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spectrum: Option<AudioSpectrum>,
 }
 impl Audio {
     pub fn prepare(&mut self) -> Result<()> {
@@ -29,7 +31,15 @@ impl Audio {
         if !(8000..=192000).contains(&self.sample_rate) {
             return Err("Invalid audio sample rate".into());
         }
+        if self
+            .spectrum
+            .as_ref()
+            .is_some_and(|spectrum| !spectrum.is_valid())
+        {
+            return Err("Invalid audio spectrum".into());
+        }
         if !self.samples.is_empty() {
+            self.spectrum = AudioSpectrum::from_pcm(&self.samples, self.sample_rate);
             let len = self.samples.len() as f64;
             self.power = self.samples.iter().map(|v| v * v).sum::<f64>() / len;
             self.level = self.power.sqrt();
@@ -71,6 +81,81 @@ impl Audio {
         Ok(())
     }
 }
+/// Linear frequency bins with unsigned magnitudes expressed as fractions of full-scale amplitude.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct AudioSpectrum {
+    pub bin_width_hz: f64,
+    pub magnitudes: Vec<u8>,
+}
+
+impl AudioSpectrum {
+    const FFT_SIZE: usize = 1024;
+
+    fn is_valid(&self) -> bool {
+        (1.0..=192000.0).contains(&self.bin_width_hz)
+            && (1..=Self::FFT_SIZE / 2 + 1).contains(&self.magnitudes.len())
+    }
+
+    fn from_pcm(samples: &[f64], sample_rate: u32) -> Option<Self> {
+        if samples.len() < 16 {
+            return None;
+        }
+        let samples = &samples[samples.len().saturating_sub(Self::FFT_SIZE)..];
+        let count = samples.len();
+        let mean = samples.iter().sum::<f64>() / count as f64;
+        let mut fft = [[0.0; 2]; Self::FFT_SIZE];
+        let mut window_sum = 0.0;
+        for (index, amplitude) in samples.iter().copied().enumerate() {
+            // Blackman-Harris reduces leakage into the bins next to a peak.
+            let angle = std::f64::consts::TAU * index as f64 / (count - 1) as f64;
+            let weight = 0.35875 - 0.48829 * angle.cos() + 0.14128 * (2.0 * angle).cos()
+                - 0.01168 * (3.0 * angle).cos();
+            window_sum += weight;
+            let reversed = index.reverse_bits() >> (usize::BITS - Self::FFT_SIZE.trailing_zeros());
+            fft[reversed][0] = (amplitude - mean) * weight;
+        }
+
+        for power in 1..=Self::FFT_SIZE.trailing_zeros() {
+            let size = 1 << power;
+            let angle = -std::f64::consts::TAU / size as f64;
+            let (step_im, step_re) = angle.sin_cos();
+            for chunk in fft.chunks_exact_mut(size) {
+                let (even, odd) = chunk.split_at_mut(size / 2);
+                let (mut twiddle_re, mut twiddle_im) = (1.0, 0.0);
+                for (left, right) in even.iter_mut().zip(odd) {
+                    let re = twiddle_re * right[0] - twiddle_im * right[1];
+                    let im = twiddle_re * right[1] + twiddle_im * right[0];
+                    *right = [left[0] - re, left[1] - im];
+                    *left = [left[0] + re, left[1] + im];
+                    (twiddle_re, twiddle_im) = (
+                        twiddle_re * step_re - twiddle_im * step_im,
+                        twiddle_re * step_im + twiddle_im * step_re,
+                    );
+                }
+            }
+        }
+
+        let nyquist = Self::FFT_SIZE / 2;
+        let magnitudes = fft[..=nyquist]
+            .iter()
+            .enumerate()
+            .map(|(index, [re, im])| {
+                let scale = if index == 0 || index == nyquist {
+                    1.0
+                } else {
+                    2.0
+                };
+                (re.hypot(*im) * scale / window_sum * 255.0).round() as u8
+            })
+            .collect();
+        Some(Self {
+            bin_width_hz: f64::from(sample_rate) / Self::FFT_SIZE as f64,
+            magnitudes,
+        })
+    }
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Texture {
     pub width: usize,
