@@ -21,6 +21,24 @@ fn build_catalog() -> Vec<Behavior> {
         serde_json::from_str(include_str!("../web/block-metadata.json"))
             .expect("valid built-in block metadata");
     let entries: Vec<(&str, Value)> = vec![
+        (
+            "Spatial.System.Fire",
+            json!({"Enabled":true,"Cooling":0.35,"Neighbor distance":0.18,"Transport":1.2,"Seed":1,"Emitters":[],"All emitters":false}),
+        ),
+        (
+            "Spatial.System.Sparks",
+            json!({"Enabled":true,"Rate":1.0,"Wind":[0.1,0,0],"Gravity":[0,-0.17,0],"Heat system":"","Heat influence":0.6,"Heat radius":0.3,"Sample radius":0.15,"Seed":2,"Emitters":[],"All emitters":false}),
+        ),
+        (
+            "Spatial.Emit.Fuel",
+            json!({"System":"","Enabled":true,"Rate":1.0,"Radius":1.2}),
+        ),
+        (
+            "Spatial.Emit.Sparks",
+            json!({"System":"","Enabled":true,"Rate":30.0,"Radius":0.08,"Velocity":[0,1.2,0],"Lifetime":2.0}),
+        ),
+        ("Spatial.Sample.Fire", json!({"System":"","Gain":1.0})),
+        ("Spatial.Sample.Sparks", json!({"System":"","Gain":1.0})),
         ("Create.Value.Constant", json!({"Value":1.0})),
         (
             "Create.Value.LFO",
@@ -516,7 +534,18 @@ pub fn validate(stack: &Stack) -> Result<()> {
             } else if default.is_string() && !v.is_string() {
                 return Err(format!("{k} must be text"));
             } else if default.is_array() {
-                vector(v)?;
+                if n.behavior.starts_with("Spatial.System.") && k == "Emitters" {
+                    if !v.as_array().is_some_and(|ids| {
+                        ids.len() <= 256
+                            && ids
+                                .iter()
+                                .all(|id| id.as_str().is_some_and(|id| id.len() <= 512))
+                    }) {
+                        return Err("Emitters must be at most 256 block references".into());
+                    }
+                } else {
+                    vector(v)?;
+                }
             }
             if k == "Color"
                 || spec
@@ -539,6 +568,7 @@ pub fn validate(stack: &Stack) -> Result<()> {
                 return Err("Count must be positive".into());
             }
         }
+        crate::spatial::validate_node(n)?;
         let property = |key: &str| n.properties.get(key).or_else(|| defs.get(key));
         let scalar = |key: &str| property(key).and_then(number);
         for key in ["Range", "Width", "Height", "Duration"] {

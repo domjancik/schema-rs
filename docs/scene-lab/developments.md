@@ -642,8 +642,8 @@ Six native regressions cover the external probe's unequal-length two-stage sweep
 - The 100-mode browser-tested preview is a local package. The later local package `c38622a1c201`
   has 113 modes verified across Windows, Linux and Chrome. Its GEQ mode
   responded to audio spectrum injected into the Schéma Worker. Vercel
-  remains at the prior release. Tests use software capture. The shared
-  spatial simulation remains a standalone prototype.
+  remains at the prior release. Tests use software capture. At that point, the shared
+  spatial simulation was still a standalone prototype.
 
 - The local package at plugin revision 1795cfb49e6f has 132 native Rust modes.
   The ledger still has 84 open IDs. The full sample passed on Windows, Linux
@@ -667,3 +667,29 @@ Six native regressions cover the external probe's unequal-length two-stage sweep
   spectrum input and stays outside the preview menu.
 
 - Image and Copy Segment are deferred. The experimental GIF and pixel copy modes were removed from both WLED menus. Use the existing Schéma Copy Cat for fixture copying. The earlier resource preview is historical.
+
+## 2026-11-29 — fixture-hosted shared spatial systems
+
+Core: `28deb78` (`Add fixture-hosted shared spatial systems`). The accompanying authoring commit adds Studio/schémaboy selectors, typed input checkboxes, guides and browser verification.
+
+- Ordinary fixtures host `Spatial.System.Fire` / `Spatial.System.Sparks`; zero-pixel fixtures reserve no DMX slots. No World resource or separate editor.
+- `Spatial.Emit.Fuel` / `Spatial.Emit.Sparks` carry typed contributions through normal result banks, respecting gates and merges. Each source explicitly targets a compatible fixture/layer/node path; systems use selected or all matching emitters.
+- Fire evolves on the distance graph of assigned mapped pixels. Temporarily bypassing/muting a sample retains its physical domain. Sparks are continuous spatial particles, with optional Fire heat buoyancy; there is no heat volume or C++/GPU dependency.
+- Sampling returns ordinary composable color banks. Systems advance once per fixed step, share state across consumers, and preserve surviving simulation state through control edits and authoring history. Removed systems restart if restored. Sessions resume heat/RNG/particles exactly; old sessions without optional state fields still load.
+- Code/behavior guide: `docs/shared-spatial-systems.md`. Output-disabled example: `examples/shared-spatial/mapped-fire-sparks.project.json`.
+
+Verification: 263 native tests, Clippy with warnings denied, formatting, five output-core JS tests, actual Chrome Rust/WASM session continuation and Studio controls, phone-sized schémaboy reference selectors and emitter checkboxes, and ARM64 Linux portable-core compilation. Browser evidence is local under `target/shared-systems-{studio,mobile}.png` and `target/shared-systems-browser.json` in the isolated implementation checkout.
+
+Performance: single-threaded release CPU, 90 warm-up +450 measured full-engine ticks, no UI/network/output transport. Small 270-pixel example ~0.9 ms p95; isolated Kfir geometry (6,480 mapped pixels, 20 fixtures including two control hosts) ~10.6 ms p95 after indexed spark sampling. These are desktop measurements, not Orange Pi timings or hardware parity claims.
+
+Activation: an isolated output-disabled native Studio is running at `http://127.0.0.1:18964/?view=studio`, rooted under the implementation checkout's `target/shared-spatial-preview`. Existing studios, Orange Pi, physical output and public deployment were not changed.
+
+Lab retest requested: import the example in isolation; inspect World fixture/System block selectors and exact typed emitter selections; compare multiple samplers of the same system; gate and bypass sources/samplers; edit cooling/rate while running; undo without rewinding surviving systems; save/reload a session; check the Kfir map without altering its authored geometry or enabling output.
+
+### Independent scene-lab verification — 2026-11-29
+
+The scene lab independently retested native executable SHA256 `7275143851afd9c4afb68d571429013438e998bcc8b8144ace8392fa48c71a36` in disposable output-disabled localhost workspaces. All checks passed: closed/open gates; typed emitter bypass; three consumers sharing a 270-pixel Fire domain; sampler bypass retaining domain membership; emitter selection changes and Undo; emitter deletion cleaning references with exact authored Undo; paused Fire/Sparks state and DMX surviving disk reopen exactly, then resuming steps.
+
+The isolated Kfir variant retained the canonical physical fixture records and all 6,480 mapped pixels. The Fire domain contained 6,480 heat samples; capture covered six destinations and seven universes each, with zero padding. No diagnostics were reported. This was a software capture/recovery test, not hardware output or firmware parity validation. The live scene, devices and user-facing preview were untouched.
+
+Reviewed evidence: `C:/Users/magne/.codex/visualizations/2026/10/27/01a17f23-52a2-7fb2-b6b3-4bc7aebde853/shared-spatial-retest.json` (local lab artifact). No implementation fixes were requested by this retest.

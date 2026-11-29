@@ -170,6 +170,8 @@ pub enum Command {
 #[derive(Default, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct NodeState {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) spatial: Option<crate::spatial::State>,
     driven: BTreeMap<String, Value>,
     held: Bank,
     accumulator: f64,
@@ -182,6 +184,9 @@ pub(crate) struct NodeState {
 impl NodeState {
     pub(crate) fn validate_for(&self, node: &Node, time: f64) -> Result<()> {
         self.native.validate(time)?;
+        if let Some(state) = &self.spatial {
+            state.validate(&node.behavior, time)?;
+        }
         if let Some(state) = &self.external_pixels {
             if node.behavior != crate::pixel_extension::KEY {
                 return Err("Pixel extension state belongs to a different node type".into());
@@ -700,7 +705,7 @@ impl Engine {
                 to.extend(span.into_iter().rev());
                 self.scripts = scripts;
                 if !keep_nodes {
-                    self.nodes.clear();
+                    crate::spatial::retain_history_state(&mut self.nodes, &self.project);
                 }
                 self.debug_focus = self
                     .debug_focus
@@ -770,7 +775,7 @@ impl Engine {
                 ));
                 self.scripts = scripts;
                 if !keep_nodes {
-                    self.nodes.clear();
+                    crate::spatial::retain_history_state(&mut self.nodes, &self.project);
                 }
                 self.debug_focus = self
                     .debug_focus
@@ -791,7 +796,7 @@ impl Engine {
                 ));
                 self.scripts = scripts;
                 if !keep_nodes {
-                    self.nodes.clear();
+                    crate::spatial::retain_history_state(&mut self.nodes, &self.project);
                 }
                 self.debug_focus = self
                     .debug_focus
@@ -811,7 +816,11 @@ impl Engine {
             command,
             Command::ReplaceProject { .. } | Command::ImportProject { .. }
         );
+        let spatial_before = crate::spatial::authored(&draft);
         edit(&mut draft, command, 0)?;
+        if !reset_runtime {
+            crate::spatial::reconcile(&spatial_before, &mut draft);
+        }
         draft.validate()?;
         let scripts = compile_scripts(&draft, &script_engine())?;
         Ok(PreparedEdit {
@@ -893,7 +902,15 @@ impl Engine {
                                         && a.properties.get("Effect") == b.properties.get("Effect")
                                         && a.properties.get("Seed") == b.properties.get("Seed")
                                 });
+                                let retained_spatial = current.zip(before).is_some_and(|(a, b)| {
+                                    a.behavior == b.behavior
+                                        && matches!(
+                                            a.behavior.as_str(),
+                                            crate::spatial::FIRE | crate::spatial::SPARKS
+                                        )
+                                });
                                 if current == before
+                                    || retained_spatial
                                     || retained_motion
                                     || retained_native
                                     || retained_driver_range
@@ -984,8 +1001,12 @@ impl Engine {
         }
         self.frame += 1;
         let mut lighting = crate::lighting::Frame::default();
+        let mut spatial = crate::spatial::Frame::probe(&self.project);
         fn has_lighting(n: &Node, plugins: &crate::plugins::Registry) -> bool {
-            n.behavior.starts_with("Light.")
+            (n.behavior.starts_with("Light.")
+                || n.behavior.starts_with("Spatial.System.")
+                || n.behavior.starts_with("Spatial.Emit.")
+                || n.behavior.starts_with("Spatial.Sample."))
                 || n.children
                     .iter()
                     .chain(n.drivers.values())
@@ -1008,6 +1029,13 @@ impl Engine {
                 &mut probe_nodes,
                 &lighting,
                 &mut crate::inspection::Capture::default(),
+                &spatial,
+            );
+            spatial = spatial.finish(
+                &probe,
+                &mut self.nodes,
+                self.time,
+                if self.paused { 0. } else { dt.clamp(0., 0.25) },
             );
             lighting.emitters = probe.emitters;
             lighting.positions = probe
@@ -1024,7 +1052,7 @@ impl Engine {
         let mut nodes = std::mem::take(&mut self.nodes);
         let mut capture =
             crate::inspection::Capture::new(std::mem::take(&mut self.inspection_pending));
-        let mut snap = self.evaluate_scene(&mut nodes, &lighting, &mut capture);
+        let mut snap = self.evaluate_scene(&mut nodes, &lighting, &mut capture, &spatial);
         if !capture.targets.is_empty() {
             self.inspection_frame.frame = self.frame;
             self.inspection_frame.revision = self.revision;
@@ -1047,6 +1075,7 @@ impl Engine {
             self.inspection_frame.blocks.drain(..excess);
         }
         self.nodes = nodes;
+        snap.diagnostics.extend(spatial.diagnostics);
         snap.evaluation_us = started.elapsed().as_micros() as u64;
         self.last = snap;
     }
@@ -1107,6 +1136,7 @@ impl Engine {
         nodes: &mut HashMap<String, NodeState>,
         lighting: &crate::lighting::Frame,
         capture: &mut crate::inspection::Capture,
+        spatial: &crate::spatial::Frame,
     ) -> Snapshot {
         let dimming_level = self.dimming_status().level;
         let mut snap = Snapshot {
@@ -1168,6 +1198,7 @@ impl Engine {
                         index,
                         layer,
                         lighting,
+                        spatial,
                         fixtures: &self.project.fixtures,
                         live_positions: &live_positions,
                         live_layers: &live_layers,
@@ -1316,6 +1347,7 @@ impl Engine {
                         index: 0,
                         layer,
                         lighting,
+                        spatial,
                         fixtures: &self.project.fixtures,
                         live_positions: &live_positions,
                         live_layers: &live_layers,
@@ -1831,6 +1863,7 @@ struct Context<'a> {
     index: usize,
     layer: usize,
     lighting: &'a crate::lighting::Frame,
+    spatial: &'a crate::spatial::Frame,
     fixtures: &'a [Fixture],
     live_positions: &'a BTreeMap<String, [f64; 3]>,
     live_layers: &'a BTreeMap<String, Vec<Bank>>,
@@ -1962,6 +1995,15 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
     let num = |key: &str, default: f64| props.get(key).and_then(scenic::number).unwrap_or(default);
     let value = bank.value.unwrap_or(0.);
     match n.behavior.as_str() {
+        crate::spatial::FIRE
+        | crate::spatial::SPARKS
+        | crate::spatial::FUEL
+        | crate::spatial::EMIT_SPARKS
+        | crate::spatial::SAMPLE_FIRE
+        | crate::spatial::SAMPLE_SPARKS => {
+            c.spatial
+                .evaluate(&id, &n.behavior, &props, c.fixture, &mut bank);
+        }
         crate::pixel_extension::KEY => {
             let count = crate::native::pixels::count(&bank, c.fixture);
             let provider = c.pixel_providers.last().map(String::as_str).unwrap_or("");
@@ -2683,6 +2725,13 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
             },
         );
     }
+    if bank.spatial_emitters.iter().any(|e| e.validate().is_err()) {
+        c.diagnostics.push(format!(
+            "{} node {}: invalid spatial emitter",
+            c.fixture.name, n.id
+        ));
+        bank.spatial_emitters.clear();
+    }
     if bank
         .emitters
         .iter()
@@ -2770,7 +2819,7 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
         .sqrt()
 }
 pub fn encode_fixture(f: &Fixture, b: &Bank, blackout: bool) -> Vec<u8> {
-    let count = f.pixel_positions.len().clamp(1, 512);
+    let count = f.pixel_positions.len().min(512);
     let mut result = Vec::with_capacity(count * f.model.channels());
     for pixel in 0..count {
         let color = b

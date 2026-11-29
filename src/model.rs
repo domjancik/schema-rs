@@ -208,6 +208,8 @@ pub struct ContentEntry {
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Bank {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spatial_emitters: Vec<crate::spatial::Emitter>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub actions: BTreeMap<String, crate::native::actions::Action>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -234,6 +236,13 @@ pub struct Bank {
 }
 impl Bank {
     pub fn merge(mut self, other: Self) -> Self {
+        for emitter in other.spatial_emitters {
+            if self.spatial_emitters.len() < 256
+                && !self.spatial_emitters.iter().any(|e| e.key == emitter.key)
+            {
+                self.spatial_emitters.push(emitter);
+            }
+        }
         self.actions.extend(other.actions);
         if other.audio.is_some() {
             self.audio = other.audio;
@@ -480,8 +489,7 @@ impl Project {
             {
                 return Err(format!("Invalid fixture {}", f.id));
             }
-            if f.pixel_positions.is_empty()
-                || f.pixel_positions.len() > 512
+            if f.pixel_positions.len() > 512
                 || f.pixel_positions
                     .iter()
                     .flatten()
@@ -514,6 +522,7 @@ impl Project {
                 crate::scenic::validate(s)?;
             }
         }
+        crate::spatial::validate_project(self)?;
         Ok(())
     }
 }
@@ -540,6 +549,12 @@ impl Bank {
             || self.channels.len() > 128
         {
             return Err("Invalid result bank payload".into());
+        }
+        if self.spatial_emitters.len() > 256 {
+            return Err("Spatial emitter bank exceeds limit".into());
+        }
+        for emitter in &self.spatial_emitters {
+            emitter.validate()?;
         }
         if let Some(audio) = &self.audio {
             let mut audio = audio.clone();

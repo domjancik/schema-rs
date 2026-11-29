@@ -13,3 +13,5 @@ test('routed usage includes spillover and repack keeps complete logical strips',
  assert.equal(q.fixtures[0].address,1);
  assert.throws(()=>O.patch(q,'next',1,511,'wled'),/510/);
 });
+
+test('ordinary zero-pixel system hosts reserve no channels',()=>{const host={id:'world',name:'World',model:'rgb',universe:0,address:1,pixel_positions:[]};assert.equal(O.footprint(p,host),0);assert.deepEqual(O.spans(p,host),[]);assert.equal(O.range(p,host),'No DMX channels');});

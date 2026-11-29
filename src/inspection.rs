@@ -15,6 +15,15 @@ impl Attributes {
         let mut result = Self::default();
         macro_rules! scalar {($($field:ident),*)=>{$(if let Some(value)=&bank.$field{result.attributes.insert(stringify!($field).into(),json!(value));})*};}
         scalar!(rotation, speed, duration, progress, pick, position, value);
+        if !bank.spatial_emitters.is_empty() {
+            result
+                .counts
+                .insert("spatial_emitters".into(), bank.spatial_emitters.len());
+            result.attributes.insert(
+                "spatial_emitters".into(),
+                json!(&bank.spatial_emitters[..bank.spatial_emitters.len().min(SAMPLES)]),
+            );
+        }
         if let Some(reference) = &bank.fixture_reference {
             result.attributes.insert(
                 "fixture_reference".into(),
