@@ -1045,6 +1045,7 @@ impl Engine {
                 &lighting,
                 &mut crate::inspection::Capture::default(),
                 &spatial,
+                started,
             );
             spatial = spatial.finish(
                 &probe,
@@ -1067,7 +1068,7 @@ impl Engine {
         let mut nodes = std::mem::take(&mut self.nodes);
         let mut capture =
             crate::inspection::Capture::new(std::mem::take(&mut self.inspection_pending));
-        let mut snap = self.evaluate_scene(&mut nodes, &lighting, &mut capture, &spatial);
+        let mut snap = self.evaluate_scene(&mut nodes, &lighting, &mut capture, &spatial, started);
         if !capture.targets.is_empty() {
             self.inspection_frame.frame = self.frame;
             self.inspection_frame.revision = self.revision;
@@ -1152,6 +1153,7 @@ impl Engine {
         lighting: &crate::lighting::Frame,
         capture: &mut crate::inspection::Capture,
         spatial: &crate::spatial::Frame,
+        now: crate::clock::Instant,
     ) -> Snapshot {
         let dimming_level = self.dimming_status().level;
         let mut snap = Snapshot {
@@ -1203,6 +1205,7 @@ impl Engine {
             for layer in (0..layers.len()).rev() {
                 let result = if let Some(stack) = layers[layer].as_ref().filter(|s| s.enabled) {
                     let mut ctx = Context {
+                        now,
                         fixture,
                         host: &self.inputs,
                         frame: self.frame,
@@ -1352,6 +1355,7 @@ impl Engine {
                     self.project.director[layer].as_ref().filter(|s| s.enabled)
                 {
                     let mut ctx = Context {
+                        now,
                         fixture,
                         host: &self.inputs,
                         frame: self.frame,
@@ -1868,6 +1872,7 @@ fn compile_scripts(p: &Project, e: &rhai::Engine) -> Result<HashMap<String, rhai
     Ok(out)
 }
 struct Context<'a> {
+    now: crate::clock::Instant,
     host: &'a crate::inputs::Inputs,
     frame: u64,
     prior: &'a Snapshot,
@@ -2114,7 +2119,7 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
         "Create.Position.Current" => bank.position = Some(c.fixture.position),
         "Modify.Position.Takeover" => {
             let name = props["Input"].as_str().unwrap_or("position");
-            let now = crate::clock::Instant::now();
+            let now = c.now;
             let mut lease = c.host.position_takeovers.active_at(name, now).cloned();
             let min = scenic::vector(&props["Minimum"]).unwrap_or([-100.; 3]);
             let max = scenic::vector(&props["Maximum"]).unwrap_or([100.; 3]);

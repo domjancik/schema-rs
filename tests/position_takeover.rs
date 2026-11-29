@@ -201,3 +201,52 @@ fn omitted_defaults_and_invalid_authored_bounds_are_handled_without_panics() {
         .insert("Maximum".into(), serde_json::json!([1, 0, 0]));
     assert!(scenic::validate(&stack).is_err());
 }
+
+#[test]
+fn same_input_and_automatic_path_remain_exactly_aligned_during_return() {
+    use schema_rs::{
+        engine::{Command, Engine},
+        inputs::Event,
+        model::Project,
+        scenic,
+    };
+    let mut p = Project::demo();
+    p.output.enabled = false;
+    for layers in p.content.values_mut() {
+        for layer in layers.iter_mut() {
+            *layer = None;
+        }
+    }
+    for id in ["fixture-1", "fixture-2"] {
+        p.content.get_mut(id).unwrap()[0]=Some(scenic::parse("name: Paired\nstack:\n  Modify.Position.Takeover:\n    Input: paired\n    Attack: 0\n    Release: 0.6\n    in:\n      - Create.Position.XYZ: {X: 0, Y: 1, Z: 0}\n").unwrap());
+    }
+    let mut e = Engine::new(p).unwrap();
+    e.tick(0.01);
+    e.apply(Command::Input {
+        event: Event::PositionTakeover {
+            name: "paired".into(),
+            owner: "phone".into(),
+            position: Some([2., 3., 1.]),
+        },
+    })
+    .unwrap();
+    e.tick(0.01);
+    e.apply(Command::Input {
+        event: Event::PositionTakeover {
+            name: "paired".into(),
+            owner: "phone".into(),
+            position: None,
+        },
+    })
+    .unwrap();
+    e.tick(0.01);
+    for _ in 0..3 {
+        std::thread::sleep(Duration::from_millis(2));
+        e.tick(0.01);
+        let s = e.snapshot();
+        assert_eq!(
+            s.fixtures[0].result.position, s.fixtures[1].result.position,
+            "A single engine frame must use one monotonic timestamp for paired controls"
+        );
+    }
+}
