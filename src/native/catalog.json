@@ -464,6 +464,7 @@
   },
   "Create.Color.Pixel.Distance.Plane": {
     "defaults": {
+      "Axis": 1,
       "Radius": 1.0,
       "Target/Local": false,
       "Direction": 0,
@@ -471,6 +472,7 @@
       "Fixture": "Fixture"
     },
     "types": {
+      "Axis": "EnumIndex",
       "Radius": "Float32",
       "Target/Local": "Boolean",
       "Direction": "EnumIndex",
@@ -478,6 +480,7 @@
       "Fixture": "String"
     },
     "options": {
+      "Axis": ["X", "Y", "Z"],
       "Direction": [
         "Both",
         "Above",

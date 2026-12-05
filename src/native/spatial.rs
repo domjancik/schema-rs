@@ -135,12 +135,17 @@ pub(crate) fn evaluate(
                             .iter()
                             .map(|point| {
                                 let delta = std::array::from_fn(|i| point[i] - center[i]);
-                                let transformed = rotated(delta, target.rotation, true);
+                                let rotation = c
+                                    .rotations
+                                    .get(&target.id)
+                                    .copied()
+                                    .unwrap_or(target.rotation);
+                                let transformed = rotated(delta, rotation, true);
                                 let axis = (n("Axis", 0.) as usize).min(2);
                                 let signed = if key.ends_with("Axis") {
                                     delta[axis]
                                 } else {
-                                    transformed[1]
+                                    transformed[(n("Axis", 1.) as usize).min(2)]
                                 };
                                 let d = if key.ends_with("Point") {
                                     distance(*point, center)

@@ -1019,6 +1019,7 @@ impl Engine {
         let mut spatial = crate::spatial::Frame::probe(&self.project);
         fn has_lighting(n: &Node, plugins: &crate::plugins::Registry) -> bool {
             (n.behavior.starts_with("Light.")
+                || n.behavior == "Create.Color.Pixel.Distance.Plane"
                 || n.behavior.starts_with("Spatial.System.")
                 || n.behavior.starts_with("Spatial.Emit.")
                 || n.behavior.starts_with("Spatial.Sample."))
@@ -2708,6 +2709,7 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                 fixture: c.fixture,
                 fixtures: c.fixtures,
                 positions: c.live_positions,
+                rotations: &c.lighting.rotations,
                 live_layers: c.live_layers,
                 host: c.host,
                 prior: c.prior,
