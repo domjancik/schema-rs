@@ -88,7 +88,7 @@ pub(crate) fn blend(a: &Bank, b: &Bank, t: f64) -> Bank {
     }
     if let (Some(a), Some(b)) = (&a.colors, &b.colors) {
         if !a.is_empty() && !b.is_empty() {
-            let len = a.len().max(b.len()).min(512);
+            let len = a.len().max(b.len()).min(crate::model::MAX_PIXELS);
             out.colors = Some(
                 (0..len)
                     .map(|i| std::array::from_fn(|ch| f(a[i % a.len()][ch], b[i % b.len()][ch])))

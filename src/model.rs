@@ -2,6 +2,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 pub type Result<T> = std::result::Result<T, String>;
+/// Safety budget shared by mapped geometry and intermediate pixel banks.
+/// DMX universe width is a routing detail, not a fixture pixel limit.
+pub const MAX_PIXELS: usize = 262_144;
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Node {
@@ -489,7 +492,7 @@ impl Project {
             {
                 return Err(format!("Invalid fixture {}", f.id));
             }
-            if f.pixel_positions.len() > 512
+            if f.pixel_positions.len() > MAX_PIXELS
                 || f.pixel_positions
                     .iter()
                     .flatten()
@@ -541,9 +544,9 @@ impl Bank {
             || self
                 .colors
                 .as_ref()
-                .is_some_and(|v| v.len() > 512 || v.iter().flatten().any(|v| !v.is_finite()))
+                .is_some_and(|v| v.len() > MAX_PIXELS || v.iter().flatten().any(|v| !v.is_finite()))
             || self.pixel_positions.as_ref().is_some_and(|v| {
-                v.is_empty() || v.len() > 512 || v.iter().flatten().any(|v| !v.is_finite())
+                v.is_empty() || v.len() > MAX_PIXELS || v.iter().flatten().any(|v| !v.is_finite())
             })
             || self.actions.len() > 2048
             || self.channels.len() > 128

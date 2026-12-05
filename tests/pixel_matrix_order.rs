@@ -47,7 +47,7 @@ fn maps_row_major_banks_to_each_wiring_order() {
 #[test]
 fn invalid_dimensions_do_not_send_unmapped_pixels() {
     assert!(project("0", "Rows").is_err());
-    assert!(project("513", "Rows").is_err());
+    assert!(project("262145", "Rows").is_err());
     assert!(project("3.5", "Rows").is_err());
     let mut engine = Engine::new(project("4", "Serpentine rows").unwrap()).unwrap();
     engine.tick(0.);

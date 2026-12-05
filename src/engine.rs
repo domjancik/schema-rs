@@ -1915,7 +1915,11 @@ struct Context<'a> {
 }
 fn script_pixel_colors(code: &str, color: [f64; 4], c: &Context<'_>) -> Option<Vec<[f64; 4]>> {
     let ast = c.scripts.get(code)?;
-    let count = c.fixture.pixel_positions.len().clamp(1, 512);
+    let count = c
+        .fixture
+        .pixel_positions
+        .len()
+        .clamp(1, crate::model::MAX_PIXELS);
     let number = |value: &rhai::Dynamic| {
         value
             .as_float()
@@ -2387,7 +2391,7 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
             } else {
                 pixels
                     .iter()
-                    .take(512)
+                    .take(crate::model::MAX_PIXELS)
                     .map(|local| sample(crate::lighting::world_point(*local, point, rotation)).1)
                     .collect()
             });
@@ -2872,7 +2876,7 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
         .sqrt()
 }
 pub fn encode_fixture(f: &Fixture, b: &Bank, blackout: bool) -> Vec<u8> {
-    let count = f.pixel_positions.len().min(512);
+    let count = f.pixel_positions.len().min(crate::model::MAX_PIXELS);
     let mut result = Vec::with_capacity(count * f.model.channels());
     for pixel in 0..count {
         let color = b

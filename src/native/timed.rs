@@ -41,9 +41,9 @@ impl State {
             || self
                 .start
                 .is_some_and(|v| !v.is_finite() || v < 0. || v > time + 1e-6)
-            || self.heat.len() > 512
+            || self.heat.len() > crate::model::MAX_PIXELS
             || self.heat.iter().any(|value| !(0. ..=1.).contains(value))
-            || self.colors.len() > 512
+            || self.colors.len() > crate::model::MAX_PIXELS
             || self.colors.iter().flatten().any(|v| !v.is_finite())
             || self.samples.len() > 1024
         {

@@ -116,7 +116,7 @@ impl State {
             || !self
                 .width
                 .checked_mul(self.height)
-                .is_some_and(|count| (1..=512).contains(&count))
+                .is_some_and(|count| (1..=crate::model::MAX_PIXELS).contains(&count))
             || !serde_json::to_vec(&self.value).is_ok_and(|bytes| bytes.len() <= MAX_STATE_BYTES)
         {
             return Err("Invalid pixel extension state".into());

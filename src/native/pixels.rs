@@ -26,7 +26,7 @@ pub(crate) fn count(bank: &Bank, fixture: &Fixture) -> usize {
     bank.pixel_positions
         .as_ref()
         .map_or(fixture.pixel_positions.len(), Vec::len)
-        .clamp(1, 512)
+        .clamp(1, crate::model::MAX_PIXELS)
 }
 pub(crate) fn sample(colors: &[[f64; 4]], position: f64, wrap: bool) -> [f64; 4] {
     if colors.is_empty() {
@@ -159,7 +159,9 @@ pub(crate) fn evaluate(
             );
         }
         "Setup.Pixels.Circle" => {
-            let count = n("Count", 3.).round().clamp(1., 512.) as usize;
+            let count = n("Count", 3.)
+                .round()
+                .clamp(1., crate::model::MAX_PIXELS as f64) as usize;
             let radius = n("Radius", 1.) / 2.;
             let positions = (0..count)
                 .map(|i| {
@@ -185,7 +187,7 @@ pub(crate) fn evaluate(
                 .filter_map(|b| b.colors.as_ref().map(Vec::len))
                 .max()
                 .unwrap_or(0)
-                .min(512);
+                .min(crate::model::MAX_PIXELS);
             let mut out: Vec<[f64; 4]> = vec![[0.; 4]; count];
             for (i, result) in out.iter_mut().enumerate() {
                 let mut seen = 0;

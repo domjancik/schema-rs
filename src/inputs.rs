@@ -347,7 +347,7 @@ impl Event {
             Self::Pixels { fixture, positions } => {
                 if fixture.len() > 200
                     || positions.is_empty()
-                    || positions.len() > 512
+                    || positions.len() > crate::model::MAX_PIXELS
                     || positions
                         .iter()
                         .flatten()

@@ -382,7 +382,7 @@ impl Frame {
                     .as_ref()
                     .unwrap_or(&f.fixture.pixel_positions)
                     .len()
-                    .min(512)
+                    .min(crate::model::MAX_PIXELS)
             })
             .sum::<usize>();
         if sample_pixels > 65536 {
@@ -599,7 +599,7 @@ fn mapped(f: &crate::model::FixtureSnapshot) -> Vec<V> {
         .as_deref()
         .unwrap_or(&f.fixture.pixel_positions)
         .iter()
-        .take(512)
+        .take(crate::model::MAX_PIXELS)
         .map(|local| {
             let mut p = *local;
             for (axis, turn) in rotation.iter().enumerate() {

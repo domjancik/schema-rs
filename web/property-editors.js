@@ -21,7 +21,7 @@
     if(key==='Fixture dimmer')Object.assign(result,{min:0,max:1});
     if(key==='Address')Object.assign(result,{min:1,max:512});
     if(key==='Universe')Object.assign(result,{min:0,max:32767});
-    if(key==='Pixel count')Object.assign(result,{min:1,max:512,suggested:[1,32]});
+    if(key==='Pixel count')Object.assign(result,{min:1,max:262144,suggested:[1,32]});
     if(key==='Setup channel')Object.assign(result,{min:0,max:512});
     return result;
   }
