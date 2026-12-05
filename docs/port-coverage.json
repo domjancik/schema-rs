@@ -342,7 +342,7 @@
       "sha256": "9e2690d766c7129a5b64a8672f09e61b0c97e94e7f8dec4d1d3f09a2e8c6e944"
     }
   },
-  "Create.Color.Color": {
+  "Create.Color": {
     "implementation": "src/engine.rs",
     "catalog_default_and_session_continuity": "tested",
     "numerical_semantics": "focused family tests; exhaustive per-key goldens unverified",
@@ -355,7 +355,7 @@
       "sha256": "9e2690d766c7129a5b64a8672f09e61b0c97e94e7f8dec4d1d3f09a2e8c6e944"
     }
   },
-  "Create.Color.Constant": {
+  "Create.Color.Grayscale": {
     "implementation": "src/engine.rs",
     "catalog_default_and_session_continuity": "tested",
     "numerical_semantics": "focused family tests; exhaustive per-key goldens unverified",
@@ -706,7 +706,7 @@
       "sha256": "c711631a59d192b5287b8b79c44b686c13f76c9bc9f714762d3de5a2fa6cd61a"
     }
   },
-  "Create.Position.Constant": {
+  "Create.Position": {
     "implementation": "src/engine.rs",
     "catalog_default_and_session_continuity": "tested",
     "numerical_semantics": "focused family tests; exhaustive per-key goldens unverified",
@@ -1111,7 +1111,7 @@
       "sha256": "205088bcc9bf5c5812e36d182e4fde805d54bbc26c12c3b0c65762d2994d6f01"
     }
   },
-  "Create.Value.Constant": {
+  "Create.Value": {
     "implementation": "src/engine.rs",
     "catalog_default_and_session_continuity": "tested",
     "numerical_semantics": "focused family tests; exhaustive per-key goldens unverified",

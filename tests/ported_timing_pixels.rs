@@ -8,7 +8,9 @@ fn engine(key: &str, properties: &str) -> Engine {
     for layers in p.content.values_mut() {
         *layers = vec![None, None, None];
     }
-    let yaml=format!("name: Timed\nstack:\n  {key}:\n{properties}    in:\n      - Create.Value.Constant: {{Value: 0}}\n");
+    let yaml = format!(
+        "name: Timed\nstack:\n  {key}:\n{properties}    in:\n      - Create.Value: {{Value: 0}}\n"
+    );
     p.content.get_mut("fixture-1").unwrap()[0] = Some(scenic::parse(&yaml).unwrap());
     Engine::new(p).unwrap()
 }
@@ -77,7 +79,7 @@ fn delay_and_hold_have_explicit_time_boundaries() {
 fn channel_selection_uses_setup_channel_not_fixture_ordinal() {
     let mut p = Project::demo();
     p.fixtures[0].setup_channel = 1;
-    p.content.get_mut("fixture-1").unwrap()[0]=Some(scenic::parse("name: Pick\nstack:\n  Pick.Channel:\n    in:\n      - Create.Value.Constant: {Value: 0.2}\n      - Create.Value.Constant: {Value: 0.8}").unwrap());
+    p.content.get_mut("fixture-1").unwrap()[0]=Some(scenic::parse("name: Pick\nstack:\n  Pick.Channel:\n    in:\n      - Create.Value: {Value: 0.2}\n      - Create.Value: {Value: 0.8}").unwrap());
     let mut e = Engine::new(p).unwrap();
     e.tick(0.);
     assert_eq!(value(&e), 0.8);
@@ -88,7 +90,7 @@ fn pixel_segment_uses_fixture_count_direction_and_multiple_dmx_pixels() {
     p.fixtures.truncate(1);
     p.fixtures[0].pixel_positions = vec![[0., 0., 0.], [1., 0., 0.], [2., 0., 0.], [3., 0., 0.]];
     p.content.retain(|id, _| id == "fixture-1");
-    p.content.get_mut("fixture-1").unwrap()[0]=Some(scenic::parse("name: Segment\nstack:\n  Create.Color.Pixel.Segment:\n    Repeat: 1\n    in:\n      - Create.Color.Color: {Color: '#ff0000'}\n      - Create.Color.Color: {Color: '#0000ff'}").unwrap());
+    p.content.get_mut("fixture-1").unwrap()[0]=Some(scenic::parse("name: Segment\nstack:\n  Create.Color.Pixel.Segment:\n    Repeat: 1\n    in:\n      - Create.Color: {Color: '#ff0000'}\n      - Create.Color: {Color: '#0000ff'}").unwrap());
     let mut e = Engine::new(p).unwrap();
     e.tick(0.);
     assert_eq!(

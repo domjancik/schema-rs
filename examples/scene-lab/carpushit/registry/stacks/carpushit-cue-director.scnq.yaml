@@ -18,7 +18,7 @@ stack:
                     - Create.Value.LFO:
                         Period: 120.0
                         Type: 0
-                    - Create.Value.Constant:
+                    - Create.Value:
                         Value: 0.0
                 - Combine.Value.Compare:
                     Operator: 2
@@ -26,7 +26,7 @@ stack:
                     - Create.Value.LFO:
                         Period: 120.0
                         Type: 0
-                    - Create.Value.Constant:
+                    - Create.Value:
                         Value: 0.2
             Group: all
             Transition: Transition.Fade
@@ -43,7 +43,7 @@ stack:
                     - Create.Value.LFO:
                         Period: 120.0
                         Type: 0
-                    - Create.Value.Constant:
+                    - Create.Value:
                         Value: 0.2
                 - Combine.Value.Compare:
                     Operator: 2
@@ -51,7 +51,7 @@ stack:
                     - Create.Value.LFO:
                         Period: 120.0
                         Type: 0
-                    - Create.Value.Constant:
+                    - Create.Value:
                         Value: 0.4
             Group: all
             Transition: Transition.Fade
@@ -68,7 +68,7 @@ stack:
                     - Create.Value.LFO:
                         Period: 120.0
                         Type: 0
-                    - Create.Value.Constant:
+                    - Create.Value:
                         Value: 0.4
                 - Combine.Value.Compare:
                     Operator: 2
@@ -76,7 +76,7 @@ stack:
                     - Create.Value.LFO:
                         Period: 120.0
                         Type: 0
-                    - Create.Value.Constant:
+                    - Create.Value:
                         Value: 0.6
             Group: all
             Transition: Transition.Fade
@@ -93,7 +93,7 @@ stack:
                     - Create.Value.LFO:
                         Period: 120.0
                         Type: 0
-                    - Create.Value.Constant:
+                    - Create.Value:
                         Value: 0.6
                 - Combine.Value.Compare:
                     Operator: 2
@@ -101,7 +101,7 @@ stack:
                     - Create.Value.LFO:
                         Period: 120.0
                         Type: 0
-                    - Create.Value.Constant:
+                    - Create.Value:
                         Value: 0.8
             Group: all
             Transition: Transition.Fade
@@ -118,7 +118,7 @@ stack:
                     - Create.Value.LFO:
                         Period: 120.0
                         Type: 0
-                    - Create.Value.Constant:
+                    - Create.Value:
                         Value: 0.8
                 - Combine.Value.Compare:
                     Operator: 2
@@ -126,7 +126,7 @@ stack:
                     - Create.Value.LFO:
                         Period: 120.0
                         Type: 0
-                    - Create.Value.Constant:
+                    - Create.Value:
                         Value: 1.0
             Group: outside
             Transition: Transition.Fade
@@ -143,7 +143,7 @@ stack:
                     - Create.Value.LFO:
                         Period: 120.0
                         Type: 0
-                    - Create.Value.Constant:
+                    - Create.Value:
                         Value: 0.8
                 - Combine.Value.Compare:
                     Operator: 2
@@ -151,7 +151,7 @@ stack:
                     - Create.Value.LFO:
                         Period: 120.0
                         Type: 0
-                    - Create.Value.Constant:
+                    - Create.Value:
                         Value: 1.0
             Group: bulbs
             Transition: Transition.Fade
@@ -165,7 +165,7 @@ stack:
                 - Create.Value.LFO:
                     Period: 120.0
                     Type: 0
-                - Create.Value.Constant:
+                - Create.Value:
                     Value: 0.2
             Group: outside
             Transition: Transition.Fade

@@ -22,7 +22,7 @@ def main():
     p=json.load(urllib.request.urlopen(request))['project']
     assert len(p['fixtures'])==1 and p['fixtures'][0]['dmx_model']=='uv-cob'
     assert not p['output']['enabled']
-    fixture=p['fixtures'][0]['id'];node=p['content'][fixture][0]['root'];assert node['behavior']=='Create.Value.Constant' and node['properties']['Value']==0
+    fixture=p['fixtures'][0]['id'];node=p['content'][fixture][0]['root'];assert node['behavior']=='Create.Value' and node['properties']['Value']==0
     with tempfile.TemporaryDirectory(prefix='schema-artnet-check-') as directory:
         root=pathlib.Path(directory)
         for folder in ['registry/layouts','registry/content','registry/config']:(root/folder).mkdir(parents=True)

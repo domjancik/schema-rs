@@ -47,7 +47,7 @@ const server = http.createServer((req, res) => {
       p.fixtures = [strip, source]; p.output.channels_per_universe = 510;
       const node = (behavior,properties) => ({id:1,behavior,properties,children:[],drivers:{}});
       const stack = root => [{name:'Regression',root},null,null];
-      p.content = {strip:stack(node('Create.Color.Color',{Color:'#72dec2'})),source:[null,null,null]};
+      p.content = {strip:stack(node('Create.Color',{Color:'#72dec2'})),source:[null,null,null]};
       const long = new BrowserEngine(JSON.stringify(p));
       const command = c => long.request('/api/command', JSON.stringify({command:c}));
       command({type:'set_dimmer',fixture:'strip',value:.5});

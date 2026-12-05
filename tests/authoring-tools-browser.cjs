@@ -45,7 +45,7 @@ async function wait(check) {
         children: [
           {
             id: 2,
-            behavior: "Create.Value.Constant",
+            behavior: "Create.Value",
             properties: { Value: 0.25 },
             children: [],
             drivers: {},

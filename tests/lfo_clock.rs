@@ -75,7 +75,7 @@ fn paused_continuous_clock_restores_at_the_same_phase_and_rate() {
 #[test]
 fn driven_period_uses_the_same_continuous_phase_rule() {
     let mut project = setup("Continuous").project().clone();
-    let scene = "name: Driven phase\nstack:\n  Create.Value.LFO:\n    Clock mode: Continuous\n    Period:\n      Create.Value.Constant: {Value: 0}\n    driver ranges:\n      Period: [1, 2]\n";
+    let scene = "name: Driven phase\nstack:\n  Create.Value.LFO:\n    Clock mode: Continuous\n    Period:\n      Create.Value: {Value: 0}\n    driver ranges:\n      Period: [1, 2]\n";
     project.content.get_mut("fixture-1").unwrap()[0] = Some(scenic::parse(scene).unwrap());
     let mut engine = Engine::new(project).unwrap();
     engine.tick(0.);

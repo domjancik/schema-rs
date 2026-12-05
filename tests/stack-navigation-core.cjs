@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),N=require('../web/stack-navigation.js');
-const leaf=id=>({id,behavior:'Create.Value.Constant',children:[],drivers:{},properties:{Value:.5}});
+const leaf=id=>({id,behavior:'Create.Value',children:[],drivers:{},properties:{Value:.5}});
 const outer={id:3,behavior:'Create.Value.LFO',children:[leaf(4)],drivers:{Period:leaf(5)},properties:{Period:2}};
 const project={fixtures:[{id:'a',name:'Front'},{id:'b',name:'Back'}],content:{a:[{name:'Main',root:{id:1,behavior:'Modify.Value.MapTo',children:[leaf(2)],drivers:{Minimum:outer},properties:{}}},{name:'Other',root:leaf(10)},null],b:[]},director:[{name:'Director',root:leaf(20)}]};
 const original=JSON.stringify(project),context={fixture:'a',layer:0,node:5,driverTrail:[{owner:1,key:'Minimum'},{owner:3,key:'Period'}]};

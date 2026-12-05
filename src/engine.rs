@@ -2130,7 +2130,7 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                 Bank::default()
             });
         }
-        "Create.Value.Constant" => bank.value = Some(num("Value", 1.)),
+        "Create.Value" => bank.value = Some(num("Value", 1.)),
         "Create.Position.Current" => bank.position = Some(c.fixture.position),
         "Modify.Position.Takeover" => {
             let name = props["Input"].as_str().unwrap_or("position");
@@ -2396,14 +2396,14 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                     .collect()
             });
         }
-        "Create.Color.Constant" => {
+        "Create.Color.Grayscale" => {
             let v = num("Value", 1.);
             bank.colors = Some(vec![
                 [v, v, v, 1.];
                 crate::native::pixels::count(&bank, c.fixture)
             ])
         }
-        "Create.Color.Color" => {
+        "Create.Color" => {
             let color = scenic::color(props["Color"].as_str().unwrap_or("#ffffff"))
                 .unwrap_or([0., 0., 0., 1.]);
             bank.colors = Some(vec![color; crate::native::pixels::count(&bank, c.fixture)])
@@ -2415,7 +2415,7 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                 .cloned()
                 .unwrap_or_default()
         }
-        "Create.Position.Constant" => {
+        "Create.Position" => {
             bank.position = Some(scenic::vector(&props["Position"]).unwrap_or([0.; 3]));
         }
         "Create.Reference.Fixture" => {

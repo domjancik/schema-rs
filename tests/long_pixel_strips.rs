@@ -19,7 +19,7 @@ fn project(program: &str) -> Project {
 }
 #[test]
 fn single_1120_pixel_rgb_fixture_spills_without_truncation_and_restores_history() {
-    let p = project("name: Color\nstack:\n  Create.Color.Color: {Color: '#72dec2'}");
+    let p = project("name: Color\nstack:\n  Create.Color: {Color: '#72dec2'}");
     let mut s = EngineSession::new(p).unwrap();
     s.command(
         Command::SetDimmer {
@@ -62,8 +62,8 @@ fn long_maps_survive_native_pixel_operations_and_restore() {
     for behavior in [
         "Create.Color.Pixel.Rainbow: {}",
         "Script.Pixel: {Code: u}",
-        "Modify.SampleAndHold:\n    Sample: true\n    in:\n      - Create.Color.Color: {Color: '#ff0000'}",
-        "Modify.Color.Blur:\n    in:\n      - Create.Color.Color: {Color: '#ff0000'}",
+        "Modify.SampleAndHold:\n    Sample: true\n    in:\n      - Create.Color: {Color: '#ff0000'}",
+        "Modify.Color.Blur:\n    in:\n      - Create.Color: {Color: '#ff0000'}",
     ] {
         let mut s =
             EngineSession::new(project(&format!("name: Pixels\nstack:\n  {behavior}"))).unwrap();
@@ -106,7 +106,7 @@ fn setup_and_host_pixel_maps_accept_more_than_one_universe() {
         "{:?}",
         published.snapshot.diagnostics
     );
-    let mut e = Engine::new(project("name: Colors\nstack:\n  Create.Color.Color: {}")).unwrap();
+    let mut e = Engine::new(project("name: Colors\nstack:\n  Create.Color: {}")).unwrap();
     let mut f = e.project().fixtures[0].clone();
     f.pixel_positions = vec![[0.; 3]; 1200];
     e.apply(Command::SetFixture { fixture: f }).unwrap();

@@ -14,7 +14,7 @@ if (!base.endsWith(':8823')) throw Error('Use isolated frontend');
     assert.equal(data.project.output.enabled, false);
     const leaf = (id) => ({
       id,
-      behavior: 'Create.Value.Constant',
+      behavior: 'Create.Value',
       properties: { Value: 0.5 },
       drivers: {},
       children: []

@@ -39,13 +39,13 @@ fn build_catalog() -> Vec<Behavior> {
         ),
         ("Spatial.Sample.Fire", json!({"System":"","Gain":1.0})),
         ("Spatial.Sample.Sparks", json!({"System":"","Gain":1.0})),
-        ("Create.Value.Constant", json!({"Value":1.0})),
+        ("Create.Value", json!({"Value":1.0})),
         (
             "Create.Value.LFO",
             json!({"Period":1.0,"Type":0,"Clock mode":0}),
         ),
-        ("Create.Color.Constant", json!({"Value":1.0})),
-        ("Create.Color.Color", json!({"Color":"#ffffff"})),
+        ("Create.Color.Grayscale", json!({"Value":1.0})),
+        ("Create.Color", json!({"Color":"#ffffff"})),
         ("Create.Layer.Above", json!({"Layer":0})),
         ("Modify.Value.Invert", json!({})),
         ("Modify.Value.Clamp", json!({"Minimum":0.,"Maximum":1.})),
@@ -68,7 +68,7 @@ fn build_catalog() -> Vec<Behavior> {
         ("Tool.Merge", json!({})),
         ("Modify.Color.Invert", json!({"Value":0.0})),
         ("Modify.Color.Dim", json!({"Value":1.,"Amount":1.})),
-        ("Create.Position.Constant", json!({"Position":[0,0,0]})),
+        ("Create.Position", json!({"Position":[0,0,0]})),
         (
             "Modify.Position.Takeover",
             json!({"Input":"position","Minimum":[-100,-100,-100],"Maximum":[100,100,100],"Attack":0.12,"Release":0.6}),
@@ -330,7 +330,7 @@ fn parse_node(v: &Value, next: &mut u64, depth: usize, parent: Option<&str>) -> 
         return Err("Program exceeds 64 levels or 2048 nodes".into());
     }
     if let Some(key) = v.as_str() {
-        let node = new_node(key, *next)?;
+        let node = new_node(crate::model::canonical_behavior(key), *next)?;
         *next += 1;
         return Ok(node);
     }
@@ -339,6 +339,7 @@ fn parse_node(v: &Value, next: &mut u64, depth: usize, parent: Option<&str>) -> 
         return Err("Block declaration must have exactly one behavior key".into());
     }
     let (key, fields) = map.iter().next().unwrap();
+    let key = crate::model::canonical_behavior(key);
     let mut node = new_node(key, *next)?;
     *next += 1;
     if fields.is_null() {

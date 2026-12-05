@@ -23,7 +23,7 @@ async fn file_loading_hot_reload_errors_unload_and_configuration_restore() {
     let catalog = runtime.controller.plugin_catalog();
     assert!(catalog.iter().any(|v| v["key"] == "Plugin.demo.Gain"));
     let registry = runtime.controller.current_plugins();
-    let stack=schema_rs::scenic::with_plugins(registry,||schema_rs::scenic::parse("name: Dynamic\nstack:\n  Plugin.demo.Gain:\n    in:\n      - Create.Value.Constant: {Value: 0.4}\n")).unwrap();
+    let stack=schema_rs::scenic::with_plugins(registry,||schema_rs::scenic::parse("name: Dynamic\nstack:\n  Plugin.demo.Gain:\n    in:\n      - Create.Value: {Value: 0.4}\n")).unwrap();
     runtime
         .controller
         .command(

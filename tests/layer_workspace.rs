@@ -18,8 +18,7 @@ fn extra_layers_and_mutes_are_independent_undoable_and_persisted() {
     );
     assert_eq!(engine.project().content["fixture-1"].len(), 4);
     assert_eq!(engine.project().content["fixture-2"].len(), 3);
-    let value =
-        scenic::parse("name: Extra\nstack:\n  Create.Value.Constant: {Value: 0.6}\n").unwrap();
+    let value = scenic::parse("name: Extra\nstack:\n  Create.Value: {Value: 0.6}\n").unwrap();
     engine
         .apply(Command::ReplaceLayer {
             fixture: "fixture-1".into(),

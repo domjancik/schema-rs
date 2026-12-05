@@ -1464,7 +1464,7 @@
                           },
                           {
                             "id": 2,
-                            "behavior": "Create.Value.Constant",
+                            "behavior": "Create.Value",
                             "properties": {
                               "Value": 0.0
                             },
@@ -1493,7 +1493,7 @@
                           },
                           {
                             "id": 5,
-                            "behavior": "Create.Value.Constant",
+                            "behavior": "Create.Value",
                             "properties": {
                               "Value": 0.2
                             },
@@ -1546,7 +1546,7 @@
                           },
                           {
                             "id": 10,
-                            "behavior": "Create.Value.Constant",
+                            "behavior": "Create.Value",
                             "properties": {
                               "Value": 0.2
                             },
@@ -1575,7 +1575,7 @@
                           },
                           {
                             "id": 13,
-                            "behavior": "Create.Value.Constant",
+                            "behavior": "Create.Value",
                             "properties": {
                               "Value": 0.4
                             },
@@ -1628,7 +1628,7 @@
                           },
                           {
                             "id": 18,
-                            "behavior": "Create.Value.Constant",
+                            "behavior": "Create.Value",
                             "properties": {
                               "Value": 0.4
                             },
@@ -1657,7 +1657,7 @@
                           },
                           {
                             "id": 21,
-                            "behavior": "Create.Value.Constant",
+                            "behavior": "Create.Value",
                             "properties": {
                               "Value": 0.6
                             },
@@ -1710,7 +1710,7 @@
                           },
                           {
                             "id": 26,
-                            "behavior": "Create.Value.Constant",
+                            "behavior": "Create.Value",
                             "properties": {
                               "Value": 0.6
                             },
@@ -1739,7 +1739,7 @@
                           },
                           {
                             "id": 29,
-                            "behavior": "Create.Value.Constant",
+                            "behavior": "Create.Value",
                             "properties": {
                               "Value": 0.8
                             },
@@ -1792,7 +1792,7 @@
                           },
                           {
                             "id": 34,
-                            "behavior": "Create.Value.Constant",
+                            "behavior": "Create.Value",
                             "properties": {
                               "Value": 0.8
                             },
@@ -1821,7 +1821,7 @@
                           },
                           {
                             "id": 37,
-                            "behavior": "Create.Value.Constant",
+                            "behavior": "Create.Value",
                             "properties": {
                               "Value": 1.0
                             },
@@ -1874,7 +1874,7 @@
                           },
                           {
                             "id": 42,
-                            "behavior": "Create.Value.Constant",
+                            "behavior": "Create.Value",
                             "properties": {
                               "Value": 0.8
                             },
@@ -1903,7 +1903,7 @@
                           },
                           {
                             "id": 45,
-                            "behavior": "Create.Value.Constant",
+                            "behavior": "Create.Value",
                             "properties": {
                               "Value": 1.0
                             },
@@ -1949,7 +1949,7 @@
                       },
                       {
                         "id": 50,
-                        "behavior": "Create.Value.Constant",
+                        "behavior": "Create.Value",
                         "properties": {
                           "Value": 0.2
                         },
@@ -1989,7 +1989,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -2082,7 +2082,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -2094,7 +2094,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -2120,7 +2120,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -2213,7 +2213,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -2225,7 +2225,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -2251,7 +2251,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -2344,7 +2344,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -2356,7 +2356,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -2382,7 +2382,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -2475,7 +2475,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -2487,7 +2487,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -2513,7 +2513,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -2606,7 +2606,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -2618,7 +2618,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -2644,7 +2644,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -2737,7 +2737,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -2749,7 +2749,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -2775,7 +2775,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -2868,7 +2868,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -2880,7 +2880,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -2906,7 +2906,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -2999,7 +2999,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -3011,7 +3011,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -3037,7 +3037,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -3130,7 +3130,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -3142,7 +3142,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -3168,7 +3168,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -3261,7 +3261,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -3273,7 +3273,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -3299,7 +3299,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -3392,7 +3392,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -3404,7 +3404,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -3430,7 +3430,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -3523,7 +3523,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -3535,7 +3535,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -3561,7 +3561,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -3654,7 +3654,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -3666,7 +3666,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -3692,7 +3692,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -3785,7 +3785,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -3797,7 +3797,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -3823,7 +3823,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -3916,7 +3916,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -3928,7 +3928,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -3954,7 +3954,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -4047,7 +4047,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -4059,7 +4059,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -4085,7 +4085,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -4178,7 +4178,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -4190,7 +4190,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -4216,7 +4216,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -4309,7 +4309,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -4321,7 +4321,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -4347,7 +4347,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -4440,7 +4440,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -4452,7 +4452,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -4478,7 +4478,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -4571,7 +4571,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -4583,7 +4583,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -4609,7 +4609,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -4702,7 +4702,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -4714,7 +4714,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -4740,7 +4740,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -4833,7 +4833,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -4845,7 +4845,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -4871,7 +4871,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -4964,7 +4964,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -4976,7 +4976,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -5002,7 +5002,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -5095,7 +5095,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -5107,7 +5107,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -5133,7 +5133,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -5226,7 +5226,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -5238,7 +5238,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -5264,7 +5264,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -5357,7 +5357,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -5369,7 +5369,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -5395,7 +5395,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -5488,7 +5488,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -5500,7 +5500,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -5526,7 +5526,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -5619,7 +5619,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -5631,7 +5631,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -5657,7 +5657,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -5750,7 +5750,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -5762,7 +5762,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -5788,7 +5788,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -5881,7 +5881,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -5893,7 +5893,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -5919,7 +5919,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -6012,7 +6012,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -6024,7 +6024,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -6050,7 +6050,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -6143,7 +6143,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -6155,7 +6155,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -6181,7 +6181,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -6274,7 +6274,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -6286,7 +6286,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -6312,7 +6312,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -6405,7 +6405,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -6417,7 +6417,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -6443,7 +6443,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -6536,7 +6536,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -6548,7 +6548,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -6574,7 +6574,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -6667,7 +6667,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -6679,7 +6679,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -6705,7 +6705,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -6798,7 +6798,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -6810,7 +6810,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },
@@ -6836,7 +6836,7 @@
               "children": [
                 {
                   "id": 1,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ffffff"
                   },
@@ -6929,7 +6929,7 @@
         "name": "Carpushit full",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 1.0
           },
@@ -6941,7 +6941,7 @@
         "name": "Carpushit twinkle off",
         "root": {
           "id": 1,
-          "behavior": "Create.Value.Constant",
+          "behavior": "Create.Value",
           "properties": {
             "Value": 0.0
           },

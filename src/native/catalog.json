@@ -327,7 +327,7 @@
     "options": {},
     "basis": "first"
   },
-  "Create.Color.Color": {
+  "Create.Color": {
     "defaults": {
       "Color": "#ffffff"
     },
@@ -337,7 +337,7 @@
     "options": {},
     "basis": "first"
   },
-  "Create.Color.Constant": {
+  "Create.Color.Grayscale": {
     "defaults": {
       "Value": 1.0
     },
@@ -690,7 +690,7 @@
     },
     "options": {}
   },
-  "Create.Position.Constant": {
+  "Create.Position": {
     "defaults": {
       "Position": [
         0,
@@ -1121,7 +1121,7 @@
     },
     "options": {}
   },
-  "Create.Value.Constant": {
+  "Create.Value": {
     "defaults": {
       "Value": 1.0
     },

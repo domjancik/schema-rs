@@ -31,7 +31,7 @@ fn closeness_and_group_axis_use_actual_fixture_context() {
 }
 #[test]
 fn group_pick_accepts_parent_defined_child_properties() {
-    let mut e=Engine::new(project("  Pick.Group:\n    in:\n      - Create.Value.Constant: {Value: 0.1, Group: back}\n      - Create.Value.Constant: {Value: 0.9, Group: front}")).unwrap();
+    let mut e=Engine::new(project("  Pick.Group:\n    in:\n      - Create.Value: {Value: 0.1, Group: back}\n      - Create.Value: {Value: 0.9, Group: front}")).unwrap();
     e.tick(0.);
     assert_eq!(e.snapshot().fixtures[0].result.value, Some(0.9));
 }
@@ -39,8 +39,7 @@ fn group_pick_accepts_parent_defined_child_properties() {
 fn copycat_copies_a_layer_and_resizes_pixels() {
     let mut p = project("  Create.Copycat: {Fixture: fixture-2, Layer: 0}");
     p.content.get_mut("fixture-2").unwrap()[0] = Some(
-        scenic::parse("name: Copy source\nstack:\n  Create.Color.Color: {Color: '#ff0000'}")
-            .unwrap(),
+        scenic::parse("name: Copy source\nstack:\n  Create.Color: {Color: '#ff0000'}").unwrap(),
     );
     p.fixtures[0].pixel_positions = vec![[0.; 3]; 2];
     p.fixtures[1].address = 30;
@@ -64,7 +63,7 @@ fn expression_supports_ncalc_math_and_holds_last_success_on_error() {
 }
 #[test]
 fn copycat_observes_earlier_fixture_in_same_tick() {
-    let mut p = project("  Create.Value.Constant: {Value: 0.8}");
+    let mut p = project("  Create.Value: {Value: 0.8}");
     p.content.get_mut("fixture-2").unwrap()[0] = Some(
         scenic::parse("name: Copy\nstack:\n  Create.Copycat: {Fixture: fixture-1, Layer: 0}")
             .unwrap(),

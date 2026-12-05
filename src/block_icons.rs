@@ -10,10 +10,12 @@ pub fn get(name: &str) -> Option<&'static str> {
         "Spatial.Sample.Fire.svg" => Some(include_str!("../web/icons/Spatial.Sample.Fire.svg")),
         "Spatial.Sample.Sparks.svg" => Some(include_str!("../web/icons/Spatial.Sample.Sparks.svg")),
         "plugin-component.svg" => Some(include_str!("../web/icons/plugin-component.svg")),
-        "Create.Value.Constant.svg" => Some(include_str!("../web/icons/Create.Value.Constant.svg")),
+        "Create.Value.svg" => Some(include_str!("../web/icons/Create.Value.svg")),
         "Create.Value.LFO.svg" => Some(include_str!("../web/icons/Create.Value.LFO.svg")),
-        "Create.Color.Constant.svg" => Some(include_str!("../web/icons/Create.Color.Constant.svg")),
-        "Create.Color.Color.svg" => Some(include_str!("../web/icons/Create.Color.Color.svg")),
+        "Create.Color.Grayscale.svg" => {
+            Some(include_str!("../web/icons/Create.Color.Grayscale.svg"))
+        }
+        "Create.Color.svg" => Some(include_str!("../web/icons/Create.Color.svg")),
         "Create.Layer.Above.svg" => Some(include_str!("../web/icons/Create.Layer.Above.svg")),
         "Modify.Value.Invert.svg" => Some(include_str!("../web/icons/Modify.Value.Invert.svg")),
         "Modify.Value.Clamp.svg" => Some(include_str!("../web/icons/Modify.Value.Clamp.svg")),
@@ -34,9 +36,7 @@ pub fn get(name: &str) -> Option<&'static str> {
         "Tool.Merge.svg" => Some(include_str!("../web/icons/Tool.Merge.svg")),
         "Modify.Color.Invert.svg" => Some(include_str!("../web/icons/Modify.Color.Invert.svg")),
         "Modify.Color.Dim.svg" => Some(include_str!("../web/icons/Modify.Color.Dim.svg")),
-        "Create.Position.Constant.svg" => {
-            Some(include_str!("../web/icons/Create.Position.Constant.svg"))
-        }
+        "Create.Position.svg" => Some(include_str!("../web/icons/Create.Position.svg")),
         "Create.Reference.Fixture.svg" => {
             Some(include_str!("../web/icons/Create.Reference.Fixture.svg"))
         }

@@ -11,6 +11,7 @@ pub struct Node {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub bypassed: bool,
     pub id: u64,
+    #[serde(deserialize_with = "deserialize_behavior")]
     pub behavior: String,
     #[serde(default)]
     pub properties: BTreeMap<String, Value>,
@@ -22,6 +23,23 @@ pub struct Node {
     pub driver_ranges: BTreeMap<String, [f64; 2]>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub effect_presets: BTreeMap<String, EffectPreset>,
+}
+
+pub(crate) fn canonical_behavior(key: &str) -> &str {
+    match key {
+        "Create.Color.Color" => "Create.Color",
+        "Create.Value.Constant" => "Create.Value",
+        "Create.Position.Constant" => "Create.Position",
+        "Create.Color.Constant" => "Create.Color.Grayscale",
+        _ => key,
+    }
+}
+
+fn deserialize_behavior<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<String, D::Error> {
+    let key = String::deserialize(deserializer)?;
+    Ok(canonical_behavior(&key).to_owned())
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -355,7 +373,7 @@ pub struct Snapshot {
 }
 impl Project {
     pub fn demo() -> Self {
-        let stack=crate::scenic::parse("name: Spatial wash\nstack:\n  Modify.Color.Dim:\n    Amount:\n      Combine.Multiply:\n        in:\n          - Modify.Value.MapTo:\n              Minimum: 0.25\n              Maximum: 1\n              in:\n                - Create.Value.LFO: {Period: 4, Type: 2}\n          - Modify.Value.MapTo:\n              Minimum: 0.2\n              Maximum: 1\n              in:\n                - Spatial.Axis: {Axis: 0, Minimum: -5, Maximum: 5}\n    in:\n      - Create.Color.Color: {Color: '#c7eb8b'}\n").expect("built-in demo");
+        let stack=crate::scenic::parse("name: Spatial wash\nstack:\n  Modify.Color.Dim:\n    Amount:\n      Combine.Multiply:\n        in:\n          - Modify.Value.MapTo:\n              Minimum: 0.25\n              Maximum: 1\n              in:\n                - Create.Value.LFO: {Period: 4, Type: 2}\n          - Modify.Value.MapTo:\n              Minimum: 0.2\n              Maximum: 1\n              in:\n                - Spatial.Axis: {Axis: 0, Minimum: -5, Maximum: 5}\n    in:\n      - Create.Color: {Color: '#c7eb8b'}\n").expect("built-in demo");
         let fixtures: Vec<_> = (0..8)
             .map(|i| Fixture {
                 output: String::new(),

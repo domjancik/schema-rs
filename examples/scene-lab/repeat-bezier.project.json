@@ -218,7 +218,7 @@
               "children": [
                 {
                   "id": 5,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ee88aa"
                   },
@@ -331,7 +331,7 @@
               "children": [
                 {
                   "id": 5,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ee88aa"
                   },
@@ -444,7 +444,7 @@
               "children": [
                 {
                   "id": 5,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ee88aa"
                   },
@@ -557,7 +557,7 @@
               "children": [
                 {
                   "id": 5,
-                  "behavior": "Create.Color.Color",
+                  "behavior": "Create.Color",
                   "properties": {
                     "Color": "#ee88aa"
                   },

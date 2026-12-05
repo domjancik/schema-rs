@@ -68,7 +68,7 @@ const server = http.createServer((req, res) => {
           children: [
             {
               id: 21,
-              behavior: "Create.Color.Color",
+              behavior: "Create.Color",
               properties: { Color: "#ff0000" },
               drivers: {},
               children: [],
@@ -136,7 +136,7 @@ const server = http.createServer((req, res) => {
     assert(await page.locator('svg .block-attributes [data-color]').first().isVisible());
     await page.evaluate(async()=>{
       const s=await player.request('/api/state');
-      s.project.content['fixture-1'][0].root.children.push({id:22,behavior:'Create.Value.Constant',properties:{Value:0},drivers:{},children:[]});
+      s.project.content['fixture-1'][0].root.children.push({id:22,behavior:'Create.Value',properties:{Value:0},drivers:{},children:[]});
       await player.request('/api/command',{expected_revision:s.snapshot.revision,command:{type:'replace_project',project:s.project}});
       window.inspectionRevision=s.snapshot.revision+1;
     });

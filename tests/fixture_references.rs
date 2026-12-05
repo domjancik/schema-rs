@@ -35,7 +35,7 @@ fn native_reference_child_overrides_selector_and_is_consumed() {
 }
 #[test]
 fn auto_source_uses_input_position_while_setup_forces_scene_position() {
-    let yaml="name: Source\nstack:\n  Create.Value.Distance:\n    Fixture: fixture-2\n    Auto/Setup: false\n    in:\n      - Create.Position.Constant: {Position: [3, 0, 0]}\n";
+    let yaml="name: Source\nstack:\n  Create.Value.Distance:\n    Fixture: fixture-2\n    Auto/Setup: false\n    in:\n      - Create.Position: {Position: [3, 0, 0]}\n";
     let mut e = engine(yaml);
     e.tick(0.);
     assert_eq!(e.snapshot().fixtures[0].result.value, Some(4.));
@@ -46,10 +46,9 @@ fn auto_source_uses_input_position_while_setup_forces_scene_position() {
 #[test]
 fn reference_target_prefers_evaluated_position_with_live_fixture_order() {
     let mut e = engine("name: Distance\nstack:\n  Create.Value.Distance: {Fixture: fixture-2}\n");
-    let target = scenic::parse(
-        "name: Position\nstack:\n  Create.Position.Constant: {Position: [0, 0, 12]}\n",
-    )
-    .unwrap();
+    let target =
+        scenic::parse("name: Position\nstack:\n  Create.Position: {Position: [0, 0, 12]}\n")
+            .unwrap();
     e.apply(Command::ReplaceLayer {
         fixture: "fixture-2".into(),
         layer: 0,

@@ -15,7 +15,7 @@ stack:
                 - Create.Layer.Above:
                     Layer: 1
         in:
-        - Create.Color.Color:
+        - Create.Color:
             Color: '#ffffff'
     - Modify.Value.Clamp:
         Maximum: 1.0

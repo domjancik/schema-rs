@@ -12,7 +12,7 @@ fn target(node: u64) -> DebugFocus {
 #[test]
 fn inspection_is_one_shot_exact_and_does_not_change_history_or_runtime() {
     let mut p = Project::demo();
-    p.content.get_mut("fixture-1").unwrap()[0]=Some(schema_rs::scenic::parse("name: Inspection\nstack:\n  Modify.Color.Dim:\n    Amount: 0.5\n    in:\n      - Create.Color.Color: {Color: '#ff0000'}\n").unwrap());
+    p.content.get_mut("fixture-1").unwrap()[0]=Some(schema_rs::scenic::parse("name: Inspection\nstack:\n  Modify.Color.Dim:\n    Amount: 0.5\n    in:\n      - Create.Color: {Color: '#ff0000'}\n").unwrap());
     let root = p.content["fixture-1"][0].as_ref().unwrap().root.id;
     let mut observed = Engine::new(p.clone()).unwrap();
     let mut control = Engine::new(p).unwrap();

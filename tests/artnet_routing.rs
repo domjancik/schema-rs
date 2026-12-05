@@ -14,7 +14,7 @@ fn project(capacity: usize) -> Value {
     p["output"]["channels_per_universe"] = json!(capacity);
     p["fixtures"][0]["pixel_positions"] = json!(vec![[0.; 3]; 360]);
     p["content"]["fixture-1"][0] = serde_json::to_value(
-        schema_rs::scenic::parse("name: Red\nstack:\n  Create.Color.Color: {Color: '#ff0000'}\n")
+        schema_rs::scenic::parse("name: Red\nstack:\n  Create.Color: {Color: '#ff0000'}\n")
             .unwrap(),
     )
     .unwrap();
@@ -161,7 +161,7 @@ fn routed_sender_delivers_distinct_frames_to_two_loopback_receivers() {
     other["output"] = json!("second");
     p["fixtures"].as_array_mut().unwrap().push(other);
     p["content"]["other"] = serde_json::to_value(vec![Some(
-        schema_rs::scenic::parse("name: Blue\nstack:\n  Create.Color.Color: {Color: '#0000ff'}\n")
+        schema_rs::scenic::parse("name: Blue\nstack:\n  Create.Color: {Color: '#0000ff'}\n")
             .unwrap(),
     )])
     .unwrap();

@@ -55,9 +55,7 @@ fn content_apply_preserves_layout_output_and_other_layer_state_with_one_undo() {
     let entries = vec![schema_rs::model::ContentEntry {
         fixture: "fixture-1".into(),
         layer: 0,
-        stack: Some(
-            scenic::parse("name: New\nstack:\n  Create.Value.Constant: {Value: 0.3}").unwrap(),
-        ),
+        stack: Some(scenic::parse("name: New\nstack:\n  Create.Value: {Value: 0.3}").unwrap()),
     }];
     let item = Item::new(
         Kind::Content,
@@ -252,7 +250,7 @@ async fn actual_two_server_transfer_checks_auth_and_never_activates() {
 fn staging_validates_in_isolation_while_activation_rejects_package_conflicts() {
     let engine = Engine::new(Project::demo()).unwrap();
     let mut bundle = Bundle::from_session(&engine.checkpoint());
-    let package = serde_json::json!({"folder":"gain","enabled":true,"manifest":{"api_version":1,"id":"demo","version":"1.0.0","components":[{"name":"Gain","description":"Portable graph","defaults":{"Gain":2},"graph":{"Create.Value.Constant":{"Value":"$Gain"}}}]}});
+    let package = serde_json::json!({"folder":"gain","enabled":true,"manifest":{"api_version":1,"id":"demo","version":"1.0.0","components":[{"name":"Gain","description":"Portable graph","defaults":{"Gain":2},"graph":{"Create.Value":{"Value":"$Gain"}}}]}});
     bundle.plugins.packages.insert(
         "demo".into(),
         serde_json::from_value(package.clone()).unwrap(),

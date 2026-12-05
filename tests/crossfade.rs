@@ -5,7 +5,7 @@ use schema_rs::{
 };
 #[test]
 fn linear_crossfade_uses_all_ordered_inputs() {
-    let s=scenic::parse("name: Mix\nstack:\n  Combine.Crossfade:\n    Fader: 0.5\n    in:\n      - Create.Value.Constant: {Value: 0}\n      - Create.Value.Constant: {Value: 0.5}\n      - Create.Value.Constant: {Value: 1}\n").unwrap();
+    let s=scenic::parse("name: Mix\nstack:\n  Combine.Crossfade:\n    Fader: 0.5\n    in:\n      - Create.Value: {Value: 0}\n      - Create.Value: {Value: 0.5}\n      - Create.Value: {Value: 1}\n").unwrap();
     let mut e = Engine::new(Project::demo()).unwrap();
     e.apply(Command::ReplaceLayer {
         fixture: "fixture-1".into(),

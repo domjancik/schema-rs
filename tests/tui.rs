@@ -11,7 +11,7 @@ fn progressive_ascii_render_reveals_properties_and_keeps_children_above_parent()
     assert!(near.is_ascii());
     let color = near
         .lines()
-        .position(|s| s.contains("Create.Color.Color"))
+        .position(|s| s.contains("Create.Color"))
         .unwrap();
     let dim = near
         .lines()

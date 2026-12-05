@@ -6780,7 +6780,7 @@
       "Use shared property-bank, evaluation, layer, driver, and assignment contracts rather than inferring semantics from category names."
     ]
   },
-  "Create.Color.Color": {
+  "Create.Color": {
     "summary": "Repeats a configured color across at least one pixel and replaces Colors in the first child bank.",
     "source_scope": "export-and-editable",
     "parameters": [
@@ -6981,7 +6981,7 @@
       "Use shared property-bank, evaluation, layer, driver, and assignment contracts rather than inferring semantics from category names."
     ]
   },
-  "Create.Color.Constant": {
+  "Create.Color.Grayscale": {
     "summary": "Fills pixels with an HSL-derived color controlled by Value; this is a different registration from Create.Color.Color.",
     "source_scope": "export-and-editable",
     "parameters": [
@@ -14249,7 +14249,7 @@
       "Use shared property-bank, evaluation, layer, driver, and assignment contracts rather than inferring semantics from category names."
     ]
   },
-  "Create.Position.Constant": {
+  "Create.Position": {
     "summary": "Writes a configured position vector after the implementation's explicit scale operation.",
     "source_scope": "export-and-editable",
     "parameters": [
@@ -22645,7 +22645,7 @@
       "Use shared property-bank, evaluation, layer, driver, and assignment contracts rather than inferring semantics from category names."
     ]
   },
-  "Create.Value.Constant": {
+  "Create.Value": {
     "summary": "Merges children and replaces scalar Value with the configured constant.",
     "source_scope": "export-and-editable",
     "parameters": [

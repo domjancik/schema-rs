@@ -23,7 +23,7 @@ The target uses evaluated-position fallback in both source modes. Auto/Setup doe
 
 `Spatial.Distance` now supports the same Fixture selector and source-mode flag. To preserve existing point programs, an empty Fixture with no incoming reference uses its Position property as a fixed target. New point and fixture modes are therefore explicit without changing existing saved point programs.
 
-References observe the native live-object update order: a fixture evaluated earlier in the update publishes its new Position; a later fixture still exposes its previous evaluated Position until updated. If it has no Position channel, its current setup position applies immediately. Create.Position.Constant and bank merge/layer flow supply evaluated positions. This matches the inspected source's ordering; gamma execution parity has not been tested.
+References observe the native live-object update order: a fixture evaluated earlier in the update publishes its new Position; a later fixture still exposes its previous evaluated Position until updated. If it has no Position channel, its current setup position applies immediately. Create.Position and bank merge/layer flow supply evaluated positions. This matches the inspected source's ordering; gamma execution parity has not been tested.
 
 ## Examples
 

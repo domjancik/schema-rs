@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const base = process.env.SCHEMA_URL || "http://127.0.0.1:8823";
 if (["8787", "8788", ""].includes(new URL(base).port)) throw Error("Use an isolated engine");
-const leaf = (id, value) => ({ id, behavior: "Create.Value.Constant", properties: { Value: value }, children: [], drivers: {} });
+const leaf = (id, value) => ({ id, behavior: "Create.Value", properties: { Value: value }, children: [], drivers: {} });
 const stack = { name: "Driver removal", root: {
   id: 1, behavior: "Modify.Value.MapTo", properties: { Minimum: 0.2, Maximum: 1 },
   children: [leaf(2, 0.5)], drivers: { Minimum: {

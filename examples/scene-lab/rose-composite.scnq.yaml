@@ -9,6 +9,6 @@ stack:
           Create.Layer.Above:
             Layer: 1
         in:
-        - Create.Color.Color:
+        - Create.Color:
             Color: '#ee88aa'
 

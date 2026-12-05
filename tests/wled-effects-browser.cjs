@@ -131,7 +131,7 @@ async function testExternalPixelPlugin(page) {
       const ready = await player.request("/api/projects/bundle", {bundle,expected_revision:data.snapshot.revision});
       await player.request("/api/import", {
         fixture:fixture.id, layer:0, expected_revision:ready.revision,
-        yaml:"name: Browser external WLED\nstack:\n  Modify.Color.Dim:\n    Value: 0.5\n    in:\n      - Create.Color.Pixel.WLED:\n          Effect: Blink\n          Speed: 0.9803921568627451\n          Color: '#ff0000'\n          Background: '#0000ff'\n          Intensity:\n            Create.Value.Constant: {Value: 0.0}\n",
+        yaml:"name: Browser external WLED\nstack:\n  Modify.Color.Dim:\n    Value: 0.5\n    in:\n      - Create.Color.Pixel.WLED:\n          Effect: Blink\n          Speed: 0.9803921568627451\n          Color: '#ff0000'\n          Background: '#0000ff'\n          Intensity:\n            Create.Value: {Value: 0.0}\n",
       });
       const pixel = frame => frame.snapshot.universes[fixture.universe].slice(0,3).join(",");
       const a = await player.advance(0);
@@ -204,7 +204,7 @@ stack:
         const fresh = (await player.request("/api/state")).snapshot;
         await player.request("/api/import", {
           fixture:fixture.id, layer:0, expected_revision:fresh.revision,
-          yaml:'name: WLED particle spray\nstack:\n  Modify.Color.Dim:\n    Value: 0.5\n    in:\n      - Create.Color.Pixel.WLED:\n          Effect: PS Spray 1D\n          Speed: 0.64\n          Intensity:\n            Create.Value.Constant: {Value: 1.0}\n          Custom 1: 0.48\n          Custom 2: 0.72\n          Custom 3: 0.55\n          Option 2: true\n          Seed: 19\n',
+          yaml:'name: WLED particle spray\nstack:\n  Modify.Color.Dim:\n    Value: 0.5\n    in:\n      - Create.Color.Pixel.WLED:\n          Effect: PS Spray 1D\n          Speed: 0.64\n          Intensity:\n            Create.Value: {Value: 1.0}\n          Custom 1: 0.48\n          Custom 2: 0.72\n          Custom 3: 0.55\n          Option 2: true\n          Seed: 19\n',
         });
         for (let step = 0; step < 32; step++) await player.advance(.023);
         const sprayCheckpoint = await player.checkpointText();

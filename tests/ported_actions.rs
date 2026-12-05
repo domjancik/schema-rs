@@ -8,7 +8,7 @@ use schema_rs::{
 #[test]
 fn director_runs_and_assigns_without_repeating_history() {
     let mut p = Project::demo();
-    let next = scenic::parse("name: New\nstack:\n  Create.Value.Constant: {Value: 0.75}").unwrap();
+    let next = scenic::parse("name: New\nstack:\n  Create.Value: {Value: 0.75}").unwrap();
     p.director[0]=Some(scenic::parse("name: Director\nstack:\n  Assign.Fixture: {Enabled: true, Fixture: fixture-1, Stack: New, Duration: 0}").unwrap());
     let mut e = Engine::new(p).unwrap();
     e.apply(Command::Input {
@@ -63,7 +63,7 @@ async fn group_assignment_precedes_fixture_override_and_transition_adopts_withou
             event: Event::Stack {
                 name: name.into(),
                 stack: scenic::parse(&format!(
-                    "name: {name}\nstack:\n  Create.Value.Constant: {{Value: {value}}}"
+                    "name: {name}\nstack:\n  Create.Value: {{Value: {value}}}"
                 ))
                 .unwrap(),
             },
@@ -79,7 +79,7 @@ async fn group_assignment_precedes_fixture_override_and_transition_adopts_withou
             .unwrap()
             .root
             .behavior
-            == "Create.Value.Constant"
+            == "Create.Value"
         {
             assert_eq!(
                 frame.project.content["fixture-2"][0].as_ref().unwrap().name,

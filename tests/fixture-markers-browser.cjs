@@ -38,10 +38,10 @@ const server = http.createServer((req,res) => {
  await page.reload();await page.locator('#fixtures .fixture-marked').first().waitFor();assert.equal((await state()).project.fixtures[0].marker_color,'#f0e442');
  // Output changes must update the fill while the organizational outline stays fixed.
  const output=async(behavior,properties)=>{await page.evaluate(async({behavior,properties})=>{const s=await SchemaEngine.request('/api/state');await SchemaEngine.request('/api/command',{expected_revision:s.snapshot.revision,command:{type:'replace_layer',fixture:s.project.fixtures[0].id,layer:0,stack:{name:'Output preview',enabled:true,root:{id:900001,behavior,properties,children:[],drivers:{}}}}});},{behavior,properties});};
- await output('Create.Value.Constant',{Value:.25});
+ await output('Create.Value',{Value:.25});
  await page.waitForFunction(()=>document.querySelector('#stage [data-fixture="fixture-1"]')?.getAttribute('fill')==='rgb(64,64,64)');
  assert.equal(await page.locator('#stage [data-fixture="fixture-1"]').evaluate(n=>getComputedStyle(n).stroke),'rgb(240, 228, 66)');
- await output('Create.Color.Color',{Color:'#ff0000'});
+ await output('Create.Color',{Color:'#ff0000'});
  await page.waitForFunction(()=>document.querySelector('#stage [data-fixture="fixture-1"]')?.getAttribute('fill')==='rgb(255,0,0)');
  await page.setViewportSize({width:390,height:844});await page.goto(base+'/mobile');await page.locator('#scene-title.fixture-marked').waitFor();await page.locator('.app-menu>summary').click();await page.locator('#fixture-menu-setup').click();await page.getByLabel('Fixture marker color',{exact:true}).waitFor();await color('#56b4e9');await page.waitForFunction(()=>document.querySelector('#scene-title').style.getPropertyValue('--fixture-marker')==='#56b4e9');
  await page.getByLabel('X position',{exact:true}).fill('1.25');await page.getByRole('button',{name:'Apply position',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('#menu').open);after=await state();assert.equal(after.project.fixtures[0].position[0],1.25);assert.equal(after.project.fixtures[0].marker_color,'#56b4e9');await page.locator('.view-switch [data-view="3d"]').click();await page.waitForFunction(()=>document.querySelector('#scene [data-scene-fixture="fixture-1"] .fixture-layout-dot')&&getComputedStyle(document.querySelector('#scene [data-scene-fixture="fixture-1"] .fixture-layout-dot')).stroke==='rgb(86, 180, 233)');
@@ -49,7 +49,7 @@ const server = http.createServer((req,res) => {
  await page.locator('.view-switch [data-view="linear"]').click();
  await page.waitForFunction(()=>document.querySelector('#scene .stage-fixture[data-fixture="fixture-1"] .fixture-layout-dot')?.getAttribute('fill')==='rgb(255,0,0)');
  assert.equal(await page.locator('#scene .stage-fixture[data-fixture="fixture-1"] .fixture-layout-dot').evaluate(n=>getComputedStyle(n).stroke),'rgb(86, 180, 233)');
- await output('Create.Value.Constant',{Value:.25});
+ await output('Create.Value',{Value:.25});
  await page.waitForFunction(()=>document.querySelector('#scene .stage-fixture[data-fixture="fixture-1"] .fixture-layout-dot')?.getAttribute('fill')==='rgb(64,64,64)');
  await page.locator('.view-switch [data-view="3d"]').click();
  await page.waitForFunction(()=>document.querySelector('#scene [data-scene-fixture="fixture-1"] .fixture-layout-dot')?.getAttribute('fill')==='rgb(64,64,64)');

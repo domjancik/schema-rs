@@ -11,5 +11,5 @@ stack:
             Interval: 3.2
             Randomness: 0.12
             Seed: 4116
-    - Create.Value.Constant:
+    - Create.Value:
         Value: 1.0

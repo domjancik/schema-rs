@@ -14,7 +14,7 @@ fn setup(registry: Arc<Registry>) -> Engine {
     for layers in p.content.values_mut() {
         *layers = vec![None, None, None];
     }
-    p.content.get_mut("fixture-1").unwrap()[0]=Some(scenic::with_plugins(registry.clone(),||scenic::parse("name: Plugin test\nstack:\n  Plugin.demo.Gain:\n    Gain: 3\n    in:\n      - Create.Value.Constant: {Value: 0.4}\n")).unwrap());
+    p.content.get_mut("fixture-1").unwrap()[0]=Some(scenic::with_plugins(registry.clone(),||scenic::parse("name: Plugin test\nstack:\n  Plugin.demo.Gain:\n    Gain: 3\n    in:\n      - Create.Value: {Value: 0.4}\n")).unwrap());
     Engine::new_with_plugins(p, registry).unwrap()
 }
 #[test]
@@ -142,7 +142,7 @@ fn history_schema_and_plugin_generation_are_checked_before_commit() {
     .unwrap();
     let mut changed: serde_json::Value = serde_json::from_str(&package(0.)).unwrap();
     changed["components"][0]["defaults"] = json!({"Other":2.0});
-    changed["components"][0]["graph"] = json!({"Create.Value.Constant":{"Value":1.0}});
+    changed["components"][0]["graph"] = json!({"Create.Value":{"Value":1.0}});
     let bad = Arc::new(reg.load_json("demo", &changed.to_string()).unwrap());
     assert!(Engine::prepare_plugin_update(e.checkpoint(), bad).is_err());
     let prepared = scenic::with_plugins(reg.clone(), || {
@@ -164,7 +164,7 @@ fn history_schema_and_plugin_generation_are_checked_before_commit() {
 
 #[test]
 fn partial_vector_parameter_bindings_are_rejected_instead_of_frozen() {
-    let value = json!({"api_version":1,"id":"demo","version":"1","components":[{"name":"Position","description":"Parameterized position","defaults":{"X":0.0},"graph":{"Create.Position.Constant":{"Position":["$X",0.0,0.0]}}}]});
+    let value = json!({"api_version":1,"id":"demo","version":"1","components":[{"name":"Position","description":"Parameterized position","defaults":{"X":0.0},"graph":{"Create.Position":{"Position":["$X",0.0,0.0]}}}]});
     assert!(Registry::default()
         .load_json("demo", &value.to_string())
         .is_err());
@@ -225,7 +225,7 @@ fn invalid_script_and_history_only_schema_changes_do_not_install() {
     .unwrap();
     let mut value: serde_json::Value = serde_json::from_str(&package(0.)).unwrap();
     value["components"][0]["defaults"] = json!({"Other":2.0});
-    value["components"][0]["graph"] = json!({"Create.Value.Constant":{"Value":1.0}});
+    value["components"][0]["graph"] = json!({"Create.Value":{"Value":1.0}});
     let next = Arc::new(reg.load_json("demo", &value.to_string()).unwrap());
     assert!(Engine::prepare_plugin_update(e.checkpoint(), next).is_err());
     value["components"][0]["defaults"] = json!({"Gain":2.0});
@@ -240,7 +240,7 @@ fn invalid_script_and_history_only_schema_changes_do_not_install() {
 
 #[test]
 fn root_component_references_cannot_bypass_expanded_node_limit() {
-    let constant = || json!({"Create.Value.Constant":{"Value":1.0}});
+    let constant = || json!({"Create.Value":{"Value":1.0}});
     let leaf = json!({"Tool.Merge":{"in":(0..2047).map(|_|constant()).collect::<Vec<_>>()}});
     let mut inputs = vec![json!({"Plugin.demo.Leaf":null})];
     inputs.extend((0..2046).map(|_| constant()));

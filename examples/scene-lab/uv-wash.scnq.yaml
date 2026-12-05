@@ -1,5 +1,5 @@
 name: UV native constant wash
 stack:
-  Create.Value.Constant:
+  Create.Value:
     Value: 0.8
 

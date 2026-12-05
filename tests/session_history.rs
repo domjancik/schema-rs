@@ -266,7 +266,7 @@ fn valid_deep_program_can_be_restored_from_a_checkpoint() {
     let mut root = Node {
         bypassed: false,
         id: 64,
-        behavior: "Create.Value.Constant".into(),
+        behavior: "Create.Value".into(),
         properties: BTreeMap::new(),
         children: vec![],
         drivers: BTreeMap::new(),

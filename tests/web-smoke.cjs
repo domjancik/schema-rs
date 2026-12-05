@@ -20,7 +20,7 @@ const base = process.env.SCHEMA_URL || 'http://127.0.0.1:8787';
   await page.getByLabel('ScenicScript YAML').fill('name: Spatial test\nstack:\n  Convert.Value.ToColor:\n    in:\n      - Spatial.Axis: {Axis: 0, Minimum: -5, Maximum: 5}\n');
   await page.getByRole('button',{name:'Validate & apply to this layer'}).click();await wait(s=>s.project.content['fixture-1'][0].name==='Spatial test');
   await page.getByRole('button',{name:'Layer 2',exact:true}).click();await page.getByRole('button',{name:'+ Create stack',exact:true}).click();
-  await page.locator('#catalog [data-key="Create.Color.Color"]').click();await page.getByRole('button',{name:'Add block',exact:true}).click();await wait(s=>s.project.content['fixture-1'][1]?.root.behavior==='Create.Color.Color');
+  await page.locator('#catalog [data-key="Create.Color"]').click();await page.getByRole('button',{name:'Add block',exact:true}).click();await wait(s=>s.project.content['fixture-1'][1]?.root.behavior==='Create.Color');
   await page.getByRole('button',{name:'Layer 1',exact:true}).click();await page.getByRole('button',{name:'Save project ↗',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Saved layout'));
   assert.equal(errors.length,0,errors.join('\n'));

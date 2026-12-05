@@ -1,6 +1,6 @@
 {
-  "Create.Value.Constant": {
-    "name": "Constant value",
+  "Create.Value": {
+    "name": "Value",
     "category": "Create",
     "domain": "Value",
     "summary": "Generate a fixed scalar value.",
@@ -13,7 +13,7 @@
     ],
     "inputs": "Optional child channels",
     "output": "Value",
-    "icon": "icons/Create.Value.Constant.svg",
+    "icon": "icons/Create.Value.svg",
     "parameter_types": {
       "Value": "Float32"
     }
@@ -54,12 +54,12 @@
       "Clock mode": "EnumIndex"
     }
   },
-  "Create.Color.Constant": {
-    "name": "Grayscale constant",
+  "Create.Color.Grayscale": {
+    "name": "Grayscale",
     "category": "Create",
     "domain": "Color",
     "summary": "Fill the fixture with a fixed grayscale color.",
-    "description": "Converts Value into neutral gray lightness, from black toward white. This is a color source rather than a scalar Constant value, even though both expose a Value parameter.",
+    "description": "Fills the fixture with a neutral gray color. Set Value to 0 for black, 1 for white, or a number in between for gray.",
     "keywords": [
       "white",
       "black",
@@ -70,12 +70,12 @@
     ],
     "inputs": "Optional child channels",
     "output": "Colors",
-    "icon": "icons/Create.Color.Constant.svg",
+    "icon": "icons/Create.Color.Grayscale.svg",
     "parameter_types": {
       "Value": "Float32"
     }
   },
-  "Create.Color.Color": {
+  "Create.Color": {
     "name": "Color",
     "category": "Create",
     "domain": "Color",
@@ -91,7 +91,7 @@
     ],
     "inputs": "Optional child channels",
     "output": "Colors",
-    "icon": "icons/Create.Color.Color.svg",
+    "icon": "icons/Create.Color.svg",
     "parameter_types": {
       "Color": "Color4"
     }
@@ -465,7 +465,7 @@
       "Release": "Float32"
     }
   },
-  "Create.Position.Constant": {
+  "Create.Position": {
     "name": "Position",
     "category": "Create",
     "domain": "Position",
@@ -480,7 +480,7 @@
     ],
     "inputs": "Optional child channels",
     "output": "Position",
-    "icon": "icons/Create.Position.Constant.svg",
+    "icon": "icons/Create.Position.svg",
     "parameter_types": {
       "Position": "Vector3"
     }

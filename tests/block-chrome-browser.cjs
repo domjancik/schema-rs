@@ -42,7 +42,7 @@ async function waitForState(predicate) {
             children: [
               {
                 id: 4,
-                behavior: 'Create.Value.Constant',
+                behavior: 'Create.Value',
                 properties: { Value: 0.2 },
                 drivers: {},
                 children: []
@@ -51,7 +51,7 @@ async function waitForState(predicate) {
           },
           {
             id: 3,
-            behavior: 'Create.Value.Constant',
+            behavior: 'Create.Value',
             properties: { Value: 0.3 },
             drivers: {},
             children: []
@@ -356,7 +356,7 @@ async function waitForState(predicate) {
       children: [
         {
           id: 6,
-          behavior: 'Create.Value.Constant',
+          behavior: 'Create.Value',
           properties: { Value: 0.6 },
           children: [],
           drivers: {}
@@ -395,7 +395,7 @@ async function waitForState(predicate) {
     );
     assert.equal(
       promotedDriver.project.content[fixture][layer].root.children[0].drivers.Minimum.behavior,
-      'Create.Value.Constant'
+      'Create.Value'
     );
     await page.locator('#world [data-node="6"].selected').waitFor();
     await page.locator('#undo').click();

@@ -28,7 +28,7 @@ if (["8787", "8788", ""].includes(new URL(base).port))
       children: [
         {
           id: 2,
-          behavior: "Create.Value.Constant",
+          behavior: "Create.Value",
           properties: { Value: 0.37 },
           children: [],
           drivers: {},
@@ -80,7 +80,7 @@ if (["8787", "8788", ""].includes(new URL(base).port))
         .properties.Value,
       await p.evaluate(
         () =>
-          ui.catalog.find((b) => b.key === "Create.Value.Constant").defaults
+          ui.catalog.find((b) => b.key === "Create.Value").defaults
             .Value,
       ),
     );

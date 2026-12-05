@@ -1,4 +1,12 @@
 const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');const vm=require('node:vm');
+test('exact creator keys win over family and fuzzy matches', () => {
+  const metadata = JSON.parse(fs.readFileSync(path.join(__dirname, '../web/block-metadata.json'), 'utf8'));
+  const blocks = Object.entries(metadata).map(([key, block]) => ({ key, ...block }));
+  for (const key of ['Create.Color', 'Create.Value', 'Create.Position', 'Create.Color.Grayscale']) {
+    assert.equal(library().search(blocks, key)[0]?.key, key);
+  }
+  assert.equal(library().search(blocks, 'grayscale')[0]?.key, 'Create.Color.Grayscale');
+});
 function library(){const context={};vm.createContext(context);const source=fs.readFileSync(path.join(__dirname,'../web/catalog-browser.js'),'utf8');vm.runInContext(source,context);return context.SchemaCatalog;}
 const rows=[{key:'Modify.Value.Clamp',name:'Clamp value',category:'Modify',domain:'Value',summary:'Keep a value inside bounds.',description:'Limit a number to a range.',keywords:['limit','bound'],extension:false},{key:'Create.Value.LFO',name:'Oscillator',category:'Create',domain:'Value',summary:'Generate a repeating wave.',description:'Sine, triangle and sawtooth.',keywords:['lfo','wave','periodic'],extension:false},{key:'Spatial.Distance',name:'Spatial distance',category:'Spatial',domain:'Spatial',summary:'Distance to another fixture or point.',description:'Measure distance in metres.',keywords:['fixture','position','falloff'],extension:true}];
 test('fuzzy browsing ranks transposed typos, abbreviations and synonyms',()=>{const l=library();assert.equal(l.search(rows,'clmap')[0].key,'Modify.Value.Clamp');assert.equal(l.search(rows,'lfo')[0].key,'Create.Value.LFO');assert.equal(l.search(rows,'distnce')[0].key,'Spatial.Distance');assert.equal(l.search(rows,'bound')[0].key,'Modify.Value.Clamp');assert.equal(l.search(rows,'fixture distance')[0].key,'Spatial.Distance');});

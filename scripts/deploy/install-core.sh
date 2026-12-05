@@ -44,7 +44,7 @@ if not layout.exists():
  p={'version':1,'name':'UV COB studio','fixtures':[{'id':'uv-cob-1','name':'UV COB','position':[0,0,0],'rotation':[0,0,0],'pixel_positions':[[0,0,0]],'pixel_reverse':False,'setup_channel':0,'groups':[],'model':'dimmer','dmx_model':'uv-cob','universe':0,'address':1,'dimmer':1}],
  'dmx_models':{'uv-cob':{'name':'UV COB 2 channel','slots':[slot('Dimmer','value'),slot('Program','constant')]}},
  'dimming':{'enabled':False,'master':1,'utc_offset_minutes':120,'points':[{'minute':0,'level':1}]},
- 'content':{'uv-cob-1':[{'name':'UV dimmer','root':{'id':1,'behavior':'Create.Value.Constant','properties':{'Value':0},'children':[],'drivers':{}}},None,None]},'director':[None,None,None],
+ 'content':{'uv-cob-1':[{'name':'UV dimmer','root':{'id':1,'behavior':'Create.Value','properties':{'Value':0},'children':[],'drivers':{}}},None,None]},'director':[None,None,None],
  'output':{'enabled':False,'target':'127.0.0.1:6454','fps':30}}
  for folder in ['registry/layouts','registry/content','registry/config','registry/stacks','resources','plugins']:(root/folder).mkdir(parents=True,exist_ok=True)
  layout.write_text(json.dumps({k:p[k] for k in ['version','name','fixtures','dmx_models','dimming']},indent=2))

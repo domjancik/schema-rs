@@ -9,6 +9,6 @@ stack:
           Intensity: 0.28
           Palette: Child stops
           in:
-            - Create.Color.Color: {Color: '#ff8c24'}
-            - Create.Color.Color: {Color: '#a92ba0'}
-            - Create.Color.Color: {Color: '#235aff'}
+            - Create.Color: {Color: '#ff8c24'}
+            - Create.Color: {Color: '#a92ba0'}
+            - Create.Color: {Color: '#235aff'}

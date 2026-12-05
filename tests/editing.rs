@@ -53,7 +53,7 @@ fn invalid_batch_does_not_partially_move_fixtures() {
 #[test]
 fn normal_drag_moves_driver_root_to_owner_inputs_and_undo_restores_attachment() {
     let mut p = Project::demo();
-    p.content.get_mut("fixture-1").unwrap()[0]=Some(schema_rs::scenic::parse("name: Driver drag\nstack:\n  Modify.Value.Clamp:\n    Minimum:\n      Tool.Merge:\n        in:\n          - Create.Value.Constant: {Value: 0.2}\n          - Create.Value.Constant: {Value: 0.4}\n    in:\n      - Create.Value.Constant: {Value: 0.8}\n").unwrap());
+    p.content.get_mut("fixture-1").unwrap()[0]=Some(schema_rs::scenic::parse("name: Driver drag\nstack:\n  Modify.Value.Clamp:\n    Minimum:\n      Tool.Merge:\n        in:\n          - Create.Value: {Value: 0.2}\n          - Create.Value: {Value: 0.4}\n    in:\n      - Create.Value: {Value: 0.8}\n").unwrap());
     let root = &p.content["fixture-1"][0].as_ref().unwrap().root;
     let owner = root.id;
     let driver = root.drivers["Minimum"].clone();
@@ -116,7 +116,7 @@ fn normal_drag_moves_inputs_inside_driver_trees() {
 #[test]
 fn indexed_add_input_validates_bounds_and_preserves_legacy_append() {
     let mut e = Engine::new(Project::demo()).unwrap();
-    let yaml="name: Order\nstack:\n  Tool.Merge:\n    in:\n      - Create.Value.Constant: {Value: 0.2}\n      - Create.Value.Constant: {Value: 0.3}\n";
+    let yaml="name: Order\nstack:\n  Tool.Merge:\n    in:\n      - Create.Value: {Value: 0.2}\n      - Create.Value: {Value: 0.3}\n";
     e.apply(Command::ReplaceLayer {
         fixture: "fixture-1".into(),
         layer: 0,

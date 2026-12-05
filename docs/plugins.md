@@ -48,7 +48,7 @@ stack:
   Plugin.demo.Gain:
     Gain: 3
     in:
-      - Create.Value.Constant: {Value: 0.4}
+      - Create.Value: {Value: 0.4}
 ```
 
 This produces 1.2 before fixture dimming/mapping. `Plugin.Input` reads the instance's incoming channel bank. It is an internal graph node and is not offered as an independent library block. Native graph input order and separate driver trees are retained. Other loaded components may be referenced by key; dependencies must exist and enabled packages cannot depend on unloaded packages.

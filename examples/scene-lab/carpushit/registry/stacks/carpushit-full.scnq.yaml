@@ -1,4 +1,4 @@
 name: Carpushit full
 stack:
-  Create.Value.Constant:
+  Create.Value:
     Value: 1.0

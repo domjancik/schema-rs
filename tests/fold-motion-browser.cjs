@@ -12,7 +12,7 @@ if (!base.endsWith(':8823')) throw Error('Use isolated output-disabled frontend'
     let commands = 0;
     const leaf = (id) => ({
       id,
-      behavior: 'Create.Value.Constant',
+      behavior: 'Create.Value',
       properties: { Value: 0.5 },
       children: [],
       drivers: {}

@@ -735,3 +735,8 @@ Four native regressions cover a 24-step independent prototype reference with irr
 - Verified one 1,120-pixel RGB fixture across raw U0–U6 with 510-slot packing, zero padding, undo and persisted session restore. Native generation, host maps, pixel scripts and saved sample-and-hold banks passed. Actual Chrome/WASM passed long-strip spillover, history restore, live Plane rotation and the canonical Kfir receiver comparison.
 - All 266 native tests, Clippy, fmt, JS syntax, property editor, patch and preview checks passed. Scene lab independently loaded actual LNT.SphereCircles registry and fresh bundle: all 3,360 RGB bytes matched 1,120 result colors, real loopback UDP OSC drove integrated rotation and the dual plane field, Auto Sweep and last-universe Mapping Test worked, portable contents/templates/geometry survived round-trip. No live activation or physical-output claim.
 - Integration builds: target/release/schema-rs.exe and target/long-pixels-wasm. Scene lab owns LNT.SphereCircles data; live scenes/history remain untouched.
+
+## Canonical creator keys
+
+- Use Create.Color, Create.Value, Create.Position and Create.Color.Grayscale in new stacks and examples. Older names are accepted when importing ScenicScript or serialized nodes. Export writes the canonical keys.
+- Chrome Studio verified exact-key Color insertion, Grayscale search and insertion, icon routes and undo. Native tests verified legacy import and session history resave. Live services were not updated.

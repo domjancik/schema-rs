@@ -10,7 +10,7 @@ const base=process.env.SCHEMA_URL;if(!base)throw Error('Use an isolated output-d
   const state=()=>page.request.get(base+'/api/state').then(response=>response.json());
   async function waitState(predicate){const end=Date.now()+10000;while(Date.now()<end){const data=await state();if(predicate(data))return data;await page.waitForTimeout(30);}const latest=await state();console.log('LAST',latest.snapshot.revision,JSON.stringify(latest.project.content['fixture-1'][0].root.driver_ranges),latest.snapshot.fixtures[0].result.value,await page.locator('#status').textContent());throw Error('Expected driver publication did not arrive');}
   let data=await state();assert.equal(data.project.output.enabled,false);
-  const stack={name:'Driver endpoints',root:{id:1,behavior:'Create.Value.Constant',properties:{Value:.1},children:[],drivers:{Value:{id:2,behavior:'Create.Value.Constant',properties:{Value:.25},children:[],drivers:{}}}}};
+  const stack={name:'Driver endpoints',root:{id:1,behavior:'Create.Value',properties:{Value:.1},children:[],drivers:{Value:{id:2,behavior:'Create.Value',properties:{Value:.25},children:[],drivers:{}}}}};
   const response=await page.request.post(base+'/api/command',{data:{expected_revision:data.snapshot.revision,command:{type:'replace_layer',fixture:'fixture-1',layer:0,stack}}});assert.equal(response.status(),200,await response.text());
   await page.goto(base+'/?view=studio');await page.locator('#world .block[data-node="1"]').click();
   await page.getByLabel('Value driver from',{exact:true}).fill('10');await page.getByLabel('Value driver to',{exact:true}).fill('-10');

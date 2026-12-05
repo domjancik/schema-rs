@@ -6,7 +6,7 @@
       "name": "Carpushit twinkle off",
       "root": {
         "id": 1,
-        "behavior": "Create.Value.Constant",
+        "behavior": "Create.Value",
         "properties": {
           "Value": 0.0
         },
@@ -22,7 +22,7 @@
       "name": "Carpushit twinkle off",
       "root": {
         "id": 1,
-        "behavior": "Create.Value.Constant",
+        "behavior": "Create.Value",
         "properties": {
           "Value": 0.0
         },
@@ -38,7 +38,7 @@
       "name": "Carpushit twinkle off",
       "root": {
         "id": 1,
-        "behavior": "Create.Value.Constant",
+        "behavior": "Create.Value",
         "properties": {
           "Value": 0.0
         },
@@ -54,7 +54,7 @@
       "name": "Carpushit twinkle off",
       "root": {
         "id": 1,
-        "behavior": "Create.Value.Constant",
+        "behavior": "Create.Value",
         "properties": {
           "Value": 0.0
         },
@@ -70,7 +70,7 @@
       "name": "Carpushit twinkle off",
       "root": {
         "id": 1,
-        "behavior": "Create.Value.Constant",
+        "behavior": "Create.Value",
         "properties": {
           "Value": 0.0
         },
@@ -86,7 +86,7 @@
       "name": "Carpushit twinkle off",
       "root": {
         "id": 1,
-        "behavior": "Create.Value.Constant",
+        "behavior": "Create.Value",
         "properties": {
           "Value": 0.0
         },
@@ -102,7 +102,7 @@
       "name": "Carpushit twinkle off",
       "root": {
         "id": 1,
-        "behavior": "Create.Value.Constant",
+        "behavior": "Create.Value",
         "properties": {
           "Value": 0.0
         },
@@ -118,7 +118,7 @@
       "name": "Carpushit twinkle off",
       "root": {
         "id": 1,
-        "behavior": "Create.Value.Constant",
+        "behavior": "Create.Value",
         "properties": {
           "Value": 0.0
         },
@@ -134,7 +134,7 @@
       "name": "Carpushit twinkle off",
       "root": {
         "id": 1,
-        "behavior": "Create.Value.Constant",
+        "behavior": "Create.Value",
         "properties": {
           "Value": 0.0
         },
@@ -150,7 +150,7 @@
       "name": "Carpushit twinkle off",
       "root": {
         "id": 1,
-        "behavior": "Create.Value.Constant",
+        "behavior": "Create.Value",
         "properties": {
           "Value": 0.0
         },
@@ -166,7 +166,7 @@
       "name": "Carpushit twinkle off",
       "root": {
         "id": 1,
-        "behavior": "Create.Value.Constant",
+        "behavior": "Create.Value",
         "properties": {
           "Value": 0.0
         },
@@ -182,7 +182,7 @@
       "name": "Carpushit twinkle off",
       "root": {
         "id": 1,
-        "behavior": "Create.Value.Constant",
+        "behavior": "Create.Value",
         "properties": {
           "Value": 0.0
         },
@@ -198,7 +198,7 @@
       "name": "Carpushit twinkle off",
       "root": {
         "id": 1,
-        "behavior": "Create.Value.Constant",
+        "behavior": "Create.Value",
         "properties": {
           "Value": 0.0
         },
@@ -214,7 +214,7 @@
       "name": "Carpushit twinkle off",
       "root": {
         "id": 1,
-        "behavior": "Create.Value.Constant",
+        "behavior": "Create.Value",
         "properties": {
           "Value": 0.0
         },
@@ -230,7 +230,7 @@
       "name": "Carpushit twinkle off",
       "root": {
         "id": 1,
-        "behavior": "Create.Value.Constant",
+        "behavior": "Create.Value",
         "properties": {
           "Value": 0.0
         },
@@ -246,7 +246,7 @@
       "name": "Carpushit twinkle off",
       "root": {
         "id": 1,
-        "behavior": "Create.Value.Constant",
+        "behavior": "Create.Value",
         "properties": {
           "Value": 0.0
         },
@@ -262,7 +262,7 @@
       "name": "Carpushit twinkle off",
       "root": {
         "id": 1,
-        "behavior": "Create.Value.Constant",
+        "behavior": "Create.Value",
         "properties": {
           "Value": 0.0
         },
@@ -278,7 +278,7 @@
       "name": "Carpushit twinkle off",
       "root": {
         "id": 1,
-        "behavior": "Create.Value.Constant",
+        "behavior": "Create.Value",
         "properties": {
           "Value": 0.0
         },
@@ -294,7 +294,7 @@
       "name": "Carpushit twinkle off",
       "root": {
         "id": 1,
-        "behavior": "Create.Value.Constant",
+        "behavior": "Create.Value",
         "properties": {
           "Value": 0.0
         },
@@ -310,7 +310,7 @@
       "name": "Carpushit twinkle off",
       "root": {
         "id": 1,
-        "behavior": "Create.Value.Constant",
+        "behavior": "Create.Value",
         "properties": {
           "Value": 0.0
         },
@@ -326,7 +326,7 @@
       "name": "Carpushit twinkle off",
       "root": {
         "id": 1,
-        "behavior": "Create.Value.Constant",
+        "behavior": "Create.Value",
         "properties": {
           "Value": 0.0
         },
@@ -342,7 +342,7 @@
       "name": "Carpushit twinkle off",
       "root": {
         "id": 1,
-        "behavior": "Create.Value.Constant",
+        "behavior": "Create.Value",
         "properties": {
           "Value": 0.0
         },

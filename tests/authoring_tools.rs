@@ -9,7 +9,7 @@ fn apply(e: &mut Engine, v: Value) {
 }
 fn scene() -> Project {
     let mut p = Project::demo();
-    p.content.insert("fixture-1".into(),vec![Some(schema_rs::scenic::parse("name: Test\nstack:\n  Modify.Value.Invert:\n    in:\n      - Create.Value.Constant: {Value: 0.25}\n").unwrap()),None,None]);
+    p.content.insert("fixture-1".into(),vec![Some(schema_rs::scenic::parse("name: Test\nstack:\n  Modify.Value.Invert:\n    in:\n      - Create.Value: {Value: 0.25}\n").unwrap()),None,None]);
     p
 }
 #[test]

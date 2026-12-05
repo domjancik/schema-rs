@@ -109,7 +109,7 @@ fn audio_signal_multiplication_and_meter_are_not_scalar_arithmetic() {
 }
 #[test]
 fn texture_color_and_multiply_produce_distinct_pixel_payloads() {
-    let mut e=engine("  Combine.Texture.Multiply:\n    in:\n      - Create.Texture.Color:\n          in:\n            - Create.Color.Color: {Color: '#ff0000'}\n      - Create.Texture.Color:\n          in:\n            - Create.Color.Color: {Color: '#ffffff'}");
+    let mut e=engine("  Combine.Texture.Multiply:\n    in:\n      - Create.Texture.Color:\n          in:\n            - Create.Color: {Color: '#ff0000'}\n      - Create.Texture.Color:\n          in:\n            - Create.Color: {Color: '#ffffff'}");
     e.tick(0.);
     let bank = &e.snapshot().fixtures[0].result;
     let texture = bank.texture.as_ref().unwrap();

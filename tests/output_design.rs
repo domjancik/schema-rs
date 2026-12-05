@@ -81,10 +81,8 @@ fn global_dimming_applies_after_scene_evaluation_and_reserves_program_slot() {
     p.fixtures.truncate(1);
     p.content.retain(|id, _| id == "fixture-1");
     p.fixtures[0].dmx_model = Some("uv-cob".into());
-    p.content.get_mut("fixture-1").unwrap()[0] = Some(
-        schema_rs::scenic::parse("name: Full\nstack:\n  Create.Value.Constant: {Value: 1}\n")
-            .unwrap(),
-    );
+    p.content.get_mut("fixture-1").unwrap()[0] =
+        Some(schema_rs::scenic::parse("name: Full\nstack:\n  Create.Value: {Value: 1}\n").unwrap());
     p.dimming.master = 0.5;
     let mut e = Engine::new(p).unwrap();
     e.tick(0.);

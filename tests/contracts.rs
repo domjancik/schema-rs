@@ -7,13 +7,13 @@ use schema_rs::{
 use serde_json::json;
 fn constant(value: f64) -> Stack {
     scenic::parse(&format!(
-        "name: Constant\nstack:\n  Create.Value.Constant:\n    Value: {value}\n"
+        "name: Constant\nstack:\n  Create.Value:\n    Value: {value}\n"
     ))
     .unwrap()
 }
 #[test]
 fn scenic_preserves_order_and_separate_drivers() {
-    let s=scenic::parse("name: Driven\nstack:\n  Combine.Multiply:\n    in:\n      - Create.Value.Constant: {Value: 0.5}\n      - Create.Value.Constant:\n          Value:\n            Create.Value.Constant: {Value: 0.2}\n").unwrap();
+    let s=scenic::parse("name: Driven\nstack:\n  Combine.Multiply:\n    in:\n      - Create.Value: {Value: 0.5}\n      - Create.Value:\n          Value:\n            Create.Value: {Value: 0.2}\n").unwrap();
     assert_eq!(s.root.children.len(), 2);
     assert!(s.root.children[1].drivers.contains_key("Value"));
     let round = scenic::parse(&scenic::encode(&s).unwrap()).unwrap();
@@ -22,15 +22,17 @@ fn scenic_preserves_order_and_separate_drivers() {
 #[test]
 fn invalid_and_unknown_programs_are_rejected() {
     assert!(scenic::parse("name: Bad\nstack:\n  Mystery.Block: {}\n").is_err());
-    assert!(scenic::parse(
-        "name: Bad\nstack:\n  Create.Value.Constant: {}\n  Create.Value.LFO: {}\n"
-    )
-    .is_err());
-    assert!(scenic::parse("name: Bad\nstack:\n  Create.Value.Constant: {Value: nope}\n").is_err());
+    assert!(
+        scenic::parse("name: Bad\nstack:\n  Create.Value: {}\n  Create.Value.LFO: {}\n").is_err()
+    );
+    assert!(scenic::parse("name: Bad\nstack:\n  Create.Value: {Value: nope}\n").is_err());
 }
 #[test]
 fn drivers_take_effect_on_next_evaluation() {
-    let s=scenic::parse("name: Driver\nstack:\n  Create.Value.Constant:\n    Value:\n      Create.Value.Constant: {Value: 0.2}\n").unwrap();
+    let s = scenic::parse(
+        "name: Driver\nstack:\n  Create.Value:\n    Value:\n      Create.Value: {Value: 0.2}\n",
+    )
+    .unwrap();
     let mut e = Engine::new(Project::demo()).unwrap();
     e.apply(Command::ReplaceLayer {
         fixture: "fixture-1".into(),
@@ -106,7 +108,7 @@ fn artdmx_header_padding_bounds_and_final_slot() {
 #[test]
 fn scripts_are_bounded_and_have_explicit_context() {
     let mut p = Project::demo();
-    p.content.get_mut("fixture-1").unwrap()[0]=Some(scenic::parse("name: Script\nstack:\n  Script.Value:\n    Code: 'x * 0.25 + input'\n    in:\n      - Create.Value.Constant: {Value: 0.1}\n").unwrap());
+    p.content.get_mut("fixture-1").unwrap()[0]=Some(scenic::parse("name: Script\nstack:\n  Script.Value:\n    Code: 'x * 0.25 + input'\n    in:\n      - Create.Value: {Value: 0.1}\n").unwrap());
     p.fixtures[0].position = [2., 0., 0.];
     let mut e = Engine::new(p).unwrap();
     e.tick(0.);

@@ -10,7 +10,7 @@ fn engine(yaml: &str) -> Engine {
     Engine::new(p).unwrap()
 }
 fn scalar(input: f64) -> Engine {
-    engine(&format!("name: Range\nstack:\n  Create.Value.Constant:\n    Value:\n      Create.Value.Constant: {{Value: {input}}}\n"))
+    engine(&format!("name: Range\nstack:\n  Create.Value:\n    Value:\n      Create.Value: {{Value: {input}}}\n"))
 }
 fn range(e: &mut Engine, values: [f64; 2]) {
     e.apply(serde_json::from_value(json!({"type":"set_driver_range","fixture":"fixture-1","layer":0,"node":1,"key":"Value","range":values})).unwrap()).unwrap();
@@ -46,14 +46,18 @@ fn explicit_endpoints_clamp_input_and_preserve_original_driver_latency() {
 }
 #[test]
 fn mapping_precedes_integer_and_boolean_conversion() {
-    let mut e=engine("name: Type\nstack:\n  Create.Value.LFO:\n    Type:\n      Create.Value.Constant: {Value: 0.75}\n");
+    let mut e = engine(
+        "name: Type\nstack:\n  Create.Value.LFO:\n    Type:\n      Create.Value: {Value: 0.75}\n",
+    );
     e.apply(serde_json::from_value(json!({"type":"set_driver_range","fixture":"fixture-1","layer":0,"node":1,"key":"Type","range":[0,2]})).unwrap()).unwrap();
     e.tick(0.);
     assert_eq!(
         e.driven_property("fixture-1", 0, 1, "Type"),
         Some(&json!(2.))
     );
-    let mut e=engine("name: Gate\nstack:\n  Filter.Manual:\n    Open:\n      Create.Value.Constant: {Value: 0.25}\n");
+    let mut e = engine(
+        "name: Gate\nstack:\n  Filter.Manual:\n    Open:\n      Create.Value: {Value: 0.25}\n",
+    );
     e.apply(serde_json::from_value(json!({"type":"set_driver_range","fixture":"fixture-1","layer":0,"node":1,"key":"Open","range":[1,0]})).unwrap()).unwrap();
     e.tick(0.);
     assert_eq!(
@@ -63,7 +67,7 @@ fn mapping_precedes_integer_and_boolean_conversion() {
 }
 #[test]
 fn scenic_session_bundle_and_undo_preserve_endpoints() {
-    let text="name: Saved\nstack:\n  Create.Value.Constant:\n    driver ranges: {Value: [-4, 12]}\n    Value:\n      Create.Value.Constant: {Value: 0.25}\n";
+    let text="name: Saved\nstack:\n  Create.Value:\n    driver ranges: {Value: [-4, 12]}\n    Value:\n      Create.Value: {Value: 0.25}\n";
     let stack = scenic::parse(text).unwrap();
     assert_eq!(
         scenic::parse(&scenic::encode(&stack).unwrap()).unwrap(),
@@ -104,7 +108,7 @@ fn replacement_keeps_endpoints_clear_removes_them_and_old_nodes_remain_compact()
         .get("driver_ranges")
         .is_none());
     range(&mut e, [0., 20.]);
-    let driver = scenic::new_node("Create.Value.Constant", 100).unwrap();
+    let driver = scenic::new_node("Create.Value", 100).unwrap();
     e.apply(Command::SetDriver {
         fixture: "fixture-1".into(),
         layer: 0,
@@ -149,7 +153,7 @@ fn invalid_ranges_are_atomic_and_orphan_metadata_is_rejected() {
         .validate()
         .is_err());
     assert!(scenic::parse(
-        "name: Orphan\nstack:\n  Create.Value.Constant:\n    driver ranges: {Value: [0,1]}\n"
+        "name: Orphan\nstack:\n  Create.Value:\n    driver ranges: {Value: [0,1]}\n"
     )
     .is_err());
     let mut root = serde_json::to_value(before).unwrap();
@@ -188,7 +192,7 @@ fn moving_a_driver_out_cleans_metadata_and_director_driver_ranges_work() {
         json!([0., 5.])
     );
     let mut p = Project::demo();
-    p.director[0]=Some(scenic::parse("name: Director\nstack:\n  Create.Value.Constant:\n    driver ranges: {Value: [4, 8]}\n    Value:\n      Create.Value.Constant: {Value: 0.25}\n").unwrap());
+    p.director[0]=Some(scenic::parse("name: Director\nstack:\n  Create.Value:\n    driver ranges: {Value: [4, 8]}\n    Value:\n      Create.Value: {Value: 0.25}\n").unwrap());
     let mut e = Engine::new(p).unwrap();
     e.tick(0.);
     assert_eq!(

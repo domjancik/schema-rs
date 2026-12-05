@@ -45,8 +45,7 @@ fn simulation_is_scoped_to_dimming_and_never_enters_projects_or_history() {
     p.fixtures.truncate(1);
     p.content.retain(|id, _| id == "fixture-1");
     p.content.get_mut("fixture-1").unwrap()[0] = Some(
-        schema_rs::scenic::parse("name: Constant\nstack:\n  Create.Value.Constant: {Value: 1}\n")
-            .unwrap(),
+        schema_rs::scenic::parse("name: Constant\nstack:\n  Create.Value: {Value: 1}\n").unwrap(),
     );
     p.fixtures[0].model = schema_rs::model::FixtureModel::Dimmer;
     p.dimming.enabled = true;

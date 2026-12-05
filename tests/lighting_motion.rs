@@ -285,7 +285,7 @@ fn lighting_probe_does_not_advance_random_state_twice() {
 }
 #[test]
 fn lights_add_color_and_animated_range_and_intensity_use_world_units() {
-    let mut p=project(&[("fixture-1","name: R\nstack:\n  Light.Receiver: {}"),("fixture-2","name: E\nstack:\n  Light.Emitter:\n    Color: '#ff0000'\n    Falloff: 1\n    Range:\n      Create.Value.Constant: {Value: 5}\n    Intensity:\n      Create.Value.Constant: {Value: 2}"),("fixture-3","name: Blue\nstack:\n  Light.Emitter: {Color: '#0000ff', Range: 5, Falloff: 1}")]);
+    let mut p=project(&[("fixture-1","name: R\nstack:\n  Light.Receiver: {}"),("fixture-2","name: E\nstack:\n  Light.Emitter:\n    Color: '#ff0000'\n    Falloff: 1\n    Range:\n      Create.Value: {Value: 5}\n    Intensity:\n      Create.Value: {Value: 2}"),("fixture-3","name: Blue\nstack:\n  Light.Emitter: {Color: '#0000ff', Range: 5, Falloff: 1}")]);
     p.fixtures[0].position = [0., 2.5, 0.];
     p.fixtures[1].position = [0.; 3];
     p.fixtures[2].position = [0.; 3];
@@ -323,14 +323,14 @@ fn source_position_random_trigger_slide_and_group_motion_are_real_behaviors() {
     assert_eq!(position(&slide)[0], 0.);
     for behavior in ["Create.Position.Group.Random: {Group: front, Speed: 1, Padding: 0, Seed: 8}","Create.Position.Random: {Minimum: [-3,0,-1.5], Maximum: [3,0,-1.5], Interval: 0.2, Filter Time: 0, Seed: 8}"]{let mut random=Engine::new(project(&[("fixture-1",&format!("name: Random position\nstack:\n  {behavior}"))])).unwrap();let mut xs=vec![];for _ in 0..20{random.tick(0.1);let p=position(&random);assert!((-3. ..=3.).contains(&p[0]));assert_eq!(p[1],0.);assert_eq!(p[2],-1.5);xs.push(p[0]);}assert!(xs.windows(2).any(|p|p[0]!=p[1]));}
     for probability in [0, 1] {
-        let mut trigger=Engine::new(project(&[("fixture-1",&format!("name: Trigger\nstack:\n  Modify.Value.RandomizeTrigger:\n    Probability: {probability}\n    in:\n      - Create.Value.Constant: {{Value: 1}}"))])).unwrap();
+        let mut trigger=Engine::new(project(&[("fixture-1",&format!("name: Trigger\nstack:\n  Modify.Value.RandomizeTrigger:\n    Probability: {probability}\n    in:\n      - Create.Value: {{Value: 1}}"))])).unwrap();
         trigger.tick(0.);
         assert_eq!(value(&trigger, "fixture-1"), f64::from(probability));
     }
 }
 #[test]
 fn nonfinite_light_energy_is_diagnosed_and_not_published() {
-    let mut e=Engine::new(project(&[("fixture-1","name: Overflow\nstack:\n  Light.Emitter:\n    Intensity: 100\n    in:\n      - Script.Value: {Code: '1.0e308'}\n      - Create.Color.Color: {Color: '#ffffff'}")])).unwrap();
+    let mut e=Engine::new(project(&[("fixture-1","name: Overflow\nstack:\n  Light.Emitter:\n    Intensity: 100\n    in:\n      - Script.Value: {Code: '1.0e308'}\n      - Create.Color: {Color: '#ffffff'}")])).unwrap();
     e.tick(0.);
     assert!(e.snapshot().emitters.is_empty());
     assert!(!e.snapshot().diagnostics.is_empty());

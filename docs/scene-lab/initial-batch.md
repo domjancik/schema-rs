@@ -34,7 +34,7 @@ This API workflow was used to author the projects. ReplaceProject replaces the w
 
 Six one-pixel UV fixtures form two rows at X -3/0/3 m, Y 2 m, Z -2/+2 m. Every fixture belongs to `uv` and either `front` or `back`. Universe 0 addresses are **1, 3, 5, 7, 9, 11**. The custom project model `lab-uv-cob` has exactly two slots: normalized Value dimmer and raw Constant 0 program. The stock `model: dimmer` remains a fallback; `dmx_model` selects the actual custom footprint. There are no patch overlaps.
 
-Layer 1 contains native `Create.Value.Constant` at 0.8. Other layers are explicitly empty. The daily master has 06:00 at 0.2 and 18:00 at 1, with fixed UTC offset +120 minutes. It interpolates through midnight at 0.6, producing round(255 × 0.8 × 0.6) = **122**. Check your desired local offset before use; this is not automatic DST or an IANA calendar.
+Layer 1 contains native `Create.Value` at 0.8. Other layers are explicitly empty. The daily master has 06:00 at 0.2 and 18:00 at 1, with fixed UTC offset +120 minutes. It interpolates through midnight at 0.6, producing round(255 × 0.8 × 0.6) = **122**. Check your desired local offset before use; this is not automatic DST or an IANA calendar.
 
 [Daily checks](evidence/uv-daily-checks.json) used explicit Clock inputs on the isolated engine: local 00:00→122, 06:00→41, 18:00→204, 23:59→123 and 00:01→122. Each of six program slots stayed zero. The host replaces the synthetic Clock input on its next one-second update; these inputs are probes, not a way to set the computer clock or schedule a permanent test. Animation pause does not freeze daily wall-clock dimming.
 

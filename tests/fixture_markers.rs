@@ -98,7 +98,7 @@ fn bundled_carpushit_white_emission_keeps_the_dimmer_patch_and_level() {
         serde_json::from_str(include_str!("../web/scene-assets/carpushit.project.json")).unwrap();
     assert!(project.fixtures.iter().all(|f| f.marker_color.is_some()));
     fn tint(node: &mut schema_rs::model::Node) {
-        if node.behavior == "Create.Color.Color" {
+        if node.behavior == "Create.Color" {
             node.properties.insert("Color".into(), json!("#862bff"));
         }
         for child in node.children.iter_mut().chain(node.drivers.values_mut()) {

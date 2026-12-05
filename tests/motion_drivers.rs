@@ -10,7 +10,7 @@ fn engine(yaml: &str) -> Engine {
 }
 #[test]
 fn position_drivers_keep_signed_world_coordinates() {
-    let mut e=engine("name: Signed\nstack:\n  Create.Position.XYZ:\n    X:\n      Create.Value.Constant: {Value: -3}\n    Y:\n      Create.Value.Constant: {Value: 5}\n");
+    let mut e=engine("name: Signed\nstack:\n  Create.Position.XYZ:\n    X:\n      Create.Value: {Value: -3}\n    Y:\n      Create.Value: {Value: 5}\n");
     e.tick(0.);
     e.tick(0.);
     assert_eq!(

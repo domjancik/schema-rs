@@ -28,7 +28,7 @@ fn registry() -> Arc<Registry> {
 }
 
 fn project(plugins: Arc<Registry>) -> Project {
-    let scene = "name: External effect\nstack:\n  Modify.Color.Dim:\n    Value: 0.5\n    in:\n      - Plugin.sample.Effect:\n          Gain:\n            Create.Value.Constant: {Value: 0.5}\n";
+    let scene = "name: External effect\nstack:\n  Modify.Color.Dim:\n    Value: 0.5\n    in:\n      - Plugin.sample.Effect:\n          Gain:\n            Create.Value: {Value: 0.5}\n";
     let mut project = Project::demo();
     project.fixtures.truncate(1);
     project.content.retain(|key, _| key == "fixture-1");
@@ -141,7 +141,7 @@ fn installed_generated_rust_runner_renders_and_restores_through_the_engine() {
         scenic::with_plugins(registry.clone(), || scenic::parse(&source))
             .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
     }
-    let scene = "name: WLED guest with a driver\nstack:\n  Modify.Color.Dim:\n    Value: 0.5\n    in:\n      - Create.Color.Pixel.WLED:\n          Effect: Blink\n          Speed: 0.9803921568627451\n          Color: '#ff0000'\n          Background: '#0000ff'\n          Intensity:\n            Create.Value.Constant: {Value: 0.0}\n";
+    let scene = "name: WLED guest with a driver\nstack:\n  Modify.Color.Dim:\n    Value: 0.5\n    in:\n      - Create.Color.Pixel.WLED:\n          Effect: Blink\n          Speed: 0.9803921568627451\n          Color: '#ff0000'\n          Background: '#0000ff'\n          Intensity:\n            Create.Value: {Value: 0.0}\n";
     let stack = scenic::with_plugins(registry.clone(), || scenic::parse(scene)).unwrap();
     let mut project = Project::demo();
     let mut fixture = project.fixtures[0].clone();

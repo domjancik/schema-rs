@@ -11,7 +11,7 @@ const base = 'http://127.0.0.1:8823';
     let commands = [];
     const leaf = (id) => ({
       id,
-      behavior: 'Create.Value.Constant',
+      behavior: 'Create.Value',
       properties: { Value: 0.5 },
       children: [],
       drivers: {}
