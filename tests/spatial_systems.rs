@@ -17,8 +17,8 @@ fn project() -> Project {
         };
         f.position = [0.; 3];
     }
-    p.content.get_mut("fixture-1").unwrap()[0]=Some(scenic::parse("name: World\nstack:\n  Tool.Merge:\n    in:\n      - Spatial.System.Fire: {Neighbor distance: 0.1, Emitters: ['fixture-2/0/2']}\n      - Spatial.System.Sparks: {Emitters: ['fixture-2/0/3']}\n").unwrap());
-    p.content.get_mut("fixture-2").unwrap()[0]=Some(scenic::parse("name: Pixels\nstack:\n  Tool.Merge:\n    in:\n      - Spatial.Emit.Fuel: {System: 'fixture-1/0/2', Radius: 0.4}\n      - Spatial.Emit.Sparks: {System: 'fixture-1/0/3', Rate: 30}\n      - Spatial.Sample.Fire: {System: 'fixture-1/0/2'}\n").unwrap());
+    p.content.get_mut("fixture-1").unwrap()[0]=Some(scenic::parse("name: World\nstack:\n  Combine.Merge:\n    in:\n      - Spatial.System.Fire: {Neighbor distance: 0.1, Emitters: ['fixture-2/0/2']}\n      - Spatial.System.Sparks: {Emitters: ['fixture-2/0/3']}\n").unwrap());
+    p.content.get_mut("fixture-2").unwrap()[0]=Some(scenic::parse("name: Pixels\nstack:\n  Combine.Merge:\n    in:\n      - Spatial.Emit.Fuel: {System: 'fixture-1/0/2', Radius: 0.4}\n      - Spatial.Emit.Sparks: {System: 'fixture-1/0/3', Rate: 30}\n      - Spatial.Sample.Fire: {System: 'fixture-1/0/2'}\n").unwrap());
     for layers in p.content.values_mut() {
         for s in layers.iter_mut().skip(1) {
             *s = None;

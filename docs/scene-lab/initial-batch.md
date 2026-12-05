@@ -58,7 +58,7 @@ Four one-pixel RGB fixtures at addresses 1/4/7/10 have setup X -3/-1/1/3 m. Ever
 
 | UI layer | Tree | Connection |
 |---|---|---|
-| Layer 1 (API 0) | Tool.Merge + rose Color + Dim color | A Layer Above child with Layer 0 reads UI Layer 2 position. Dim Amount has its own Layer Above driver with Layer 1, reading UI Layer 3 scalar. |
+| Layer 1 (API 0) | Combine.Merge + rose Color + Dim color | A Layer Above child with Layer 0 reads UI Layer 2 position. Dim Amount has its own Layer Above driver with Layer 1, reading UI Layer 3 scalar. |
 | Layer 2 (API 1) | Position Bézier | Own fixed X, Z -2→2 and raised Y handles at 2 m, 8-second Ping Pong. |
 | Layer 3 (API 2) | Repeat around scalar Bézier | Scalar 0.1→1, 4-second Ping Pong, Record true, Play true, Repeat Mode 1 (PingPong). |
 

@@ -1483,7 +1483,7 @@
         "name": "Road systems stack",
         "root": {
           "id": 1,
-          "behavior": "Tool.Merge",
+          "behavior": "Combine.Merge",
           "properties": {},
           "children": [
             {
@@ -1523,7 +1523,7 @@
         "name": "Campfire stack",
         "root": {
           "id": 1,
-          "behavior": "Tool.Merge",
+          "behavior": "Combine.Merge",
           "properties": {},
           "children": [
             {

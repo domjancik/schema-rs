@@ -7,7 +7,7 @@ fn all_documented_nodes_have_executable_ports() {
         .as_object()
         .unwrap()
         .keys()
-        .filter(|key| !scenic::catalog().iter().any(|b| b.key == key.as_str()))
+        .filter(|key| scenic::defaults(key).is_err())
         .collect();
     assert!(
         missing.is_empty(),

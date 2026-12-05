@@ -1,6 +1,6 @@
 name: Carpushit output compositor
 stack:
-  Tool.Merge:
+  Combine.Merge:
     in:
     - Modify.Color.Dim:
         Amount:

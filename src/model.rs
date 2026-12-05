@@ -31,6 +31,7 @@ pub(crate) fn canonical_behavior(key: &str) -> &str {
         "Create.Value.Constant" => "Create.Value",
         "Create.Position.Constant" => "Create.Position",
         "Create.Color.Constant" => "Create.Color.Grayscale",
+        "Tool.Merge" => "Combine.Merge",
         _ => key,
     }
 }

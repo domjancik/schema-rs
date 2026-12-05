@@ -63,7 +63,7 @@ fn receiver_samples_each_rotated_pixel_but_keeps_origin_value_and_filters() {
 #[test]
 fn mapped_receiver_uses_evaluated_rotation_and_preserves_point_fallback() {
     let mut p = project(&[
-        ("fixture-1", "name: R\nstack:\n  Tool.Merge:\n    in:\n      - Light.Receiver: {}\n      - Create.Rotation.XYZ: {Z: 0.25}"),
+        ("fixture-1", "name: R\nstack:\n  Combine.Merge:\n    in:\n      - Light.Receiver: {}\n      - Create.Rotation.XYZ: {Z: 0.25}"),
         ("fixture-2", "name: E\nstack:\n  Light.Emitter: {Range: 10, Falloff: 1}"),
     ]);
     p.fixtures[0].position = [0., 2., 0.];

@@ -241,10 +241,10 @@ fn invalid_script_and_history_only_schema_changes_do_not_install() {
 #[test]
 fn root_component_references_cannot_bypass_expanded_node_limit() {
     let constant = || json!({"Create.Value":{"Value":1.0}});
-    let leaf = json!({"Tool.Merge":{"in":(0..2047).map(|_|constant()).collect::<Vec<_>>()}});
+    let leaf = json!({"Combine.Merge":{"in":(0..2047).map(|_|constant()).collect::<Vec<_>>()}});
     let mut inputs = vec![json!({"Plugin.demo.Leaf":null})];
     inputs.extend((0..2046).map(|_| constant()));
-    let graph = json!({"Tool.Merge":{"in":inputs}});
+    let graph = json!({"Combine.Merge":{"in":inputs}});
     let manifest = json!({"api_version":1,"id":"demo","version":"1","components":[{"name":"Leaf","description":"Large leaf","graph":leaf},{"name":"Parent","description":"Exactly budget sized","graph":graph},{"name":"Wrapper","description":"One node too many","graph":{"Plugin.demo.Parent":null}}]});
     assert!(Registry::default()
         .load_json("demo", &manifest.to_string())

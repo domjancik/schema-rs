@@ -1,4 +1,13 @@
 const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');const vm=require('node:vm');
+test('Merge is a Combine block and retired Tool keys are absent', () => {
+  const metadata = JSON.parse(fs.readFileSync(path.join(__dirname, '../web/block-metadata.json'), 'utf8'));
+  assert.equal(metadata['Combine.Merge'].category, 'Combine');
+  assert.equal(metadata['Combine.Merge'].icon, 'icons/Combine.Merge.svg');
+  assert.equal(metadata['Tool.Merge'], undefined);
+  assert(!Object.keys(metadata).some(key => key.startsWith('Tool.Deprecated.')));
+  const blocks = Object.entries(metadata).map(([key, block]) => ({ key, ...block }));
+  assert.equal(library().search(blocks, 'Combine.Merge', {category:'Combine'})[0]?.key, 'Combine.Merge');
+});
 test('exact creator keys win over family and fuzzy matches', () => {
   const metadata = JSON.parse(fs.readFileSync(path.join(__dirname, '../web/block-metadata.json'), 'utf8'));
   const blocks = Object.entries(metadata).map(([key, block]) => ({ key, ...block }));

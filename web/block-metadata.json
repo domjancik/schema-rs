@@ -381,9 +381,9 @@
     "icon": "icons/Convert.Value.ToColor.svg",
     "parameter_types": {}
   },
-  "Tool.Merge": {
+  "Combine.Merge": {
     "name": "Merge channels",
-    "category": "Tool",
+    "category": "Combine",
     "domain": "Utility",
     "summary": "Join child banks by overwriting matching channels.",
     "description": "Combines distinct channels from ordered children into one bank. Later children overwrite earlier values of the same channel. This is not addition, crossfading, or automatic concatenation.",
@@ -396,7 +396,7 @@
     ],
     "inputs": "Ordered input banks",
     "output": "Merged bank",
-    "icon": "icons/Tool.Merge.svg",
+    "icon": "icons/Combine.Merge.svg",
     "parameter_types": {}
   },
   "Modify.Color.Invert": {
@@ -4244,48 +4244,6 @@
     "parameter_types": {
       "File": "String"
     }
-  },
-  "Tool.Deprecated.Index.Counter": {
-    "name": "Deprecated Index Counter",
-    "category": "Tool",
-    "domain": "Utility",
-    "summary": "Maintains a legacy index counter using merged-state controls; explicitly registered as deprecated.",
-    "description": "Maintains a legacy index counter using merged-state controls; explicitly registered as deprecated. Use ordered child blocks to supply incoming channels, and property drivers to animate numeric or boolean settings.",
-    "keywords": [
-      "tool",
-      "deprecated",
-      "index",
-      "counter",
-      "utility",
-      "tool"
-    ],
-    "inputs": "Ordered child result banks / typed property drivers",
-    "output": "Selected or transformed result bank",
-    "icon": "icons/Tool.Deprecated.Index.Counter.svg",
-    "source_scope": "export-and-editable",
-    "parameter_types": {
-      "Period": "Int32"
-    }
-  },
-  "Tool.Deprecated.Pick.Index": {
-    "name": "Deprecated Pick Index",
-    "category": "Tool",
-    "domain": "Utility",
-    "summary": "Selects a child bank using an Index obtained from merged child state; explicitly registered as deprecated.",
-    "description": "Selects a child bank using an Index obtained from merged child state; explicitly registered as deprecated. Use ordered child blocks to supply incoming channels, and property drivers to animate numeric or boolean settings.",
-    "keywords": [
-      "tool",
-      "deprecated",
-      "pick",
-      "index",
-      "utility",
-      "tool"
-    ],
-    "inputs": "Ordered child result banks / typed property drivers",
-    "output": "Selected or transformed result bank",
-    "icon": "icons/Tool.Deprecated.Pick.Index.svg",
-    "source_scope": "export-and-editable",
-    "parameter_types": {}
   },
   "Transition.Fade": {
     "name": "Fade",

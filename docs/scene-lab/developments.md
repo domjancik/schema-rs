@@ -740,3 +740,9 @@ Four native regressions cover a 24-step independent prototype reference with irr
 
 - Use Create.Color, Create.Value, Create.Position and Create.Color.Grayscale in new stacks and examples. Older names are accepted when importing ScenicScript or serialized nodes. Export writes the canonical keys.
 - Chrome Studio verified exact-key Color insertion, Grayscale search and insertion, icon routes and undo. Native tests verified legacy import and session history resave. Live services were not updated.
+
+## Combine.Merge and retired Index tools
+
+- Combine.Merge keeps the ordered channel merge behavior of Tool.Merge. Old ScenicScript and serialized nodes load as Combine.Merge, and export uses the canonical name.
+- Tool.Deprecated.Index.Counter and Tool.Deprecated.Pick.Index are absent from the public catalog and block picker. Existing stacks keep their original keys, defaults and runtime behavior on import and re-export. The counter, index-based selection and checkpoint continuation were verified together. No other Tool.Deprecated registrations were found in the mainline catalog.
+- Chrome Studio verified the Combine category, exact search, insertion, icon and undo in a capture-only preview. Existing live services were not updated.

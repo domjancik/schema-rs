@@ -2137,7 +2137,7 @@
       "sha256": "fc1d25d7743cce96cbf04be40b9c1a23f02d3585adbb0bacceca9446c5d1602f"
     }
   },
-  "Tool.Merge": {
+  "Combine.Merge": {
     "implementation": "src/engine.rs",
     "catalog_default_and_session_continuity": "tested",
     "numerical_semantics": "focused family tests; exhaustive per-key goldens unverified",

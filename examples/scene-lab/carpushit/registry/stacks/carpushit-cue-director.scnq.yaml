@@ -3,7 +3,7 @@ stack:
   Filter.Manual:
     Open: false
     in:
-    - Tool.Merge:
+    - Combine.Merge:
         in:
         - Assign.Content:
             Content: carpushit-full

@@ -163,7 +163,7 @@ fn map_feedback_is_per_resource_and_omits_bypassed_controls() {
             *layer = None;
         }
     }
-    p.content.get_mut("fixture-1").unwrap()[0]=Some(scenic::parse("name: Pair\nstack:\n  Tool.Merge:\n    in:\n      - Modify.Position.Takeover: {Input: left}\n      - Modify.Position.Takeover: {Input: right}\n").unwrap());
+    p.content.get_mut("fixture-1").unwrap()[0]=Some(scenic::parse("name: Pair\nstack:\n  Combine.Merge:\n    in:\n      - Modify.Position.Takeover: {Input: left}\n      - Modify.Position.Takeover: {Input: right}\n").unwrap());
     let mut e = Engine::new(p).unwrap();
     e.tick(0.01);
     let statuses = e.position_takeovers();

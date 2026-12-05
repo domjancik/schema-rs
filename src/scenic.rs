@@ -65,7 +65,7 @@ fn build_catalog() -> Vec<Behavior> {
         ("Combine.Crossfade", json!({"Fader":0.,"Shape":0})),
         ("Filter.Manual", json!({"Open":true})),
         ("Convert.Value.ToColor", json!({})),
-        ("Tool.Merge", json!({})),
+        ("Combine.Merge", json!({})),
         ("Modify.Color.Invert", json!({"Value":0.0})),
         ("Modify.Color.Dim", json!({"Value":1.,"Amount":1.})),
         ("Create.Position", json!({"Position":[0,0,0]})),
@@ -159,7 +159,10 @@ fn build_catalog() -> Vec<Behavior> {
         })
         .collect();
     for (key, spec) in crate::native::specs() {
-        if crate::native::supported(key) && !catalog.iter().any(|b| b.key == key) {
+        if crate::native::supported(key)
+            && !is_retired_tool(key)
+            && !catalog.iter().any(|b| b.key == key)
+        {
             let mut info = metadata[key].clone();
             if !spec.ranges.is_empty() {
                 info.insert("property_ranges".into(), json!(spec.ranges));
@@ -193,6 +196,9 @@ pub fn with_plugins<T>(
     f()
 }
 pub fn defaults(key: &str) -> Result<BTreeMap<String, Value>> {
+    if is_retired_tool(key) {
+        return Ok(crate::native::specs()[key].defaults.clone());
+    }
     if key == crate::pixel_extension::KEY {
         return Ok(BTreeMap::from([
             ("Operation".into(), json!("")),
@@ -282,7 +288,21 @@ pub(crate) fn switch_effect(node: &mut Node, effect: &str) -> Result<()> {
     Ok(())
 }
 
+fn is_retired_tool(key: &str) -> bool {
+    matches!(
+        key,
+        "Tool.Deprecated.Index.Counter" | "Tool.Deprecated.Pick.Index"
+    )
+}
+
 pub fn new_node(key: &str, id: u64) -> Result<Node> {
+    if is_retired_tool(key) {
+        return Err(format!("Unsupported behavior: {key}"));
+    }
+    node_from_key(key, id)
+}
+
+fn node_from_key(key: &str, id: u64) -> Result<Node> {
     Ok(Node {
         bypassed: false,
         id,
@@ -330,7 +350,7 @@ fn parse_node(v: &Value, next: &mut u64, depth: usize, parent: Option<&str>) -> 
         return Err("Program exceeds 64 levels or 2048 nodes".into());
     }
     if let Some(key) = v.as_str() {
-        let node = new_node(crate::model::canonical_behavior(key), *next)?;
+        let node = node_from_key(crate::model::canonical_behavior(key), *next)?;
         *next += 1;
         return Ok(node);
     }
@@ -340,7 +360,7 @@ fn parse_node(v: &Value, next: &mut u64, depth: usize, parent: Option<&str>) -> 
     }
     let (key, fields) = map.iter().next().unwrap();
     let key = crate::model::canonical_behavior(key);
-    let mut node = new_node(key, *next)?;
+    let mut node = node_from_key(key, *next)?;
     *next += 1;
     if fields.is_null() {
         return Ok(node);

@@ -277,7 +277,7 @@ fn valid_deep_program_can_be_restored_from_a_checkpoint() {
         root = Node {
             bypassed: false,
             id,
-            behavior: "Tool.Merge".into(),
+            behavior: "Combine.Merge".into(),
             properties: BTreeMap::new(),
             children: vec![root],
             drivers: BTreeMap::new(),

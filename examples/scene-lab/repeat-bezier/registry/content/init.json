@@ -6,7 +6,7 @@
       "name": "Rose composite with layer driver",
       "root": {
         "id": 1,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -129,7 +129,7 @@
       "name": "Rose composite with layer driver",
       "root": {
         "id": 1,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -252,7 +252,7 @@
       "name": "Rose composite with layer driver",
       "root": {
         "id": 1,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -375,7 +375,7 @@
       "name": "Rose composite with layer driver",
       "root": {
         "id": 1,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {

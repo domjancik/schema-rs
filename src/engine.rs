@@ -2588,7 +2588,7 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                 }
             }
         }
-        "Tool.Merge" => {}
+        "Combine.Merge" => {}
         "Combine.Crossfade" => {
             if inputs.len() >= 2 {
                 let scaled = num("Fader", 0.).clamp(0., 1.) * (inputs.len() - 1) as f64;

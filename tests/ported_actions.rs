@@ -56,7 +56,7 @@ fn director_content_roundtrips_separately_from_layout() {
 async fn group_assignment_precedes_fixture_override_and_transition_adopts_without_extra_undo() {
     let mut p = Project::demo();
     let original = p.content["fixture-1"][0].clone();
-    p.director[0]=Some(scenic::parse("name: Director\nstack:\n  Tool.Merge:\n    in:\n      - Assign.Fixture: {Enabled: true, Fixture: fixture-1, Stack: Individual, Duration: 0.05}\n      - Assign.Group: {Enabled: true, Group: front, Layer: 0, Stack: Group, Duration: 0.05}").unwrap());
+    p.director[0]=Some(scenic::parse("name: Director\nstack:\n  Combine.Merge:\n    in:\n      - Assign.Fixture: {Enabled: true, Fixture: fixture-1, Stack: Individual, Duration: 0.05}\n      - Assign.Group: {Enabled: true, Group: front, Layer: 0, Stack: Group, Duration: 0.05}").unwrap());
     let mut e = Engine::new(p).unwrap();
     for (name, value) in [("Individual", 0.8), ("Group", 0.3)] {
         e.apply(Command::Input {

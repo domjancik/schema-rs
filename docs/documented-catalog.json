@@ -41877,7 +41877,7 @@
       "Use shared property-bank, evaluation, layer, driver, and assignment contracts rather than inferring semantics from category names."
     ]
   },
-  "Tool.Merge": {
+  "Combine.Merge": {
     "summary": "Merges all child property banks in order; later child keys overwrite earlier duplicate keys.",
     "source_scope": "export-and-editable",
     "parameters": [],

@@ -33,7 +33,7 @@ pub fn get(name: &str) -> Option<&'static str> {
         "Combine.Crossfade.svg" => Some(include_str!("../web/icons/Combine.Crossfade.svg")),
         "Filter.Manual.svg" => Some(include_str!("../web/icons/Filter.Manual.svg")),
         "Convert.Value.ToColor.svg" => Some(include_str!("../web/icons/Convert.Value.ToColor.svg")),
-        "Tool.Merge.svg" => Some(include_str!("../web/icons/Tool.Merge.svg")),
+        "Combine.Merge.svg" => Some(include_str!("../web/icons/Combine.Merge.svg")),
         "Modify.Color.Invert.svg" => Some(include_str!("../web/icons/Modify.Color.Invert.svg")),
         "Modify.Color.Dim.svg" => Some(include_str!("../web/icons/Modify.Color.Dim.svg")),
         "Create.Position.svg" => Some(include_str!("../web/icons/Create.Position.svg")),
@@ -354,12 +354,6 @@ pub fn get(name: &str) -> Option<&'static str> {
         "Setup.Pixels.Circle.svg" => Some(include_str!("../web/icons/Setup.Pixels.Circle.svg")),
         "Test.Widgets.FilePicker.svg" => {
             Some(include_str!("../web/icons/Test.Widgets.FilePicker.svg"))
-        }
-        "Tool.Deprecated.Index.Counter.svg" => Some(include_str!(
-            "../web/icons/Tool.Deprecated.Index.Counter.svg"
-        )),
-        "Tool.Deprecated.Pick.Index.svg" => {
-            Some(include_str!("../web/icons/Tool.Deprecated.Pick.Index.svg"))
         }
         "Transition.Fade.svg" => Some(include_str!("../web/icons/Transition.Fade.svg")),
         _ => None,

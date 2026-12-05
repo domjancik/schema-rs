@@ -6,7 +6,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -147,7 +147,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -288,7 +288,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -429,7 +429,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -570,7 +570,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -711,7 +711,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -852,7 +852,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -993,7 +993,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -1134,7 +1134,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -1275,7 +1275,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -1416,7 +1416,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -1557,7 +1557,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -1698,7 +1698,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -1839,7 +1839,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -1980,7 +1980,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -2121,7 +2121,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -2262,7 +2262,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -2403,7 +2403,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -2544,7 +2544,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -2685,7 +2685,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -2826,7 +2826,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -2967,7 +2967,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -3108,7 +3108,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -3249,7 +3249,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -3390,7 +3390,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -3531,7 +3531,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -3672,7 +3672,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -3813,7 +3813,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -3954,7 +3954,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -4095,7 +4095,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -4236,7 +4236,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -4377,7 +4377,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -4518,7 +4518,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -4659,7 +4659,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -4800,7 +4800,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -4941,7 +4941,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -5082,7 +5082,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -5223,7 +5223,7 @@
       "name": "Carpushit output compositor",
       "root": {
         "id": 11,
-        "behavior": "Tool.Merge",
+        "behavior": "Combine.Merge",
         "properties": {},
         "children": [
           {
@@ -5371,7 +5371,7 @@
         "children": [
           {
             "id": 53,
-            "behavior": "Tool.Merge",
+            "behavior": "Combine.Merge",
             "properties": {},
             "children": [
               {
