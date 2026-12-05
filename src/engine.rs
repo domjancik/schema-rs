@@ -1054,6 +1054,16 @@ impl Engine {
                 if self.paused { 0. } else { dt.clamp(0., 0.25) },
             );
             lighting.emitters = probe.emitters;
+            lighting.rotations = probe
+                .fixtures
+                .iter()
+                .map(|f| {
+                    (
+                        f.fixture.id.clone(),
+                        f.result.rotation.unwrap_or(f.fixture.rotation),
+                    )
+                })
+                .collect();
             lighting.positions = probe
                 .fixtures
                 .iter()
@@ -2322,26 +2332,34 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                 .unwrap_or_else(|| props["Fixture"].as_str().unwrap_or("").to_owned());
             let channel = props["Channel"].as_str().unwrap_or("default");
             let include_self = props["Include Self"].as_bool().unwrap_or(false);
-            let mut rgb = [0.; 3];
-            let mut received = 0.;
-            for emitter in &c.lighting.emitters {
-                let matches_reference = reference.is_empty()
-                    || emitter.fixture == reference
-                    || c.fixtures
-                        .iter()
-                        .any(|f| f.id == emitter.fixture && f.name == reference);
-                if (!include_self && emitter.fixture == c.fixture.id)
-                    || (!channel.is_empty() && emitter.channel != channel)
-                    || !matches_reference
-                {
-                    continue;
+            let emitters: Vec<_> = c
+                .lighting
+                .emitters
+                .iter()
+                .filter(|emitter| {
+                    let matches_reference = reference.is_empty()
+                        || emitter.fixture == reference
+                        || c.fixtures
+                            .iter()
+                            .any(|f| f.id == emitter.fixture && f.name == reference);
+                    (include_self || emitter.fixture != c.fixture.id)
+                        && (channel.is_empty() || emitter.channel == channel)
+                        && matches_reference
+                })
+                .collect();
+            let gain = num("Gain", 1.).max(0.);
+            let sample = |point| {
+                let mut rgb = [0.; 3];
+                let mut received = 0.;
+                for emitter in &emitters {
+                    let amount = emitter.sample(point) * gain;
+                    received += amount;
+                    for (i, r) in rgb.iter_mut().enumerate() {
+                        *r += emitter.color[i] * amount;
+                    }
                 }
-                let amount = emitter.sample(point) * num("Gain", 1.).max(0.);
-                received += amount;
-                for (i, r) in rgb.iter_mut().enumerate() {
-                    *r += emitter.color[i] * amount;
-                }
-            }
+                (received, [rgb[0], rgb[1], rgb[2], 1.])
+            };
             if !reference.is_empty()
                 && !c
                     .fixtures
@@ -2353,8 +2371,25 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                     c.fixture.name, n.id, reference
                 ));
             }
+            let (received, color) = sample(point);
             bank.value = Some(received);
-            bank.colors = Some(vec![[rgb[0], rgb[1], rgb[2], 1.]]);
+            let rotation = bank
+                .rotation
+                .or_else(|| c.lighting.rotations.get(&c.fixture.id).copied())
+                .unwrap_or(c.fixture.rotation);
+            let pixels = bank
+                .pixel_positions
+                .as_deref()
+                .unwrap_or(&c.fixture.pixel_positions);
+            bank.colors = Some(if pixels.is_empty() {
+                vec![color]
+            } else {
+                pixels
+                    .iter()
+                    .take(512)
+                    .map(|local| sample(crate::lighting::world_point(*local, point, rotation)).1)
+                    .collect()
+            });
         }
         "Create.Color.Constant" => {
             let v = num("Value", 1.);

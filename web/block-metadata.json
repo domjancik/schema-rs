@@ -629,8 +629,8 @@
     "name": "Light receiver",
     "category": "Spatial",
     "domain": "Lighting",
-    "summary": "Sample scene lights at a 3D position.",
-    "description": "Adds matching emitters at the incoming or evaluated fixture Position, including its height. Writes received RGB and scalar intensity. Channel filters light groups; Fixture can restrict the emitter by ID or name. Include Self controls lights on the same fixture. Gain scales the result. Emitters are sampled before receiver-dependent effects; recursive light feedback is not supported.",
+    "summary": "Receive scene lights across mapped pixels.",
+    "description": "Adds matching emitters at each mapped LED's world position, using fixture rotation and incoming or evaluated Position. Writes per-pixel RGB; scalar Value remains the received intensity at the fixture origin for dimmers and drivers. Without a pixel map, samples that origin once. Channel filters light groups; Fixture restricts the emitter by ID or name. Include Self controls lights on the same fixture. Gain scales the result. Emitters are sampled before receiver-dependent effects; recursive light feedback is not supported.",
     "keywords": [
       "light",
       "receiver",

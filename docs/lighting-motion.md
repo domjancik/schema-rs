@@ -10,6 +10,10 @@ Emitters are carried in result banks. Merge joins declarations, a closed gate dr
 
 ## 3D field definitions
 
+`Light.Receiver` can be the entire receiving stack. Its Colors contain a sample for each mapped LED: local metre offsets are rotated about fixed X/Y/Z axes (turns), then translated by incoming or same-frame evaluated fixture Position. Incoming Rotation takes precedence over same-frame evaluated Rotation and setup Rotation. An incoming pixel map replaces the setup map. The scalar Value still samples the fixture origin, preserving dimmer and driver behavior. An empty map produces one origin color. RGB encoding uses the per-pixel colors directly; it does not multiply them by the origin Value.
+
+For a moving seven-metre light, set the emitter Range to 7 and choose a positive Falloff for a gradual fade. Falloff 0 makes a hard cutoff. Existing receiver stacks gain spatial RGB variation on mapped strips; remove additional distance/color masks if they were compensating for the former repeated origin color. Sampling costs scale with mapped pixels times matching emitters; channel and fixture filters are applied before the pixel loop.
+
 All coordinates and sizes are metres, Direction is a world-space nonzero XYZ vector, and Type accepts Point/Plane/Spot or numeric 0/1/2.
 
 - **Point:** isotropic spherical field. At distance d less than Range r, attenuation is `(1 - d/r)^Falloff`; outside Range it is zero.

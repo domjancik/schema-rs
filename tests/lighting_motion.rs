@@ -27,6 +27,83 @@ fn position(e: &Engine) -> [f64; 3] {
     e.snapshot().fixtures[0].result.position.unwrap()
 }
 #[test]
+fn receiver_samples_each_rotated_pixel_but_keeps_origin_value_and_filters() {
+    let mut p = project(&[
+        ("fixture-1", "name: R\nstack:\n  Light.Receiver: {Channel: mint, Fixture: fixture-2, Gain: 0.5}"),
+        ("fixture-2", "name: E\nstack:\n  Light.Emitter: {Channel: mint, Range: 10, Falloff: 1, Color: '#ff0000'}"),
+        ("fixture-3", "name: Ignored\nstack:\n  Light.Emitter: {Channel: mint, Range: 100, Color: '#00ff00'}"),
+    ]);
+    p.fixtures[0].position = [0., 2., 0.];
+    p.fixtures[0].rotation = [0., 0., 0.25];
+    p.fixtures[0].pixel_positions = vec![[0., 0., 0.], [2., 0., 0.], [10., 0., 0.]];
+    p.fixtures[1].position = [0.; 3];
+    for (i, fixture) in p.fixtures.iter_mut().enumerate() {
+        fixture.universe = i as u16;
+    }
+    let mut e = Engine::new(p).unwrap();
+    e.tick(0.);
+    let snapshot = e.snapshot();
+    let colors = snapshot.fixtures[0].result.colors.as_ref().unwrap();
+    assert_eq!(colors.len(), 3);
+    for (color, expected) in colors.iter().zip([0.4, 0.3, 0.]) {
+        assert!((color[0] - expected).abs() < 1e-12);
+        assert_eq!(&color[1..], &[0., 0., 1.]);
+    }
+    assert!((value(&e, "fixture-1") - 0.4).abs() < 1e-12);
+    e.apply(Command::MoveFixture {
+        fixture: "fixture-2".into(),
+        position: [0., 4., 0.],
+    })
+    .unwrap();
+    e.tick(0.);
+    let snapshot = e.snapshot();
+    let colors = snapshot.fixtures[0].result.colors.as_ref().unwrap();
+    assert!((colors[1][0] - 0.5).abs() < 1e-12);
+}
+#[test]
+fn mapped_receiver_uses_evaluated_rotation_and_preserves_point_fallback() {
+    let mut p = project(&[
+        ("fixture-1", "name: R\nstack:\n  Tool.Merge:\n    in:\n      - Light.Receiver: {}\n      - Create.Rotation.XYZ: {Z: 0.25}"),
+        ("fixture-2", "name: E\nstack:\n  Light.Emitter: {Range: 10, Falloff: 1}"),
+    ]);
+    p.fixtures[0].position = [0., 2., 0.];
+    p.fixtures[0].pixel_positions = vec![[2., 0., 0.]];
+    p.fixtures[1].position = [0.; 3];
+    let mut e = Engine::new(p.clone()).unwrap();
+    e.tick(0.);
+    assert!((e.snapshot().fixtures[0].result.colors.as_ref().unwrap()[0][0] - 0.6).abs() < 1e-12);
+    p.fixtures[0].pixel_positions.clear();
+    let mut e = Engine::new(p).unwrap();
+    e.tick(0.);
+    assert_eq!(
+        e.snapshot().fixtures[0].result.colors.as_ref().unwrap(),
+        &vec![[0.8, 0.8, 0.8, 1.]]
+    );
+    assert_eq!(value(&e, "fixture-1"), 0.8);
+}
+
+#[test]
+fn mapped_plane_and_spot_receivers_sample_boundaries_per_led() {
+    for kind in [1, 2] {
+        let mut p = project(&[
+            ("fixture-1", "name: R\nstack:\n  Light.Receiver: {}"),
+            ("fixture-2", &format!("name: E\nstack:\n  Light.Emitter: {{Type: {kind}, Direction: [0,0,1], Range: 10, Falloff: 1, Width: 2, Height: 2}}")),
+        ]);
+        p.fixtures[0].position = [0.; 3];
+        p.fixtures[0].pixel_positions = vec![[0., 0., 5.], [0., 0., -5.], [20., 0., 0.]];
+        p.fixtures[1].position = [0.; 3];
+        for (i, fixture) in p.fixtures.iter_mut().enumerate() {
+            fixture.universe = i as u16;
+        }
+        let mut e = Engine::new(p).unwrap();
+        e.tick(0.);
+        assert_eq!(
+            e.snapshot().fixtures[0].result.colors.as_ref().unwrap(),
+            &vec![[0.5, 0.5, 0.5, 1.], [0., 0., 0., 1.], [0., 0., 0., 1.]]
+        );
+    }
+}
+#[test]
 fn point_light_is_three_dimensional_order_independent_and_uses_same_frame_position() {
     let mut p=project(&[("fixture-1","name: Receive\nstack:\n  Light.Receiver: {}"),("fixture-2","name: Emit\nstack:\n  Light.Emitter:\n    Type: 0\n    Range: 10\n    Falloff: 1\n    Color: '#ff0000'\n    in:\n      - Create.Position.XYZ: {X: 0, Y: 0, Z: 0}")]);
     p.fixtures[0].position = [0., 3., 4.];

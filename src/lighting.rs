@@ -25,6 +25,18 @@ pub struct Emitter {
 pub(crate) struct Frame {
     pub emitters: Vec<Emitter>,
     pub positions: BTreeMap<String, [f64; 3]>,
+    pub rotations: BTreeMap<String, [f64; 3]>,
+}
+/// Fixture-local metres to world metres; fixed X/Y/Z axes, angles in turns.
+pub(crate) fn world_point(mut local: [f64; 3], origin: [f64; 3], rotation: [f64; 3]) -> [f64; 3] {
+    for (axis, turn) in rotation.iter().enumerate() {
+        let (a, b) = [(1, 2), (2, 0), (0, 1)][axis];
+        let (s, c) = (turn * std::f64::consts::TAU).sin_cos();
+        let (x, y) = (local[a], local[b]);
+        local[a] = x * c - y * s;
+        local[b] = x * s + y * c;
+    }
+    std::array::from_fn(|i| origin[i] + local[i])
 }
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.iter().zip(b).map(|(a, b)| a * b).sum()
