@@ -1,6 +1,8 @@
 # Saved driver endpoints
 
-In Studio, select a block with an attached numeric or boolean property driver. Its inspector exposes **From (input 0)** and **To (input 1)** with **Save endpoints**. The same controls are available while editing that property's driver tree. Endpoint edits are one revision-checked, undoable engine command. Reversed and equal endpoints are valid.
+In Studio, a driven property shows its source, two endpoints, and its effective value in the property row. Click the source to open its driver stack. In Schémaboy, the same endpoint pair replaces the value strip. Tap a field or use left and right in Edit mode to select an endpoint, then use the encoder to adjust it.
+
+Drag the 0 or 1 handle to scrub an endpoint, or enter an exact number. Enter or pointer release commits one revision-checked change. Escape cancels a draft. Reversed and equal endpoints are valid. The property menu offers **Use default mapping**, which clears the override and leaves the driver connected.
 
 Without saved endpoints, drivers retain their existing mapping. An explicit range clamps the driver's scalar output to0–1 and interpolates `from + (to - from) * input`, then applies the existing destination conversion (integer rounding or boolean `>0.5`). The owner still evaluates before the driver writes the value used on its subsequent update. Editing only the endpoints keeps that prior latch, avoiding a temporary return to the stored literal. Endpoints must be finite and within±1e9. Destination-specific runtime behavior still applies after the property value is supplied.
 
@@ -24,6 +26,8 @@ The existing `drivers` map is unchanged. The command is:
   "range": [0.1, 8.0]
 }
 ```
+
+Use the same target with `type: clear_driver_range` and omit `range` to restore default mapping. Both operations are undoable.
 
 Use the normal command envelope's expected revision. The owner must already have that numeric/boolean driver attached. Invalid or orphan metadata is rejected atomically. Static Seed remains excluded from drivers.
 
@@ -63,3 +67,5 @@ Create.Value.LFO:
   Period: 2
   Clock mode: Continuous
 ```
+
+The next editing phase is to test these controls on selected stack cards, using Schéma Play's inline controls as a reference. Validate focus, scroll and block drag behavior first. Keep the dependency on the same typed widgets and engine commands so project history is consistent across views.

@@ -16,6 +16,31 @@ fn range(e: &mut Engine, values: [f64; 2]) {
     e.apply(serde_json::from_value(json!({"type":"set_driver_range","fixture":"fixture-1","layer":0,"node":1,"key":"Value","range":values})).unwrap()).unwrap();
 }
 #[test]
+fn clearing_mapping_preserves_the_driver_and_is_undoable() {
+    let mut e = scalar(2.);
+    range(&mut e, [5., -5.]);
+    e.tick(0.);
+    let clear =
+        json!({"type":"clear_driver_range","fixture":"fixture-1","layer":0,"node":1,"key":"Value"});
+    e.apply(serde_json::from_value(clear).unwrap()).unwrap();
+    let owner = |e: &Engine| {
+        e.project().content["fixture-1"][0]
+            .as_ref()
+            .unwrap()
+            .root
+            .clone()
+    };
+    assert!(owner(&e).driver_ranges.is_empty());
+    assert!(owner(&e).drivers.contains_key("Value"));
+    // The previous latch is consumed first, then the legacy Value mapping resumes.
+    e.tick(0.);
+    assert_eq!(e.snapshot().fixtures[0].result.value, Some(-5.));
+    e.tick(0.);
+    assert_eq!(e.snapshot().fixtures[0].result.value, Some(1.));
+    e.apply(Command::Undo).unwrap();
+    assert_eq!(owner(&e).driver_ranges["Value"], [5., -5.]);
+}
+#[test]
 fn explicit_endpoints_clamp_input_and_preserve_original_driver_latency() {
     let mut e = scalar(2.);
     range(&mut e, [-10., 10.]);

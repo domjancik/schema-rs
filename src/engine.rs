@@ -125,6 +125,12 @@ pub enum Command {
         key: String,
         range: [f64; 2],
     },
+    ClearDriverRange {
+        fixture: String,
+        layer: usize,
+        node: u64,
+        key: String,
+    },
     SetDriver {
         fixture: String,
         layer: usize,
@@ -1626,6 +1632,18 @@ fn edit(p: &mut Project, c: Command, depth: usize) -> Result<()> {
             }
             owner.driver_ranges.insert(key, range);
         }
+        Command::ClearDriverRange {
+            fixture,
+            layer,
+            node,
+            key,
+        } => {
+            let owner = target(p, &fixture, layer, node)?;
+            if !owner.drivers.contains_key(&key) {
+                return Err("Attach a driver before clearing its endpoints".into());
+            }
+            owner.driver_ranges.remove(&key);
+        }
         Command::SetDriver {
             fixture,
             layer,
@@ -1986,6 +2004,7 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                 incoming,
                 &bank,
                 true,
+                BTreeMap::new(),
             );
         }
         if !c.prefix.contains("@plugin/") {
@@ -2824,6 +2843,15 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
             incoming,
             &bank,
             false,
+            n.drivers
+                .keys()
+                .filter_map(|key| {
+                    props
+                        .get(key)
+                        .filter(|value| value.is_number() || value.is_boolean())
+                        .map(|value| (key.clone(), value.clone()))
+                })
+                .collect(),
         );
     }
     c.nodes.insert(id, state);

@@ -45,30 +45,41 @@
   function restore(id,input){if(focusRequest===id){focusRequest=null;queueMicrotask(()=>{if(input.isConnected)input.focus({preventScroll:true});});}}
   function number(input,options){
     const settings=options.settings||spec(options.behavior,options.key),id=options.id||'number-'+(++serial);
-    const host=el('div','numeric-editor'),baseline=Number(input.value),range=settings.suggested?el('input','numeric-slider'):null;
+    const host=el('div','numeric-editor'),range=settings.suggested?el('input','numeric-slider'):null;
+    let baseline=Number(input.value);
     input.dataset.numericManaged='true';input.step=settings.integer?'1':'any';input.inputMode=settings.integer?'numeric':'decimal';
     if(settings.min!==undefined)input.min=settings.min;if(settings.max!==undefined)input.max=settings.max;
     input.title='Focus to use the wheel or arrow keys · Shift: fine · Alt: coarse · Enter: apply · Escape: cancel';
     host.dataset.editor=id;host.append(input);
     const hint=el('small','numeric-hint');
+    if(settings.unit){const unit=el('span','numeric-unit');unit.textContent=settings.unit;host.append(unit);}
     if(range){range.type='range';range.step=settings.step;range.setAttribute('aria-label',(options.label||options.key)+' slider');range.title='Drag to set the value; release to apply';host.append(range);hint.textContent=`Suggested ${settings.suggested.join('–')}${settings.unit?' '+settings.unit:''}`;host.append(hint);}
     let editing=false,dirty=false,pointer=false,revision,timer,wheel=0,disposed=false;
-    const control={host,get active(){return editing;},flush,cancel,dispose(){disposed=true;cancel();controls.delete(control);}};controls.add(control);
+    let saving=false;
+    const control={host,get active(){return editing||saving;},flush,cancel,dispose(){disposed=true;cancel();controls.delete(control);}};controls.add(control);
     function begin(){if(!editing){editing=true;revision=options.revision();wheel=0;}}
     function sync(){
       const value=Number(input.value);if(range&&input.value.trim()&&Number.isFinite(value)){const b=bounds(settings,value);if(!pointer){range.min=b.min;range.max=b.max;}range.value=value;}
       host.classList.toggle('numeric-draft',dirty);
     }
     function draft(value){begin();input.value=String(value);input.setCustomValidity('');dirty=value!==baseline;sync();}
-    function cancel(){clearTimeout(timer);editing=false;dirty=false;pointer=false;wheel=0;input.value=String(baseline);input.setCustomValidity('');sync();}
+    function cancel(){clearTimeout(timer);editing=false;dirty=false;pointer=false;wheel=0;input.value=String(baseline);input.setCustomValidity('');sync();options.retainDraft?.(false);}
     async function flush(){
-      clearTimeout(timer);if(disposed)return false;if(!editing)return true;
+      clearTimeout(timer);if(disposed||saving)return false;if(!editing)return true;
       const value=Number(input.value),valid=input.value.trim()&&Number.isFinite(value)&&input.checkValidity();
       if(!valid){input.setCustomValidity('Enter a finite number within the allowed limits.');return false;}
       const changed=dirty&&value!==baseline;editing=false;dirty=false;pointer=false;sync();if(!changed)return true;
       const focused=host.contains(document.activeElement);if(focused)focusRequest=id;
-      try{return await options.commit(value,revision);}catch(error){input.setCustomValidity(error.message);return false;}
-      finally{if(focusRequest===id){focusRequest=null;if(input.isConnected&&focused)input.focus({preventScroll:true});}}
+      saving=!!options.retainDraft;
+      let committed;
+      try{
+        committed=await options.commit(value,revision);
+        if(committed===false&&options.retainDraft&&input.isConnected){
+          editing=true;dirty=true;revision=options.revision();sync();options.retainDraft(true);
+        }else if(committed!==false){baseline=value;options.retainDraft?.(false);}
+        return committed;
+      }catch(error){input.setCustomValidity(error.message);return false;}
+      finally{saving=false;if(committed!==false&&committed!==undefined)options.settled?.();if(focusRequest===id){focusRequest=null;if(input.isConnected&&focused)input.focus({preventScroll:true});}}
     }
     const schedule=()=>{clearTimeout(timer);timer=setTimeout(flush,300);};
     input.oninput=()=>{begin();dirty=true;input.setCustomValidity('');sync();};
@@ -85,6 +96,25 @@
       e.preventDefault();e.stopPropagation();begin();wheel-=wheelPixels(e);const steps=Math.trunc(wheel/100);if(steps){wheel-=steps*100;draft(nudge(value,Math.max(-20,Math.min(20,steps)),settings,e));}schedule();
     }
     input.addEventListener('wheel',onWheel,{passive:false});
+    if(options.scrub){
+      const handle=el('span','numeric-scrub');
+      handle.textContent=options.scrubLabel||'↔';
+      handle.title='Drag to adjust';
+      handle.setAttribute('aria-hidden','true');
+      host.prepend(handle);
+      let start=null;
+      handle.onpointerdown=e=>{
+        if(e.button!==0||saving||!Number.isFinite(input.valueAsNumber))return;
+        e.preventDefault();begin();pointer=true;
+        start={x:e.clientX,value:input.valueAsNumber};
+        handle.setPointerCapture(e.pointerId);
+      };
+      handle.onpointermove=e=>{
+        if(start)draft(nudge(start.value,Math.trunc((e.clientX-start.x)/5),settings,e));
+      };
+      handle.onpointerup=()=>{if(start){start=null;pointer=false;flush();}};
+      handle.onpointercancel=handle.onlostpointercapture=()=>{if(start){start=null;cancel();}};
+    }
     if(range){
       range.onpointerdown=()=>{begin();pointer=true;};range.oninput=()=>draft(Number(range.value));
       range.onpointerup=()=>{pointer=false;flush();};range.onpointercancel=cancel;
@@ -94,6 +124,47 @@
       range.addEventListener('wheel',onWheel,{passive:false});
     }
     sync();restore(id,input);return host;
+  }
+  function driverRange(options){
+    const {key, id, revision}=options;
+    const host=el('div','driver-range-inline');
+    host.setAttribute('role','group');
+    host.setAttribute('aria-label',key+' driver range');
+    const fields=el('div','driver-range-fields');
+    const message=el('small','driver-range-status');
+    message.setAttribute('role','status');
+    const suggested=options.settings?.suggested??[0,1];
+    if(!options.range){
+      const customize=el('button','driver-default');
+      customize.type='button';customize.textContent='Default mapping · Set range';
+      customize.title='Set explicit endpoints from '+suggested[0]+' to '+suggested[1];
+      customize.setAttribute('aria-label','Set '+key+' driver range');
+      customize.onclick=async()=>{
+        customize.disabled=true;
+        if(!await options.commit([...suggested],revision()))customize.disabled=false;
+      };
+      host.append(customize);
+      return host;
+    }
+    const settings={step:options.settings?.step,min:-1e9,max:1e9,unit:options.settings?.unit};
+    options.range.forEach((value,index)=>{
+      const label=index?'to':'from',input=el('input');
+      input.type='number';input.value=value;
+      input.setAttribute('aria-label',key+' driver '+label);
+      if(index){const arrow=el('span','driver-range-arrow');arrow.textContent='→';arrow.setAttribute('aria-hidden','true');fields.append(arrow);}
+      fields.append(number(input,{id:id+'/'+label,key,settings,revision,scrub:true,scrubLabel:String(index),
+        settled:options.settled,
+        retainDraft:failed=>{message.textContent=failed?'Edit not saved. Enter retries; Esc cancels.':'';},
+        commit:(next,expected)=>{
+          const range=options.readRange?.();
+          if(!range)return false;
+          const pair=[...range];pair[index]=next;
+          return options.commit(pair,expected);
+        },
+      }));
+    });
+    host.append(fields,message);
+    return host;
   }
   function enumChoices(options){
     const host=el('div','enum-choices'),index=options.labels.includes(options.value)?options.labels.indexOf(options.value):Number(options.value);
@@ -137,7 +208,7 @@
     },{passive:false});
     root.addEventListener('blur',()=>{for(const c of controls)c.cancel();for(const state of fallback.values())clearTimeout(state.timer);fallback.clear();});
   }
-  const api={spec,nudge,bounds,inlineEnum,number,enumChoices,cancel,active:()=>[...controls].some(c=>c.active)};
+  const api={spec,nudge,bounds,inlineEnum,number,driverRange,enumChoices,cancel,active:()=>[...controls].some(c=>c.active)};
   root.SchemaPropertyEditors=api;if(typeof module!=='undefined')module.exports=api;
   if(typeof document!=='undefined')install();
 })(globalThis);

@@ -116,6 +116,8 @@ pub struct Block {
     pub incoming: Attributes,
     pub outgoing: Attributes,
     pub bypassed: bool,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub driven_properties: BTreeMap<String, Value>,
 }
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Frame {
@@ -156,6 +158,7 @@ impl Capture {
         incoming: Attributes,
         outgoing: &Bank,
         bypassed: bool,
+        driven_properties: BTreeMap<String, Value>,
     ) {
         self.blocks.push(Block {
             target,
@@ -164,6 +167,7 @@ impl Capture {
             incoming,
             outgoing: Attributes::capture(outgoing),
             bypassed,
+            driven_properties,
         });
     }
 }

@@ -746,3 +746,9 @@ Four native regressions cover a 24-step independent prototype reference with irr
 - Combine.Merge keeps the ordered channel merge behavior of Tool.Merge. Old ScenicScript and serialized nodes load as Combine.Merge, and export uses the canonical name.
 - Tool.Deprecated.Index.Counter and Tool.Deprecated.Pick.Index are absent from the public catalog and block picker. Existing stacks keep their original keys, defaults and runtime behavior on import and re-export. The counter, index-based selection and checkpoint continuation were verified together. No other Tool.Deprecated registrations were found in the mainline catalog.
 - Chrome Studio verified the Combine category, exact search, insertion, icon and undo in a capture-only preview. Existing live services were not updated.
+
+## Compact property controls
+
+Studio puts driver sources and endpoints on the owning property row and repeats the range next to the driver breadcrumb. Schémaboy exposes the same range on the property strip, with endpoint selection on the D-pad and adjustment on the encoder. Restoring the default mapping is an undoable command that keeps the driver connected. Effective property values use visible block inspection samples.
+
+Studio places common typed fields above help and diagnostics. A shared scrub control is available for numbers and XYZ components. Selected stack-card editing is a separate next phase, with Schéma Play as the reference. Verified in capture-only desktop Chrome and a touch-enabled 390px viewport, with an additional 320px range layout check. No live activation.

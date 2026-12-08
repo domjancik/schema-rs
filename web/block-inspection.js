@@ -296,7 +296,8 @@
         .filter(visible)
         .slice(0, 96),
       targets = new Map();
-    for (const e of [...sections, ...nodes]) {
+    const driven = [...document.querySelectorAll(".driver-live-value")].filter(visible);
+    for (const e of [...driven, ...sections, ...nodes]) {
       const t = target(e);
       if (t.fixture && t.node) targets.set(key(t), t);
     }
@@ -340,6 +341,12 @@
     for (const n of nodes) block(n, cache.get(key(target(n))));
     for (const section of sections)
       inspector(section, cache.get(key(target(section))));
+    for (const field of document.querySelectorAll(".driver-live-value")) {
+      if (!visible(field)) continue;
+      const value = cache.get(key(target(field)))?.driven_properties?.[field.dataset.property];
+      const label = value === undefined ? "—" : typeof value === "number" ? number(value) : value ? "On" : "Off";
+      if (field.textContent !== label) field.textContent = label;
+    }
     if (mobile) {
       mobile.disabled = !adapter.selection()?.node;
       const sample = cache.get(key(adapter.selection()));
@@ -401,6 +408,16 @@
     configure,
     scalar,
     mount,
+    drivenValue(t, property) {
+      const field = element("output", "—", "driver-live-value");
+      field.dataset.inspectFixture = t.fixture;
+      field.dataset.inspectLayer = t.layer;
+      field.dataset.inspectNode = t.node;
+      field.dataset.property = property;
+      field.setAttribute("aria-label", property + " driven value");
+      field.title = "Effective property value";
+      return field;
+    },
     tick,
     paint,
     format,

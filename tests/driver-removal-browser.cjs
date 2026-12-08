@@ -32,9 +32,17 @@ const stack = { name: "Driver removal", root: {
     return page;
   }
   async function undo(page) {
+    const revision = (await state()).snapshot.revision;
     await page.locator("#undo").click();
-    await page.waitForFunction(async expected => JSON.stringify((await fetch("/api/state").then(r => r.json())).project) === JSON.stringify(expected), before);
-    assert.deepEqual((await state()).project, before);
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const next = await state();
+      if (next.snapshot.revision > revision) {
+        assert.deepEqual(next.project, before);
+        return;
+      }
+      await page.waitForTimeout(25);
+    }
+    assert.fail("Undo did not publish a new revision");
   }
   async function removed(page) {
     await page.waitForFunction(async () => !(await fetch("/api/state").then(r => r.json())).project.content["fixture-1"][0].root.drivers.Minimum);
@@ -45,6 +53,7 @@ const stack = { name: "Driver removal", root: {
   try {
     let page = await open("/?view=studio");
     await page.locator('#world [data-node="1"]').click();
+    await page.getByLabel("Minimum driver actions", { exact: true }).click();
     await page.getByRole("button", { name: "Remove Minimum driver", exact: true }).click();
     await removed(page); await undo(page);
     await page.locator('#inspector [title="Edit driver"]').click();
@@ -55,6 +64,7 @@ const stack = { name: "Driver removal", root: {
     const panel = page.locator('.workspace-panel[data-view=scene]').first();
     await panel.getByLabel("Stacks in scene", { exact: true }).selectOption("selected");
     await panel.locator('[data-scene-stack-fixture="fixture-1"] [data-node="1"] strong').click();
+    await page.getByLabel("Minimum driver actions", { exact: true }).click();
     await page.getByRole("button", { name: "Remove Minimum driver", exact: true }).click();
     await removed(page); await undo(page);
     await page.context().close();
