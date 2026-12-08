@@ -110,6 +110,10 @@ export async function open(adapter = {}) {
   if (matchMedia("(max-width:700px), (pointer:coarse)").matches)
     dialog.querySelector("#preview-quality").value = "low";
   const params = new URLSearchParams(location.search);
+  const sourceSelect = dialog.querySelector("#preview-source");
+  if (document.documentElement.dataset.engine === "browser") {
+    sourceSelect.querySelector('option[value="carpushit"]')?.remove();
+  }
   for (const key of ["backend", "quality", "source"]) {
     const input = dialog.querySelector("#preview-" + key),
       value = params.get(key === "source" ? "scene" : key);
@@ -149,7 +153,7 @@ export async function open(adapter = {}) {
   try {
     const saved = JSON.parse(localStorage.getItem(cameraKey));
     validateCamera(saved.pose);
-    if (["live", "carpushit"].includes(saved.source)) {
+    if ([...sourceSelect.options].some((option) => option.value === saved.source)) {
       storedCamera = saved;
       if (!params.get("scene")) $("preview-source").value = saved.source;
     }

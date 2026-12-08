@@ -23,6 +23,8 @@ def export_browser(destination, wasm, notices=None, source_root=ROOT):
     for source in (source_root/'web').rglob('*'):
         relative=source.relative_to(source_root/'web')
         if any(part.startswith('.') for part in relative.parts) or source.is_symlink() or 'wasm' in relative.parts:continue
+        if relative.parts[0]=='scene-assets' and relative.name.startswith('carpushit'):
+            continue  # This preview bundle is licensed for private installations.
         if source.is_file() and source.suffix in PUBLIC_EXTENSIONS:
             target=destination/relative;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(source,target);files.add(relative.as_posix())
     commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
