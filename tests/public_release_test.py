@@ -24,6 +24,17 @@ class PublicRelease(unittest.TestCase):
    html=(root/'site/index.html').read_text(encoding='utf8')
    self.assertIn('/connect?view=studio',html);self.assertNotIn('href="/?view=studio"',html)
    self.assertFalse((root/'site/downloads/Schema-s-macos-universal.zip').exists());self.assertFalse((root/'site/downloads/private.json').exists());self.assertFalse((root/'site/app.js').exists());self.assertFalse((root/'site/schema-project').exists())
+ def test_studio_only_upload_cannot_replace_the_landing(self):
+  import subprocess
+  with tempfile.TemporaryDirectory() as temp:
+   root=pathlib.Path(temp); downloads=root/'downloads'; downloads.mkdir()
+   site=root/'site'; release.export_site(site,downloads)
+   command=json.loads((site/'vercel.json').read_bytes())['buildCommand']
+   self.assertEqual(command,'node verify-landing.mjs')
+   check=subprocess.run(command.split(),cwd=site,capture_output=True,text=True)
+   self.assertNotEqual(check.returncode,0)
+   for name in ('showcase.css','scene-worker.js','index.html'):
+    self.assertIn(name,check.stderr)
  def test_mac_public_import_requires_notarized_matching_commit_and_hash(self):
   import zipfile,hashlib,plistlib
   with tempfile.TemporaryDirectory() as t:

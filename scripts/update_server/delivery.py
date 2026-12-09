@@ -151,6 +151,7 @@ class Delivery:
    if self.store.latest()['release_id']!=release['release_id']:raise Pending('A newer ready build supersedes this publication')
    self.status('public',{**info,'status':'publishing','detail':'Deploying verified app and four platform downloads'})
    node=pathlib.Path(self.command(['node','-p','process.execPath']).strip());runner=vercel_runner(node,config)
+   self.command([node,source/'scripts/publication/verify-landing.mjs',site],cwd=source)
    auth_config=['--global-config',config['vercel_config']]if config.get('vercel_config')else[]
    self.command([*runner,'deploy','--cwd',site,'--scope',config['scope'],'--prod','--yes',*auth_config],cwd=source,timeout=600,extra_env=publication_credentials())
    url=config['url'].rstrip('/')

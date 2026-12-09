@@ -87,7 +87,7 @@ def install_browser(destination, browser):
     browser=pathlib.Path(browser).resolve();destination=pathlib.Path(destination)
     manifest=json.loads((browser/'browser-build.json').read_text(encoding='utf8'))
     if manifest.get('version') != 1: raise ValueError('Unknown browser artifact version')
-    preserved={'index.html','welcome.html','landing.js','landing.css','vercel.json'}
+    preserved={'index.html','welcome.html','landing.js','landing.css','vercel.json','landing-files.json','verify-landing.mjs'}
     verified=[]
     for name,expected in manifest['files'].items():
         relative=pathlib.PurePosixPath(name)
@@ -206,7 +206,8 @@ def export_site(destination, downloads, browser=None, wled_plugin=None):
     for path in downloads.iterdir():
         if path.name in ['Schema-s-macos-universal.zip','Schema-s-macos-universal-unsigned.zip'] and (mac.get('filename') != path.name or not (mac.get('notarized') is True or mac.get('distribution')=='unsigned-preview' and mac.get('signing')=='ad-hoc' and mac.get('notarized') is False) or mac.get('sha256') != digest(path)): continue
         if path.is_file() and (path.name in {'latest.json','SHA256SUMS.txt','install.sh','Schema-s-Windows-x64.zip','Schema-s-linux-x64.tar.gz','Schema-s-linux-arm64.tar.gz','Schema-s-macos-universal.zip','Schema-s-macos-universal-unsigned.zip'}): shutil.copyfile(path,target/path.name)
-    shutil.copyfile(ROOT/'scripts/publication/vercel.json',destination/'vercel.json')
+    for name in ('vercel.json', 'landing-files.json', 'verify-landing.mjs'):
+        shutil.copyfile(ROOT/'scripts/publication'/name, destination/name)
     shutil.copyfile(ROOT/'docs/linux.md',destination/'linux.txt')
     shutil.copyfile(ROOT/'docs/macos.md',destination/'macos.txt')
     if wled_plugin and not browser:

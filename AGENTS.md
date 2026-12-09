@@ -8,7 +8,7 @@ Validate with cargo fmt --check, cargo test, cargo clippy --all-targets -- -D wa
 
 ## Public app releases
 
-Publish every verified Schéma browser app update to the existing production Vercel project as part of the change. Build a committed source snapshot, test the staged browser engine, and verify the production alias serves that revision. Keep the current native downloads and separately licensed extensions available on browser-only releases. See docs/publishing.md and docs/update-server.md for the existing release workflow.
+Publish every verified Schéma browser app update to the existing production Vercel project as part of the change. Build a committed source snapshot, test the staged browser engine, and verify the production alias serves that revision. Keep the full approved homepage, scene assets and manual. Run the release's landing integrity check locally and keep it enabled as the Vercel build command. Keep the current native downloads and separately licensed extensions available on browser-only releases. See docs/publishing.md and docs/update-server.md for the existing release workflow.
 
 ## Scene lab coordination
 
