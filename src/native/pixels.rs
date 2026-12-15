@@ -162,15 +162,11 @@ pub(crate) fn evaluate(
             let count = n("Count", 3.)
                 .round()
                 .clamp(1., crate::model::MAX_PIXELS as f64) as usize;
-            let radius = n("Radius", 1.) / 2.;
+            let radius = n("Radius", 1.);
             let positions = (0..count)
                 .map(|i| {
                     let a = i as f64 / count as f64 * std::f64::consts::TAU;
-                    [
-                        f.position[0] + radius * a.cos(),
-                        0.,
-                        f.position[2] + radius * a.sin(),
-                    ]
+                    [radius * a.cos(), 0., radius * a.sin()]
                 })
                 .collect();
             bank.actions.insert(

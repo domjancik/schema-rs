@@ -101,18 +101,36 @@ async fn group_assignment_precedes_fixture_override_and_transition_adopts_withou
 fn pixel_setup_is_saved_layout_and_does_not_add_undo_entries() {
     let mut p = Project::demo();
     p.fixtures.truncate(1);
+    p.fixtures[0].position = [3., 4., -5.];
+    p.fixtures[0].rotation = [0.25, 0., 0.];
     p.content.retain(|id, _| id == "fixture-1");
     p.content.get_mut("fixture-1").unwrap()[0] = Some(
-        scenic::parse("name: Circle\nstack:\n  Setup.Pixels.Circle: {Count: 3, Radius: 2}")
+        scenic::parse("name: Circle\nstack:\n  Setup.Pixels.Circle: {Count: 4, Radius: 2}")
             .unwrap(),
     );
     let runtime = Runtime::start(p).unwrap();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
     loop {
         let frame = runtime.controller.current();
-        if frame.project.fixtures[0].pixel_positions.len() == 3 {
+        let fixture = &frame.project.fixtures[0];
+        if fixture.pixel_positions.len() == 4 {
             assert!(!frame.snapshot.can_undo);
-            assert_eq!(frame.project.fixtures[0].pixel_positions[0][0], -2.);
+            assert_eq!(fixture.position, [3., 4., -5.]);
+            assert_eq!(fixture.rotation, [0.25, 0., 0.]);
+            for (actual, expected) in fixture.pixel_positions.iter().zip([
+                [2., 0., 0.],
+                [0., 0., 2.],
+                [-2., 0., 0.],
+                [0., 0., -2.],
+            ]) {
+                assert!(
+                    actual
+                        .iter()
+                        .zip(expected)
+                        .all(|(a, b)| (a - b).abs() < 1e-12),
+                    "expected local point {expected:?}, got {actual:?}"
+                );
+            }
             break;
         }
         assert!(std::time::Instant::now() < deadline);

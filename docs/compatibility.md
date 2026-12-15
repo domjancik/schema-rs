@@ -80,3 +80,5 @@ Mapped fixtures are no longer restricted to 512 pixels. A single ordered RGB fix
 Schéma writes the canonical creator keys `Create.Color`, `Create.Value`, `Create.Position` and `Create.Color.Grayscale`. Importing legacy ScenicScript or serialized nodes normalizes the previous names, including children and property drivers. Re-export writes the current keys.
 
 Combine.Merge replaces the Tool.Merge key on import and export, with the same ordered channel overwrite behavior. The two retired Index tools retain their original behavior and keys in imported stacks and sessions, including counter state. They are not listed for new authoring.
+
+`Setup.Pixels.Circle` uses Radius in metres and generates fixture-local X/Z offsets. The fixture transform places and rotates the circle in the scene. Re-evaluating an existing Circle block regenerates its map with these corrected semantics. Saved pixel maps without an active Circle block retain their authored coordinates.

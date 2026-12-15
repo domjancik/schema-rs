@@ -752,3 +752,7 @@ Four native regressions cover a 24-step independent prototype reference with irr
 Studio puts driver sources and endpoints on the owning property row and repeats the range next to the driver breadcrumb. Schémaboy exposes the same range on the property strip, with endpoint selection on the D-pad and adjustment on the encoder. Restoring the default mapping is an undoable command that keeps the driver connected. Effective property values use visible block inspection samples.
 
 Studio places common typed fields above help and diagnostics. A shared scrub control is available for numbers and XYZ components. Selected stack-card editing is a separate next phase, with Schéma Play as the reference. Verified in capture-only desktop Chrome and a touch-enabled 390px viewport, with an additional 320px range layout check. No live activation.
+
+## Fixture-local pixel circles
+
+Setup.Pixels.Circle now generates local X/Z offsets using the full Radius in metres. A regression test uses a fixture at [3, 4, -5] with a quarter turn around X and checks all four local points. Existing active Circle blocks regenerate their pixel maps on evaluation.
