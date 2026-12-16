@@ -43,6 +43,13 @@ async function checkHero() {
   const workerPolicy = policies("/scene-worker.js");
   if (workerPolicy.length !== 1 || !workerPolicy[0].includes("'wasm-unsafe-eval'"))
     throw Error("Expected one WASM-enabled CSP for /scene-worker.js");
+  // Studio owns these two hashes and may update them on every release.
+  const studio = JSON.parse(read("browser-build.json")).files;
+  const runtime = new Set(["wasm/schema_web.js", "wasm/schema_web_bg.wasm"]);
+  for (const name of runtime) {
+    if (createHash("sha256").update(read(name)).digest("hex") !== studio[name])
+      throw Error("Studio runtime checksum differs: " + name);
+  }
   const server = createServer((req, res) => {
     const path = new URL(req.url, "http://localhost").pathname;
     const csp = policies(path);
@@ -52,7 +59,7 @@ async function checkHero() {
       return res.end("<!doctype html><title>Hero worker check</title>");
     }
     const name = path.slice(1);
-    if (!Object.hasOwn(files, name)) { res.writeHead(404); return res.end(); }
+    if (!Object.hasOwn(files, name) && !runtime.has(name)) { res.writeHead(404); return res.end(); }
     const types = {js:"text/javascript", mjs:"text/javascript", wasm:"application/wasm", json:"application/json"};
     res.setHeader("Content-Type", types[name.split(".").pop()] || "application/octet-stream");
     res.end(read(name));
@@ -83,30 +90,37 @@ async function checkHero() {
     const workerURL = read("scene.js").toString().match(/new Worker\(new URL\(['"]([^'"]*scene-worker\.js[^'"]*)['"]/);
     if (!workerURL) throw Error("Cannot locate the hero worker in scene.js");
     await page.evaluate(async url => {
-      for (const [scene,preset,length] of [["temple","warm",27],["uroboros","glass",1638]]) {
+      const shows = [
+        ["temple",27,["warm","moving-source"]],
+        ["car",512,["bulbs","headlights","spots","uv","blinkers"]],
+        ["rings",19440,["mint","fire","flash","drift"]],
+        ["ball",3360,["dual-distance","xbox"]],
+        ["uroboros",1638,["glass","osc"]]
+      ];
+      for (const [scene,length,presets] of shows) for (const preset of presets) {
         const worker = new Worker(url,{type:"module"});
         try {
           await new Promise((ok,fail) => {
-            const timeout = setTimeout(()=>fail(Error(scene+" worker timed out")),30000);
+            const timeout = setTimeout(()=>fail(Error(scene+"/"+preset+" worker timed out")),30000);
             let first, frame=0;
-            worker.onerror=e=>fail(Error(scene+": "+e.message));
+            worker.onerror=e=>fail(Error(scene+"/"+preset+": "+e.message));
             worker.onmessage=({data})=>{
               const rgb=data.colors;
               if(data.error || !(rgb instanceof Uint8Array) || rgb.length!==length)
-                return fail(Error(scene+": "+(data.error || "unexpected fixture output")));
-              if(first && rgb.some((v,i)=>v>0 && v!==first[i])){
+                return fail(Error(scene+"/"+preset+": "+(data.error || "unexpected fixture output")));
+              if(first && Object.keys(data.activity ?? {}).length && rgb.some((v,i)=>v>0 && v!==first[i])){
                 clearTimeout(timeout); ok(); return;
               }
               first ??= rgb;
-              if(++frame>24)return fail(Error(scene+": no changing light output"));
-              worker.postMessage({generation:1,dt:.1,time:frame*.1});
+              if(++frame>60)return fail(Error(scene+"/"+preset+": no changing light output"));
+              worker.postMessage({generation:1,dt:.1,time:frame*.1,trigger:frame/60});
             };
             worker.postMessage({generation:1,scene,preset,dt:.05,time:0});
           });
         } finally { worker.terminate(); }
       }
     },workerURL[1]);
-    console.log("Hero engines passed in Chromium: changing Temple and Uroboros RGB output.");
+    console.log("Shared Studio engine passed in Chromium: changing fixture output and block activity for all 15 hero presets.");
   } finally {
     await browser?.close();
     server.close();
