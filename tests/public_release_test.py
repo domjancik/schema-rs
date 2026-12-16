@@ -35,6 +35,18 @@ class PublicRelease(unittest.TestCase):
    self.assertNotEqual(check.returncode,0)
    for name in ('showcase.css','scene-worker.js','index.html'):
     self.assertIn(name,check.stderr)
+ def test_hero_rejects_overlapping_worker_policy_before_publication(self):
+  import subprocess,shutil
+  with tempfile.TemporaryDirectory() as temp:
+   site=pathlib.Path(temp)
+   shutil.copyfile(ROOT/'scripts/publication/verify-landing.mjs',site/'verify-landing.mjs')
+   (site/'landing-files.json').write_text('{}')
+   config=json.loads((ROOT/'scripts/publication/vercel.json').read_bytes())
+   config['headers'].append({'source':'/(.*)','headers':[{'key':'Content-Security-Policy','value':"script-src 'self'"}]})
+   (site/'vercel.json').write_text(json.dumps(config))
+   check=subprocess.run(['node','verify-landing.mjs'],cwd=site,capture_output=True,text=True)
+   self.assertNotEqual(check.returncode,0)
+   self.assertIn('WASM-enabled CSP for /scene-worker.js',check.stderr)
  def test_mac_public_import_requires_notarized_matching_commit_and_hash(self):
   import zipfile,hashlib,plistlib
   with tempfile.TemporaryDirectory() as t:

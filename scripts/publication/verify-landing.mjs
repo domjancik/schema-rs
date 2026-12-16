@@ -6,6 +6,9 @@ const site = resolve(process.argv[2] ?? ".");
 const read = (name) => readFileSync(resolve(site, name));
 const files = JSON.parse(readFileSync(new URL("./landing-files.json", import.meta.url)));
 const failures = [];
+if (!read("verify-landing.mjs").equals(readFileSync(new URL(import.meta.url)))) {
+  failures.push("Staged verifier differs from release tooling");
+}
 
 if (JSON.parse(read("vercel.json")).buildCommand !== "node verify-landing.mjs") {
   failures.push("vercel.json must run node verify-landing.mjs");
@@ -25,3 +28,90 @@ if (failures.length) {
 } else {
   console.log("Verified " + Object.keys(files).length + " public landing and manual files.");
 }
+import { createServer } from "node:http";
+import { mkdtempSync, rmSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { createRequire } from "node:module";
+import { execFileSync } from "node:child_process";
+
+// Serve only the pinned landing files. Apply the staged document and worker
+// policies, including overlapping rules, so a second restrictive CSP fails.
+async function checkHero() {
+  const { headers } = JSON.parse(read("vercel.json"));
+  const policies = path => headers.filter(rule => new RegExp("^(?:" + rule.source + ")$").test(path))
+    .flatMap(rule => rule.headers.filter(h => h.key.toLowerCase() === "content-security-policy").map(h => h.value));
+  const workerPolicy = policies("/scene-worker.js");
+  if (workerPolicy.length !== 1 || !workerPolicy[0].includes("'wasm-unsafe-eval'"))
+    throw Error("Expected one WASM-enabled CSP for /scene-worker.js");
+  const server = createServer((req, res) => {
+    const path = new URL(req.url, "http://localhost").pathname;
+    const csp = policies(path);
+    if (csp.length) res.setHeader("Content-Security-Policy", csp);
+    if (path === "/") {
+      res.setHeader("Content-Type", "text/html");
+      return res.end("<!doctype html><title>Hero worker check</title>");
+    }
+    const name = path.slice(1);
+    if (!Object.hasOwn(files, name)) { res.writeHead(404); return res.end(); }
+    const types = {js:"text/javascript", mjs:"text/javascript", wasm:"application/wasm", json:"application/json"};
+    res.setHeader("Content-Type", types[name.split(".").pop()] || "application/octet-stream");
+    res.end(read(name));
+  });
+  const scratch = mkdtempSync(resolve(tmpdir(), "schema-hero-"));
+  let browser;
+  try {
+    const local = [process.env.CHROME_PATH, "C:/Program Files/Google/Chrome/Application/chrome.exe",
+      "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/chromium", "/usr/bin/google-chrome"].find(p => p && existsSync(p));
+    const require = createRequire(resolve(scratch, "probe.cjs"));
+    const dependencies = [];
+    if (!process.env.PUPPETEER_CORE) dependencies.push("puppeteer-core@24.16.0");
+    if (!local) dependencies.push("@sparticuz/chromium@138.0.2");
+    if (dependencies.length) {
+      // Keep browser tooling out of the static output and disable install scripts.
+      execFileSync(process.platform === "win32" ? "npm.cmd" : "npm",
+        ["install","--ignore-scripts","--no-audit","--no-fund","--no-save",...dependencies],
+        {cwd:scratch,timeout:120000,shell:process.platform === "win32",stdio:"inherit"});
+    }
+    const puppeteer = require(process.env.PUPPETEER_CORE || "puppeteer-core");
+    const pkg = local ? null : require("@sparticuz/chromium");
+    const chromium = pkg?.default ?? pkg;
+    browser = await puppeteer.launch({executablePath:local || await chromium.executablePath(),
+      args:chromium?.args || [], headless:true});
+    await new Promise((ok,fail) => server.once("error",fail).listen(0,"127.0.0.1",ok));
+    const page = await browser.newPage();
+    await page.goto("http://127.0.0.1:" + server.address().port);
+    const workerURL = read("scene.js").toString().match(/new Worker\(new URL\(['"]([^'"]*scene-worker\.js[^'"]*)['"]/);
+    if (!workerURL) throw Error("Cannot locate the hero worker in scene.js");
+    await page.evaluate(async url => {
+      for (const [scene,preset,length] of [["temple","warm",27],["uroboros","glass",1638]]) {
+        const worker = new Worker(url,{type:"module"});
+        try {
+          await new Promise((ok,fail) => {
+            const timeout = setTimeout(()=>fail(Error(scene+" worker timed out")),30000);
+            let first, frame=0;
+            worker.onerror=e=>fail(Error(scene+": "+e.message));
+            worker.onmessage=({data})=>{
+              const rgb=data.colors;
+              if(data.error || !(rgb instanceof Uint8Array) || rgb.length!==length)
+                return fail(Error(scene+": "+(data.error || "unexpected fixture output")));
+              if(first && rgb.some((v,i)=>v>0 && v!==first[i])){
+                clearTimeout(timeout); ok(); return;
+              }
+              first ??= rgb;
+              if(++frame>24)return fail(Error(scene+": no changing light output"));
+              worker.postMessage({generation:1,dt:.1,time:frame*.1});
+            };
+            worker.postMessage({generation:1,scene,preset,dt:.05,time:0});
+          });
+        } finally { worker.terminate(); }
+      }
+    },workerURL[1]);
+    console.log("Hero engines passed in Chromium: changing Temple and Uroboros RGB output.");
+  } finally {
+    await browser?.close();
+    server.close();
+    rmSync(scratch,{recursive:true,force:true});
+  }
+}
+
+if (!failures.length) await checkHero();
