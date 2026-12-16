@@ -60,7 +60,7 @@ async function checkHero() {
     }
     const name = path.slice(1);
     if (!Object.hasOwn(files, name) && !runtime.has(name)) { res.writeHead(404); return res.end(); }
-    const types = {js:"text/javascript", mjs:"text/javascript", wasm:"application/wasm", json:"application/json"};
+    const types = {js:"text/javascript", mjs:"text/javascript", wasm:"application/wasm", json:"application/json", png:"image/png", glb:"model/gltf-binary"};
     res.setHeader("Content-Type", types[name.split(".").pop()] || "application/octet-stream");
     res.end(read(name));
   });
@@ -87,6 +87,22 @@ async function checkHero() {
     await new Promise((ok,fail) => server.once("error",fail).listen(0,"127.0.0.1",ok));
     const page = await browser.newPage();
     await page.goto("http://127.0.0.1:" + server.address().port);
+    // A missing panel texture or blocked fetch
+    // silently produces opaque walls even while all nine lamps are running.
+    await page.evaluate(async () => {
+      const {THREE} = await import("/assets/vendor/scene-three.mjs");
+      const {loadTempleRig} = await import("/temple-rig.js");
+      const scene = new THREE.Scene();
+      const {lights} = await loadTempleRig(scene);
+      const maps = new Set();
+      scene.traverse(node => {
+        const map = node.material?.map;
+        if (map?.image?.width && map.image.height && node.material.alphaTest > 0) maps.add(map);
+      });
+      if (maps.size !== 3 || Object.keys(lights).length !== 9)
+        throw Error("Temple requires three decoded panel textures and nine lights. Check the document CSP.");
+    });
+    console.log("Temple rig passed: three panel textures and nine lights.");
     const workerURL = read("scene.js").toString().match(/new Worker\(new URL\(['"]([^'"]*scene-worker\.js[^'"]*)['"]/);
     if (!workerURL) throw Error("Cannot locate the hero worker in scene.js");
     await page.evaluate(async url => {
