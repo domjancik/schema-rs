@@ -58,9 +58,10 @@ async function checkHero() {
       res.setHeader("Content-Type", "text/html");
       return res.end("<!doctype html><title>Hero worker check</title>");
     }
-    const name = path.slice(1);
+    const name = path === "/docs/reference/blocks" ? "docs/reference/blocks.html"
+      : path === "/example-editor/" ? "example-editor/index.html" : path.slice(1);
     if (!Object.hasOwn(files, name) && !runtime.has(name)) { res.writeHead(404); return res.end(); }
-    const types = {js:"text/javascript", mjs:"text/javascript", wasm:"application/wasm", json:"application/json", png:"image/png", glb:"model/gltf-binary"};
+    const types = {html:"text/html",css:"text/css",svg:"image/svg+xml",js:"text/javascript", mjs:"text/javascript", wasm:"application/wasm", json:"application/json", png:"image/png", glb:"model/gltf-binary"};
     res.setHeader("Content-Type", types[name.split(".").pop()] || "application/octet-stream");
     res.end(read(name));
   });
@@ -137,6 +138,22 @@ async function checkHero() {
       }
     },workerURL[1]);
     console.log("Shared Studio engine passed in Chromium: changing fixture output and block activity for all 15 hero presets.");
+    // Exercise the manual's independent WASM worker and same-origin editor.
+    await page.goto("http://127.0.0.1:" + server.address().port + "/docs/reference/blocks#Modify.Color.Dim");
+    try {
+      await page.waitForFunction(() => {
+        const points = document.querySelector(".example-display polyline")?.getAttribute("points");
+        const editor = document.querySelector("iframe")?.contentDocument;
+        return points?.trim().split(/\s+/).length >= 3 &&
+          editor?.querySelector("#world")?.textContent.includes("Dim");
+      }, {timeout:20000});
+    } catch (error) {
+      const status = await page.evaluate(() => [document.querySelector("#count")?.textContent,
+        document.querySelector(".example-display code")?.textContent,
+        document.querySelector("iframe")?.contentDocument?.querySelector("#world")?.textContent?.slice(0,100)]);
+      throw Error("Block catalog, Dim output or embedded editor failed: "+JSON.stringify(status), {cause:error});
+    }
+    console.log("Manual passed: block catalog, Dim editor and live fixture output.");
   } finally {
     await browser?.close();
     server.close();
