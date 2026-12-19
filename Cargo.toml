@@ -1,0 +1,43 @@
+[package]
+name = "schema-rs"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+license = "MIT"
+description = "Headless Schéma engine and authoring contracts"
+
+[workspace]
+members = ["crates/schema-web"]
+default-members = ["."]
+
+[features]
+default = ["native"]
+native = ["dep:axum", "dep:tokio", "dep:crossterm", "dep:reqwest"]
+browser = ["rhai/wasm-bindgen", "dep:web-time"]
+
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-time = { version = "1", optional = true }
+
+[dependencies]
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", features = ["unbounded_depth", "float_roundtrip"] }
+serde_yaml = "0.9"
+axum = { version = "0.8", optional = true }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "macros", "signal"], optional = true }
+crossterm = { version = "0.28.1", optional = true }
+rhai = { version = "1", features = ["sync", "no_module"] }
+
+sha2 = "0.10"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"], optional = true }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
+[profile.dev]
+debug = 0
+incremental = false
+
+[profile.test]
+debug = 0
+incremental = false

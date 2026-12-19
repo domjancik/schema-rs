@@ -1,0 +1,1811 @@
+{
+  "Create.Value": {
+    "inputs": "Optional child channels",
+    "output": "Value",
+    "parameter_types": {
+      "Value": "Float32"
+    }
+  },
+  "Create.Value.LFO": {
+    "inputs": "Optional child channels",
+    "output": "Value",
+    "options": {
+      "Type": [
+        "Sawtooth",
+        "Triangle",
+        "Sine"
+      ],
+      "Clock mode": [
+        "Clock-locked",
+        "Continuous"
+      ]
+    },
+    "parameter_types": {
+      "Period": "Float32",
+      "Type": "EnumIndex",
+      "Clock mode": "EnumIndex"
+    }
+  },
+  "Create.Color.Grayscale": {
+    "inputs": "Optional child channels",
+    "output": "Colors",
+    "parameter_types": {
+      "Value": "Float32"
+    }
+  },
+  "Create.Color": {
+    "inputs": "Optional child channels",
+    "output": "Colors",
+    "parameter_types": {
+      "Color": "Color4"
+    }
+  },
+  "Create.Layer.Above": {
+    "inputs": "Higher-layer result banks",
+    "output": "Bank",
+    "options": {
+      "Layer": [
+        "First",
+        "Second",
+        "Third",
+        "Fourth"
+      ]
+    },
+    "parameter_types": {
+      "Layer": "EnumIndex"
+    }
+  },
+  "Modify.Value.Invert": {
+    "inputs": "Value",
+    "output": "Value",
+    "parameter_types": {}
+  },
+  "Modify.Value.Clamp": {
+    "inputs": "Value",
+    "output": "Value",
+    "parameter_types": {
+      "Minimum": "Float32",
+      "Maximum": "Float32"
+    }
+  },
+  "Modify.Value.MapTo": {
+    "inputs": "Value in 0–1",
+    "output": "Value",
+    "parameter_types": {
+      "Minimum": "Float32",
+      "Maximum": "Float32"
+    }
+  },
+  "Modify.Value.MapFromTo": {
+    "inputs": "Value in source range",
+    "output": "Value in target range",
+    "parameter_types": {
+      "Source Min": "Float32",
+      "Source Max": "Float32",
+      "Minimum": "Float32",
+      "Maximum": "Float32"
+    }
+  },
+  "Modify.Value.Steps": {
+    "inputs": "Value",
+    "output": "Value",
+    "parameter_types": {
+      "Count": "Int32"
+    }
+  },
+  "Modify.Value.Integrate": {
+    "inputs": "Value",
+    "output": "Retained Value",
+    "parameter_types": {
+      "Reset": "Boolean",
+      "Wrap/Clamp": "Boolean"
+    }
+  },
+  "Modify.SampleAndHold": {
+    "inputs": "Any supported channels",
+    "output": "Held bank",
+    "parameter_types": {
+      "Sample": "Boolean"
+    }
+  },
+  "Combine.Add": {
+    "inputs": "Ordered input banks",
+    "output": "Combined bank",
+    "parameter_types": {}
+  },
+  "Combine.Multiply": {
+    "inputs": "Ordered input banks",
+    "output": "Combined bank",
+    "parameter_types": {}
+  },
+  "Combine.Crossfade": {
+    "inputs": "Ordered input banks",
+    "output": "Interpolated bank",
+    "options": {
+      "Shape": [
+        "Linear",
+        "Sine",
+        "Quad",
+        "Cubic",
+        "Quart",
+        "Quint",
+        "Expo",
+        "Circular",
+        "Elastic",
+        "Back",
+        "Bounce"
+      ]
+    },
+    "parameter_types": {
+      "Fader": "Float32",
+      "Shape": "EnumIndex"
+    }
+  },
+  "Filter.Manual": {
+    "inputs": "Any supported channels",
+    "output": "Bank or empty",
+    "parameter_types": {
+      "Open": "Boolean"
+    }
+  },
+  "Convert.Value.ToColor": {
+    "inputs": "Value",
+    "output": "Colors",
+    "parameter_types": {}
+  },
+  "Combine.Merge": {
+    "inputs": "Ordered input banks",
+    "output": "Merged bank",
+    "parameter_types": {}
+  },
+  "Modify.Color.Invert": {
+    "inputs": "Colors",
+    "output": "Colors",
+    "parameter_types": {
+      "Value": "Float32"
+    }
+  },
+  "Modify.Color.Dim": {
+    "inputs": "Colors + Amount",
+    "output": "Colors",
+    "parameter_types": {
+      "Value": "Float32"
+    }
+  },
+  "Modify.Position.Takeover": {
+    "inputs": "Automatic Position and other bank channels",
+    "output": "Position and live control status",
+    "parameter_types": {
+      "Input": "String",
+      "Minimum": "Vector3",
+      "Maximum": "Vector3",
+      "Attack": "Float32",
+      "Release": "Float32"
+    }
+  },
+  "Create.Position": {
+    "inputs": "Optional child channels",
+    "output": "Position",
+    "parameter_types": {
+      "Position": "Vector3"
+    }
+  },
+  "Create.Reference.Fixture": {
+    "inputs": "Optional child channels",
+    "output": "Fixture reference",
+    "parameter_types": {
+      "Fixture": "String"
+    }
+  },
+  "Create.Value.Distance": {
+    "inputs": "Optional Position / fixture reference",
+    "output": "Value",
+    "parameter_types": {
+      "Auto/Setup": "Boolean",
+      "Fixture": "String"
+    }
+  },
+  "Spatial.Distance": {
+    "inputs": "Optional Position / fixture reference",
+    "output": "Value"
+  },
+  "Spatial.Axis": {
+    "inputs": "Fixture scene position",
+    "output": "Value"
+  },
+  "Script.Value": {
+    "inputs": "Value + clock / fixture context",
+    "output": "Value"
+  },
+  "Script.Pixel": {
+    "inputs": "Clock, fixture and pixel context",
+    "output": "Colors"
+  },
+  "Light.Emitter": {
+    "inputs": "Optional Position and Colors",
+    "output": "Light field declaration",
+    "options": {
+      "Type": [
+        "Point",
+        "Plane",
+        "Spot"
+      ]
+    }
+  },
+  "Light.Receiver": {
+    "inputs": "Optional Position / fixture reference",
+    "output": "Value and Colors"
+  },
+  "Create.Position.Current": {
+    "inputs": "Optional child channels",
+    "output": "Position",
+    "parameter_types": {}
+  },
+  "Create.Position.XYZ": {
+    "inputs": "X / Y / Z property drivers",
+    "output": "Position",
+    "parameter_types": {
+      "X": "Float32",
+      "Y": "Float32",
+      "Z": "Float32"
+    }
+  },
+  "Create.Position.Group.Center": {
+    "inputs": "Fixture group setup",
+    "output": "Position",
+    "parameter_types": {
+      "Group": "String"
+    }
+  },
+  "Create.Position.Group.XYZ": {
+    "inputs": "Normalized X / Y / Z",
+    "output": "Position",
+    "parameter_types": {
+      "Reverse": "Boolean",
+      "Padding": "Float32",
+      "Group": "String",
+      "X": "Float32",
+      "Y": "Float32",
+      "Z": "Float32"
+    }
+  },
+  "Create.Position.Group.Slide": {
+    "inputs": "Fixture group setup",
+    "output": "Position",
+    "options": {
+      "Axis": [
+        "X",
+        "Y",
+        "Z"
+      ]
+    },
+    "driver_exclusions": [
+      "Seed",
+      "Speed Audio"
+    ],
+    "parameter_types": {
+      "Speed": "Float32",
+      "Speed Audio": "Float32",
+      "Reverse": "Boolean",
+      "Group": "String",
+      "Axis": "EnumIndex"
+    }
+  },
+  "Create.Position.Group.Random": {
+    "inputs": "Fixture group setup",
+    "output": "Position",
+    "driver_exclusions": [
+      "Seed",
+      "Speed Audio"
+    ],
+    "parameter_types": {
+      "Group": "String",
+      "Speed": "Float32",
+      "Speed Audio": "Float32",
+      "Padding": "Float32",
+      "Continuous": "Boolean"
+    }
+  },
+  "Create.Value.Random": {
+    "inputs": "Optional child channels",
+    "output": "Value",
+    "driver_exclusions": [
+      "Seed",
+      "Speed Audio"
+    ],
+    "parameter_types": {
+      "Interval": "Float32",
+      "Filter Time": "Float32",
+      "Pause": "Boolean",
+      "Randomness": "Float32"
+    }
+  },
+  "Modify.Value.RandomizeTrigger": {
+    "inputs": "Value trigger",
+    "output": "Value (0 or 1)",
+    "driver_exclusions": [
+      "Seed",
+      "Speed Audio"
+    ],
+    "parameter_types": {
+      "Probability": "Float32"
+    }
+  },
+  "Create.Position.Random": {
+    "inputs": "Optional child channels",
+    "output": "Position",
+    "driver_exclusions": [
+      "Seed",
+      "Speed Audio"
+    ]
+  },
+  "Create.Position.Bezier": {
+    "inputs": "Optional Value progress",
+    "output": "Position"
+  },
+  "Create.Value.Bezier": {
+    "inputs": "Optional Value progress",
+    "output": "Value"
+  },
+  "Assign.Content": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Deferred scene action",
+    "parameter_types": {
+      "Duration": "Float32",
+      "Content": "String",
+      "Group": "String",
+      "Transition": "String",
+      "Enabled": "Boolean"
+    }
+  },
+  "Assign.Director": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Deferred scene action",
+    "parameter_types": {
+      "Stack": "String",
+      "Layer": "Int32",
+      "Enabled": "Boolean"
+    }
+  },
+  "Assign.Fixture": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "A>Single",
+    "parameter_types": {
+      "Stack": "String",
+      "Fixture": "String",
+      "Transition": "String",
+      "Duration": "Float32",
+      "Enabled": "Boolean"
+    }
+  },
+  "Assign.Global.Color": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Deferred scene action",
+    "parameter_types": {
+      "Fade Duration": "Float32",
+      "Slot": "Int32",
+      "Default": "Color4"
+    }
+  },
+  "Assign.Group": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Deferred scene action",
+    "parameter_types": {
+      "Duration": "Float32",
+      "Stack": "String",
+      "Group": "String",
+      "Transition": "String",
+      "Enabled": "Boolean",
+      "Layer": "Int32"
+    }
+  },
+  "Combine.Audio.Add": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {}
+  },
+  "Combine.Audio.Multiply": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {}
+  },
+  "Combine.Color.Distance": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {}
+  },
+  "Combine.Color.Max": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {}
+  },
+  "Combine.Color.Mix": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {}
+  },
+  "Combine.Texture.Multiply": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {}
+  },
+  "Combine.Value.Boolean": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "And/Or": "Boolean"
+    }
+  },
+  "Combine.Value.Compare": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "options": {
+      "Operator": [
+        ">",
+        ">=",
+        "<",
+        "<=",
+        "="
+      ]
+    },
+    "parameter_types": {
+      "Operator": "EnumIndex",
+      "Epsilon": "Float32"
+    }
+  },
+  "Convert.Audio.Meter": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {}
+  },
+  "Convert.Speed.PositionToTarget": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Speed",
+    "parameter_types": {}
+  },
+  "Convert.Value.ToDuration": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Duration",
+    "parameter_types": {}
+  },
+  "Convert.Value.ToSpeed": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Speed",
+    "options": {
+      "Range": [
+        "Positive",
+        "Negative",
+        "Both"
+      ]
+    },
+    "parameter_types": {
+      "Range": "EnumIndex"
+    }
+  },
+  "Create.AnimationWheel.Position": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {
+      "Value": "Float32",
+      "Slot": "Int32"
+    }
+  },
+  "Create.AnimationWheel.Rotation": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {
+      "Value": "Float32",
+      "Slot": "Int32"
+    }
+  },
+  "Create.Audio.Input": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {
+      "Index": "Int32",
+      "Gain": "Float32"
+    }
+  },
+  "Create.Audio.OSC": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {
+      "Frequency": "Float32",
+      "Gain": "Float32",
+      "Waveform": "EnumIndex",
+      "Symmetry": "Float32"
+    }
+  },
+  "Create.Audio.Sample": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {
+      "Speed": "Float32",
+      "Play Restarts": "Boolean",
+      "Play": "Boolean",
+      "Gain": "Float32",
+      "Loop": "Boolean"
+    }
+  },
+  "Create.BeamShaper.Position": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {
+      "Value": "Float32"
+    }
+  },
+  "Create.Blade.Position": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {
+      "Value": "Float32",
+      "Slot": "Int32"
+    }
+  },
+  "Create.Blade.Rotation": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {
+      "Value": "Float32",
+      "Slot": "Int32"
+    }
+  },
+  "Create.Color.Audio.FFTPixels": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {
+      "Gain": "Float32",
+      "Linear/Spline": "Boolean"
+    }
+  },
+  "Create.Color.Audio.Level": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {
+      "Value": "Float32",
+      "Invert Level": "Boolean",
+      "Slot": "Int32"
+    }
+  },
+  "Create.Color.External": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {
+      "Slot": "Int32"
+    }
+  },
+  "Create.Color.Flash.Beat": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "options": {
+      "Frequency": [
+        "Low",
+        "MidLow",
+        "MidHigh",
+        "High"
+      ]
+    },
+    "parameter_types": {
+      "Probability": "Float32",
+      "Attack": "Float32",
+      "Decay": "Float32",
+      "Threshold": "Float32",
+      "Slot": "Int32",
+      "Frequency": "EnumIndex"
+    }
+  },
+  "Create.Color.Flash.BPM": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {
+      "BPM": "Int32",
+      "Attack": "Float32",
+      "Decay": "Float32"
+    }
+  },
+  "Create.Color.Flash.Timed": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {
+      "Interval": "Float32",
+      "Randomness": "Float32",
+      "Attack": "Float32",
+      "Decay": "Float32"
+    }
+  },
+  "Create.Color.Global": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {
+      "Slot": "Int32"
+    }
+  },
+  "Create.Color.OSC": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {
+      "Name": "String",
+      "Default": "Color4"
+    }
+  },
+  "Create.Color.Pixel.Distance.Axis": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "options": {
+      "Direction": [
+        "Both",
+        "Above",
+        "Below"
+      ],
+      "Axis": [
+        "X",
+        "Y",
+        "Z"
+      ]
+    },
+    "parameter_types": {
+      "Radius": "Float32",
+      "Target/Local": "Boolean",
+      "Direction": "EnumIndex",
+      "Axis": "EnumIndex",
+      "Fixture": "String"
+    }
+  },
+  "Create.Color.Pixel.Distance.Plane": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "options": {
+      "Direction": [
+        "Both",
+        "Above",
+        "Below"
+      ]
+    },
+    "parameter_types": {
+      "Radius": "Float32",
+      "Target/Local": "Boolean",
+      "Direction": "EnumIndex",
+      "Color From Target": "Boolean",
+      "Fixture": "String"
+    }
+  },
+  "Create.Color.Pixel.Distance.Point": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {
+      "Radius": "Float32",
+      "Target/Local": "Boolean",
+      "Fixture": "String"
+    }
+  },
+  "Create.Color.Pixel.Pulse.Cannon": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {
+      "Width": "Float32",
+      "Speed": "Float32",
+      "Direction": "Boolean",
+      "Trigger": "Boolean"
+    }
+  },
+  "Create.Color.Pixel.Pulse.Manual": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {
+      "Width": "Float32",
+      "Position": "Float32"
+    }
+  },
+  "Create.Color.Pixel.Pulse": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value, Colors",
+    "parameter_types": {
+      "Width": "Float32",
+      "Speed": "Float32",
+      "Width Audio": "Float32",
+      "Speed Audio": "Float32",
+      "Speed Random": "Float32",
+      "Reverse": "Boolean"
+    }
+  },
+  "Create.Color.Pixel.Rainbow": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {
+      "Width": "Float32",
+      "Position": "Float32"
+    }
+  },
+  "Create.Color.Pixel.Segment": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {
+      "Repeat": "Int32"
+    }
+  },
+  "Create.Color.Primary": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {}
+  },
+  "Create.Color.Universe": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {}
+  },
+  "Create.Copycat": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {
+      "Layer": "Int32",
+      "Fixture": "String"
+    }
+  },
+  "Create.Duration.Constant": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Duration",
+    "parameter_types": {
+      "Value": "Float32"
+    }
+  },
+  "Create.Focus.Value": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {
+      "Value": "Float32"
+    }
+  },
+  "Create.Frost.Value": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {
+      "Value": "Float32",
+      "Slot": "Int32"
+    }
+  },
+  "Create.Gobo.Constant": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {
+      "Gobo": "Int32",
+      "Slot": "Int32"
+    }
+  },
+  "Create.Gobo.Rotate.Value": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {
+      "Value": "Float32",
+      "Slot": "Int32"
+    }
+  },
+  "Create.Gobo.Shake.Constant": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {
+      "Value": "Float32",
+      "Slot": "Int32"
+    }
+  },
+  "Create.Iris.Value": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {
+      "Value": "Float32"
+    }
+  },
+  "Create.Macro.Constant": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {
+      "Macro": "String"
+    }
+  },
+  "Create.Prism.Rotate": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {
+      "Value": "Float32",
+      "Slot": "Int32"
+    }
+  },
+  "Create.Prism.Select": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {
+      "Index": "Int32",
+      "Slot": "Int32"
+    }
+  },
+  "Create.Radius.Constant": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Radius",
+    "parameter_types": {
+      "Radius": "Float32",
+      "Radius Audio": "Float32"
+    }
+  },
+  "Create.Reference.SequenceOffset": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {
+      "Offset": "Int32",
+      "Sequence": "String",
+      "Group": "String"
+    }
+  },
+  "Create.Remote": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {
+      "Address": "String",
+      "Index": "Int32"
+    }
+  },
+  "Create.Resource.Constant": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {
+      "Resource": "String"
+    }
+  },
+  "Create.Rotation.Audio.Shake": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Rotation",
+    "options": {
+      "Frequency": [
+        "Low",
+        "MidLow",
+        "MidHigh",
+        "High"
+      ],
+      "Axis": [
+        "X",
+        "Y",
+        "Z"
+      ]
+    },
+    "parameter_types": {
+      "Strength": "Float32",
+      "Probability": "Float32",
+      "Time": "Float32",
+      "Frequency": "EnumIndex",
+      "Axis": "EnumIndex"
+    }
+  },
+  "Create.Rotation.Constant": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Rotation",
+    "parameter_types": {
+      "Rotation": "Vector3"
+    }
+  },
+  "Create.Rotation.Follow": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Rotation",
+    "parameter_types": {
+      "Fixture": "String"
+    }
+  },
+  "Create.Rotation.PanTilt": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Rotation",
+    "parameter_types": {
+      "Pan": "Float32",
+      "Tilt": "Float32"
+    }
+  },
+  "Create.Rotation.Perpendicular": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Rotation",
+    "options": {
+      "Axis": [
+        "X",
+        "Y",
+        "Z"
+      ]
+    },
+    "parameter_types": {
+      "Axis": "EnumIndex"
+    }
+  },
+  "Create.Rotation.Timed": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Rotation",
+    "options": {
+      "Axis": [
+        "X",
+        "Y",
+        "Z"
+      ]
+    },
+    "parameter_types": {
+      "Speed": "Float32",
+      "Speed Audio": "Float32",
+      "Axis": "EnumIndex"
+    }
+  },
+  "Create.Rotation.XYZ": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Rotation",
+    "parameter_types": {
+      "X": "Float32",
+      "Y": "Float32",
+      "Z": "Float32"
+    }
+  },
+  "Create.Shapes.ResourceMode.Constant": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {
+      "": "String",
+      "ShapesResourceMode": "String"
+    }
+  },
+  "Create.Speed.Constant": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Speed",
+    "options": {
+      "Range": [
+        "Positive",
+        "Negative",
+        "Both"
+      ]
+    },
+    "parameter_types": {
+      "Range": "EnumIndex",
+      "Value": "Float32"
+    }
+  },
+  "Create.Temperature.Constant": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Temperature",
+    "parameter_types": {
+      "Value": "Float32"
+    }
+  },
+  "Create.Texture.Color": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {}
+  },
+  "Create.Texture.Noise": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {}
+  },
+  "Create.Value.Audio.Beat": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "options": {
+      "Frequency": [
+        "Low",
+        "MidLow",
+        "MidHigh",
+        "High"
+      ]
+    },
+    "parameter_types": {
+      "Probability": "Float32",
+      "Slot": "Int32",
+      "Frequency": "EnumIndex"
+    }
+  },
+  "Create.Value.Audio.FFT16": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "Gain": "Float32",
+      "Frequency Band": "Int32",
+      "Average/Max": "Boolean"
+    }
+  },
+  "Create.Value.Audio.Level": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "Low": "Float32",
+      "High": "Float32",
+      "Slot": "Int32"
+    }
+  },
+  "Create.Value.Audio.PeakPower": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "Slot": "Int32"
+    }
+  },
+  "Create.Value.Audio.Pitch": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "Slot": "Int32"
+    }
+  },
+  "Create.Value.Audio.Power": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "Current/Overall": "Boolean",
+      "Slot": "Int32"
+    }
+  },
+  "Create.Value.Closeness": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "Radius": "Float32",
+      "Fixture": "String"
+    }
+  },
+  "Create.Value.Control": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "Index": "Int32",
+      "Learn": "Boolean",
+      "Default": "Float32",
+      "Label": "String"
+    }
+  },
+  "Create.Value.Controller.Pad": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {
+      "Pad": "Int32"
+    }
+  },
+  "Create.Value.Controller.Value": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "Index": "Int32",
+      "Learn": "Boolean",
+      "Label": "String"
+    }
+  },
+  "Create.Value.Expression": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "Expression": "String"
+    }
+  },
+  "Create.Value.Fixture.IsSelected": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {}
+  },
+  "Create.Value.Global": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "Name": "String"
+    }
+  },
+  "Create.Value.Group.AxisPosition": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "options": {
+      "Axis": [
+        "X",
+        "Y",
+        "Z"
+      ]
+    },
+    "parameter_types": {
+      "Group": "String",
+      "Axis": "EnumIndex"
+    }
+  },
+  "Create.Value.Keyboard": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {
+      "Key Name": "String"
+    }
+  },
+  "Create.Value.OSC": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "Name": "String",
+      "Default": "Float32",
+      "Index": "Int32"
+    }
+  },
+  "Create.Value.OSCReceived": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "Name": "String",
+      "Simulate": "Boolean"
+    }
+  },
+  "Create.Value.SequenceIndex": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "Sequence": "String",
+      "Group": "String"
+    }
+  },
+  "Create.Value.System.FileExists": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "File": "String"
+    }
+  },
+  "Create.Value.Trigger": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "Interval": "Float32",
+      "Randomness": "Float32",
+      "Hold": "Float32"
+    }
+  },
+  "Create.Value.XBox": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "options": {
+      "Input": [
+        "L Thumb X",
+        "L Thumb Y",
+        "R Thumb X",
+        "R Thumb Y",
+        "L Trigger",
+        "R Trigger",
+        "A",
+        "B",
+        "X",
+        "Y"
+      ]
+    },
+    "parameter_types": {
+      "Input": "EnumIndex"
+    }
+  },
+  "Create.Zoom.Value": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {
+      "Value": "Float32"
+    }
+  },
+  "Filter.Audio.Power": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {
+      "Threshold": "Float32",
+      "Below/Above": "Boolean"
+    }
+  },
+  "Global.Set.Color": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Deferred scene action",
+    "parameter_types": {
+      "Fade Duration": "Float32",
+      "Slot": "Int32"
+    }
+  },
+  "Global.Set.Primary.FromColor": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Deferred scene action",
+    "parameter_types": {
+      "Fade Duration": "Float32",
+      "Color": "Color4"
+    }
+  },
+  "Modify.Color.Alpha.AsAlpha": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {}
+  },
+  "Modify.Color.AttackDecay": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {
+      "Attack": "Float32",
+      "Decay": "Float32"
+    }
+  },
+  "Modify.Color.Blur": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {
+      "Value": "Float32"
+    }
+  },
+  "Modify.Color.Clamp": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {
+      "Minimum": "Float32",
+      "Maximum": "Float32"
+    }
+  },
+  "Modify.Color.Complement": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {}
+  },
+  "Modify.Color.EvenOdd": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {
+      "Flip Even": "Boolean",
+      "Show Odd": "Boolean",
+      "Show Even": "Boolean"
+    }
+  },
+  "Modify.Color.Flickerize": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {
+      "Enabled": "Boolean"
+    }
+  },
+  "Modify.Color.Hue.Rotate": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {
+      "Value": "Float32"
+    }
+  },
+  "Modify.Color.Paint.AlphaBased": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {
+      "Clear": "Boolean"
+    }
+  },
+  "Modify.Color.Paint.BlackAndWhite": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {
+      "Clear": "Boolean",
+      "Color": "Color4"
+    }
+  },
+  "Modify.Color.Rainbow": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "options": {
+      "Axis": [
+        "X",
+        "Y",
+        "Z"
+      ]
+    },
+    "parameter_types": {
+      "Width": "Float32",
+      "Offset": "Float32",
+      "Group": "String",
+      "Axis": "EnumIndex"
+    }
+  },
+  "Modify.Color.Pixel.MatrixOrder": {
+    "inputs": "Row-major Colors",
+    "output": "Colors in wiring order",
+    "options": {
+      "Layout": [
+        "Rows",
+        "Serpentine rows",
+        "Columns",
+        "Serpentine columns"
+      ]
+    },
+    "parameter_types": {
+      "Columns": "Int32"
+    }
+  },
+  "Modify.Color.RangeSlice": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {
+      "From": "Float32",
+      "To": "Float32"
+    }
+  },
+  "Modify.Color.Saturation.Set": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {
+      "Value": "Float32"
+    }
+  },
+  "Modify.Color.Scramble": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {
+      "Value": "Float32",
+      "Seed": "Int32"
+    }
+  },
+  "Modify.Color.Shift": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {
+      "Offset": "Float32"
+    }
+  },
+  "Modify.Color.Strobe": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {
+      "Enabled": "Boolean",
+      "Period": "Float32",
+      "Maximum Lightness": "Boolean"
+    }
+  },
+  "Modify.ColorWheel.Offset": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {
+      "Value": "Float32"
+    }
+  },
+  "Modify.Delay": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {
+      "Duration": "Float32"
+    }
+  },
+  "Modify.Deprecated.Color.Flickerize": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {
+      "Enabled": "Boolean"
+    }
+  },
+  "Modify.Memorize": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {
+      "Save": "Boolean",
+      "Load": "Boolean",
+      "Name": "String",
+      "Slot": "Int32"
+    }
+  },
+  "Modify.Repeat": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "options": {
+      "Mode": [
+        "Forward",
+        "PingPong",
+        "Reverse"
+      ]
+    },
+    "parameter_types": {
+      "Record": "Boolean",
+      "Play": "Boolean",
+      "Mode": "EnumIndex"
+    }
+  },
+  "Modify.Value.ADSR": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "Attack": "Float32",
+      "Decay": "Float32"
+    }
+  },
+  "Modify.Value.AttackDecay": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "Attack": "Float32",
+      "Decay": "Float32"
+    }
+  },
+  "Modify.Value.Cooldown": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "Duration": "Float32",
+      "Threshold": "Float32",
+      "Reset": "Boolean"
+    }
+  },
+  "Modify.Value.Damper": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "Time": "Float32"
+    }
+  },
+  "Modify.Value.Edge.Falling": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "Threshold": "Float32"
+    }
+  },
+  "Modify.Value.Edge.Rising": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "Threshold": "Float32"
+    }
+  },
+  "Modify.Value.Hold": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "Time": "Float32",
+      "Threshold": "Float32"
+    }
+  },
+  "Modify.Value.Map.HalfUpDown": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "Up/Down": "Boolean"
+    }
+  },
+  "Modify.Value.RunningMap": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "Duration": "Float32",
+      "Filter Time": "Float32",
+      "Minimum": "Float32",
+      "Maximum": "Float32",
+      "Clamp": "Boolean"
+    }
+  },
+  "Modify.Value.SelectRange": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "Min": "Float32",
+      "Max": "Float32",
+      "Clamp": "Boolean"
+    }
+  },
+  "Modify.Value.Shape": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "options": {
+      "Shape": [
+        "Linear",
+        "Sine",
+        "Quad",
+        "Cubic",
+        "Quart",
+        "Quint",
+        "Expo",
+        "Circular",
+        "Elastic",
+        "Back",
+        "Bounce"
+      ],
+      "Ease": [
+        "In",
+        "Out",
+        "In/Out",
+        "Out/In"
+      ]
+    },
+    "parameter_types": {
+      "Shape": "EnumIndex",
+      "Ease": "EnumIndex"
+    }
+  },
+  "Modify.Value.Smooth": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "Up Speed": "Float32",
+      "Down Speed": "Float32"
+    }
+  },
+  "Modify.Value.SmoothAcceleration": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "Up Acceleration": "Float32",
+      "Down Acceleration": "Float32"
+    }
+  },
+  "Modify.Value.Toggle": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "Threshold": "Float32"
+    }
+  },
+  "Modify.Value.Wave": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "options": {
+      "Shape": [
+        "Sawtooth",
+        "Triangle",
+        "Sine",
+        "Cosine",
+        "Rectangle"
+      ]
+    },
+    "parameter_types": {
+      "Shape": "EnumIndex",
+      "Pulse Width": "Float32"
+    }
+  },
+  "Pick.Alternate": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "Period": "Float32",
+      "Randomness": "Float32",
+      "Random": "Boolean",
+      "Pause": "Boolean",
+      "Skip": "Boolean",
+      "Reverse": "Boolean"
+    }
+  },
+  "Pick.Audio.Beat": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "*",
+    "options": {
+      "Frequency": [
+        "Low",
+        "MidLow",
+        "MidHigh",
+        "High"
+      ]
+    },
+    "parameter_types": {
+      "Probability": "Float32",
+      "Threshold": "Float32",
+      "Frequency": "EnumIndex"
+    }
+  },
+  "Pick.Audio.Power": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "Power": "Float32",
+      "Wait": "Float32"
+    }
+  },
+  "Pick.BPM": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "*",
+    "parameter_types": {
+      "BPM": "Float32"
+    }
+  },
+  "Pick.Channel": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "*",
+    "parameter_types": {}
+  },
+  "Pick.Controller": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {}
+  },
+  "Pick.Group": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "*",
+    "parameter_types": {
+      "Group": "String"
+    }
+  },
+  "Pick.LTP": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {
+      "AvoidZero": "Boolean"
+    }
+  },
+  "Pick.Time": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "*",
+    "parameter_types": {
+      "Hour": "Float32",
+      "Minutes": "Float32"
+    }
+  },
+  "S.Pong.Paddle": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Colors",
+    "parameter_types": {}
+  },
+  "S.Pong.Position": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {}
+  },
+  "Setup.Pixels.Circle": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Deferred scene action",
+    "parameter_types": {
+      "Count": "Int32",
+      "Radius": "Float32"
+    }
+  },
+  "Test.Widgets.FilePicker": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Value",
+    "parameter_types": {
+      "File": "String"
+    }
+  },
+  "Transition.Fade": {
+    "inputs": "Ordered child result banks / typed property drivers",
+    "output": "Selected or transformed result bank",
+    "parameter_types": {
+      "Duration": "Float32"
+    }
+  },
+  "Create.Color.Pixel.WLED": {
+    "inputs": "Optional ordered palette Colors",
+    "output": "Colors"
+  },
+  "Spatial.System.Fire": {
+    "driver_exclusions": [
+      "Emitters",
+      "All emitters",
+      "System",
+      "Heat system",
+      "Seed"
+    ],
+    "property_ranges": {
+      "Cooling": [
+        0,
+        3
+      ],
+      "Neighbor distance": [
+        0.001,
+        2
+      ],
+      "Transport": [
+        0,
+        5
+      ]
+    },
+    "inputs": "Optional child channels",
+    "output": "Shared state",
+    "parameter_types": {}
+  },
+  "Spatial.System.Sparks": {
+    "driver_exclusions": [
+      "Emitters",
+      "All emitters",
+      "System",
+      "Heat system",
+      "Seed"
+    ],
+    "property_ranges": {
+      "Rate": [
+        0,
+        10
+      ],
+      "Heat influence": [
+        0,
+        10
+      ],
+      "Heat radius": [
+        0.001,
+        3
+      ],
+      "Sample radius": [
+        0.001,
+        1.5
+      ]
+    },
+    "inputs": "Optional child channels",
+    "output": "Shared state",
+    "parameter_types": {}
+  },
+  "Spatial.Emit.Fuel": {
+    "driver_exclusions": [
+      "Emitters",
+      "All emitters",
+      "System",
+      "Heat system",
+      "Seed"
+    ],
+    "property_ranges": {
+      "Rate": [
+        0,
+        10
+      ],
+      "Radius": [
+        0.001,
+        10
+      ]
+    },
+    "inputs": "Optional position or control channels",
+    "output": "Typed spatial source",
+    "parameter_types": {}
+  },
+  "Spatial.Emit.Sparks": {
+    "driver_exclusions": [
+      "Emitters",
+      "All emitters",
+      "System",
+      "Heat system",
+      "Seed"
+    ],
+    "property_ranges": {
+      "Rate": [
+        0,
+        200
+      ],
+      "Radius": [
+        0.001,
+        1
+      ],
+      "Lifetime": [
+        0.01,
+        10
+      ]
+    },
+    "inputs": "Optional position or control channels",
+    "output": "Typed spatial source",
+    "parameter_types": {}
+  },
+  "Spatial.Sample.Fire": {
+    "driver_exclusions": [
+      "Emitters",
+      "All emitters",
+      "System",
+      "Heat system",
+      "Seed"
+    ],
+    "property_ranges": {
+      "Gain": [
+        0,
+        10
+      ]
+    },
+    "inputs": "Optional child channels",
+    "output": "Colors",
+    "parameter_types": {}
+  },
+  "Spatial.Sample.Sparks": {
+    "driver_exclusions": [
+      "Emitters",
+      "All emitters",
+      "System",
+      "Heat system",
+      "Seed"
+    ],
+    "property_ranges": {
+      "Gain": [
+        0,
+        10
+      ]
+    },
+    "inputs": "Optional child channels",
+    "output": "Colors",
+    "parameter_types": {}
+  },
+  "Modify.Look": {
+    "parameter_types": {
+      "Gain": "Float32",
+      "Tint": "Color4",
+      "Tint Mix": "Float32",
+      "Saturation": "Float32",
+      "X": "Float32",
+      "Y": "Float32",
+      "Z": "Float32"
+    },
+    "driver_types": {
+      "Tint": "Colors"
+    },
+    "name": "Look Modifier",
+    "max_inputs": 1,
+    "output": "Input attributes with adjusted Value, Colors and Position",
+    "inputs": "One child bank and typed property drivers"
+  }
+}
