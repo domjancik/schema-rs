@@ -15,6 +15,7 @@ class BrowserPackage(unittest.TestCase):
    self.assertIn('wasm/schema_web_bg.wasm',manifest['files'])
    self.assertFalse(any('.session' in name or 'schema-project' in name for name in manifest['files']))
    self.assertFalse(any(name.startswith('scene-assets/carpushit') for name in manifest['files']))
+   self.assertIn('scene-assets/mapped-fire-sparks.project.json',manifest['files'])
    self.assertTrue((out/'scene-assets/bayer.png').is_file())
  def test_existing_site_policy_is_not_broadened_for_wasm(self):
   config=json.loads((ROOT/'scripts/publication/vercel.json').read_text())

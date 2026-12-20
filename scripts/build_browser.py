@@ -12,6 +12,8 @@ import subprocess
 ROOT=Path(__file__).resolve().parents[1]
 PUBLIC_EXTENSIONS={'.html','.js','.mjs','.css','.json','.svg','.png','.ico','.glb','.webmanifest','.txt'}
 
+PUBLIC_PRESET='examples/shared-spatial/mapped-fire-sparks.project.json'
+
 def export_browser(destination, wasm, notices=None, source_root=ROOT):
     destination,wasm,source_root=Path(destination),Path(wasm),Path(source_root)
     required=['schema_web.js','schema_web_bg.wasm']
@@ -28,6 +30,10 @@ def export_browser(destination, wasm, notices=None, source_root=ROOT):
         if source.is_file() and source.suffix in PUBLIC_EXTENSIONS:
             target=destination/relative;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(source,target);files.add(relative.as_posix())
     commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
+    preset=destination/'scene-assets'/Path(PUBLIC_PRESET).name
+    preset.parent.mkdir(parents=True,exist_ok=True)
+    shutil.copyfile(source_root/PUBLIC_PRESET,preset)
+    files.add(preset.relative_to(destination).as_posix())
     for name in ['index.html','mobile.html','preview.html']:
         source=source_root/'web'/name
         html=source.read_text(encoding='utf8').replace('<html','<html data-engine="browser"',1)
@@ -55,7 +61,7 @@ def has_notices(path):
 def committed_sources(ref):
     commit=subprocess.check_output(['git','rev-parse',ref],cwd=ROOT,text=True).strip()
     target=ROOT/'target/browser-sources'/commit;target.mkdir(parents=True,exist_ok=True)
-    archive=subprocess.check_output(['git','archive','--format=zip',commit,'web','docs/browser.md','LICENSE'],cwd=ROOT)
+    archive=subprocess.check_output(['git','archive','--format=zip',commit,'web','docs/browser.md','LICENSE',PUBLIC_PRESET],cwd=ROOT)
     with zipfile.ZipFile(io.BytesIO(archive)) as source:
         for entry in source.infolist():
             path=target/entry.filename
