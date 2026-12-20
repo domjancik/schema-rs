@@ -38,6 +38,9 @@ pub enum Command {
     SetDimming {
         timeline: crate::output_design::DimmingTimeline,
     },
+    SetAuthoring {
+        authoring: Option<Authoring>,
+    },
     UpsertDmxModel {
         id: String,
         model: crate::output_design::ModelDefinition,
@@ -104,6 +107,10 @@ pub enum Command {
     },
     ApplyContent {
         entries: Vec<ContentEntry>,
+    },
+    FadeContent {
+        entries: Vec<ContentEntry>,
+        duration: f64,
     },
     SetProperty {
         fixture: String,
@@ -209,7 +216,14 @@ impl NodeState {
         for (key, value) in &self.driven {
             if !node.drivers.contains_key(key)
                 || !defs.get(key).is_some_and(|default| {
-                    if default.is_boolean() {
+                    if scenic::is_color_driver(&node.behavior, key) {
+                        value.as_array().is_some_and(|channels| {
+                            channels.len() == 4
+                                && channels
+                                    .iter()
+                                    .all(|v| v.as_f64().is_some_and(f64::is_finite))
+                        })
+                    } else if default.is_boolean() {
                         value.is_boolean()
                     } else {
                         value.as_f64().is_some_and(|v| v.is_finite())
@@ -280,8 +294,12 @@ pub struct Engine {
     paused: bool,
     blackout: bool,
     last: Snapshot,
+    authored_last: Option<Snapshot>,
     debug_focus: Option<DebugFocus>,
     dimming_clock: crate::dimming_clock::Clock,
+    performance_gains: BTreeMap<String, crate::performance::Gain>,
+    performance_parameters: crate::performance::Parameters,
+    playback: crate::show::Playback,
     inspection_pending: Vec<DebugFocus>,
     inspection_frame: crate::inspection::Frame,
     checkpoints: BTreeMap<String, Arc<Project>>,
@@ -309,6 +327,391 @@ fn fixture_marks_only(before: &Project, after: &Project) -> bool {
     comparable == *after
 }
 impl Engine {
+    pub(crate) fn fork_installation_preview(&self) -> Self {
+        Self {
+            plugins: self.plugins.clone(),
+            inputs: self.inputs.clone(),
+            project: self.project.clone(),
+            undo: Vec::new(),
+            redo: Vec::new(),
+            revision: self.revision,
+            frame: self.frame,
+            time: self.time,
+            paused: self.paused,
+            blackout: self.blackout,
+            last: self.authored_last.as_ref().unwrap_or(&self.last).clone(),
+            authored_last: None,
+            debug_focus: None,
+            dimming_clock: self.dimming_clock.clone(),
+            performance_gains: self.performance_gains.clone(),
+            performance_parameters: self.performance_parameters.clone(),
+            playback: Default::default(),
+            inspection_pending: Vec::new(),
+            inspection_frame: Default::default(),
+            checkpoints: BTreeMap::new(),
+            resources: self.resources.clone(),
+            pixel_runtime: self.pixel_runtime.clone(),
+            nodes: self.nodes.clone(),
+            scripts: self.scripts.clone(),
+            script_engine: script_engine(),
+        }
+    }
+
+    pub(crate) fn update_installation_preview(&mut self, command: Command) -> Result<()> {
+        let edit = scenic::with_plugins(self.plugins.clone(), || {
+            Self::prepare_internal(self.project.clone(), command)
+        })?;
+        self.install(edit)
+    }
+
+    pub(crate) fn tick_installation_preview(&mut self, live: &Self, dt: f64) {
+        self.inputs = live.inputs.clone();
+        self.dimming_clock = live.dimming_clock.clone();
+        self.performance_gains.clone_from(&live.performance_gains);
+        self.performance_parameters
+            .clone_from(&live.performance_parameters);
+        self.paused = live.paused;
+        self.blackout = live.blackout;
+        self.tick(dt);
+    }
+
+    #[cfg(feature = "native")]
+    pub(crate) fn commit_installation_preview(&mut self, draft: Self) -> Result<()> {
+        self.install(PreparedEdit {
+            reset_runtime: false,
+            plugin_generation: draft.plugins.state.generation,
+            record_history: true,
+            project: draft.project,
+            scripts: draft.scripts,
+        })
+    }
+    pub(crate) fn capture_checkpoint(&mut self, name: String, mut project: Project) -> Result<()> {
+        crate::session::validate_checkpoint_name(&name)?;
+        if self.checkpoints.contains_key(&name) {
+            return Err("A checkpoint with this name already exists".into());
+        }
+        if self.checkpoints.len() >= 32 {
+            return Err("At most 32 named checkpoints".into());
+        }
+        project.output.enabled = false;
+        scenic::with_plugins(self.plugins.clone(), || project.validate())?;
+        self.checkpoints.insert(name, Arc::new(project));
+        self.playback
+            .rebase_checkpoint_revision(self.revision, self.revision + 1);
+        self.revision += 1;
+        Ok(())
+    }
+
+    pub(crate) fn control_history(&mut self, control: crate::history::Control) -> Result<u64> {
+        let (command, expected) = control.parts();
+        if expected != self.revision {
+            return Err("Revision conflict: refresh history".into());
+        }
+        match command {
+            Command::RestoreCheckpoint { name } => {
+                let mut project = self
+                    .checkpoints
+                    .get(&name)
+                    .ok_or("Checkpoint not found")?
+                    .as_ref()
+                    .clone();
+                project.output = self.project.output.clone();
+                if project != self.project {
+                    self.apply(Command::ReplaceProject {
+                        project: Box::new(project),
+                    })?;
+                }
+            }
+            command => {
+                let entry = match command {
+                    Command::Undo => self.undo.last(),
+                    Command::Redo => self.redo.last(),
+                    _ => None,
+                };
+                if entry.is_some_and(|(project, _)| project.output != self.project.output) {
+                    return Err("History step would change output configuration".into());
+                }
+                self.apply(command)?;
+            }
+        }
+        Ok(self.revision)
+    }
+
+    pub(crate) fn performance_status(&self) -> Value {
+        let gains = self
+            .performance_gains
+            .iter()
+            .filter(|(_, gain)| gain.active(self.time))
+            .map(|(fixture, gain)| {
+                (
+                    fixture.clone(),
+                    json!({"gain": gain.value(self.time), "releasing": gain.release.is_some()}),
+                )
+            })
+            .collect::<BTreeMap<_, _>>();
+        let parameters = self.performance_parameters.values().flat_map(|by_key| by_key.values())
+            .filter(|entry| entry.active(self.time))
+            .map(|entry| json!({"target":entry.target,"value":entry.value,"releasing":entry.release.is_some()}))
+            .collect::<Vec<_>>();
+        json!({"version":1,"revision":self.revision,"gains":gains,"parameters":parameters,
+            "show":self.playback.status(&self.project,self.time)})
+    }
+
+    pub(crate) fn control_performance(
+        &mut self,
+        control: crate::performance::Control,
+    ) -> Result<Value> {
+        use crate::performance::{select, Control, Gain, Parameter};
+        self.prune_performance();
+        match control {
+            Control::Go { expected_revision }
+            | Control::Back { expected_revision }
+            | Control::Jump {
+                expected_revision, ..
+            } => {
+                if expected_revision != self.revision {
+                    return Err("Revision conflict: refreshed authored revision required".into());
+                }
+                let index = if let Control::Jump { index, .. } = control {
+                    Some(index)
+                } else {
+                    None
+                };
+                let mut playback = std::mem::take(&mut self.playback);
+                let result = playback.go(self, index, matches!(control, Control::Back { .. }));
+                self.playback = playback;
+                result?;
+            }
+            Control::Hold { held } => self.playback.hold(held, self.time),
+            Control::ReleaseShow { duration } => self.playback.release(duration, self.time)?,
+            Control::ApplyMacro {
+                id,
+                value,
+                expected_revision,
+            } => {
+                if expected_revision != self.revision {
+                    return Err("Revision conflict: refreshed authored revision required".into());
+                }
+                let command = scenic::with_plugins(self.plugins.clone(), || {
+                    crate::show::project_macro(&self.project, id, value)
+                })?;
+                self.apply(command)?;
+            }
+            Control::SetParameter {
+                target,
+                value,
+                expected_revision,
+            } => {
+                if expected_revision != self.revision {
+                    return Err("Revision conflict: refreshed authored revision required".into());
+                }
+                if !self.performance_parameters.contains_key(&target.path())
+                    && self.performance_parameters.len() >= 256
+                {
+                    return Err("At most 256 overridden blocks".into());
+                }
+                let node =
+                    parameter_node(&self.project, &target).ok_or("Parameter target changed")?;
+                let defaults =
+                    scenic::with_plugins(self.plugins.clone(), || scenic::node_defaults(node))?;
+                if !value.is_finite()
+                    || !defaults.get(&target.key).is_some_and(Value::is_number)
+                    || crate::native::actions::supported(&node.behavior)
+                {
+                    return Err("Select a numeric property on a fixture block that does not dispatch actions".into());
+                }
+                let command = parameter_edit(&target, value);
+                scenic::with_plugins(self.plugins.clone(), || {
+                    Self::prepare_internal(self.project.clone(), command)
+                })?;
+                let path = target.path();
+                let key = target.key.clone();
+                self.performance_parameters.entry(path).or_default().insert(
+                    key,
+                    Parameter {
+                        target,
+                        value,
+                        release: None,
+                    },
+                );
+            }
+            Control::ReleaseParameters { targets, duration } => {
+                if !(0. ..=600.).contains(&duration) {
+                    return Err("Release duration must be 0 to 600 seconds".into());
+                }
+                for target in self.select_parameters(targets)? {
+                    let entries = self
+                        .performance_parameters
+                        .get_mut(&target.path())
+                        .expect("selected block");
+                    if duration == 0. {
+                        entries.remove(&target.key);
+                    } else {
+                        let entry = entries.get_mut(&target.key).expect("selected key");
+                        entry.release.get_or_insert((self.time, duration));
+                    }
+                }
+            }
+            Control::CaptureParameters {
+                ref targets,
+                expected_revision,
+                ..
+            }
+            | Control::PromoteParameters {
+                ref targets,
+                expected_revision,
+            } => {
+                if expected_revision != self.revision {
+                    return Err("Revision conflict: refreshed authored revision required".into());
+                }
+                let selected = self.select_parameters(targets.clone())?;
+                if selected.is_empty() {
+                    return Err("No active parameter overrides".into());
+                }
+                let commands = selected
+                    .iter()
+                    .map(|target| {
+                        let entry = &self.performance_parameters[&target.path()][&target.key];
+                        let node = parameter_node(&self.project, target)
+                            .ok_or("Parameter target changed")?;
+                        if entry.release.is_some() || node.drivers.contains_key(&target.key) {
+                            return Err(
+                                "Capture and promotion require held, undriven parameters".into()
+                            );
+                        }
+                        Ok(parameter_edit(target, entry.value))
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                let command = Command::Batch { commands };
+                let prepared = scenic::with_plugins(self.plugins.clone(), || {
+                    Self::prepare(self.project.clone(), command)
+                })?;
+                if let Control::CaptureParameters { name, .. } = control {
+                    self.capture_checkpoint(name, prepared.project)?;
+                } else {
+                    self.install(prepared)?;
+                    for target in selected {
+                        if let Some(entries) = self.performance_parameters.get_mut(&target.path()) {
+                            entries.remove(&target.key);
+                        }
+                    }
+                }
+            }
+            Control::SetGain { fixture, gain } => {
+                if !(0. ..=1.).contains(&gain)
+                    || !self.project.fixtures.iter().any(|f| f.id == fixture)
+                {
+                    return Err("Gain must be 0 to 1 on an existing fixture".into());
+                }
+                self.performance_gains.insert(
+                    fixture,
+                    Gain {
+                        from: gain,
+                        release: None,
+                    },
+                );
+            }
+            Control::Release { fixtures, duration } => {
+                if !(0. ..=600.).contains(&duration) {
+                    return Err("Release duration must be 0 to 600 seconds".into());
+                }
+                for fixture in select(&self.performance_gains, fixtures)? {
+                    if duration == 0. {
+                        self.performance_gains.remove(&fixture);
+                    } else {
+                        let gain = self
+                            .performance_gains
+                            .get_mut(&fixture)
+                            .expect("selected gain");
+                        *gain = Gain {
+                            from: gain.value(self.time),
+                            release: Some((self.time, duration)),
+                        };
+                    }
+                }
+            }
+            Control::Capture {
+                ref fixtures,
+                expected_revision,
+                ..
+            }
+            | Control::Promote {
+                ref fixtures,
+                expected_revision,
+            } => {
+                if expected_revision != self.revision {
+                    return Err("Revision conflict: refreshed authored revision required".into());
+                }
+                let selected = select(&self.performance_gains, fixtures.clone())?;
+                if selected.is_empty() {
+                    return Err("No active gain overrides".into());
+                }
+                let mut project = self.project.clone();
+                for fixture in project
+                    .fixtures
+                    .iter_mut()
+                    .filter(|f| selected.contains(&f.id))
+                {
+                    fixture.dimmer *= self.performance_gains[&fixture.id].value(self.time);
+                }
+                if let Control::Capture { name, .. } = control {
+                    self.capture_checkpoint(name, project)?;
+                } else {
+                    let prepared = PreparedEdit {
+                        reset_runtime: false,
+                        plugin_generation: self.plugins.state.generation,
+                        record_history: true,
+                        project,
+                        scripts: self.scripts.clone(),
+                    };
+                    self.install(prepared)?;
+                    for fixture in selected {
+                        self.performance_gains.remove(&fixture);
+                    }
+                }
+            }
+        }
+        Ok(self.performance_status())
+    }
+
+    fn prune_performance(&mut self) {
+        self.performance_gains.retain(|id, gain| {
+            gain.active(self.time) && self.project.fixtures.iter().any(|f| &f.id == id)
+        });
+        self.performance_parameters.retain(|_, entries| {
+            entries.retain(|_, entry| {
+                entry.active(self.time) && parameter_node(&self.project, &entry.target).is_some()
+            });
+            !entries.is_empty()
+        });
+    }
+
+    fn select_parameters(
+        &self,
+        targets: Option<Vec<crate::performance::ParameterTarget>>,
+    ) -> Result<Vec<crate::performance::ParameterTarget>> {
+        if let Some(targets) = targets {
+            let valid = targets.iter().collect::<std::collections::BTreeSet<_>>();
+            if targets.is_empty()
+                || valid.len() != targets.len()
+                || !targets.iter().all(|target| {
+                    self.performance_parameters
+                        .get(&target.path())
+                        .and_then(|entries| entries.get(&target.key))
+                        .is_some_and(|entry| entry.target == *target)
+                })
+            {
+                return Err("Select distinct parameters with active overrides".into());
+            }
+            return Ok(targets);
+        }
+        Ok(self
+            .performance_parameters
+            .values()
+            .flat_map(|entries| entries.values().map(|entry| entry.target.clone()))
+            .collect())
+    }
+
     pub fn new(project: Project) -> Result<Self> {
         project.validate()?;
         let script_engine = script_engine();
@@ -325,8 +728,12 @@ impl Engine {
             paused: false,
             blackout: false,
             last: Snapshot::default(),
+            authored_last: None,
             debug_focus: None,
             dimming_clock: crate::dimming_clock::Clock::default(),
+            performance_gains: BTreeMap::new(),
+            performance_parameters: BTreeMap::new(),
+            playback: Default::default(),
             inspection_pending: Vec::new(),
             inspection_frame: crate::inspection::Frame::default(),
             checkpoints: BTreeMap::new(),
@@ -498,7 +905,9 @@ impl Engine {
         self.blackout
     }
     pub fn current_snapshot(&self) -> Snapshot {
-        let mut snapshot = self.last.clone();
+        self.revisioned_snapshot(self.last.clone())
+    }
+    fn revisioned_snapshot(&self, mut snapshot: Snapshot) -> Snapshot {
         snapshot.revision = self.revision;
         snapshot.plugin_generation = self.plugins.state.generation;
         snapshot.time = self.time;
@@ -511,7 +920,8 @@ impl Engine {
         snapshot
     }
     pub fn checkpoint(&self) -> crate::session::Session {
-        let snapshot = self.current_snapshot();
+        let snapshot =
+            self.revisioned_snapshot(self.authored_last.as_ref().unwrap_or(&self.last).clone());
         crate::session::Session {
             inputs: self.inputs.clone(),
             plugins: self.plugins.clone(),
@@ -736,23 +1146,14 @@ impl Engine {
                 return Ok(());
             }
             Command::SaveCheckpoint { name } => {
-                crate::session::validate_checkpoint_name(&name)?;
-                if self.checkpoints.contains_key(&name) {
-                    return Err("A checkpoint with this name already exists".into());
-                }
-                if self.checkpoints.len() >= 32 {
-                    return Err("At most 32 named checkpoints".into());
-                }
-                let mut project = self.project.clone();
-                project.output.enabled = false;
-                self.checkpoints.insert(name, Arc::new(project));
-                self.revision += 1;
-                return Ok(());
+                return self.capture_checkpoint(name, self.project.clone());
             }
             Command::RemoveCheckpoint { name } => {
                 self.checkpoints
                     .remove(&name)
                     .ok_or("Checkpoint not found")?;
+                self.playback
+                    .rebase_checkpoint_revision(self.revision, self.revision + 1);
                 self.revision += 1;
                 return Ok(());
             }
@@ -990,6 +1391,8 @@ impl Engine {
             }
         }
         self.nodes = if reset_runtime {
+            self.performance_gains.clear();
+            self.performance_parameters.clear();
             HashMap::new()
         } else {
             preserve
@@ -1015,11 +1418,85 @@ impl Engine {
     pub fn tick(&mut self, dt: f64) {
         scenic::with_plugins(self.plugins.clone(), || self.tick_inner(dt));
     }
+    pub(crate) fn show_time(&self) -> f64 {
+        self.time
+    }
+
+    pub(crate) fn adopt_playback_transitions(&mut self) {
+        use crate::native::actions::Action;
+        let commands = self
+            .last
+            .actions
+            .values()
+            .filter_map(|action| match action {
+                Action::Adopt {
+                    fixture,
+                    layer,
+                    node,
+                    child,
+                } => Some(Command::AdoptNode {
+                    fixture: fixture.clone(),
+                    layer: *layer,
+                    node: *node,
+                    child: *child,
+                }),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        for command in commands {
+            let _ = self.update_installation_preview(command);
+        }
+    }
+
+    fn advance_show(&mut self, dt: f64) {
+        let mut playback = std::mem::take(&mut self.playback);
+        if let Some((stage, targets, release)) = playback.advance(self, dt) {
+            if !self.blackout && self.last.channel_test.is_none() && self.debug_focus.is_none() {
+                self.authored_last = Some(self.last.clone());
+                let dimming = self.dimming_status().level;
+                for (live, staged) in self.last.fixtures.iter_mut().zip(&stage.last.fixtures) {
+                    let fixture = &live.fixture;
+                    if !targets.contains(&fixture.id) || fixture.id != staged.fixture.id {
+                        continue;
+                    }
+                    live.result =
+                        crate::native::actions::blend(&staged.result, &live.result, release);
+                    let gain = self
+                        .performance_gains
+                        .get(&fixture.id)
+                        .map_or(1., |gain| gain.value(self.time));
+                    let bytes = crate::output_design::encode(
+                        &self.project,
+                        fixture,
+                        &live.result,
+                        false,
+                        dimming * gain,
+                    );
+                    if let Ok(spans) = crate::output_patch::spans(&self.project, fixture) {
+                        let universes = if fixture.output.is_empty() {
+                            &mut self.last.universes
+                        } else {
+                            self.last
+                                .destination_universes
+                                .entry(fixture.output.clone())
+                                .or_default()
+                        };
+                        crate::output_patch::write(universes, &spans, &bytes);
+                    }
+                }
+            }
+        }
+        self.playback = playback;
+    }
     fn tick_inner(&mut self, dt: f64) {
+        if let Some(authored) = self.authored_last.take() {
+            self.last = authored;
+        }
         let started = crate::clock::Instant::now();
         if !self.paused {
             self.time += dt.clamp(0., 0.25)
         }
+        self.prune_performance();
         self.frame += 1;
         let mut lighting = crate::lighting::Frame::default();
         let mut spatial = crate::spatial::Frame::probe(&self.project);
@@ -1111,6 +1588,9 @@ impl Engine {
         snap.diagnostics.extend(spatial.diagnostics);
         snap.evaluation_us = started.elapsed().as_micros() as u64;
         self.last = snap;
+        if self.playback.is_active() {
+            self.advance_show(dt);
+        }
     }
     pub fn set_dimming_clock(
         &mut self,
@@ -1177,6 +1657,7 @@ impl Engine {
             debug_focus: self.debug_focus.clone(),
             frame: self.frame,
             revision: self.revision,
+            evaluated_revision: Some(self.revision),
             plugin_generation: self.plugins.state.generation,
             time: self.time,
             paused: self.paused,
@@ -1243,6 +1724,7 @@ impl Engine {
                         nodes,
                         scripts: &self.scripts,
                         script_engine: &self.script_engine,
+                        performance_parameters: &self.performance_parameters,
                         plugins: self.plugins.clone(),
                         parameters: Vec::new(),
                         plugin_inputs: Vec::new(),
@@ -1316,7 +1798,11 @@ impl Engine {
                 fixture,
                 &result,
                 self.blackout,
-                dimming_level,
+                dimming_level
+                    * self
+                        .performance_gains
+                        .get(&fixture.id)
+                        .map_or(1., |gain| gain.value(self.time)),
             );
             match crate::output_patch::spans(&self.project, fixture) {
                 Ok(spans) => {
@@ -1356,7 +1842,7 @@ impl Engine {
                     universe: 0,
                     address: 1,
                     dimmer: 1.,
-                    setup_channel: 0,
+                    setup_channel: None,
                     rotation: [0.; 3],
                     pixel_positions: vec![[0.; 3]],
                     pixel_reverse: false,
@@ -1393,6 +1879,7 @@ impl Engine {
                         nodes,
                         scripts: &self.scripts,
                         script_engine: &self.script_engine,
+                        performance_parameters: &self.performance_parameters,
                         plugins: self.plugins.clone(),
                         parameters: Vec::new(),
                         plugin_inputs: Vec::new(),
@@ -1469,6 +1956,25 @@ fn fixture_mut<'a>(p: &'a mut Project, id: &str) -> Result<&'a mut Fixture> {
         .find(|f| f.id == id)
         .ok_or_else(|| "Unknown fixture".into())
 }
+fn apply_content(p: &mut Project, entries: Vec<ContentEntry>, duration: f64) -> Result<()> {
+    if !duration.is_finite() || duration < 0. {
+        return Err("Fade duration must be finite and nonnegative".into());
+    }
+    let mut seen = std::collections::HashSet::new();
+    for entry in entries {
+        if entry.layer >= MAX_LAYERS || !seen.insert((entry.fixture.clone(), entry.layer)) {
+            return Err("Invalid or duplicate content target".into());
+        }
+        let layers = layers_mut(p, &entry.fixture)?;
+        layers.resize_with(layers.len().max(entry.layer + 1), || None);
+        let previous = &mut layers[entry.layer];
+        *previous = entry
+            .stack
+            .map(|next| crate::native::actions::transitioned(previous.as_ref(), next, duration));
+    }
+    Ok(())
+}
+
 fn edit(p: &mut Project, c: Command, depth: usize) -> Result<()> {
     if depth > 8 {
         return Err("Command nesting exceeds limit".into());
@@ -1503,6 +2009,9 @@ fn edit(p: &mut Project, c: Command, depth: usize) -> Result<()> {
             child,
         } => {
             let owner = target(p, &fixture, layer, node)?;
+            if owner.behavior != "Transition.Fade" || owner.bypassed {
+                return Err("Transition adoption target changed".into());
+            }
             let replacement = owner
                 .children
                 .get(1)
@@ -1524,6 +2033,7 @@ fn edit(p: &mut Project, c: Command, depth: usize) -> Result<()> {
             target(p, &fixture, layer, node)?.children = children;
         }
         Command::SetDimming { timeline } => p.dimming = timeline,
+        Command::SetAuthoring { authoring } => p.authoring = authoring,
         Command::UpsertDmxModel { id, model } => {
             p.dmx_models.insert(id, model);
         }
@@ -1584,17 +2094,8 @@ fn edit(p: &mut Project, c: Command, depth: usize) -> Result<()> {
                     .ok_or("Layer does not exist")? = stack;
             }
         }
-        Command::ApplyContent { entries } => {
-            let mut seen = std::collections::HashSet::new();
-            for entry in entries {
-                if entry.layer >= MAX_LAYERS || !seen.insert((entry.fixture.clone(), entry.layer)) {
-                    return Err("Invalid or duplicate content target".into());
-                }
-                let layers = layers_mut(p, &entry.fixture)?;
-                layers.resize_with(layers.len().max(entry.layer + 1), || None);
-                layers[entry.layer] = entry.stack;
-            }
-        }
+        Command::ApplyContent { entries } => apply_content(p, entries, 0.)?,
+        Command::FadeContent { entries, duration } => apply_content(p, entries, duration)?,
         Command::SetProperty {
             fixture,
             layer,
@@ -1922,6 +2423,7 @@ struct Context<'a> {
     nodes: &'a mut HashMap<String, NodeState>,
     scripts: &'a HashMap<String, rhai::AST>,
     script_engine: &'a rhai::Engine,
+    performance_parameters: &'a crate::performance::Parameters,
     plugins: Arc<crate::plugins::Registry>,
     parameters: Vec<BTreeMap<String, Value>>,
     plugin_inputs: Vec<Bank>,
@@ -2031,6 +2533,15 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
         for (key, name) in bindings {
             if let Some(value) = c.parameters.last().and_then(|p| p.get(name)) {
                 props.insert(key.clone(), value.clone());
+            }
+        }
+    }
+    if let Some(overrides) = c.performance_parameters.get(&id) {
+        for (key, entry) in overrides {
+            if entry.target.behavior == n.behavior {
+                if let Some(authored) = props.get(key).and_then(scenic::number) {
+                    props.insert(key.clone(), json!(entry.sample(c.time, authored)));
+                }
             }
         }
     }
@@ -2785,7 +3296,16 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
     }
     // Preserve selected-export driver timing: owner update precedes driver writes.
     for (key, driver) in &n.drivers {
-        let result = driver_value(n, key, evaluate(driver, c).value.unwrap_or(0.));
+        let bank = evaluate(driver, c);
+        if scenic::is_color_driver(&n.behavior, key) {
+            if let Some(color) = bank.colors.as_ref().and_then(|colors| colors.first()) {
+                state.driven.insert(key.clone(), json!(color));
+            } else {
+                state.driven.remove(key);
+            }
+            continue;
+        }
+        let result = driver_value(n, key, bank.value.unwrap_or(0.));
         let default = scenic::node_defaults(n)
             .ok()
             .and_then(|m| m.get(key).cloned())
@@ -2848,7 +3368,11 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                 .filter_map(|key| {
                     props
                         .get(key)
-                        .filter(|value| value.is_number() || value.is_boolean())
+                        .filter(|value| {
+                            value.is_number()
+                                || value.is_boolean()
+                                || scenic::is_color_driver(&n.behavior, key)
+                        })
                         .map(|value| (key.clone(), value.clone()))
                 })
                 .collect(),
@@ -2874,6 +3398,10 @@ fn driver_value(n: &Node, key: &str, value: f64) -> f64 {
         );
     if !value.is_finite() {
         return 0.;
+    }
+    if n.behavior == crate::native::LOOK_MODIFIER {
+        let [min, max] = crate::native::specs()[crate::native::LOOK_MODIFIER].ranges[key];
+        return value.clamp(min, max);
     }
     if !extended {
         return value.clamp(0., 1.);
@@ -2939,6 +3467,30 @@ pub fn encode_fixture(f: &Fixture, b: &Bank, blackout: bool) -> Vec<u8> {
         }
     }
     result
+}
+
+fn parameter_node<'a>(
+    project: &'a Project,
+    target: &crate::performance::ParameterTarget,
+) -> Option<&'a Node> {
+    project
+        .content
+        .get(&target.fixture)?
+        .get(target.layer)?
+        .as_ref()?
+        .root
+        .find(target.node)
+        .filter(|node| node.behavior == target.behavior)
+}
+
+fn parameter_edit(target: &crate::performance::ParameterTarget, value: f64) -> Command {
+    Command::SetProperty {
+        fixture: target.fixture.clone(),
+        layer: target.layer,
+        node: target.node,
+        key: target.key.clone(),
+        value: json!(value),
+    }
 }
 
 fn debug_node<'a>(p: &'a Project, t: &DebugFocus) -> Option<&'a Node> {

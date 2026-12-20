@@ -1646,13 +1646,6 @@
       "sha256": "0d1e79bcb48dab4bd2105c0ef224dcc5c02f8a7f69ad45d7f369cf24319125da"
     }
   },
-  "Modify.Deprecated.Color.Flickerize": {
-    "implementation": "src/native/timed.rs",
-    "catalog_default_and_session_continuity": "tested",
-    "numerical_semantics": "focused family tests; exhaustive per-key goldens unverified",
-    "original_runtime_equivalence": "unverified",
-    "evidence": null
-  },
   "Modify.Memorize": {
     "implementation": "src/native/actions.rs",
     "catalog_default_and_session_continuity": "tested",
@@ -2077,20 +2070,6 @@
       "sha256": "9e2690d766c7129a5b64a8672f09e61b0c97e94e7f8dec4d1d3f09a2e8c6e944"
     }
   },
-  "S.Pong.Paddle": {
-    "implementation": "src/native/providers.rs",
-    "catalog_default_and_session_continuity": "tested",
-    "numerical_semantics": "focused family tests; exhaustive per-key goldens unverified",
-    "original_runtime_equivalence": "unverified",
-    "evidence": null
-  },
-  "S.Pong.Position": {
-    "implementation": "src/native/providers.rs",
-    "catalog_default_and_session_continuity": "tested",
-    "numerical_semantics": "focused family tests; exhaustive per-key goldens unverified",
-    "original_runtime_equivalence": "unverified",
-    "evidence": null
-  },
   "Setup.Pixels.Circle": {
     "implementation": "src/native/pixels.rs",
     "catalog_default_and_session_continuity": "tested",
@@ -2110,32 +2089,6 @@
     "numerical_semantics": "focused family tests; exhaustive per-key goldens unverified",
     "original_runtime_equivalence": "unverified",
     "evidence": null
-  },
-  "Tool.Deprecated.Index.Counter": {
-    "implementation": "src/native/spatial.rs",
-    "catalog_default_and_session_continuity": "tested",
-    "numerical_semantics": "focused family tests; exhaustive per-key goldens unverified",
-    "original_runtime_equivalence": "unverified",
-    "evidence": {
-      "kind": "source",
-      "path": "Main/Exports/src/VVVV.Schema.Core.vl/VVVV.Schema.Core.vl.2.cs",
-      "symbol": "_VVVV_Schema_Core_.VVVV.Schema.IndexCounterBee_C.Update_",
-      "line_hint": 3666,
-      "sha256": "fc1d25d7743cce96cbf04be40b9c1a23f02d3585adbb0bacceca9446c5d1602f"
-    }
-  },
-  "Tool.Deprecated.Pick.Index": {
-    "implementation": "src/native/pixels.rs",
-    "catalog_default_and_session_continuity": "tested",
-    "numerical_semantics": "focused family tests; exhaustive per-key goldens unverified",
-    "original_runtime_equivalence": "unverified",
-    "evidence": {
-      "kind": "source",
-      "path": "Main/Exports/src/VVVV.Schema.Core.vl/VVVV.Schema.Core.vl.2.cs",
-      "symbol": "_VVVV_Schema_Core_.VVVV.Schema.IndexPickBee_C.Update_",
-      "line_hint": 3517,
-      "sha256": "fc1d25d7743cce96cbf04be40b9c1a23f02d3585adbb0bacceca9446c5d1602f"
-    }
   },
   "Combine.Merge": {
     "implementation": "src/engine.rs",

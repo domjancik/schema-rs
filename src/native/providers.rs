@@ -62,8 +62,6 @@ pub(crate) fn supported(key: &str) -> bool {
             | "Create.Texture.Color"
             | "Create.Texture.Noise"
             | "Combine.Texture.Multiply"
-            | "S.Pong.Position"
-            | "S.Pong.Paddle"
             | "Test.Widgets.FilePicker"
     )
 }
@@ -671,40 +669,6 @@ pub(crate) fn evaluate(
                 bank.texture = Some(texture);
             } else {
                 bank.texture = None;
-            }
-        }
-        "S.Pong.Position" => {
-            if let Some(pong) = &c.host.pong {
-                bank.position = Some(pong.ball);
-            } else {
-                diagnostic(c, "Pong state is not configured");
-                bank.position = None;
-            }
-        }
-        "S.Pong.Paddle" => {
-            if let Some(pong) = &c.host.pong {
-                let position = pong
-                    .paddles
-                    .get(c.fixture.setup_channel % pong.paddles.len().max(1))
-                    .copied()
-                    .unwrap_or(0.5);
-                let width = if pong.width > 0. { pong.width } else { 0.2 };
-                bank.colors = Some(
-                    (0..count)
-                        .map(|i| {
-                            let x = (i as f64 + 0.5) / count as f64;
-                            let v = if (x - position).abs() < width / 2. {
-                                1.
-                            } else {
-                                0.
-                            };
-                            [v, v, v, 1.]
-                        })
-                        .collect(),
-                );
-            } else {
-                diagnostic(c, "Pong state is not configured");
-                bank.colors = None;
             }
         }
         _ => return false,

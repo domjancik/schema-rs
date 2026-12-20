@@ -99,7 +99,6 @@ pub(crate) fn supported(key: &str) -> bool {
             | "Modify.Color.Paint.BlackAndWhite"
             | "Modify.Color.Strobe"
             | "Modify.Color.Flickerize"
-            | "Modify.Deprecated.Color.Flickerize"
     )
 }
 pub(crate) fn ease(t: f64, shape: usize, mode: usize) -> f64 {
@@ -540,7 +539,7 @@ pub(crate) fn evaluate(
                 }
             }
         }
-        "Modify.Color.Flickerize" | "Modify.Deprecated.Color.Flickerize" => {
+        "Modify.Color.Flickerize" => {
             if flag(p, "Enabled", true) {
                 let intensity = state.random();
                 if let Some(colors) = bank.colors.as_mut() {

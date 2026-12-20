@@ -31,29 +31,21 @@ fn merge_alias_normalizes_in_scenic_and_json_without_changing_order() {
 }
 
 #[test]
-fn retired_index_tools_still_run_in_imports_and_restore_their_state() {
-    let counter =
-        scenic::parse("name: Index\nstack:\n  Tool.Deprecated.Index.Counter: {Period: 0}").unwrap();
-    let pick = scenic::parse("name: Pick\nstack:\n  Tool.Deprecated.Pick.Index:\n    in:\n      - Create.Value: {Value: 0.1}\n      - Create.Value: {Value: 0.9}\n      - Tool.Deprecated.Index.Counter: {Period: 0}").unwrap();
-    for stack in [&counter, &pick] {
-        assert!(scenic::new_node(&stack.root.behavior, 1).is_err());
-        assert_eq!(
-            scenic::parse(&scenic::encode(stack).unwrap()).unwrap(),
-            *stack
+fn removed_blocks_are_rejected_with_their_key() {
+    for key in [
+        "S.Pong.Paddle",
+        "S.Pong.Position",
+        "Modify.Deprecated.Color.Flickerize",
+        "Tool.Deprecated.Index.Counter",
+        "Tool.Deprecated.Pick.Index",
+    ] {
+        assert!(scenic::new_node(key, 1).is_err());
+        assert!(
+            scenic::parse(&format!("name: Removed\nstack:\n  {key}: {{}}"))
+                .unwrap_err()
+                .contains(key)
         );
+        assert!(!scenic::catalog().iter().any(|row| row.key == key));
     }
-    assert!(!scenic::catalog()
-        .iter()
-        .any(|row| row.key.starts_with("Tool.Deprecated.")));
-    let mut project = Project::demo();
-    project.content.get_mut("fixture-1").unwrap()[0] = Some(pick);
-    let mut engine = Engine::new(project).unwrap();
-    engine.tick(0.);
-    let mut restored = Engine::from_session(engine.checkpoint()).unwrap();
-    for expected in [None, Some(0.1), Some(0.9)] {
-        engine.tick(0.01);
-        restored.tick(0.01);
-        assert_eq!(engine.snapshot().fixtures[0].result.value, expected);
-        assert_eq!(restored.snapshot().fixtures[0].result.value, expected);
-    }
+    assert!(scenic::new_node("Modify.Color.Flickerize", 1).is_ok());
 }

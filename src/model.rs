@@ -151,8 +151,10 @@ pub struct Fixture {
     pub marker_color: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dmx_model: Option<String>,
-    #[serde(default)]
-    pub setup_channel: usize,
+    /// Explicit offsets from older Rust projects retain their original playback.
+    /// New fixtures use the zero-based start of the local patch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup_channel: Option<usize>,
     #[serde(default)]
     pub rotation: [f64; 3],
     #[serde(default = "default_pixels")]
@@ -167,6 +169,12 @@ pub struct Fixture {
     pub universe: u16,
     pub address: u16,
     pub dimmer: f64,
+}
+impl Fixture {
+    pub fn channel_offset(&self) -> usize {
+        self.setup_channel
+            .unwrap_or_else(|| usize::from(self.address.saturating_sub(1)))
+    }
 }
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -207,6 +215,8 @@ crate::versioned_document! {crate::migrations::Kind::Project, ProjectWire, "Proj
 #[derive(Clone, Debug, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Project {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub authoring: Option<Authoring>,
     #[serde(default = "crate::output_design::default_models")]
     pub dmx_models: BTreeMap<String, crate::output_design::ModelDefinition>,
     #[serde(default)]
@@ -219,6 +229,33 @@ pub struct Project {
     pub content: BTreeMap<String, Vec<Option<Stack>>>,
     pub output: OutputConfig,
 }
+}
+/// Versioned editor data carried with a project and its portable bundle.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Authoring {
+    pub version: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show: Option<serde_json::Map<String, Value>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub led: Option<serde_json::Map<String, Value>>,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
+}
+impl Authoring {
+    pub(crate) fn validate(&self) -> Result<()> {
+        if self.version != 1
+            || self
+                .extra
+                .keys()
+                .any(|key| matches!(key.as_str(), "version" | "show" | "led"))
+        {
+            return Err("Invalid authoring envelope or unsupported version".into());
+        }
+        if serde_json::to_vec(self).map_err(|e| e.to_string())?.len() > 1024 * 1024 {
+            return Err("Authoring data exceeds 1 MiB".into());
+        }
+        Ok(())
+    }
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -359,6 +396,9 @@ pub struct Snapshot {
     pub emitters: Vec<crate::lighting::Emitter>,
     pub frame: u64,
     pub revision: u64,
+    /// Authored revision used to evaluate the fixture banks and output bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evaluated_revision: Option<u64>,
     pub time: f64,
     pub paused: bool,
     pub blackout: bool,
@@ -380,7 +420,7 @@ impl Project {
                 output: String::new(),
                 marker_color: None,
                 dmx_model: None,
-                setup_channel: 0,
+                setup_channel: None,
                 rotation: [0.; 3],
                 pixel_positions: default_pixels(),
                 pixel_reverse: false,
@@ -399,6 +439,7 @@ impl Project {
             .map(|f| (f.id.clone(), vec![Some(stack.clone()), None, None]))
             .collect();
         Self {
+            authoring: None,
             dmx_models: crate::output_design::default_models(),
             dimming: Default::default(),
             director: default_layers(),
@@ -431,6 +472,9 @@ impl Project {
         Ok(channels * f.pixel_positions.len())
     }
     pub fn validate(&self) -> Result<()> {
+        if let Some(authoring) = &self.authoring {
+            authoring.validate()?;
+        }
         self.dimming.validate()?;
         if self.dmx_models.len() > 128 {
             return Err("Too many DMX models".into());
@@ -517,7 +561,7 @@ impl Project {
                     .flatten()
                     .chain(&f.rotation)
                     .any(|v| !v.is_finite() || v.abs() > 100000.)
-                || f.setup_channel > 65535
+                || f.setup_channel.is_some_and(|v| v > 65535)
             {
                 return Err("Invalid fixture pixel/setup context".into());
             }

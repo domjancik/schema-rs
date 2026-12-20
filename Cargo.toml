@@ -12,7 +12,7 @@ default-members = ["."]
 
 [features]
 default = ["native"]
-native = ["dep:axum", "dep:tokio", "dep:crossterm", "dep:reqwest"]
+native = ["dep:axum", "dep:tokio", "dep:crossterm", "dep:reqwest", "dep:getrandom"]
 browser = ["rhai/wasm-bindgen", "dep:web-time"]
 
 [[bin]]
@@ -33,6 +33,7 @@ crossterm = { version = "0.28.1", optional = true }
 rhai = { version = "1", features = ["sync", "no_module"] }
 
 sha2 = "0.10"
+getrandom = { version = "0.3", optional = true }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"], optional = true }
 
 [dev-dependencies]

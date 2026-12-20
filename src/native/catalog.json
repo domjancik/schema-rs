@@ -1395,6 +1395,53 @@
     },
     "options": {}
   },
+  "Modify.Look": {
+    "defaults": {
+      "Gain": 1.0,
+      "Tint": "#ffffff",
+      "Tint Mix": 0.0,
+      "Saturation": 1.0,
+      "X": 0.0,
+      "Y": 0.0,
+      "Z": 0.0
+    },
+    "types": {
+      "Gain": "Float32",
+      "Tint": "Color4",
+      "Tint Mix": "Float32",
+      "Saturation": "Float32",
+      "X": "Float32",
+      "Y": "Float32",
+      "Z": "Float32"
+    },
+    "options": {},
+    "ranges": {
+      "Gain": [
+        0,
+        2
+      ],
+      "Tint Mix": [
+        0,
+        1
+      ],
+      "Saturation": [
+        0,
+        2
+      ],
+      "X": [
+        -1000,
+        1000
+      ],
+      "Y": [
+        -1000,
+        1000
+      ],
+      "Z": [
+        -1000,
+        1000
+      ]
+    }
+  },
   "Modify.Color.Alpha.AsAlpha": {
     "defaults": {},
     "types": {},
@@ -1620,15 +1667,6 @@
     },
     "types": {
       "Duration": "Float32"
-    },
-    "options": {}
-  },
-  "Modify.Deprecated.Color.Flickerize": {
-    "defaults": {
-      "Enabled": false
-    },
-    "types": {
-      "Enabled": "Boolean"
     },
     "options": {}
   },
@@ -2037,16 +2075,6 @@
     },
     "options": {}
   },
-  "S.Pong.Paddle": {
-    "defaults": {},
-    "types": {},
-    "options": {}
-  },
-  "S.Pong.Position": {
-    "defaults": {},
-    "types": {},
-    "options": {}
-  },
   "Setup.Pixels.Circle": {
     "defaults": {
       "Count": 3,
@@ -2065,20 +2093,6 @@
     "types": {
       "File": "String"
     },
-    "options": {}
-  },
-  "Tool.Deprecated.Index.Counter": {
-    "defaults": {
-      "Period": 0
-    },
-    "types": {
-      "Period": "Int32"
-    },
-    "options": {}
-  },
-  "Tool.Deprecated.Pick.Index": {
-    "defaults": {},
-    "types": {},
     "options": {}
   },
   "Combine.Merge": {

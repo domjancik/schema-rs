@@ -11,7 +11,7 @@ fn all_documented_nodes_have_executable_ports() {
         .collect();
     assert!(
         missing.is_empty(),
-        "Missing {}/178 documented ports: {}",
+        "Missing {} documented ports: {}",
         missing.len(),
         missing
             .iter()

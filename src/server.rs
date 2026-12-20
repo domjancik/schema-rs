@@ -1,8 +1,10 @@
 pub use crate::runtime::Published;
 use crate::{
     engine::{Command, Engine, PreparedEdit},
+    installation_preview::{Control as PreviewControl, Preview, Reply as PreviewReply},
     model::*,
     project, scenic,
+    wire::{CommandRequest, ImportRequest, InspectionRequest, ValidateRequest},
 };
 use axum::{
     extract::{DefaultBodyLimit, Path, Request, State},
@@ -23,6 +25,18 @@ use std::{
 };
 
 enum RequestMessage {
+    Performance(
+        Option<crate::performance::Control>,
+        tokio::sync::oneshot::Sender<Result<serde_json::Value>>,
+    ),
+    History(
+        crate::history::Control,
+        tokio::sync::oneshot::Sender<Result<u64>>,
+    ),
+    Preview(
+        Option<PreviewControl>,
+        tokio::sync::oneshot::Sender<PreviewReply>,
+    ),
     DimmingClock(
         crate::dimming_clock::Control,
         tokio::sync::oneshot::Sender<Result<crate::dimming_clock::Status>>,
@@ -57,6 +71,46 @@ pub struct Controller {
     session_store: Option<Arc<crate::session::Store>>,
 }
 impl Controller {
+    async fn performance(
+        &self,
+        control: Option<crate::performance::Control>,
+    ) -> Result<serde_json::Value> {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        self.commands
+            .try_send(RequestMessage::Performance(control, tx))
+            .map_err(|_| "Engine command queue full or stopped")?;
+        tokio::time::timeout(Duration::from_secs(3), rx)
+            .await
+            .map_err(|_| "Performance operation timed out")?
+            .map_err(|_| "Engine stopped")?
+    }
+    async fn write_history(&self, control: crate::history::Control) -> Result<u64> {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        self.commands
+            .try_send(RequestMessage::History(control, tx))
+            .map_err(|_| "Engine command queue full or stopped")?;
+        tokio::time::timeout(Duration::from_secs(3), rx)
+            .await
+            .map_err(|_| "History operation timed out")?
+            .map_err(|_| "Engine stopped")?
+    }
+    async fn installation_preview(&self, control: Option<PreviewControl>) -> PreviewReply {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let unavailable = || {
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Preview engine unavailable".into(),
+            )
+        };
+        self.commands
+            .try_send(RequestMessage::Preview(control, tx))
+            .map_err(|_| unavailable())?;
+        tokio::time::timeout(Duration::from_secs(3), rx)
+            .await
+            .map_err(|_| unavailable())?
+            .map_err(|_| unavailable())?
+    }
+
     pub fn current(&self) -> Arc<Published> {
         self.published
             .read()
@@ -67,12 +121,7 @@ impl Controller {
         self.current().plugins.clone()
     }
     pub fn plugin_catalog(&self) -> Vec<serde_json::Value> {
-        let mut rows = scenic::catalog()
-            .iter()
-            .map(|b| serde_json::to_value(b).expect("catalog row"))
-            .collect::<Vec<_>>();
-        rows.extend(self.current_plugins().catalog());
-        rows
+        crate::wire::catalog(&self.current_plugins())
     }
     pub async fn replace_plugins(&self, plugins: Arc<crate::plugins::Registry>) -> Result<u64> {
         let session = self.checkpoint().await?;
@@ -329,6 +378,11 @@ impl Runtime {
         let (action_tx, action_rx) = mpsc::sync_channel::<Arc<Published>>(64);
         let stopping = stop.clone();
         let state = published.clone();
+        let output_frame = Arc::new(RwLock::new(Arc::new((
+            published.read().unwrap_or_else(|e| e.into_inner()).clone(),
+            None::<(Instant, Snapshot)>,
+        ))));
+        let evaluated_output = output_frame.clone();
         let status = Arc::new(RwLock::new("Disabled — capture only".to_owned()));
         let engine_status = status.clone();
         let latest_checkpoint = latest_session.clone();
@@ -344,15 +398,63 @@ impl Runtime {
                 let mut checkpoint_controls =
                     (engine.paused_for_session(), engine.blackout_for_session());
                 let mut checkpoint_time = Instant::now();
+                let mut preview = Preview::default();
                 while !stopping.load(Ordering::Relaxed) {
                     if updating {
                         updating = barrier.as_ref().is_some_and(|path| path.exists());
                     }
                     let mut checkpoint_replies = Vec::new();
                     let mut replies = Vec::new();
+                    let mut preview_replies = Vec::new();
+                    let mut performance_replies = Vec::new();
                     for _ in 0..4 {
                         let Ok(request) = rx.try_recv() else { break };
                         let message = match request {
+                            RequestMessage::Performance(control, reply) => {
+                                if reply.is_closed() {
+                                    continue;
+                                }
+                                use crate::performance::Control;
+                                let result = match control {
+                                    None => Ok(engine.performance_status()),
+                                    Some(_) if updating => Err("Engine updating; retry shortly".into()),
+                                    Some(Control::Capture { .. } | Control::Promote { .. }
+                                        | Control::CaptureParameters { .. } | Control::PromoteParameters { .. }
+                                        | Control::ApplyMacro { .. })
+                                        if preview.active(&engine, Instant::now()) => {
+                                            Err("Revision conflict: close the installation preview before capturing or promoting gains".into())
+                                        }
+                                    Some(control) => engine.control_performance(control),
+                                };
+                                performance_replies.push((reply, result));
+                                continue;
+                            }
+                            RequestMessage::History(control, reply) => {
+                                if reply.is_closed() {
+                                    continue;
+                                }
+                                let result = if updating {
+                                    Err("Engine updating; retry shortly".into())
+                                } else if preview.active(&engine, Instant::now()) {
+                                    Err("Revision conflict: close the installation preview before editing history".into())
+                                } else {
+                                    engine.control_history(control)
+                                };
+                                replies.push((reply, result));
+                                continue;
+                            }
+                            RequestMessage::Preview(control, reply) => {
+                                if reply.is_closed() {
+                                    continue;
+                                }
+                                let result = if updating {
+                                    Err((StatusCode::SERVICE_UNAVAILABLE, "Engine updating".into()))
+                                } else {
+                                    preview.control(&mut engine, Instant::now(), control)
+                                };
+                                preview_replies.push((reply, result));
+                                continue;
+                            }
                             RequestMessage::Bundle(prepared, reply) => {
                                 let result = if updating {
                                     Err("Engine updating; retry shortly".into())
@@ -409,6 +511,12 @@ impl Runtime {
                         engine.tick(dt);
                     }
                     let mut snapshot = engine.snapshot();
+                    let draft_output = if updating {
+                        preview.clear();
+                        None
+                    } else {
+                        preview.evaluate(&engine, now, dt, &snapshot)
+                    };
                     snapshot.output_status = engine_status
                         .read()
                         .unwrap_or_else(|e| e.into_inner())
@@ -428,6 +536,8 @@ impl Runtime {
                     if !updating && !next.snapshot.actions.is_empty() {
                         let _ = action_tx.try_send(next.clone());
                     }
+                    *evaluated_output.write().unwrap_or_else(|e| e.into_inner()) =
+                        Arc::new((next.clone(), draft_output));
                     *state.write().unwrap_or_else(|e| e.into_inner()) = next;
                     let controls = (engine.paused_for_session(), engine.blackout_for_session());
                     if !checkpoint_replies.is_empty()
@@ -449,6 +559,12 @@ impl Runtime {
                         }
                     }
                     for (reply, result) in replies {
+                        let _ = reply.send(result);
+                    }
+                    for (reply, result) in preview_replies {
+                        let _ = reply.send(result);
+                    }
+                    for (reply, result) in performance_replies {
                         let _ = reply.send(result);
                     }
                     deadline += interval;
@@ -528,7 +644,6 @@ impl Runtime {
             })
             .map_err(|e| e.to_string())?;
         let stopping = stop.clone();
-        let state = published;
         let output_status = status;
         let output = std::thread::Builder::new()
             .name("schema-output".into())
@@ -540,8 +655,16 @@ impl Runtime {
                 let mut last_error = String::new();
                 while !stopping.load(Ordering::Relaxed) {
                     let started = Instant::now();
-                    let frame = state.read().unwrap_or_else(|e| e.into_inner()).clone();
+                    let evaluated = output_frame
+                        .read()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .clone();
+                    let (frame, draft) = &*evaluated;
                     let config = &frame.project.output;
+                    let snapshot = draft
+                        .as_ref()
+                        .filter(|(deadline, _)| Instant::now() < *deadline)
+                        .map_or(&frame.snapshot, |(_, snapshot)| snapshot);
                     let mut message = if !config.enabled {
                         usb = None;
                         device.clear();
@@ -563,8 +686,7 @@ impl Runtime {
                             })
                             .and_then(|_| {
                                 usb.as_mut().unwrap().send(
-                                    frame
-                                        .snapshot
+                                    snapshot
                                         .universes
                                         .get(&config.universe)
                                         .map(Vec::as_slice)
@@ -594,7 +716,7 @@ impl Runtime {
                         } else {
                             Ok(())
                         })
-                        .and_then(|_| artnet.as_mut().unwrap().send_frame(config, &frame.snapshot))
+                        .and_then(|_| artnet.as_mut().unwrap().send_frame(config, snapshot))
                         .map(|_| {
                             format!(
                                 "ArtDmx → {} · {} named destinations",
@@ -791,20 +913,6 @@ impl AppState {
 }
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Envelope {
-    command: Command,
-    expected_revision: Option<u64>,
-}
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Import {
-    fixture: String,
-    layer: usize,
-    yaml: String,
-    expected_revision: Option<u64>,
-}
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
 struct Save {
     name: String,
     expected_revision: Option<u64>,
@@ -933,6 +1041,10 @@ async fn guard(State(state): State<AppState>, request: Request, next: Next) -> R
     response
 }
 pub fn router(state: AppState) -> Router {
+    router_with_discovery(state, crate::open_dmx::devices)
+}
+type Discovery = fn() -> crate::model::Result<Vec<crate::open_dmx::Device>>;
+fn router_with_discovery(state: AppState, discover: Discovery) -> Router {
     Router::new()
         .merge(crate::web_product::routes())
         .merge(crate::scene_preview::routes())
@@ -1162,7 +1274,9 @@ pub fn router(state: AppState) -> Router {
         .route("/api/project/raw",get(project_raw))
         .route("/api/projects/import",post(project_import).layer(DefaultBodyLimit::max(64*1024*1024)))
         .route("/api/projects/bundle/raw",get(bundle_raw))
-        .route("/api/history", get(history_get))
+        .route("/api/history", get(history_get).post(history_post))
+        .route("/api/startup", get(startup_get).post(startup_post))
+        .route("/api/performance", get(performance_get).post(performance_post))
         .route("/api/projects/bundle", get(bundle_get).post(bundle_import).layer(DefaultBodyLimit::max(64*1024*1024)))
         .route("/api/session", get(session_get))
         .route("/api/session/save", post(session_save))
@@ -1170,9 +1284,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/inputs", post(input_event))
         .route("/dmx-test.js",get(||async{([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../web/dmx-test.js"))}))
         .route("/scene-stacks.js",get(||async{([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../web/scene-stacks.js"))}))
-        .route("/api/output/devices", get(output_devices))
+        .route("/api/output/devices", get(move || output_devices(discover)))
         .route("/dimming-editor.js",get(||async{ ([(header::CONTENT_TYPE,"text/javascript")],include_str!("../web/dimming-editor.js")) }))
         .route("/api/state", get(state_get))
+        .route("/api/preview", get(installation_preview_get).post(installation_preview_post))
         .route("/api/dimming/clock",get(dimming_clock_get).post(dimming_clock_control))
         .route("/api/state/compact",get(state_compact))
         .route("/api/inspection",post(inspection))
@@ -1190,6 +1305,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/catalog", get(|State(state):State<AppState>|async move{Json(state.controller.plugin_catalog())}))
         .route("/api/command", post(command))
         .route("/api/import", post(import))
+        .route("/api/validate/stack", post(validate_stack))
         .route("/api/export/{fixture}/{layer}", get(export))
         .route("/api/project/save", post(save))
         .route("/api/projects", get(project_list))
@@ -1202,8 +1318,8 @@ pub fn router(state: AppState) -> Router {
         .layer(middleware::from_fn_with_state(state.clone(), guard))
         .with_state(state)
 }
-async fn output_devices() -> Json<serde_json::Value> {
-    let found = tokio::task::spawn_blocking(crate::open_dmx::devices).await;
+async fn output_devices(discover: Discovery) -> Json<serde_json::Value> {
+    let found = tokio::task::spawn_blocking(discover).await;
     match found {
         Ok(Ok(devices)) => Json(
             serde_json::json!({"open_dmx":crate::open_dmx::supported(),"devices":devices,"error":null}),
@@ -1216,9 +1332,27 @@ async fn output_devices() -> Json<serde_json::Value> {
 async fn state_get(State(state): State<AppState>) -> Json<Published> {
     Json((*state.controller.current()).clone())
 }
+async fn installation_preview_get(State(state): State<AppState>) -> Response {
+    installation_preview_response(state.controller.installation_preview(None).await)
+}
+
+async fn installation_preview_post(
+    State(state): State<AppState>,
+    Json(control): Json<PreviewControl>,
+) -> Response {
+    installation_preview_response(state.controller.installation_preview(Some(control)).await)
+}
+
+fn installation_preview_response(result: PreviewReply) -> Response {
+    let response = match result {
+        Ok(status) => Json(status).into_response(),
+        Err((status, error)) => (status, Json(serde_json::json!({"error": error}))).into_response(),
+    };
+    ([(header::CACHE_CONTROL, "no-store")], response).into_response()
+}
 async fn command(
     State(state): State<AppState>,
-    Json(body): Json<Envelope>,
+    Json(body): Json<CommandRequest>,
 ) -> ApiResult<Json<serde_json::Value>> {
     let revision = state
         .controller
@@ -1228,26 +1362,28 @@ async fn command(
 }
 async fn import(
     State(state): State<AppState>,
-    Json(body): Json<Import>,
+    Json(body): Json<ImportRequest>,
 ) -> ApiResult<Json<serde_json::Value>> {
     let plugins = state.controller.current_plugins();
-    let yaml = body.yaml;
-    let stack =
-        tokio::task::spawn_blocking(move || scenic::with_plugins(plugins, || scenic::parse(&yaml)))
-            .await
-            .map_err(|e| ApiError(e.to_string()))??;
+    let request = tokio::task::spawn_blocking(move || body.into_command(plugins))
+        .await
+        .map_err(|e| ApiError(e.to_string()))??;
     let revision = state
         .controller
-        .command(
-            Command::ReplaceLayer {
-                fixture: body.fixture,
-                layer: body.layer,
-                stack: Some(stack),
-            },
-            body.expected_revision,
-        )
+        .command(request.command, request.expected_revision)
         .await?;
     Ok(Json(serde_json::json!({"revision":revision})))
+}
+async fn validate_stack(
+    State(state): State<AppState>,
+    Json(body): Json<ValidateRequest>,
+) -> ApiResult<Json<Stack>> {
+    let plugins = state.controller.current_plugins();
+    let stack =
+        tokio::task::spawn_blocking(move || crate::wire::validate_stack(&body.yaml, plugins))
+            .await
+            .map_err(|e| ApiError(e.to_string()))??;
+    Ok(Json(stack))
 }
 async fn export(
     State(state): State<AppState>,
@@ -1518,6 +1654,64 @@ async fn project_open(
 
 #[cfg(test)]
 mod pin_access_tests {
+    #[tokio::test]
+    async fn remote_discovery_is_authenticated_and_read_only() {
+        use tower::ServiceExt;
+        let runtime = Runtime::start(crate::model::Project::demo()).unwrap();
+        let before = runtime.controller.current();
+        let app = router_with_discovery(
+            AppState::new(
+                runtime.controller.clone(),
+                std::env::temp_dir(),
+                Some("1357".into()),
+            ),
+            || {
+                Ok(vec![crate::open_dmx::Device {
+                    serial: "TEST".into(),
+                    description: "FTDI".into(),
+                    device_type: 5,
+                }])
+            },
+        );
+        for (token, origin, status) in [
+            ("", "http://node", 401),
+            ("1357", "http://other", 403),
+            ("1357", "http://node", 200),
+        ] {
+            let response = app
+                .clone()
+                .oneshot(
+                    axum::http::Request::builder()
+                        .uri("/api/output/devices")
+                        .header("host", "node")
+                        .header("origin", origin)
+                        .header("x-schema-token", token)
+                        .body(axum::body::Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status().as_u16(), status);
+            if status == 200 {
+                assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+                let data: serde_json::Value = serde_json::from_slice(
+                    &axum::body::to_bytes(response.into_body(), 4096)
+                        .await
+                        .unwrap(),
+                )
+                .unwrap();
+                assert_eq!(
+                    data,
+                    serde_json::json!({"open_dmx":crate::open_dmx::supported(),"devices":[{"serial":"TEST","description":"FTDI","device_type":5}],"error":null})
+                );
+            }
+        }
+        let after = runtime.controller.current();
+        assert_eq!(before.snapshot.revision, after.snapshot.revision);
+        assert_eq!(before.project, after.project);
+        assert!(!after.project.output.enabled);
+    }
+
     use super::*;
     #[test]
     fn failed_pin_windows_expire_without_a_sleep() {
@@ -1547,6 +1741,52 @@ async fn history_get(State(state): State<AppState>) -> ApiResult<Json<serde_json
     Ok(Json(crate::history::view(
         &state.controller.checkpoint().await?,
     )))
+}
+async fn history_post(
+    State(state): State<AppState>,
+    Json(control): Json<crate::history::Control>,
+) -> ApiResult<Json<serde_json::Value>> {
+    Ok(Json(
+        serde_json::json!({"revision":state.controller.write_history(control).await?}),
+    ))
+}
+
+async fn startup_get(State(state): State<AppState>) -> ApiResult<Json<serde_json::Value>> {
+    let _lock = state.io_lock.lock().await;
+    let root = state.root.clone();
+    let status = tokio::task::spawn_blocking(move || crate::startup::status(&root))
+        .await
+        .map_err(|error| error.to_string())??;
+    Ok(Json(status))
+}
+
+async fn performance_get(State(state): State<AppState>) -> ApiResult<Json<serde_json::Value>> {
+    Ok(Json(state.controller.performance(None).await?))
+}
+
+async fn performance_post(
+    State(state): State<AppState>,
+    Json(control): Json<crate::performance::Control>,
+) -> ApiResult<Json<serde_json::Value>> {
+    Ok(Json(state.controller.performance(Some(control)).await?))
+}
+
+async fn startup_post(
+    State(state): State<AppState>,
+    Json(control): Json<crate::startup::Control>,
+) -> ApiResult<Json<serde_json::Value>> {
+    let _lock = state.io_lock.lock().await;
+    let session = if matches!(control, crate::startup::Control::Publish { .. }) {
+        Some(state.controller.checkpoint().await?)
+    } else {
+        None
+    };
+    let root = state.root.clone();
+    let status =
+        tokio::task::spawn_blocking(move || crate::startup::apply(&root, control, session))
+            .await
+            .map_err(|error| error.to_string())??;
+    Ok(Json(status))
 }
 async fn bundle_get(State(state): State<AppState>) -> ApiResult<Json<crate::bundle::Bundle>> {
     let session = state.controller.checkpoint().await?;
@@ -1658,11 +1898,6 @@ async fn project_import(
 
 async fn state_compact(State(state): State<AppState>) -> Json<Published> {
     Json((*state.controller.current()).clone().compact())
-}
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct InspectionRequest {
-    targets: Vec<DebugFocus>,
 }
 async fn inspection(
     State(state): State<AppState>,

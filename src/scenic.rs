@@ -159,10 +159,7 @@ fn build_catalog() -> Vec<Behavior> {
         })
         .collect();
     for (key, spec) in crate::native::specs() {
-        if crate::native::supported(key)
-            && !is_retired_tool(key)
-            && !catalog.iter().any(|b| b.key == key)
-        {
+        if crate::native::supported(key) && !catalog.iter().any(|b| b.key == key) {
             let mut info = metadata[key].clone();
             if !spec.ranges.is_empty() {
                 info.insert("property_ranges".into(), json!(spec.ranges));
@@ -196,9 +193,6 @@ pub fn with_plugins<T>(
     f()
 }
 pub fn defaults(key: &str) -> Result<BTreeMap<String, Value>> {
-    if is_retired_tool(key) {
-        return Ok(crate::native::specs()[key].defaults.clone());
-    }
     if key == crate::pixel_extension::KEY {
         return Ok(BTreeMap::from([
             ("Operation".into(), json!("")),
@@ -288,17 +282,7 @@ pub(crate) fn switch_effect(node: &mut Node, effect: &str) -> Result<()> {
     Ok(())
 }
 
-fn is_retired_tool(key: &str) -> bool {
-    matches!(
-        key,
-        "Tool.Deprecated.Index.Counter" | "Tool.Deprecated.Pick.Index"
-    )
-}
-
 pub fn new_node(key: &str, id: u64) -> Result<Node> {
-    if is_retired_tool(key) {
-        return Err(format!("Unsupported behavior: {key}"));
-    }
     node_from_key(key, id)
 }
 
@@ -553,6 +537,7 @@ pub fn validate(stack: &Stack) -> Result<()> {
                 }
             }
             if k == "Color"
+                || is_color_driver(&n.behavior, k)
                 || spec
                     .as_deref()
                     .and_then(|s| s.types.get(k))
@@ -563,10 +548,7 @@ pub fn validate(stack: &Stack) -> Result<()> {
             if k == "Code" && v.as_str().unwrap_or("").len() > 4096 {
                 return Err("Script exceeds 4096 bytes".into());
             }
-            if k == "Period"
-                && n.behavior != "Tool.Deprecated.Index.Counter"
-                && number(v).unwrap_or(0.) <= 0.
-            {
+            if k == "Period" && number(v).unwrap_or(0.) <= 0. {
                 return Err("Period must be positive".into());
             }
             if k == "Count" && number(v).unwrap_or(0.) < 1. {
@@ -613,8 +595,12 @@ pub fn validate(stack: &Stack) -> Result<()> {
         if n.drivers.contains_key("Seed") {
             return Err("Seed is a static generator setting, not a driven property".into());
         }
+        if n.behavior == crate::native::LOOK_MODIFIER && n.children.len() > 1 {
+            return Err("Look Modifier accepts at most one input block".into());
+        }
         for (key, range) in &n.driver_ranges {
             if !n.drivers.contains_key(key)
+                || is_color_driver(&n.behavior, key)
                 || range
                     .iter()
                     .any(|value| !value.is_finite() || value.abs() > 1e9)
@@ -643,8 +629,10 @@ pub fn validate(stack: &Stack) -> Result<()> {
             if has_effects(&n.behavior) && matches!(k.as_str(), "Columns" | "Audio slot") {
                 return Err(format!("{k} is a static effect setting"));
             }
-            if !defs.get(k).is_some_and(|v| v.is_number() || v.is_boolean()) {
-                return Err("Drivers currently require numeric or boolean properties".into());
+            if !is_color_driver(&n.behavior, k)
+                && !defs.get(k).is_some_and(|v| v.is_number() || v.is_boolean())
+            {
+                return Err("This property does not accept a driver".into());
             }
             walk(d, depth + 1, ids, Some(&n.behavior), false)?
         }
@@ -654,6 +642,9 @@ pub fn validate(stack: &Stack) -> Result<()> {
         Ok(())
     }
     walk(&stack.root, 0, &mut HashSet::new(), None, false)
+}
+pub(crate) fn is_color_driver(behavior: &str, key: &str) -> bool {
+    behavior == crate::native::LOOK_MODIFIER && key == "Tint"
 }
 pub fn number(v: &Value) -> Option<f64> {
     v.as_f64().or_else(|| v.as_str()?.parse().ok())

@@ -20,7 +20,6 @@ pub(crate) fn supported(key: &str) -> bool {
             | "Modify.Value.Map.HalfUpDown"
             | "Pick.Group"
             | "Pick.LTP"
-            | "Tool.Deprecated.Index.Counter"
             | "Create.Value.Expression"
     )
 }
@@ -389,15 +388,6 @@ pub(crate) fn evaluate(
                 *bank = inputs[state.index.min(inputs.len() - 1)].clone();
                 bank.pick = Some(state.index.min(inputs.len() - 1));
             }
-        }
-        "Tool.Deprecated.Index.Counter" => {
-            state.phase += if n("Period", 0.) <= 0. {
-                1.
-            } else {
-                dt / n("Period", 1.)
-            };
-            bank.channels
-                .insert("Index".into(), json!(state.phase.floor() as u64));
         }
         _ => return false,
     }
