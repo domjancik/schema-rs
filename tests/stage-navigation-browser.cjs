@@ -47,8 +47,14 @@ const server = http.createServer((req,res) => {
  const cdp=await page.context().newCDPSession(page),touch=(type,pts)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:pts});
  await touch('touchStart',[{x:p.x,y:p.y,id:1}]);await touch('touchStart',[{x:p.x,y:p.y,id:1},{x:p.x+55,y:p.y+20,id:2}]);
  const beforePinch=Number(await stage.getAttribute('data-camera-zoom'));
- await touch('touchMove',[{x:p.x-12,y:p.y,id:1},{x:p.x+75,y:p.y+20,id:2}]);await touch('touchEnd',[]);
- await page.waitForFunction(z=>Number(document.querySelector('#stage').dataset.cameraZoom)>z,beforePinch);assert.equal(await page.evaluate(()=>writes.length),1,'pinch starting on a fixture cancels its drag');
+ // Keep both contacts down across rendered frames, as in a physical pinch.
+ for(const t of [0.25,0.5,0.75,1]){
+   await touch('touchMove',[{x:p.x-12*t,y:p.y,id:1},{x:p.x+55+20*t,y:p.y+20,id:2}]);
+   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve())));
+ }
+ await page.waitForFunction(z=>Number(document.querySelector('#stage').dataset.cameraZoom)>z,beforePinch);
+ await touch('touchEnd',[]);
+ assert.equal(await page.evaluate(()=>writes.length),1,'pinch starting on a fixture cancels its drag');
  // Crowded handles must not open a modal before a second finger can join.
  await page.evaluate(async()=>{const s=await SchemaEngine.request('/api/state');s.project.fixtures[1].position=[...s.project.fixtures[0].position];await SchemaEngine.request('/api/command',{expected_revision:s.snapshot.revision,command:{type:'replace_project',project:s.project}});});
  const baseline=await page.evaluate(()=>writes.length);await page.waitForTimeout(150);p=await dragPoint();
