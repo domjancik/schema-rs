@@ -329,10 +329,12 @@
   },
   "Create.Color": {
     "defaults": {
-      "Color": "#ffffff"
+      "Color": "#ffffff",
+      "Dim by incoming value": false
     },
     "types": {
-      "Color": "Color4"
+      "Color": "Color4",
+      "Dim by incoming value": "Boolean"
     },
     "options": {},
     "basis": "first"
