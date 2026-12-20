@@ -3090,21 +3090,11 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
             }
         }
         "Modify.Color.Dim" => {
-            let amount = if n
-                .properties
-                .get("Value")
-                .and_then(scenic::number)
-                .is_some_and(|v| v != 1.)
-                || n.drivers.contains_key("Value")
-            {
-                num("Value", 1.)
-            } else {
-                num("Amount", 1.)
-            };
+            let amount = num("Value", 1.).clamp(0., 1.);
             if let Some(colors) = bank.colors.as_mut() {
                 for color in colors {
                     for channel in color.iter_mut().take(3) {
-                        *channel *= amount.clamp(0., 1.);
+                        *channel *= amount;
                     }
                 }
             }

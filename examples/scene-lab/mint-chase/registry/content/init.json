@@ -8,7 +8,7 @@
         "id": 1,
         "behavior": "Modify.Color.Dim",
         "properties": {
-          "Amount": 0.8
+          "Value": 0.8
         },
         "children": [
           {
@@ -46,7 +46,7 @@
         "id": 1,
         "behavior": "Modify.Color.Dim",
         "properties": {
-          "Amount": 0.8
+          "Value": 0.8
         },
         "children": [
           {
@@ -84,7 +84,7 @@
         "id": 1,
         "behavior": "Modify.Color.Dim",
         "properties": {
-          "Amount": 0.8
+          "Value": 0.8
         },
         "children": [
           {
@@ -122,7 +122,7 @@
         "id": 1,
         "behavior": "Modify.Color.Dim",
         "properties": {
-          "Amount": 0.8
+          "Value": 0.8
         },
         "children": [
           {
@@ -160,7 +160,7 @@
         "id": 1,
         "behavior": "Modify.Color.Dim",
         "properties": {
-          "Amount": 0.8
+          "Value": 0.8
         },
         "children": [
           {
@@ -229,7 +229,7 @@
         "id": 1,
         "behavior": "Modify.Color.Dim",
         "properties": {
-          "Amount": 0.8
+          "Value": 0.8
         },
         "children": [
           {
@@ -298,7 +298,7 @@
         "id": 1,
         "behavior": "Modify.Color.Dim",
         "properties": {
-          "Amount": 0.8
+          "Value": 0.8
         },
         "children": [
           {
@@ -367,7 +367,7 @@
         "id": 1,
         "behavior": "Modify.Color.Dim",
         "properties": {
-          "Amount": 0.8
+          "Value": 0.8
         },
         "children": [
           {

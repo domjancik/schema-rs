@@ -5,7 +5,7 @@ stack:
     - Create.Layer.Above:
         Layer: 0
     - Modify.Color.Dim:
-        Amount:
+        Value:
           Create.Layer.Above:
             Layer: 1
         in:

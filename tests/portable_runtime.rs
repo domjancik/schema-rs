@@ -82,19 +82,19 @@ fn cues_follow_headlessly_hold_release_and_leave_authored_state_intact() {
 fn cue_projection_keeps_intensity_driver_and_macro_edits_are_atomic() {
     use schema_rs::{performance::Control, scenic, show};
     use serde_json::json;
-    let driven = scenic::parse("name: Base\nstack:\n  Modify.Color.Dim:\n    Amount:\n      Create.Value: {Value: 0.5}\n    in:\n      - Create.Color: {Color: '#ffffff'}").unwrap();
-    let incoming = scenic::parse("name: Cue\nstack:\n  Modify.Color.Dim:\n    Amount: 0.4\n    in:\n      - Create.Color: {Color: '#ff0000'}").unwrap();
+    let driven = scenic::parse("name: Base\nstack:\n  Modify.Color.Dim:\n    Value:\n      Create.Value: {Value: 0.5}\n    in:\n      - Create.Color: {Color: '#ffffff'}").unwrap();
+    let incoming = scenic::parse("name: Cue\nstack:\n  Modify.Color.Dim:\n    Value: 0.4\n    in:\n      - Create.Color: {Color: '#ff0000'}").unwrap();
     let mut project = Project::demo();
     project.output.enabled = false;
     project.content.get_mut("fixture-1").unwrap()[0] = Some(driven);
     project.authoring=Some(serde_json::from_value(json!({"version":1,"show":{
         "cues":[{"name":"Dim only","mask":1,"items":{"fixture-1":incoming}}],
-        "controls":[{"id":1,"links":[{"fixture":"fixture-1","layer":0,"node":1,"behavior":"Modify.Color.Dim","field":"max:Amount","bounds":[0.2,0.8]}]}]
+        "controls":[{"id":1,"links":[{"fixture":"fixture-1","layer":0,"node":1,"behavior":"Modify.Color.Dim","field":"max:Value","bounds":[0.2,0.8]}]}]
     }})).unwrap());
     let projected = show::project_cue(&project, 0).unwrap();
     let root = &projected[0].stack.as_ref().unwrap().root;
-    assert_eq!(root.driver_ranges["Amount"], [0., 0.4]);
-    assert!(root.drivers.contains_key("Amount"));
+    assert_eq!(root.driver_ranges["Value"], [0., 0.4]);
+    assert!(root.drivers.contains_key("Value"));
     assert_eq!(root.children[0].properties["Color"], "#ffffff");
     let mut host = EngineSession::new(project.clone()).unwrap();
     host.performance(Some(Control::ApplyMacro {
@@ -108,7 +108,7 @@ fn cue_projection_keeps_intensity_driver_and_macro_edits_are_atomic() {
             .as_ref()
             .unwrap()
             .root
-            .driver_ranges["Amount"],
+            .driver_ranges["Value"],
         [0., 0.5]
     );
     host.command(Command::Undo, Some(1)).unwrap();

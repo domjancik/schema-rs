@@ -16,7 +16,7 @@ ScenicScript retains ordered children, separate numeric/boolean drivers, enum na
 |---|---|---|
 | Spatial.Distance | Fixture, Position: [x,y,z], Auto/Setup | Fixture-target distance when selected or referenced; empty Fixture retains fixed-point behavior. |
 | Spatial.Axis | Axis: 0/1/2, Minimum, Maximum | Clamped normalized fixture position along X/Y/Z. |
-| Modify.Color.Dim | Amount | Multiply RGB by a clamped 0–1 amount, preserving alpha. |
+| Modify.Color.Dim | Value | Scale RGB from black (0) to the incoming color (1). Preserve alpha. |
 | Modify.Look | Gain, Tint, Tint Mix, Saturation, X, Y, Z | Adjust existing Value, Colors and Position on one input bank. Supports a Colors driver for Tint and scalar drivers for the remaining controls. |
 | Script.Value | Code | Bounded Rhai expression/program returning a scalar. |
 | Script.Pixel | Code, Color | Bounded Rhai color source evaluated for each LED. Return scalar brightness using Color, or an array of three normalized RGB channels. pixel is the zero-based LED index. u spans 0 to 1 on each strip and is 0 on a one-LED fixture. The engine exposes t, s, x, y, z, index, count, and input. x/y/z describe the fixture position. |

@@ -1485,8 +1485,7 @@
   },
   "Modify.Color.Dim": {
     "defaults": {
-      "Value": 1.0,
-      "Amount": 1.0
+      "Value": 1.0
     },
     "types": {
       "Value": "Float32"

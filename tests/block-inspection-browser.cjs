@@ -63,7 +63,7 @@ const server = http.createServer((req, res) => {
         root: {
           id: 20,
           behavior: "Modify.Color.Dim",
-          properties: { Amount: 0.5 },
+          properties: { Value: 0.5 },
           drivers: {},
           children: [
             {

@@ -3,7 +3,7 @@ stack:
   Combine.Merge:
     in:
     - Modify.Color.Dim:
-        Amount:
+        Value:
           Modify.Value.Clamp:
             Maximum: 1.0
             Minimum: 0.0
