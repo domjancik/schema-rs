@@ -120,3 +120,90 @@ pub fn write(universes: &mut BTreeMap<u16, Vec<u8>>, spans: &[Span], bytes: &[u8
             .copy_from_slice(&bytes[span.offset..span.offset + span.length]);
     }
 }
+
+/// A contiguous run previously assigned but no longer owned on this physical endpoint.
+/// Deliberately contains no replacement bytes: the sender owns hold, release and blackout.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct VacatedSpan {
+    pub target: String,
+    pub universe: u16,
+    pub start: usize,
+    pub length: usize,
+}
+
+pub struct RepatchPlan {
+    pub vacated: Vec<VacatedSpan>,
+    pub(crate) base: Project,
+    pub(crate) next: Project,
+}
+
+fn occupancy(p: &Project) -> Result<BTreeMap<(String, u16), [bool; 512]>> {
+    let mut map = BTreeMap::new();
+    for f in &p.fixtures {
+        for span in spans(p, f)? {
+            let (target, universe) = if p.output.transport == crate::model::OutputTransport::OpenDmx
+            {
+                if !f.output.is_empty() || span.universe != p.output.universe {
+                    continue;
+                }
+                (format!("usb:{}", p.output.device), 0)
+            } else {
+                let endpoint = if f.output.is_empty() {
+                    &p.output.target
+                } else {
+                    &p.output.destinations[&f.output].target
+                };
+                (validate_target(endpoint)?.to_string(), span.universe)
+            };
+            map.entry((target, universe)).or_insert([false; 512])
+                [span.start..span.start + span.length]
+                .fill(true);
+        }
+    }
+    Ok(map)
+}
+
+/// Review a complete candidate without touching playback. Retained fixture programs
+/// are edited via normal content commands. New fixtures can include their stacks.
+pub fn plan_repatch(project: &Project, next: &Project) -> Result<RepatchPlan> {
+    if project.output.enabled != next.output.enabled
+        || project.director != next.director
+        || project.dimming != next.dimming
+        || project.name != next.name
+        || project.authoring.as_ref().and_then(|a| a.show.as_ref())
+            != next.authoring.as_ref().and_then(|a| a.show.as_ref())
+        || project
+            .content
+            .iter()
+            .any(|(id, layers)| next.content.get(id).is_some_and(|v| v != layers))
+    {
+        return Err(
+            "Repatch cannot change arming, retained programs, Show, dimming or project identity"
+                .into(),
+        );
+    }
+    next.validate()?;
+    let after = occupancy(next)?;
+    let mut vacated = vec![];
+    for (key, old) in occupancy(project)? {
+        let new = after.get(&key).unwrap_or(&[false; 512]);
+        let mut start = None;
+        for i in 0..=512 {
+            if i < 512 && old[i] && !new[i] {
+                start.get_or_insert(i);
+            } else if let Some(first) = start.take() {
+                vacated.push(VacatedSpan {
+                    target: key.0.clone(),
+                    universe: key.1,
+                    start: first,
+                    length: i - first,
+                });
+            }
+        }
+    }
+    Ok(RepatchPlan {
+        base: project.clone(),
+        next: next.clone(),
+        vacated,
+    })
+}

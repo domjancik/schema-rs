@@ -299,6 +299,7 @@ pub struct Engine {
     dimming_clock: crate::dimming_clock::Clock,
     performance_gains: BTreeMap<String, crate::performance::Gain>,
     performance_parameters: crate::performance::Parameters,
+    color_preview: ColorPreview,
     playback: crate::show::Playback,
     inspection_pending: Vec<DebugFocus>,
     inspection_frame: crate::inspection::Frame,
@@ -345,6 +346,7 @@ impl Engine {
             dimming_clock: self.dimming_clock.clone(),
             performance_gains: self.performance_gains.clone(),
             performance_parameters: self.performance_parameters.clone(),
+            color_preview: Default::default(),
             playback: Default::default(),
             inspection_pending: Vec::new(),
             inspection_frame: Default::default(),
@@ -733,6 +735,7 @@ impl Engine {
             dimming_clock: crate::dimming_clock::Clock::default(),
             performance_gains: BTreeMap::new(),
             performance_parameters: BTreeMap::new(),
+            color_preview: Default::default(),
             playback: Default::default(),
             inspection_pending: Vec::new(),
             inspection_frame: crate::inspection::Frame::default(),
@@ -1142,6 +1145,7 @@ impl Engine {
                     .debug_focus
                     .take()
                     .filter(|t| debug_node(&self.project, t).is_some());
+                self.clear_color_preview();
                 self.revision += 1;
                 return Ok(());
             }
@@ -1154,6 +1158,7 @@ impl Engine {
                     .ok_or("Checkpoint not found")?;
                 self.playback
                     .rebase_checkpoint_revision(self.revision, self.revision + 1);
+                self.clear_color_preview();
                 self.revision += 1;
                 return Ok(());
             }
@@ -1203,6 +1208,7 @@ impl Engine {
                     .debug_focus
                     .take()
                     .filter(|t| debug_node(&self.project, t).is_some());
+                self.clear_color_preview();
                 self.revision += 1;
                 return Ok(());
             }
@@ -1224,6 +1230,7 @@ impl Engine {
                     .debug_focus
                     .take()
                     .filter(|t| debug_node(&self.project, t).is_some());
+                self.clear_color_preview();
                 self.revision += 1;
                 return Ok(());
             }
@@ -1397,6 +1404,9 @@ impl Engine {
         } else {
             preserve
         };
+        if record_history || reset_runtime {
+            self.clear_color_preview();
+        }
         if record_history {
             self.undo.push((Arc::new(previous), self.scripts.clone()));
         }
@@ -1724,6 +1734,7 @@ impl Engine {
                         nodes,
                         scripts: &self.scripts,
                         script_engine: &self.script_engine,
+                        color_preview: &self.color_preview,
                         performance_parameters: &self.performance_parameters,
                         plugins: self.plugins.clone(),
                         parameters: Vec::new(),
@@ -1879,6 +1890,7 @@ impl Engine {
                         nodes,
                         scripts: &self.scripts,
                         script_engine: &self.script_engine,
+                        color_preview: &self.color_preview,
                         performance_parameters: &self.performance_parameters,
                         plugins: self.plugins.clone(),
                         parameters: Vec::new(),
@@ -2423,6 +2435,7 @@ struct Context<'a> {
     nodes: &'a mut HashMap<String, NodeState>,
     scripts: &'a HashMap<String, rhai::AST>,
     script_engine: &'a rhai::Engine,
+    color_preview: &'a ColorPreview,
     performance_parameters: &'a crate::performance::Parameters,
     plugins: Arc<crate::plugins::Registry>,
     parameters: Vec<BTreeMap<String, Value>>,
@@ -2533,6 +2546,13 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
         for (key, name) in bindings {
             if let Some(value) = c.parameters.last().and_then(|p| p.get(name)) {
                 props.insert(key.clone(), value.clone());
+            }
+        }
+    }
+    if let Some(colors) = c.color_preview.get(&id) {
+        for (key, (behavior, color)) in colors {
+            if behavior == &n.behavior {
+                props.insert(key.clone(), color.clone());
             }
         }
     }
@@ -3503,4 +3523,123 @@ fn debug_node<'a>(p: &'a Project, t: &DebugFocus) -> Option<&'a Node> {
     .as_ref()?
     .root
     .find(t.node)
+}
+
+type ColorPreview = BTreeMap<String, BTreeMap<String, (String, Value)>>;
+
+impl Engine {
+    /// The runtime Show graph includes both branches of a running transition.
+    pub fn show_project(&self) -> Option<&Project> {
+        self.playback.stage.as_deref().map(Self::project)
+    }
+    pub fn clear_color_preview(&mut self) {
+        self.color_preview.clear();
+        if let Some(stage) = self.playback.stage.as_mut() {
+            stage.color_preview.clear();
+        }
+    }
+    /// Coalesce scrub samples by node and property, after evaluating normal drivers.
+    pub fn preview_color(
+        &mut self,
+        expected_revision: u64,
+        show: bool,
+        target: crate::performance::ParameterTarget,
+        color: &str,
+    ) -> Result<()> {
+        self.preview_colors(expected_revision, show, &[target], color)
+    }
+
+    /// Validate the entire selection before replacing any sample.
+    pub fn preview_colors(
+        &mut self,
+        expected_revision: u64,
+        show: bool,
+        targets: &[crate::performance::ParameterTarget],
+        color: &str,
+    ) -> Result<()> {
+        if expected_revision != self.revision {
+            return Err("Revision conflict".into());
+        }
+        scenic::color(color)?;
+        let engine = if show {
+            self.playback
+                .stage
+                .as_deref_mut()
+                .ok_or("Show is not active")?
+        } else {
+            self
+        };
+        scenic::with_plugins(engine.plugins.clone(), || -> Result<()> {
+            for target in targets {
+                let node = debug_node(
+                    &engine.project,
+                    &DebugFocus {
+                        fixture: target.fixture.clone(),
+                        layer: target.layer,
+                        node: target.node,
+                    },
+                )
+                .ok_or("Unknown preview node")?;
+                if node.behavior != target.behavior {
+                    return Err("Preview behavior changed".into());
+                }
+                if !scenic::node_defaults(node)?.contains_key(&target.key)
+                    || !scenic::is_color_property(
+                        node,
+                        &target.key,
+                        scenic::node_spec(node)?.as_deref(),
+                    )
+                {
+                    return Err("Expected a color property".into());
+                }
+            }
+            Ok(())
+        })?;
+        for target in targets {
+            engine
+                .color_preview
+                .entry(target.path())
+                .or_default()
+                .insert(target.key.clone(), (target.behavior.clone(), json!(color)));
+        }
+        Ok(())
+    }
+
+    /// Install between frames. Prepare both graphs before modifying either.
+    pub fn apply_repatch(
+        &mut self,
+        plan: crate::output_patch::RepatchPlan,
+        expected_revision: u64,
+    ) -> Result<u64> {
+        if expected_revision != self.revision || self.project != plan.base {
+            return Err("Stale repatch plan".into());
+        }
+        if plan.next == self.project {
+            return Ok(self.revision);
+        }
+        let prepare = |e: &Engine, p: Project| {
+            scenic::with_plugins(e.plugins.clone(), || {
+                Self::prepare(p, Command::Batch { commands: vec![] })
+            })
+        };
+        let authored = prepare(self, plan.next)?;
+        if let Some(stage) = self.playback.stage.as_deref_mut() {
+            let mut next = authored.project.clone();
+            for (id, layers) in &mut next.content {
+                if let Some(current) = stage.project.content.get(id) {
+                    layers.clone_from(current);
+                }
+            }
+            let mut staged = prepare(stage, next)?;
+            staged.record_history = false;
+            stage.install(staged)?;
+            self.playback
+                .targets
+                .retain(|id| authored.project.content.contains_key(id));
+        }
+        self.install(authored)?;
+        self.playback
+            .rebase_checkpoint_revision(expected_revision, self.revision);
+        Ok(self.revision)
+    }
 }

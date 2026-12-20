@@ -379,3 +379,39 @@ impl EngineSession {
         self.command(request.command, request.expected_revision)
     }
 }
+
+impl EngineSession {
+    pub fn preview_color(
+        &mut self,
+        expected_revision: u64,
+        show: bool,
+        target: crate::performance::ParameterTarget,
+        color: &str,
+    ) -> Result<()> {
+        self.engine
+            .preview_color(expected_revision, show, target, color)
+    }
+    pub fn preview_colors(
+        &mut self,
+        expected_revision: u64,
+        show: bool,
+        targets: &[crate::performance::ParameterTarget],
+        color: &str,
+    ) -> Result<()> {
+        self.engine
+            .preview_colors(expected_revision, show, targets, color)
+    }
+    pub fn clear_color_preview(&mut self) {
+        self.engine.clear_color_preview()
+    }
+    pub fn show_project(&self) -> Option<&Project> {
+        self.engine.show_project()
+    }
+    pub fn apply_repatch(
+        &mut self,
+        plan: crate::output_patch::RepatchPlan,
+        expected_revision: u64,
+    ) -> Result<u64> {
+        self.engine.apply_repatch(plan, expected_revision)
+    }
+}

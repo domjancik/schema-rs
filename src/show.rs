@@ -209,8 +209,8 @@ fn project_entries(project: &Project, cue: Cue) -> Result<Vec<ContentEntry>> {
 
 #[derive(Default)]
 pub(crate) struct Playback {
-    stage: Option<Box<Engine>>,
-    targets: BTreeSet<String>,
+    pub(crate) stage: Option<Box<Engine>>,
+    pub(crate) targets: BTreeSet<String>,
     current: Option<usize>,
     name: Option<String>,
     revision: u64,
@@ -285,6 +285,7 @@ impl Playback {
         };
         if let Some(engine) = &mut self.stage {
             engine.update_installation_preview(command)?;
+            engine.clear_color_preview();
         } else {
             let mut stage = live.fork_installation_preview();
             stage.update_installation_preview(command)?;
