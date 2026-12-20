@@ -369,7 +369,7 @@
     "category": "Convert",
     "domain": "Color",
     "summary": "Convert a scalar into a grayscale color.",
-    "description": "Writes a neutral grayscale color from incoming Value, retaining other supported channels. Place it after spatial falloff or scalar effects when the result should become visible fixture light.",
+    "description": "Fill every pixel with the same shade of gray, from black (0) to white (1). Uses the incoming pixel map when present, otherwise the fixture layout. Value and other channels pass through.",
     "keywords": [
       "convert",
       "grayscale",
@@ -3796,8 +3796,8 @@
     "name": "Value RunningMap",
     "category": "Modify",
     "domain": "Value",
-    "summary": "Uses a retained running-range helper to remap Value, with duration and filter-time controls, then clamps the result.",
-    "description": "Uses a retained running-range helper to remap Value, with duration and filter-time controls, then clamps the result. Use ordered child blocks to supply incoming channels, and property drivers to animate numeric or boolean settings.",
+    "summary": "Map a changing signal to an output range using its recent lows and highs.",
+    "description": "Duration sets how many seconds to look back. The lowest recent Value maps to Minimum and the highest to Maximum. A flat signal maps to Minimum. Set Filter Time to 0 for an immediate response or increase it to smooth changes. Clamp keeps the output between the endpoints.",
     "keywords": [
       "modify",
       "value",
