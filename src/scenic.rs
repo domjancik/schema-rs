@@ -244,7 +244,7 @@ pub(crate) fn node_defaults(node: &Node) -> Result<BTreeMap<String, Value>> {
     }
 }
 
-fn node_spec(node: &Node) -> Result<Option<Cow<'static, crate::native::Spec>>> {
+pub(crate) fn node_spec(node: &Node) -> Result<Option<Cow<'static, crate::native::Spec>>> {
     let key = &node.behavior;
     if has_effects(key) {
         active_plugins()
@@ -536,13 +536,7 @@ pub fn validate(stack: &Stack) -> Result<()> {
                     vector(v)?;
                 }
             }
-            if k == "Color"
-                || is_color_driver(&n.behavior, k)
-                || spec
-                    .as_deref()
-                    .and_then(|s| s.types.get(k))
-                    .is_some_and(|t| t == "Color")
-            {
+            if is_color_property(n, k, spec.as_deref()) {
                 color(v.as_str().ok_or("Expected color")?)?;
             }
             if k == "Code" && v.as_str().unwrap_or("").len() > 4096 {
@@ -642,6 +636,17 @@ pub fn validate(stack: &Stack) -> Result<()> {
         Ok(())
     }
     walk(&stack.root, 0, &mut HashSet::new(), None, false)
+}
+pub(crate) fn is_color_property(
+    node: &Node,
+    key: &str,
+    spec: Option<&crate::native::Spec>,
+) -> bool {
+    key == "Color"
+        || is_color_driver(&node.behavior, key)
+        || spec
+            .and_then(|s| s.types.get(key))
+            .is_some_and(|t| matches!(t.as_str(), "Color" | "Color4"))
 }
 pub(crate) fn is_color_driver(behavior: &str, key: &str) -> bool {
     behavior == crate::native::LOOK_MODIFIER && key == "Tint"
