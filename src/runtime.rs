@@ -18,6 +18,10 @@ pub struct Published {
     pub snapshot: Snapshot,
 }
 impl Published {
+    pub fn usage(&self) -> crate::usage::Report {
+        self.project.usage().with_inputs(&self.host)
+    }
+
     pub fn compact(mut self) -> Self {
         for fixture in &mut self.snapshot.fixtures {
             fixture.nodes.clear();
@@ -43,6 +47,13 @@ pub struct EngineSession {
     logs: std::sync::Mutex<crate::logs::Journal>,
 }
 impl EngineSession {
+    pub fn usage(&self) -> crate::usage::Report {
+        self.engine
+            .project()
+            .usage()
+            .with_inputs(&self.engine.host())
+    }
+
     pub fn new(project: Project) -> Result<Self> {
         Ok(Self {
             engine: Engine::new(project)?,

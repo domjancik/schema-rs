@@ -24,7 +24,7 @@ fn full_mask() -> u8 {
 
 #[derive(Deserialize)]
 #[serde(untagged)]
-enum Item {
+pub(crate) enum Item {
     Layers { layers: Vec<Option<Stack>> },
     Legacy(Box<Stack>),
 }

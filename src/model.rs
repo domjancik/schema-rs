@@ -277,10 +277,86 @@ pub struct Project {
     pub output: OutputConfig,
 }
 }
+/// Ordered curation only. A palette never grants access or loads a plugin.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Palette {
+    pub version: u32,
+    pub groups: Vec<PaletteGroup>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct PaletteGroup {
+    pub name: String,
+    #[serde(deserialize_with = "palette_blocks")]
+    pub blocks: Vec<String>,
+}
+fn palette_blocks<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Vec<String>, D::Error> {
+    let mut blocks = Vec::<String>::deserialize(d)?;
+    for key in &mut blocks {
+        let canonical = canonical_behavior(key);
+        if canonical != key {
+            *key = canonical.to_owned();
+        }
+    }
+    Ok(blocks)
+}
+impl Default for Palette {
+    fn default() -> Self {
+        Self {
+            version: 1,
+            groups: Vec::new(),
+        }
+    }
+}
+impl Palette {
+    pub fn validate(&self) -> Result<()> {
+        if self.version != 1 {
+            return Err("Unsupported palette version".into());
+        }
+        if self.groups.len() > 64 {
+            return Err("Palette exceeds 64 groups".into());
+        }
+        let mut names = std::collections::HashSet::new();
+        for group in &self.groups {
+            let name = &group.name;
+            if name.is_empty()
+                || name.trim() != name
+                || name.chars().count() > 80
+                || name.chars().any(char::is_control)
+                || !names.insert(name.to_lowercase())
+            {
+                return Err("Palette groups need unique, trimmed names of 1-80 characters".into());
+            }
+            if group.blocks.len() > 512 {
+                return Err("Palette group exceeds 512 blocks".into());
+            }
+            let mut keys = std::collections::HashSet::new();
+            for key in &group.blocks {
+                if key.is_empty()
+                    || key.len() > 256
+                    || key.chars().any(|c| c.is_control() || c.is_whitespace())
+                    || canonical_behavior(key) != key
+                    || !keys.insert(key)
+                {
+                    return Err(format!(
+                        "Invalid or duplicate block key in palette group {name}"
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Versioned editor data carried with a project and its portable bundle.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Authoring {
     pub version: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub palette: Option<Palette>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(deserialize_with = "deserialize_show")]
     pub show: Option<serde_json::Map<String, Value>>,
@@ -374,9 +450,12 @@ impl Authoring {
             || self
                 .extra
                 .keys()
-                .any(|key| matches!(key.as_str(), "version" | "show" | "led"))
+                .any(|key| matches!(key.as_str(), "version" | "show" | "led" | "palette"))
         {
             return Err("Invalid authoring envelope or unsupported version".into());
+        }
+        if let Some(palette) = &self.palette {
+            palette.validate()?;
         }
         if serde_json::to_vec(self).map_err(|e| e.to_string())?.len() > 1024 * 1024 {
             return Err("Authoring data exceeds 1 MiB".into());

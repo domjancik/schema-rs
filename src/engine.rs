@@ -310,7 +310,45 @@ pub struct Engine {
     scripts: HashMap<String, rhai::AST>,
     script_engine: rhai::Engine,
 }
-// Organization-only history edits must not restart live node state.
+// Only a palette can differ here. A change to cues or playback inputs
+// must still invalidate the stage even in a mixed authoring transaction.
+fn palette_only(before: &Project, after: &Project) -> bool {
+    fn palette(p: &Project) -> Option<&Palette> {
+        p.authoring.as_ref()?.palette.as_ref()
+    }
+    if palette(before) == palette(after) {
+        return false;
+    }
+    fn other(p: &Project) -> Option<Authoring> {
+        let mut a = p.authoring.clone()?;
+        a.palette = None;
+        (a.show.is_some() || a.led.is_some() || !a.extra.is_empty()).then_some(a)
+    }
+    before.version == after.version
+        && before.name == after.name
+        && before.output == after.output
+        && before.dimming == after.dimming
+        && before.dmx_models == after.dmx_models
+        && before.fixtures == after.fixtures
+        && before.content == after.content
+        && before.director == after.director
+        && other(before) == other(after)
+}
+
+fn retain_history_playback(
+    playback: &mut crate::show::Playback,
+    revision: u64,
+    before: &Project,
+    after: &Project,
+) -> bool {
+    if palette_only(before, after) {
+        playback.rebase_checkpoint_revision(revision, revision + 1);
+        true
+    } else {
+        fixture_marks_only(before, after)
+    }
+}
+
 fn fixture_marks_only(before: &Project, after: &Project) -> bool {
     if before.fixtures.len() != after.fixtures.len()
         || !before
@@ -1128,7 +1166,12 @@ impl Engine {
                 };
                 let mut span = from.split_off(from.len() - count);
                 let (project, scripts) = span.remove(0);
-                let keep_nodes = fixture_marks_only(&self.project, &project);
+                let keep_nodes = retain_history_playback(
+                    &mut self.playback,
+                    self.revision,
+                    &self.project,
+                    &project,
+                );
                 to.push((
                     Arc::new(std::mem::replace(
                         &mut self.project,
@@ -1192,7 +1235,8 @@ impl Engine {
             }
             Command::Undo => {
                 let (p, scripts) = self.undo.pop().ok_or("Nothing to undo")?;
-                let keep_nodes = fixture_marks_only(&self.project, &p);
+                let keep_nodes =
+                    retain_history_playback(&mut self.playback, self.revision, &self.project, &p);
                 self.redo.push((
                     Arc::new(std::mem::replace(
                         &mut self.project,
@@ -1214,7 +1258,8 @@ impl Engine {
             }
             Command::Redo => {
                 let (p, scripts) = self.redo.pop().ok_or("Nothing to redo")?;
-                let keep_nodes = fixture_marks_only(&self.project, &p);
+                let keep_nodes =
+                    retain_history_playback(&mut self.playback, self.revision, &self.project, &p);
                 self.undo.push((
                     Arc::new(std::mem::replace(
                         &mut self.project,
@@ -1281,6 +1326,10 @@ impl Engine {
         }
         if draft == self.project && !reset_runtime {
             return Ok(());
+        }
+        if !reset_runtime && palette_only(&self.project, &draft) {
+            self.playback
+                .rebase_checkpoint_revision(self.revision, self.revision + 1);
         }
         // Retain native state only for nodes whose authored definition did not change.
         let previous = self.project.clone();
