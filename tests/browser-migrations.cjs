@@ -97,6 +97,9 @@ const sessionText = fs.readFileSync(
     );
     assert.equal(migrated.version, 2);
     const original = JSON.parse(sessionText);
+    assert.equal(original.inputs.pong, null);
+    assert.equal(Object.hasOwn(migrated.inputs, "pong"), false);
+    delete original.inputs.pong;
     for (const key of ["undo", "redo"]) {
       assert.equal(migrated[key].length, original[key].length);
       for (let i = 0; i < migrated[key].length; i++)
