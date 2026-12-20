@@ -67,7 +67,7 @@ fn build_catalog() -> Vec<Behavior> {
         ("Convert.Value.ToColor", json!({})),
         ("Combine.Merge", json!({})),
         ("Modify.Color.Invert", json!({"Value":0.0})),
-        ("Modify.Color.Dim", json!({"Value":1.,"Amount":1.})),
+        ("Modify.Color.Dim", json!({"Value":1.})),
         ("Create.Position", json!({"Position":[0,0,0]})),
         (
             "Modify.Position.Takeover",
@@ -400,15 +400,16 @@ fn parse_node(v: &Value, next: &mut u64, depth: usize, parent: Option<&str>) -> 
             }
             continue;
         }
-        if !node.properties.contains_key(k)
-            && !matches!(
+        let known = node.properties.contains_key(k)
+            || (key == "Modify.Color.Dim" && k == "Amount")
+            || matches!(
                 (parent, k.as_str()),
                 (Some("Pick.Group"), "Group")
                     | (Some("Pick.Audio.Power"), "Power")
                     | (Some("Pick.BPM"), "BPM")
                     | (Some("Pick.Time"), "Hour" | "Minutes")
-            )
-        {
+            );
+        if !known {
             return Err(format!("Unknown property {key}.{k}"));
         }
         if v.is_object() {
@@ -442,6 +443,7 @@ fn parse_node(v: &Value, next: &mut u64, depth: usize, parent: Option<&str>) -> 
             node.properties.insert(k.clone(), value);
         }
     }
+    node.normalize_dim();
     Ok(node)
 }
 pub fn validate(stack: &Stack) -> Result<()> {

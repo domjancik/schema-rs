@@ -353,6 +353,76 @@ const MIGRATIONS: &[Migration] = &[
         description: "Version immutable project-generation manifest",
     },
 ];
+// Session latches live outside the authored tree. Resolve against the raw
+// graph before Node deserialization discards an inactive legacy driver.
+fn migrate_dim_latches(session: &mut Map<String, Value>) {
+    fn visit(n: &Value, prefix: &str, states: &mut Map<String, Value>, discard: bool) {
+        let Some(id) = n.get("id").and_then(Value::as_u64) else {
+            return;
+        };
+        let drivers = n.get("drivers").and_then(Value::as_object);
+        let dim = n.get("behavior").and_then(Value::as_str) == Some("Modify.Color.Dim");
+        let prefer = dim
+            && crate::model::prefer_dim_value(
+                n.get("properties").and_then(|p| p.get("Value")),
+                drivers.is_some_and(|d| d.contains_key("Value")),
+            );
+        if discard {
+            states.remove(&format!("{prefix}/{id}"));
+        } else if dim {
+            if let Some(fields) = states
+                .get_mut(&format!("{prefix}/{id}"))
+                .and_then(|s| s.get_mut("driven"))
+                .and_then(Value::as_object_mut)
+            {
+                if let Some(v) = fields.remove("Amount") {
+                    if !prefer {
+                        fields.insert("Value".into(), v);
+                    }
+                }
+            }
+        }
+        if let Some(children) = n.get("children").and_then(Value::as_array) {
+            for child in children {
+                visit(child, prefix, states, discard);
+            }
+        }
+        if let Some(drivers) = drivers {
+            for (key, child) in drivers {
+                visit(
+                    child,
+                    prefix,
+                    states,
+                    discard || (prefer && key == "Amount"),
+                );
+            }
+        }
+    }
+    let Some(mut saved) = session.remove("states") else {
+        return;
+    };
+    if let (Some(project), Some(states)) = (session.get("project"), saved.as_object_mut()) {
+        let mut layers = |fixture: &str, list: &Value| {
+            if let Some(stacks) = list.as_array() {
+                for (i, stack) in stacks.iter().enumerate() {
+                    if let Some(root) = stack.get("root") {
+                        visit(root, &format!("{fixture}/{i}"), states, false);
+                    }
+                }
+            }
+        };
+        if let Some(content) = project.get("content").and_then(Value::as_object) {
+            for (id, list) in content {
+                layers(id, list);
+            }
+        }
+        if let Some(list) = project.get("director") {
+            layers("__director", list);
+        }
+    }
+    session.insert("states".into(), saved);
+}
+
 fn upgrade(kind: Kind, value: &mut Value, path: &str, report: &mut Report) -> Result<()> {
     let mut current = version(kind, value, path)?;
     while current < kind.current() {
@@ -376,6 +446,7 @@ fn upgrade(kind: Kind, value: &mut Value, path: &str, report: &mut Report) -> Re
     match kind {
         Kind::Session => {
             let map = object(value, path)?;
+            migrate_dim_latches(map);
             // Older hosts emitted this field even in sessions with no game input.
             if let Some(inputs) = map.get_mut("inputs").and_then(Value::as_object_mut) {
                 inputs.remove("pong");

@@ -89,7 +89,7 @@ fn normal_drag_moves_inputs_inside_driver_trees() {
         .unwrap()
         .root;
     let owner = root.id;
-    let source = root.drivers["Amount"].children[0].id;
+    let source = root.drivers["Value"].children[0].id;
     let mut e = Engine::new(p).unwrap();
     e.apply(Command::MoveNode {
         fixture: "fixture-1".into(),

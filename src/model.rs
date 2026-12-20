@@ -5,9 +5,18 @@ pub type Result<T> = std::result::Result<T, String>;
 /// Safety budget shared by mapped geometry and intermediate pixel banks.
 /// DMX universe width is a routing detail, not a fixture pixel limit.
 pub const MAX_PIXELS: usize = 262_144;
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct Node {
+// Share the exact field schema with the input adapter. Normalize bottom-up
+// without materializing a JSON copy of every subtree.
+macro_rules! node_model {
+    ($($fields:tt)*) => {
+        #[derive(Clone, Debug, Serialize, PartialEq)]
+        pub struct Node { $($fields)* }
+        #[derive(Deserialize)]
+        #[serde(remote="Node", deny_unknown_fields)]
+        struct NodeWire { $($fields)* }
+    };
+}
+node_model! {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub bypassed: bool,
     pub id: u64,
@@ -23,6 +32,44 @@ pub struct Node {
     pub driver_ranges: BTreeMap<String, [f64; 2]>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub effect_presets: BTreeMap<String, EffectPreset>,
+}
+
+impl<'de> Deserialize<'de> for Node {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        let mut node = NodeWire::deserialize(d)?;
+        node.normalize_dim();
+        Ok(node)
+    }
+}
+
+// Match the old evaluator, including files that serialized both default keys.
+pub(crate) fn prefer_dim_value(value: Option<&Value>, driven: bool) -> bool {
+    driven
+        || value
+            .and_then(crate::scenic::number)
+            .is_some_and(|v| v != 1.)
+}
+
+impl Node {
+    pub(crate) fn normalize_dim(&mut self) {
+        if self.behavior != "Modify.Color.Dim" {
+            return;
+        }
+        let prefer = prefer_dim_value(
+            self.properties.get("Value"),
+            self.drivers.contains_key("Value"),
+        );
+        fn rename<T>(map: &mut BTreeMap<String, T>, prefer: bool) {
+            if let Some(old) = map.remove("Amount") {
+                if !prefer {
+                    map.insert("Value".into(), old);
+                }
+            }
+        }
+        rename(&mut self.properties, prefer);
+        rename(&mut self.drivers, prefer);
+        rename(&mut self.driver_ranges, prefer);
+    }
 }
 
 pub(crate) fn canonical_behavior(key: &str) -> &str {
@@ -235,12 +282,92 @@ pub struct Project {
 pub struct Authoring {
     pub version: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "deserialize_show")]
     pub show: Option<serde_json::Map<String, Value>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub led: Option<serde_json::Map<String, Value>>,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
 }
+fn deserialize_show<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<serde_json::Map<String, Value>>, D::Error> {
+    let mut show = Option::deserialize(d)?;
+    if let Some(map) = &mut show {
+        normalize_show(map);
+    }
+    Ok(show)
+}
+
+/// Migrate embedded Show stacks and control links without rewriting arbitrary extension fields.
+pub fn normalize_show(show: &mut serde_json::Map<String, Value>) {
+    fn graph(v: &mut Value) {
+        match v {
+            Value::Array(items) => items.iter_mut().for_each(graph),
+            Value::Object(map) => {
+                if map.get("behavior").and_then(Value::as_str) == Some("Modify.Color.Dim") {
+                    let prefer = prefer_dim_value(
+                        map.get("properties").and_then(|p| p.get("Value")),
+                        map.get("drivers").and_then(|d| d.get("Value")).is_some(),
+                    );
+                    for k in ["properties", "drivers", "driver_ranges"] {
+                        if let Some(fields) = map.get_mut(k).and_then(Value::as_object_mut) {
+                            if let Some(old) = fields.remove("Amount") {
+                                if !prefer {
+                                    fields.insert("Value".into(), old);
+                                }
+                            }
+                        }
+                    }
+                }
+                for k in ["layers", "root", "children"] {
+                    if let Some(child) = map.get_mut(k) {
+                        graph(child)
+                    }
+                }
+                if let Some(drivers) = map.get_mut("drivers").and_then(Value::as_object_mut) {
+                    drivers.values_mut().for_each(graph)
+                }
+            }
+            _ => {}
+        }
+    }
+    fn entry(map: &mut serde_json::Map<String, Value>) {
+        for k in ["items", "manual", "original"] {
+            if let Some(items) = map.get_mut(k).and_then(Value::as_object_mut) {
+                items.values_mut().for_each(graph)
+            }
+        }
+        for control in map
+            .get_mut("controls")
+            .and_then(Value::as_array_mut)
+            .into_iter()
+            .flatten()
+        {
+            for link in control
+                .get_mut("links")
+                .and_then(Value::as_array_mut)
+                .into_iter()
+                .flatten()
+            {
+                if link.get("behavior").and_then(Value::as_str) == Some("Modify.Color.Dim") {
+                    if let Some(Value::String(field)) = link.get_mut("field") {
+                        if matches!(field.as_str(), "prop:Amount" | "min:Amount" | "max:Amount") {
+                            *field = field.replace("Amount", "Value");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    entry(show);
+    if let Some(cues) = show.get_mut("cues").and_then(Value::as_array_mut) {
+        cues.iter_mut()
+            .filter_map(Value::as_object_mut)
+            .for_each(entry);
+    }
+}
+
 impl Authoring {
     pub(crate) fn validate(&self) -> Result<()> {
         if self.version != 1
@@ -414,7 +541,7 @@ pub struct Snapshot {
 }
 impl Project {
     pub fn demo() -> Self {
-        let stack=crate::scenic::parse("name: Spatial wash\nstack:\n  Modify.Color.Dim:\n    Amount:\n      Combine.Multiply:\n        in:\n          - Modify.Value.MapTo:\n              Minimum: 0.25\n              Maximum: 1\n              in:\n                - Create.Value.LFO: {Period: 4, Type: 2}\n          - Modify.Value.MapTo:\n              Minimum: 0.2\n              Maximum: 1\n              in:\n                - Spatial.Axis: {Axis: 0, Minimum: -5, Maximum: 5}\n    in:\n      - Create.Color: {Color: '#c7eb8b'}\n").expect("built-in demo");
+        let stack=crate::scenic::parse("name: Spatial wash\nstack:\n  Modify.Color.Dim:\n    Value:\n      Combine.Multiply:\n        in:\n          - Modify.Value.MapTo:\n              Minimum: 0.25\n              Maximum: 1\n              in:\n                - Create.Value.LFO: {Period: 4, Type: 2}\n          - Modify.Value.MapTo:\n              Minimum: 0.2\n              Maximum: 1\n              in:\n                - Spatial.Axis: {Axis: 0, Minimum: -5, Maximum: 5}\n    in:\n      - Create.Color: {Color: '#c7eb8b'}\n").expect("built-in demo");
         let fixtures: Vec<_> = (0..8)
             .map(|i| Fixture {
                 output: String::new(),

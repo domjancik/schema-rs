@@ -99,7 +99,7 @@ fn partial(current: &Stack, incoming: &Stack, mask: u8) -> Result<Stack> {
     let mut next_id = stack.root.max_id() + 1;
     let incoming = destination(&incoming.root);
     for (bits, behavior, key) in [
-        (9, "Modify.Color.Dim", "Amount"),
+        (9, "Modify.Color.Dim", "Value"),
         (2, "Create.Color", "Color"),
         (4, "Create.Position", "Position"),
     ] {
@@ -112,17 +112,6 @@ fn partial(current: &Stack, incoming: &Stack, mask: u8) -> Result<Stack> {
             .find(unique(incoming, behavior)?)
             .expect("located source");
         if behavior == "Modify.Color.Dim" {
-            for node in [source, &*target] {
-                if node.drivers.contains_key("Value")
-                    || node
-                        .properties
-                        .get("Value")
-                        .and_then(crate::scenic::number)
-                        .is_some_and(|value| value != 1.)
-                {
-                    return Err("Partial intensity recall requires the Amount control".into());
-                }
-            }
             if mask & 8 != 0 {
                 if let Some(driver) = source.drivers.get(key) {
                     let mut driver = driver.clone();
@@ -144,7 +133,7 @@ fn partial(current: &Stack, incoming: &Stack, mask: u8) -> Result<Stack> {
                         key.into(),
                         [
                             0.,
-                            crate::scenic::number(&amount).ok_or("Invalid cue Amount")?,
+                            crate::scenic::number(&amount).ok_or("Invalid cue Value")?,
                         ],
                     );
                 }

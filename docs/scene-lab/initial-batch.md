@@ -46,7 +46,7 @@ Portable stack: [uv-wash](../../examples/scene-lab/uv-wash.scnq.yaml). Importing
 
 One RGB source fixture at address 1 carries a mint point emitter with Range 4 m, Falloff 2, Channel `mint`. Its native cubic path runs from [-4,1,0] to [4,1,0] in 8 seconds, looping with Ping Pong. Handles coincide with the endpoints, producing eased travel. Position is parameter-time motion, not constant-speed arc-length motion.
 
-Eight one-pixel RGB samples occupy addresses 4/7/10/13/16/19/22/25, at X -3.75/-1.25/1.25/3.75 m. The `field` row at Z -1 samples Light.Receiver restricted to the stable ID `source`, then applies Dim color Amount 0.8. The `reference` row at Z +1 uses Create.Value.Distance to the same stable ID, maps distance 0..4 to 1..0, explicitly clamps 0..1, converts to grayscale and dims by 0.8. Mapping extrapolates: the clamp is necessary to bound out-of-range bank values even though DMX encoding also clamps.
+Eight one-pixel RGB samples occupy addresses 4/7/10/13/16/19/22/25, at X -3.75/-1.25/1.25/3.75 m. The `field` row at Z -1 samples Light.Receiver restricted to the stable ID `source`, then applies Dim color Value 0.8. The `reference` row at Z +1 uses Create.Value.Distance to the same stable ID, maps distance 0..4 to 1..0, explicitly clamps 0..1, converts to grayscale and dims by 0.8. Mapping extrapolates: the clamp is necessary to bound out-of-range bank values even though DMX encoding also clamps.
 
 [Numeric checks](evidence/mint-chase-numerical-checks.json) set source node 2 Progress to 0, 0.5 and 1. Positions were exactly X -4/0/4. All 24 receiver comparisons matched within 1e-6: field red = (114/255) × 0.8 × max(0,1-d/4)^2; reference red = 0.8 × max(0,1-d/4). The saved scene retains automatic Progress -1. Referenced fixture setup and animated positions remain distinct.
 
@@ -58,11 +58,11 @@ Four one-pixel RGB fixtures at addresses 1/4/7/10 have setup X -3/-1/1/3 m. Ever
 
 | UI layer | Tree | Connection |
 |---|---|---|
-| Layer 1 (API 0) | Combine.Merge + rose Color + Dim color | A Layer Above child with Layer 0 reads UI Layer 2 position. Dim Amount has its own Layer Above driver with Layer 1, reading UI Layer 3 scalar. |
+| Layer 1 (API 0) | Combine.Merge + rose Color + Dim color | A Layer Above child with Layer 0 reads UI Layer 2 position. Dim Value has its own Layer Above driver with Layer 1, reading UI Layer 3 scalar. |
 | Layer 2 (API 1) | Position Bézier | Own fixed X, Z -2→2 and raised Y handles at 2 m, 8-second Ping Pong. |
 | Layer 3 (API 2) | Repeat around scalar Bézier | Scalar 0.1→1, 4-second Ping Pong, Record true, Play true, Repeat Mode 1 (PingPong). |
 
-Only Layer 1 supplies the final fixture bank. Higher layers are not implicitly mixed; these explicit references compose them. Layer Above's Layer property counts relative higher layers from zero. The Amount driver is a separate tree, not a normal child. Owner-before-driver timing introduces the documented one-frame delay. RGB output uses the resulting color; a scalar elsewhere is not automatically a color dimmer.
+Only Layer 1 supplies the final fixture bank. Higher layers are not implicitly mixed; these explicit references compose them. Layer Above's Layer property counts relative higher layers from zero. The Value driver is a separate tree, not a normal child. Owner-before-driver timing introduces the documented one-frame delay. RGB output uses the resulting color; a scalar elsewhere is not automatically a color dimmer.
 
 [Exact playback evidence](evidence/repeat-playback-check.json) found 402 recorded banks and a latched guard while authored Record remained true. At native index 2834, PingPong selected sample 20 and both expected/actual scalar were 0.9065674255109621. PingPong starts its reverse pass and repeats endpoints. Playback is frame-based; the observed engine ran at 60 Hz, so the 402-sample window spans about 6.7 seconds. This is not an 8-second full-cycle recorder. Setting Record off/on re-arms capture. A true Record property in a portable project re-records after load at the current global clock phase; it does not embed a fixed recorded clip.
 

@@ -22,7 +22,7 @@
             "id": 3,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1
+              "Value": 1
             },
             "children": [
               {
@@ -36,7 +36,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 4,
                 "behavior": "Create.Layer.Above",
                 "properties": {
@@ -145,7 +145,7 @@
             "id": 3,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1
+              "Value": 1
             },
             "children": [
               {
@@ -159,7 +159,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 4,
                 "behavior": "Create.Layer.Above",
                 "properties": {
@@ -268,7 +268,7 @@
             "id": 3,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1
+              "Value": 1
             },
             "children": [
               {
@@ -282,7 +282,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 4,
                 "behavior": "Create.Layer.Above",
                 "properties": {
@@ -391,7 +391,7 @@
             "id": 3,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1
+              "Value": 1
             },
             "children": [
               {
@@ -405,7 +405,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 4,
                 "behavior": "Create.Layer.Above",
                 "properties": {

@@ -7,7 +7,7 @@ fn progressive_ascii_render_reveals_properties_and_keeps_children_above_parent()
     let near = tui::render_stack(root, root.id, 3, 160, 60);
     assert!(!far.contains("Modify.Color.Dim"));
     assert!(near.contains("Modify.Color.Dim"));
-    assert!(near.contains("Amount"));
+    assert!(near.contains("Value"));
     assert!(near.is_ascii());
     let color = near
         .lines()

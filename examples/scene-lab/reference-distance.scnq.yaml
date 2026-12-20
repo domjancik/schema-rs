@@ -1,7 +1,7 @@
 name: Clamped fixture distance
 stack:
   Modify.Color.Dim:
-    Amount: 0.8
+    Value: 0.8
     in:
     - Convert.Value.ToColor:
         in:

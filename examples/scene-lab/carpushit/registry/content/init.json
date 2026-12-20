@@ -13,7 +13,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -27,7 +27,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -154,7 +154,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -168,7 +168,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -295,7 +295,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -309,7 +309,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -436,7 +436,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -450,7 +450,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -577,7 +577,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -591,7 +591,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -718,7 +718,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -732,7 +732,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -859,7 +859,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -873,7 +873,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -1000,7 +1000,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -1014,7 +1014,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -1141,7 +1141,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -1155,7 +1155,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -1282,7 +1282,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -1296,7 +1296,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -1423,7 +1423,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -1437,7 +1437,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -1564,7 +1564,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -1578,7 +1578,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -1705,7 +1705,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -1719,7 +1719,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -1846,7 +1846,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -1860,7 +1860,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -1987,7 +1987,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -2001,7 +2001,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -2128,7 +2128,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -2142,7 +2142,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -2269,7 +2269,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -2283,7 +2283,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -2410,7 +2410,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -2424,7 +2424,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -2551,7 +2551,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -2565,7 +2565,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -2692,7 +2692,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -2706,7 +2706,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -2833,7 +2833,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -2847,7 +2847,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -2974,7 +2974,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -2988,7 +2988,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -3115,7 +3115,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -3129,7 +3129,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -3256,7 +3256,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -3270,7 +3270,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -3397,7 +3397,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -3411,7 +3411,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -3538,7 +3538,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -3552,7 +3552,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -3679,7 +3679,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -3693,7 +3693,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -3820,7 +3820,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -3834,7 +3834,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -3961,7 +3961,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -3975,7 +3975,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -4102,7 +4102,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -4116,7 +4116,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -4243,7 +4243,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -4257,7 +4257,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -4384,7 +4384,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -4398,7 +4398,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -4525,7 +4525,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -4539,7 +4539,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -4666,7 +4666,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -4680,7 +4680,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -4807,7 +4807,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -4821,7 +4821,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -4948,7 +4948,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -4962,7 +4962,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -5089,7 +5089,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -5103,7 +5103,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {
@@ -5230,7 +5230,7 @@
             "id": 6,
             "behavior": "Modify.Color.Dim",
             "properties": {
-              "Amount": 1.0
+              "Value": 1.0
             },
             "children": [
               {
@@ -5244,7 +5244,7 @@
               }
             ],
             "drivers": {
-              "Amount": {
+              "Value": {
                 "id": 5,
                 "behavior": "Modify.Value.Clamp",
                 "properties": {

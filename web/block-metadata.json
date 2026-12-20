@@ -293,7 +293,7 @@
     "category": "Combine",
     "domain": "Value",
     "summary": "Multiply matching channels from ordered inputs.",
-    "description": "Multiplies matching supported channels using the first child’s output domain. Use it to combine scalar modulation signals. For applying a scalar to RGB colors, use Dim color and its Amount driver.",
+    "description": "Multiplies matching supported channels using the first child’s output domain. Use it to combine scalar modulation signals. For applying a scalar to RGB colors, use Dim color and its Value driver.",
     "keywords": [
       "product",
       "times",
@@ -424,7 +424,7 @@
     "category": "Modify",
     "domain": "Color",
     "summary": "Scale RGB brightness with a scalar amount.",
-    "description": "Multiplies incoming RGB by Amount clamped to 0–1 while preserving alpha. Attach a scalar driver to Amount for LFOs, spatial falloff, or custom control. This Rust extension is distinct from the fixture’s final dimmer.",
+    "description": "Scale RGB from black (0) to the incoming color (1). Alpha stays unchanged. Drive Value with an oscillator or spatial falloff.",
     "keywords": [
       "dimmer",
       "brightness",
@@ -433,7 +433,7 @@
       "light",
       "attenuate"
     ],
-    "inputs": "Colors + Amount",
+    "inputs": "Colors + Value",
     "output": "Colors",
     "icon": "icons/Modify.Color.Dim.svg",
     "parameter_types": {
