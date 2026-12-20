@@ -256,7 +256,7 @@
     "category": "Modify",
     "domain": "Timing",
     "summary": "Capture an input bank and hold it.",
-    "description": "While Sample is true, stores the merged child result. While false, returns the held bank rather than fresh child channels. Children still evaluate; the held output starts empty.",
+    "description": "Turn Sample on to follow the input. Turn it off to freeze the last result while the input keeps running. If Sample starts off, the first available input is held.",
     "keywords": [
       "sample",
       "hold",
