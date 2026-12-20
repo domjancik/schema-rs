@@ -163,6 +163,43 @@ fn occupancy(p: &Project) -> Result<BTreeMap<(String, u16), [bool; 512]>> {
     Ok(map)
 }
 
+fn compatible_show(base: &Project, next: &Project) -> bool {
+    fn show(p: &Project) -> Option<&serde_json::Map<String, serde_json::Value>> {
+        p.authoring.as_ref()?.show.as_ref()
+    }
+    fn members(value: Option<&serde_json::Value>) -> Option<HashSet<&str>> {
+        let Some(value) = value else {
+            return Some(HashSet::new());
+        };
+        let ids = value.as_array()?;
+        let set: HashSet<_> = ids.iter().map(|id| id.as_str()).collect::<Option<_>>()?;
+        (set.len() == ids.len()).then_some(set)
+    }
+    let (old, new) = (show(base), show(next));
+    if old == new {
+        return true;
+    }
+    let (Some(a), Some(b)) = (old, new) else {
+        return false;
+    };
+    if a.keys()
+        .chain(b.keys())
+        .any(|k| k != "managed" && a.get(k) != b.get(k))
+    {
+        return false;
+    }
+    let (Some(before), Some(after)) = (members(a.get("managed")), members(b.get("managed"))) else {
+        return false;
+    };
+    let old_ids: HashSet<_> = base.fixtures.iter().map(|f| f.id.as_str()).collect();
+    let new_ids: HashSet<_> = next.fixtures.iter().map(|f| f.id.as_str()).collect();
+    before != after
+        && before.is_subset(&old_ids)
+        && after.is_subset(&new_ids)
+        && before.difference(&after).all(|id| !new_ids.contains(id))
+        && after.difference(&before).all(|id| !old_ids.contains(id))
+}
+
 /// Review a complete candidate without touching playback. Retained fixture programs
 /// are edited via normal content commands. New fixtures can include their stacks.
 pub fn plan_repatch(project: &Project, next: &Project) -> Result<RepatchPlan> {
@@ -170,8 +207,7 @@ pub fn plan_repatch(project: &Project, next: &Project) -> Result<RepatchPlan> {
         || project.director != next.director
         || project.dimming != next.dimming
         || project.name != next.name
-        || project.authoring.as_ref().and_then(|a| a.show.as_ref())
-            != next.authoring.as_ref().and_then(|a| a.show.as_ref())
+        || !compatible_show(project, next)
         || project
             .content
             .iter()
