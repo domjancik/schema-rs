@@ -27,6 +27,28 @@ schema-rs offline --project scene.json command --input edit.json --output edited
 
 Get the expected revision from `state`. Loading a bundle can advance the revision during import. Put related edits in a single Batch to keep validation atomic.
 
+## Project palettes and block usage
+
+A palette is an ordered list of groups in `project.authoring.palette`. Read the current project, preserve its other authoring fields and send a revision-checked `set_authoring` command. If authoring is absent, start with `{"version":1}`. Palette-only changes are undoable and keep running cues intact. Projects without a palette load unchanged.
+
+```json
+{"version":1,"groups":[{"name":"Motion","blocks":["Create.Value.LFO","Modify.Color.Dim"]}]}
+```
+
+Use up to 64 groups with distinct trimmed names (case insensitive, 1-80 characters). Each group holds up to 512 unique canonical block keys. Keys are case sensitive, 1-256 bytes, without whitespace or control characters. An unavailable plugin key remains in its group. Adding a key neither loads a plugin nor restricts other blocks. Personal favorites and interaction histories stay outside the project.
+
+```sh
+schema-rs offline --project scene.json usage
+schema-rs offline --bundle scene.bundle.json usage
+schema-rs connected --server http://127.0.0.1:8787 usage
+```
+
+The read-only MCP tool `schema_usage` takes `{}`. HTTP and browser clients use `GET /api/usage`. Rust clients can call `Project::usage()` for authored stacks or `EngineSession::usage()` to include loaded registry assets. The report is computed only on request. It does not advance the clock.
+
+Each `blocks` entry is keyed by block ID. `fixtures` counts distinct fixtures containing that block. Scope counts separate fixture stacks (`installed`), `director`, saved Show `cues`, registry `templates` and `stored_content`. A saved copy and an installed copy count once in their respective scopes. Each scope includes all `instances`, owners with drivers (`driven`), nodes anywhere in driver trees (`in_driver`), explicitly `bypassed` nodes and nodes in a `disabled_stack`. These subsets overlap. `skipped_cue_items` flags unreadable cue entries.
+
+Counts describe authored structure, including disabled programs. They exclude palette entries, unused effect presets, execution frequency, plugin internals, history and personal actions.
+
 ## Connected CLI
 
 ```sh

@@ -237,6 +237,7 @@ impl BrowserEngine {
             })
             .map_err(error)?,
             "/api/state" => serde_json::to_value(self.session.publication()).map_err(error)?,
+            "/api/usage" => json!(self.session.usage()),
             "/api/catalog" => json!(self.session.catalog()),
             "/api/validate/stack" => {
                 let request: schema_rs::wire::ValidateRequest =

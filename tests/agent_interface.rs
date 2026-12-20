@@ -82,6 +82,27 @@ fn capture_uses_supplied_project_directory_file_and_bundle() {
     .unwrap();
     let capture = |args: &[&str]| success(invoke(args, None));
     let path = project_path.to_str().unwrap();
+    let usage = capture(&["offline", "--project", path, "usage"]);
+    assert_eq!(
+        usage["blocks"]["Create.Color.Grayscale"]["installed"]["instances"],
+        1
+    );
+    let dir_usage = capture(&[
+        "offline",
+        "--project",
+        root.to_str().unwrap(),
+        "--name",
+        "custom",
+        "usage",
+    ]);
+    assert_eq!(
+        dir_usage["blocks"]["Create.Color.Grayscale"]["templates"]["instances"],
+        2 // The saved fixture stack plus the separately authored Stored template.
+    );
+    assert_eq!(
+        dir_usage["blocks"]["Create.Color.Grayscale"]["installed"]["instances"],
+        1
+    );
     let file = capture(&[
         "offline",
         "--project",
@@ -111,6 +132,15 @@ fn capture_uses_supplied_project_directory_file_and_bundle() {
     assert_eq!(dir["snapshot"]["universes"]["0"][0], 128);
     let bundle = capture(&["offline", "--project", path, "bundle"]);
     write(&bundle_path, &bundle);
+    assert_eq!(
+        capture(&[
+            "offline",
+            "--bundle",
+            bundle_path.to_str().unwrap(),
+            "usage"
+        ]),
+        usage
+    );
     let bundle_capture = capture(&[
         "capture",
         "--bundle",
@@ -194,6 +224,10 @@ async fn connected_cli_and_mcp_call_the_native_routes() {
         assert!(!unauthorized.status.success());
         assert!(String::from_utf8_lossy(&unauthorized.stderr).contains("401"));
         let invoke = |args: &[&str], input| invoke_with_token(args, input, Some(token));
+        let usage=success(invoke(&["connected","--server",&origin,"usage"],None));
+        let mcp=success(invoke(&["mcp","connected","--server",&origin],Some(r#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"schema_usage"}}"#)));
+        assert_eq!(mcp["result"]["structuredContent"],usage);
+        assert_eq!(usage["blocks"]["Create.Color.Grayscale"]["fixtures"],1);
         let capture=success(invoke(&["connected","--server",&origin,"capture"],None));
         assert_eq!(capture["project"]["name"],"Real project capture");
         assert_eq!(capture["snapshot"]["universes"]["0"][0],191);

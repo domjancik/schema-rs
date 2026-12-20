@@ -15,6 +15,7 @@ pub mod server;
 pub mod startup;
 #[cfg(feature = "native")]
 pub mod tui;
+pub mod usage;
 
 #[cfg(feature = "native")]
 mod block_icons;

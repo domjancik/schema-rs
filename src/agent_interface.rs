@@ -14,6 +14,7 @@ use std::{
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Operation {
     Catalog,
+    Usage,
     State,
     Capture,
     Validate,
@@ -43,6 +44,13 @@ pub(crate) const TOOLS: &[Tool] = &[
         name: "catalog",
         description: "Read native block keys, defaults, property types, ranges and options.",
         path: "/api/catalog",
+        mutates: false,
+    },
+    Tool {
+        operation: Usage,
+        name: "usage",
+        description: "Count authored blocks by key and scope, including drivers, cues and templates. No playback or personal tracking.",
+        path: "/api/usage",
         mutates: false,
     },
     Tool {
@@ -413,7 +421,7 @@ impl Backend {
             return Err("Supply expected_revision from the current state".into());
         }
         match op {
-            Catalog | State | Bundle | History | PerformanceStatus | PreviewStatus
+            Catalog | Usage | State | Bundle | History | PerformanceStatus | PreviewStatus
                 if body != json!({}) =>
             {
                 return Err("This operation takes no arguments".into())
@@ -426,13 +434,14 @@ impl Backend {
         }
         let Self::Offline(session) = self else {
             return match op {
-                Catalog | State | Capture | Bundle | History | PerformanceStatus
+                Catalog | Usage | State | Capture | Bundle | History | PerformanceStatus
                 | PreviewStatus => self.raw("GET", tool.path, None).await,
                 _ => self.raw("POST", tool.path, Some(body)).await,
             };
         };
         match op {
             Catalog => encode(session.catalog()),
+            Usage => encode(session.usage()),
             State => encode(session.publication().compact()),
             Capture => {
                 let CaptureOptions { frames, dt } = decode(body)?;
@@ -590,7 +599,7 @@ pub async fn run(args: &[String]) -> Result<()> {
     let action = if kind == "capture" {
         "capture"
     } else {
-        positionals.first().copied().ok_or("Specify an operation: catalog, state, capture, validate, command, import, inspect, bundle, history, performance, preview, or api")?
+        positionals.first().copied().ok_or("Specify an operation: catalog, usage, state, capture, validate, command, import, inspect, bundle, history, performance, preview, or api")?
     };
     let args = if kind == "capture" {
         &positionals[..]

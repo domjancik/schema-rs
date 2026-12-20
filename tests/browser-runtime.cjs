@@ -157,9 +157,13 @@ const server = http.createServer((req,res) => {
       await command({type:'history_jump',offset:-1});
       if((await state()).project.content[fixture.id][0].root.bypassed)return false;
       const bundle=await request('/api/projects/bundle');bundle.project.name='WASM portable';bundle.resources['browser/example.bin']=[5,8,13];
+      bundle.project.authoring={...bundle.project.authoring,version:1,palette:{version:1,groups:[{name:'Basics',blocks:['Create.Value.Constant','Plugin.demo.Gain']}]}};
       bundle.plugins.packages.demo={folder:'gain',enabled:true,manifest:{api_version:1,id:'demo',version:'1.0.0',components:[{name:'Gain',description:'Portable native graph',defaults:{Gain:2},graph:{'Modify.Value.MapTo':{Minimum:0,Maximum:'$Gain',in:[{'Plugin.Input':null}]}}}]}};
       await request('/api/projects/bundle',{bundle,expected_revision:(await state()).snapshot.revision});
       const catalog=await request('/api/catalog');if(!catalog.some(b=>b.key==='Plugin.demo.Gain'))return false;
+      const report=await request('/api/usage');
+      if(!report.blocks[root.behavior]?.installed.instances||report.blocks['Plugin.demo.Gain'])return false;
+      if((await state()).project.authoring.palette.groups[0].blocks.join(',')!=='Create.Value,Plugin.demo.Gain')return false;
       await command({type:'set_debug_focus',target:{fixture:fixture.id,layer:0,node:root.id}});
       await request('/api/session/save',{});
       const session=await request('/api/session');return session.project.name==='WASM portable'&&!session.project.output.enabled&&session.resources['browser/example.bin'][2]===13&&!!session.checkpoints['WASM before bundle']&&session.undo.length>0;
