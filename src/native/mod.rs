@@ -7,6 +7,8 @@ use crate::model::{Bank, Fixture};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+
+pub(crate) const LOOK_MODIFIER: &str = "Modify.Look";
 #[derive(Clone, Debug, Deserialize, serde::Serialize, PartialEq)]
 pub(crate) struct Spec {
     #[serde(default)]
@@ -33,7 +35,8 @@ pub(crate) fn supported(key: &str) -> bool {
 pub(crate) fn pure_supported(key: &str) -> bool {
     matches!(
         key,
-        "Create.Duration.Constant"
+        LOOK_MODIFIER
+            | "Create.Duration.Constant"
             | "Create.Speed.Constant"
             | "Convert.Value.ToDuration"
             | "Convert.Value.ToSpeed"
@@ -138,6 +141,49 @@ pub(crate) fn evaluate(
     let n = |key, default| num(p, key, default);
     let v = bank.value.unwrap_or(0.);
     match key {
+        LOOK_MODIFIER => {
+            let gain = n("Gain", 1.).clamp(0., 2.);
+            let saturation = n("Saturation", 1.).clamp(0., 2.);
+            let mix = n("Tint Mix", 0.).clamp(0., 1.);
+            let tint = p
+                .get("Tint")
+                .and_then(|value| {
+                    if let Some(text) = value.as_str() {
+                        crate::scenic::color(text).ok()
+                    } else {
+                        serde_json::from_value::<[f64; 4]>(value.clone()).ok()
+                    }
+                })
+                .unwrap_or([1.; 4]);
+            if gain != 1. {
+                if let Some(value) = &mut bank.value {
+                    *value *= gain;
+                }
+            }
+            let tint_gain = [0, 1, 2].map(|i| 1. + (tint[i].clamp(0., 1.) - 1.) * mix);
+            if gain != 1. || saturation != 1. || tint_gain != [1.; 3] {
+                if let Some(colors) = &mut bank.colors {
+                    for color in colors {
+                        if saturation != 1. {
+                            let mut hsv = hsv(*color);
+                            hsv[1] = (hsv[1] * saturation).clamp(0., 1.);
+                            *color = rgb(hsv);
+                        }
+                        for (channel, tint_gain) in color[..3].iter_mut().zip(tint_gain) {
+                            *channel *= tint_gain * gain;
+                        }
+                    }
+                }
+            }
+            if let Some(position) = &mut bank.position {
+                for (component, key) in position.iter_mut().zip(["X", "Y", "Z"]) {
+                    let offset = n(key, 0.).clamp(-1000., 1000.);
+                    if offset != 0. {
+                        *component += offset;
+                    }
+                }
+            }
+        }
         "Create.Duration.Constant" => bank.duration = Some(n("Value", 1.)),
         "Convert.Value.ToDuration" => bank.duration = Some(v),
         "Create.Speed.Constant" => {

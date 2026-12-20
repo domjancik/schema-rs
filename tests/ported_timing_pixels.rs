@@ -78,7 +78,7 @@ fn delay_and_hold_have_explicit_time_boundaries() {
 #[test]
 fn channel_selection_uses_setup_channel_not_fixture_ordinal() {
     let mut p = Project::demo();
-    p.fixtures[0].setup_channel = 1;
+    p.fixtures[0].setup_channel = Some(1);
     p.content.get_mut("fixture-1").unwrap()[0]=Some(scenic::parse("name: Pick\nstack:\n  Pick.Channel:\n    in:\n      - Create.Value: {Value: 0.2}\n      - Create.Value: {Value: 0.8}").unwrap());
     let mut e = Engine::new(p).unwrap();
     e.tick(0.);

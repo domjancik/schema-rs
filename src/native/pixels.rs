@@ -18,7 +18,6 @@ pub(crate) fn supported(key: &str) -> bool {
             | "Combine.Color.Max"
             | "Combine.Color.Mix"
             | "Pick.Channel"
-            | "Tool.Deprecated.Pick.Index"
             | "Setup.Pixels.Circle"
     )
 }
@@ -86,15 +85,8 @@ pub(crate) fn evaluate(
     let n = |key, default| num(p, key, default);
     let count = count(bank, f);
     match key {
-        "Pick.Channel" | "Tool.Deprecated.Pick.Index" => {
-            let index = if key == "Pick.Channel" {
-                f.setup_channel
-            } else {
-                bank.channels
-                    .get("Index")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(0) as usize
-            };
+        "Pick.Channel" => {
+            let index = f.channel_offset();
             *bank = if inputs.is_empty() {
                 Bank::default()
             } else {
@@ -282,7 +274,7 @@ pub(crate) fn evaluate(
                             }
                         }
                         "Modify.Color.EvenOdd" => {
-                            let even = f.setup_channel.is_multiple_of(2);
+                            let even = f.channel_offset().is_multiple_of(2);
                             if even && flag(p, "Flip Even", true) {
                                 out.reverse();
                             }
@@ -291,7 +283,16 @@ pub(crate) fn evaluate(
                             } else {
                                 flag(p, "Show Odd", true)
                             }) {
-                                out.fill([0.; 4]);
+                                if f.setup_channel.is_some() {
+                                    // Existing Rust shows used a transparent blackout.
+                                    out.fill([0.; 4]);
+                                } else {
+                                    for color in &mut out {
+                                        for component in &mut color[..3] {
+                                            *component *= 0.01;
+                                        }
+                                    }
+                                }
                             }
                         }
                         _ => {

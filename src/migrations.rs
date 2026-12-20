@@ -376,6 +376,10 @@ fn upgrade(kind: Kind, value: &mut Value, path: &str, report: &mut Report) -> Re
     match kind {
         Kind::Session => {
             let map = object(value, path)?;
+            // Older hosts emitted this field even in sessions with no game input.
+            if let Some(inputs) = map.get_mut("inputs").and_then(Value::as_object_mut) {
+                inputs.remove("pong");
+            }
             if let Some(project) = map.get_mut("project") {
                 upgrade(Kind::Project, project, &format!("{path}.project"), report)?;
             }

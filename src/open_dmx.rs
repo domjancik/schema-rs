@@ -1,4 +1,4 @@
-//! One unbuffered Open DMX USB universe. Only the Windows adapter links to the OS.
+//! Read-only FTDI discovery and platform-specific Open DMX transmission.
 use crate::model::Result;
 use std::time::Duration;
 #[derive(Clone, Debug, serde::Serialize)]
@@ -48,7 +48,13 @@ mod platform;
 mod platform;
 #[cfg(any(windows, target_os = "macos"))]
 pub use d2xx::{devices, Sender};
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(any(target_os = "linux", test))]
+mod linux;
+#[cfg(target_os = "linux")]
+pub fn devices() -> Result<Vec<Device>> {
+    linux::enumerate(std::path::Path::new("/sys/bus/usb/devices"))
+}
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 pub fn devices() -> Result<Vec<Device>> {
     Err("Open DMX USB is available on Windows/macOS; use Art-Net/OLA on Linux".into())
 }

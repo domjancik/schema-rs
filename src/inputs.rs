@@ -182,12 +182,6 @@ pub struct Osc {
     pub serial: u64,
     pub frame: u64,
 }
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct Pong {
-    pub ball: [f64; 3],
-    pub paddles: Vec<f64>,
-    pub width: f64,
-}
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Inputs {
@@ -220,7 +214,6 @@ pub struct Inputs {
     pub director: Vec<Option<Stack>>,
     pub clock_seconds: u32,
     pub last_controller: Option<usize>,
-    pub pong: Option<Pong>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
@@ -310,9 +303,6 @@ pub enum Event {
     Clock {
         seconds: u32,
     },
-    Pong {
-        state: Pong,
-    },
 }
 impl Event {
     pub fn prepare(&mut self) -> Result<()> {
@@ -398,18 +388,6 @@ impl Event {
             Self::ExternalColors { colors } => {
                 if colors.len() > 4096 || colors.iter().flatten().any(|v| !v.is_finite()) {
                     return Err("Invalid external colors".into());
-                }
-            }
-            Self::Pong { state } => {
-                if state.paddles.len() > 16
-                    || state
-                        .ball
-                        .iter()
-                        .chain(&state.paddles)
-                        .chain(std::iter::once(&state.width))
-                        .any(|v| !v.is_finite())
-                {
-                    return Err("Invalid Pong state".into());
                 }
             }
             Self::Texture { texture, .. } => texture.validate()?,
@@ -735,7 +713,6 @@ impl Inputs {
                 self.content.insert(name, entries);
             }
             Event::Clock { seconds } => self.clock_seconds = seconds,
-            Event::Pong { state } => self.pong = Some(state),
         }
         Ok(())
     }

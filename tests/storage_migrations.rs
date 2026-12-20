@@ -24,10 +24,15 @@ fn old_project_loads_before_typed_decoding_and_migration_is_idempotent() {
 }
 #[test]
 fn historical_session_preserves_runtime_providers_plugins_and_every_history_entry() {
-    let original: Value = serde_json::from_slice(SESSION).unwrap();
+    let mut original: Value = serde_json::from_slice(SESSION).unwrap();
+    assert_eq!(
+        original["inputs"].as_object_mut().unwrap().remove("pong"),
+        Some(Value::Null)
+    );
     let session = schema_rs::session::decode(SESSION).unwrap();
     let migrated = serde_json::to_value(&session).unwrap();
     assert_eq!(session.version, 2);
+    assert!(migrated["inputs"].get("pong").is_none());
     for key in ["states", "inputs", "plugins", "snapshot", "resources"] {
         assert_eq!(
             migrated[key], original[key],

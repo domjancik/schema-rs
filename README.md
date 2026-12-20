@@ -2,7 +2,7 @@
 
 A working headless Rust engine with a hosted web editor and a remote ASCII TUI. Both clients edit the same engine-owned project through validated commands. Animation and Art-Net dispatch run independently of UI rendering.
 
-The engine includes all 178 documented public node keys plus eight Rust extensions. Source-level behavior, adapters and remaining conformance limits are described in [the catalog port](docs/catalog-port.md). Native gamma XML project files are not imported.
+The engine includes 173 documented block keys alongside native extensions. Source-level behavior, adapters and remaining conformance limits are described in [the catalog port](docs/catalog-port.md). Native gamma XML project files are not imported.
 
 ## Product and installation
 
@@ -11,6 +11,8 @@ Open `/welcome` for the Schema-s product page, desktop download and phone instal
 ## Run
 
 Requires Rust 1.88+.
+
+For headless capture and automation, see [CLI and MCP for agents](docs/agent-interface.md).
 
 ```powershell
 cd ~/dev/schema-rs

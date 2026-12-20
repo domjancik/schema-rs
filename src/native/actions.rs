@@ -267,17 +267,14 @@ pub(crate) fn evaluate(
     }
     true
 }
-fn transitioned(
-    previous: Option<&Stack>,
-    mut next: Stack,
-    transition: &str,
-    duration: f64,
-) -> Stack {
-    if duration > 0. && transition == "Transition.Fade" {
-        if let Some(previous) = previous {
-            let mut root = Node {
+pub(crate) fn transitioned(previous: Option<&Stack>, mut next: Stack, duration: f64) -> Stack {
+    if duration > 0. && next.enabled {
+        if let Some(previous) = previous.filter(|stack| stack.enabled) {
+            let root_id = previous.root.max_id() + 1;
+            next.root.reidentify(&mut (root_id + 1));
+            next.root = Node {
                 bypassed: false,
-                id: 1,
+                id: root_id,
                 behavior: "Transition.Fade".into(),
                 properties: BTreeMap::from([("Duration".into(), serde_json::json!(duration))]),
                 children: vec![previous.root.clone(), next.root],
@@ -285,8 +282,6 @@ fn transitioned(
                 driver_ranges: Default::default(),
                 effect_presets: Default::default(),
             };
-            root.reidentify(&mut 1);
-            next.root = root;
         }
     }
     next
@@ -450,7 +445,12 @@ pub(crate) fn resolve(frame: &crate::runtime::Published) -> Resolution {
         if previous.map(|s| &s.name) == stack.as_ref().map(|s| &s.name) {
             continue;
         }
-        let stack = stack.map(|next| transitioned(previous, next, &transition, duration));
+        let duration = if transition == "Transition.Fade" {
+            duration
+        } else {
+            0.
+        };
+        let stack = stack.map(|next| transitioned(previous, next, duration));
         entries.push(ContentEntry {
             fixture,
             layer,

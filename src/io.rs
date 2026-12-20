@@ -13,6 +13,46 @@ use std::{
     },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
+pub(crate) const REGISTRY_INPUTS: [(&str, bool); 2] =
+    [("registry/stacks", true), ("registry/content", false)];
+
+pub(crate) fn registry_file(path: &Path, is_stack: bool) -> bool {
+    if is_stack {
+        path.to_string_lossy().ends_with(".scnq.yaml")
+    } else {
+        path.extension().is_some_and(|e| e == "json")
+    }
+}
+
+pub(crate) fn registry_event(
+    path: &Path,
+    is_stack: bool,
+    bytes: &[u8],
+    plugins: Arc<crate::plugins::Registry>,
+) -> Result<Event> {
+    crate::scenic::with_plugins(plugins, || {
+        if is_stack {
+            let text = std::str::from_utf8(bytes).map_err(|error| error.to_string())?;
+            let stack = crate::scenic::parse(text)?;
+            Ok(Event::Stack {
+                name: stack.name.clone(),
+                stack,
+            })
+        } else {
+            let doc: crate::storage_formats::Content =
+                serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
+            doc.validate()?;
+            Ok(Event::Content {
+                name: path
+                    .file_stem()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned(),
+                entries: doc.entries,
+            })
+        }
+    })
+}
 pub fn resource_path(root: &Path, name: &str) -> Result<PathBuf> {
     if name.is_empty()
         || name.len() > 200
@@ -275,18 +315,11 @@ impl Services {
                                 }
                             }
                         }
-                        for (folder, is_stack) in
-                            [("registry/stacks", true), ("registry/content", false)]
-                        {
+                        for (folder, is_stack) in REGISTRY_INPUTS {
                             if let Ok(entries) = std::fs::read_dir(root.join(folder)) {
                                 for entry in entries.flatten().take(512) {
                                     let path = entry.path();
-                                    let valid = if is_stack {
-                                        path.to_string_lossy().ends_with(".scnq.yaml")
-                                    } else {
-                                        path.extension().is_some_and(|e| e == "json")
-                                    };
-                                    if !valid {
+                                    if !registry_file(&path, is_stack) {
                                         continue;
                                     }
                                     if let Ok(metadata) = path.metadata() {
@@ -301,35 +334,13 @@ impl Services {
                                         }
                                         fingerprints.insert(path.clone(), mark);
                                         if let Ok(bytes) = std::fs::read(&path) {
-                                            if is_stack {
-                                                if let Ok(text) = std::str::from_utf8(&bytes) {
-                                                    if let Ok(stack) = crate::scenic::with_plugins(
-                                                        controller.current_plugins(),
-                                                        || crate::scenic::parse(text),
-                                                    ) {
-                                                        events.push(Event::Stack {
-                                                            name: stack.name.clone(),
-                                                            stack,
-                                                        });
-                                                    }
-                                                }
-                                            } else if let Ok(document) = serde_json::from_slice::<
-                                                crate::storage_formats::Content,
-                                            >(
-                                                &bytes
+                                            if let Ok(event) = registry_event(
+                                                &path,
+                                                is_stack,
+                                                &bytes,
+                                                controller.current_plugins(),
                                             ) {
-                                                if document.validate().is_err() {
-                                                    continue;
-                                                }
-                                                let entries = document.entries;
-                                                events.push(Event::Content {
-                                                    name: path
-                                                        .file_stem()
-                                                        .unwrap_or_default()
-                                                        .to_string_lossy()
-                                                        .into_owned(),
-                                                    entries,
-                                                });
+                                                events.push(event);
                                             }
                                         }
                                     }

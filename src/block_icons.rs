@@ -1,5 +1,13 @@
 pub fn get(name: &str) -> Option<&'static str> {
     match name {
+        "Create.Color.Pixel.WLED.svg" => {
+            Some(include_str!("../web/icons/Create.Color.Pixel.WLED.svg"))
+        }
+        "Modify.Color.Pixel.MatrixOrder.svg" => Some(include_str!(
+            "../web/icons/Modify.Color.Pixel.MatrixOrder.svg"
+        )),
+        "Modify.Look.svg" => Some(include_str!("../web/icons/Modify.Look.svg")),
+        "Script.Pixel.svg" => Some(include_str!("../web/icons/Script.Pixel.svg")),
         "Modify.Position.Takeover.svg" => {
             Some(include_str!("../web/icons/Modify.Position.Takeover.svg"))
         }
@@ -306,9 +314,6 @@ pub fn get(name: &str) -> Option<&'static str> {
             Some(include_str!("../web/icons/Modify.ColorWheel.Offset.svg"))
         }
         "Modify.Delay.svg" => Some(include_str!("../web/icons/Modify.Delay.svg")),
-        "Modify.Deprecated.Color.Flickerize.svg" => Some(include_str!(
-            "../web/icons/Modify.Deprecated.Color.Flickerize.svg"
-        )),
         "Modify.Memorize.svg" => Some(include_str!("../web/icons/Modify.Memorize.svg")),
         "Modify.Repeat.svg" => Some(include_str!("../web/icons/Modify.Repeat.svg")),
         "Modify.Value.ADSR.svg" => Some(include_str!("../web/icons/Modify.Value.ADSR.svg")),
@@ -349,8 +354,6 @@ pub fn get(name: &str) -> Option<&'static str> {
         "Pick.Group.svg" => Some(include_str!("../web/icons/Pick.Group.svg")),
         "Pick.LTP.svg" => Some(include_str!("../web/icons/Pick.LTP.svg")),
         "Pick.Time.svg" => Some(include_str!("../web/icons/Pick.Time.svg")),
-        "S.Pong.Paddle.svg" => Some(include_str!("../web/icons/S.Pong.Paddle.svg")),
-        "S.Pong.Position.svg" => Some(include_str!("../web/icons/S.Pong.Position.svg")),
         "Setup.Pixels.Circle.svg" => Some(include_str!("../web/icons/Setup.Pixels.Circle.svg")),
         "Test.Widgets.FilePicker.svg" => {
             Some(include_str!("../web/icons/Test.Widgets.FilePicker.svg"))

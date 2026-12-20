@@ -44,7 +44,19 @@ async fn run() -> Result<(), String> {
             let (configured_plugins, plugin_watch) =
                 schema_rs::plugin_host::load_configuration(&root)?;
             let session_path = root.join(".session/session.json");
-            let session = if let Some(i) = args.iter().position(|a| a == "--resume-session") {
+            let baseline = if args.iter().any(|arg| {
+                matches!(
+                    arg.as_str(),
+                    "--resume-session" | "--fresh-session" | "--resume-state"
+                )
+            }) {
+                None
+            } else {
+                schema_rs::startup::load(&root)?
+            };
+            let session = if let Some(baseline) = baseline {
+                Some(baseline)
+            } else if let Some(i) = args.iter().position(|a| a == "--resume-session") {
                 Some(schema_rs::session::load(std::path::Path::new(
                     args.get(i + 1)
                         .ok_or("--resume-session requires a checkpoint file")?,
@@ -335,19 +347,10 @@ async fn run() -> Result<(), String> {
             println!("Valid: {}", stack.name);
             Ok(())
         }
-        "capture" => {
-            let mut e = schema_rs::engine::Engine::new(Project::demo())?;
-            for _ in 0..120 {
-                e.tick(1. / 60.);
-            }
-            println!(
-                "{}",
-                serde_json::to_string_pretty(&e.snapshot()).map_err(|e| e.to_string())?
-            );
-            Ok(())
-        }
+        "capture" | "offline" | "connected" | "mcp" => schema_rs::agent_interface::run(&args).await,
         _ => {
             println!("schema-rs desktop [--project DIR] [--bind 127.0.0.1:PORT] [--no-open]\nschema-rs serve [--project DIR] [--bind IP:PORT] [--artnet IP:PORT] [--resume-session FILE | --fresh-session] [--pixel-runner PROVIDER=ABSOLUTE_EXECUTABLE_PATH]\nschema-rs tui [--server HOST:PORT]\nschema-rs plugins list|load FOLDER|reload ID|unload ID|watch on|off [--server HOST:PORT]\nschema-rs init [--project DIR]\nschema-rs validate FILE\nschema-rs capture\nLAN API authentication: SCHEMA_TOKEN environment variable");
+            println!("schema-rs offline [--project FILE|DIR | --bundle FILE] OPERATION [--input JSON|-] [--output FILE]\nschema-rs connected [--server ORIGIN] OPERATION [--input JSON|-]\nschema-rs mcp offline|connected [OPTIONS]");
             Ok(())
         }
     }

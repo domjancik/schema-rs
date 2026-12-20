@@ -82,7 +82,26 @@ fn short_write_and_failed_break_are_errors() {
 }
 #[cfg(not(any(windows, target_os = "macos")))]
 #[test]
-fn linux_reports_usb_unavailable_without_opening_anything() {
+fn unsupported_sender_stays_disabled_independently_of_discovery() {
+    assert!(!schema_rs::open_dmx::supported());
+    #[cfg(not(target_os = "linux"))]
     assert!(schema_rs::open_dmx::devices().is_err());
     assert!(schema_rs::open_dmx::Sender::open("DMX123").is_err());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_discovery_reads_descriptors_when_sysfs_is_available() {
+    let devices = schema_rs::open_dmx::devices();
+    if std::fs::read_dir("/sys/bus/usb/devices").is_ok() {
+        let devices = devices.expect("readable USB descriptors");
+        assert!(devices
+            .iter()
+            .all(|d| !d.serial.is_empty() && !d.description.is_empty()));
+        assert!(devices
+            .windows(2)
+            .all(|pair| pair[0].serial <= pair[1].serial));
+    } else {
+        assert!(devices.is_err());
+    }
 }

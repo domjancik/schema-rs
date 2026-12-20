@@ -35,6 +35,27 @@ class PortalTests(unittest.TestCase):
   code,h,b=self.request('GET','/api/state',headers={'Cookie':cookie,'x-schema-token':'spoof'});self.assertEqual(code,200);data=json.loads(b);self.assertEqual(data['token'],'test-backend-token-long-enough');self.assertIsNone(data['cookie'])
   self.assertEqual(self.request('POST','/api/command','{}',{'Cookie':cookie,'Origin':'http://evil.test','Content-Type':'application/json'})[0],403)
   code,_,b=self.request('POST','/api/command','{}',{'Cookie':cookie,'Origin':self.origin,'Content-Type':'application/json'});self.assertEqual(code,200);self.assertEqual(json.loads(b)['origin'],'http://127.0.0.1:'+str(self.backend.server_port))
+ def test_remote_discovery(self):
+  path='/api/output/devices'
+  self.assertEqual(self.request('GET',path)[0],401)
+  _,login,_=self.login()
+  code,h,b=self.request('GET',path,headers={'Cookie':login['Set-Cookie'].split(';')[0]})
+  self.assertEqual(code,200)
+  self.assertEqual(json.loads(b),{'path':path,'token':'test-backend-token-long-enough','origin':None,'cookie':None})
+ def test_installation_preview_forwarding_requires_cookie_and_post_origin(self):
+  path='/api/preview'
+  body=json.dumps({'action':'start','expected_revision':0})
+  headers={'Origin':self.origin,'Content-Type':'application/json'}
+  self.assertEqual(self.request('GET',path)[0],401)
+  self.assertEqual(self.request('POST',path,body,headers)[0],401)
+  _,login_headers,_=self.login()
+  headers['Cookie']=login_headers['Set-Cookie'].split(';')[0]
+  self.assertEqual(self.request('GET',path,headers=headers)[0],200)
+  self.assertEqual(self.request('POST',path,body,{**headers,'Origin':'http://other.local'})[0],403)
+  status,_,payload=self.request('POST',path,body,headers)
+  self.assertEqual(status,200)
+  self.assertEqual(json.loads(payload)['path'],path)
+  self.assertEqual(json.loads(payload)['token'],'test-backend-token-long-enough')
  def test_csrf_wrong_pin_rate_limit_and_logout(self):
   self.assertEqual(self.login(origin='http://evil.test')[0],403)
   self.assertEqual(self.request('POST','/login','pin=064219&nonce=forged',{'Origin':self.origin,'Content-Type':'application/x-www-form-urlencoded'})[0],403)

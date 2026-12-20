@@ -31,6 +31,7 @@ pub struct Status {
     pub level: f64,
     pub utc_offset_minutes: i32,
 }
+#[derive(Clone)]
 struct Simulation {
     owner: String,
     seconds: f64,
@@ -38,7 +39,7 @@ struct Simulation {
     started: Instant,
     expires: Instant,
 }
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Clock {
     simulation: Option<Simulation>,
 }

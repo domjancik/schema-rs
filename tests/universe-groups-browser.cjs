@@ -12,7 +12,7 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
  await page.addScriptTag({path:'web/output-ui.js'});
  await page.evaluate(()=>{
   const fixture=(id,name,address,model='dimmer',pixels=1)=>({id,name,address,model,universe:0,pixel_positions:Array(pixels).fill([0,0,0])});
-  window.p={dimming:{},dmx_models:{uv:{name:'UV',slots:[{name:'Dimmer'},{name:'Program'}]}},fixtures:[{...fixture('uv','UV COB',1),dmx_model:'uv',marker_color:'#A78BFA'},fixture('rgb','RGB bar',3,'rgb'),fixture('wrap','Long bar',31,'rgb',2),fixture('last','Last channel',512)]};
+  window.p={output:{enabled:false,target:"127.0.0.1:6454",channels_per_universe:512},dimming:{},dmx_models:{uv:{name:'UV',slots:[{name:'Dimmer'},{name:'Program'}]}},fixtures:[{...fixture('uv','UV COB',1),dmx_model:'uv',marker_color:'#A78BFA'},fixture('rgb','RGB bar',3,'rgb'),fixture('wrap','Long bar',31,'rgb',2),fixture('last','Last channel',512)]};
   window.commands=[];
   SchemaOutput.configure({project:()=>p,revision:()=>0,command:async c=>{commands.push(c);for(const cmd of c.commands||[])if(cmd.type==='set_fixture')p.fixtures=p.fixtures.map(f=>f.id===cmd.fixture.id?cmd.fixture:f);return true;}});
   SchemaOutput.open('patch');

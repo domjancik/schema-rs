@@ -149,7 +149,15 @@ impl BrowserEngine {
                     .map_err(error)?;
                 json!({"document":result.document,"report":result.report})
             }
-            "/api/history" => self.session.history(),
+            "/api/history" if body.is_null() => self.session.history(),
+            "/api/performance" => {
+                let control = serde_json::from_value(body).map_err(error)?;
+                self.session.performance(control).map_err(error)?
+            }
+            "/api/history" => {
+                let control = serde_json::from_value(body).map_err(error)?;
+                json!({"revision": self.session.control_history(control).map_err(error)?})
+            }
             "/api/library/create" => {
                 let kind: schema_rs::library::Kind =
                     serde_json::from_value(body["kind"].clone()).map_err(error)?;
@@ -230,11 +238,16 @@ impl BrowserEngine {
             .map_err(error)?,
             "/api/state" => serde_json::to_value(self.session.publication()).map_err(error)?,
             "/api/catalog" => json!(self.session.catalog()),
+            "/api/validate/stack" => {
+                let request: schema_rs::wire::ValidateRequest =
+                    serde_json::from_value(body).map_err(error)?;
+                json!(self.session.validate_stack(&request.yaml).map_err(error)?)
+            }
             "/api/command" => {
-                let mut command: Command =
-                    serde_json::from_value(body["command"].clone()).map_err(error)?;
-                browser_command(&mut command).map_err(error)?;
-                json!({"revision": self.session.command(command, expected).map_err(error)?})
+                let mut request: schema_rs::wire::CommandRequest =
+                    serde_json::from_value(body).map_err(error)?;
+                schema_rs::wire::enforce_capture_only(&mut request.command).map_err(error)?;
+                json!({"revision": self.session.command(request.command, request.expected_revision).map_err(error)?})
             }
             "/api/inputs" => {
                 let event = serde_json::from_value(body).map_err(error)?;
@@ -243,10 +256,11 @@ impl BrowserEngine {
                     .map_err(error)?;
                 json!({"ok":true})
             }
-            "/api/import" => json!({"revision":self.session.import_stack(
-                body["fixture"].as_str().ok_or_else(||error("Fixture required"))?.into(),
-                body["layer"].as_u64().ok_or_else(||error("Layer required"))? as usize,
-                body["yaml"].as_str().ok_or_else(||error("ScenicScript required"))?,expected).map_err(error)?}),
+            "/api/import" => {
+                let request: schema_rs::wire::ImportRequest =
+                    serde_json::from_value(body).map_err(error)?;
+                json!({"revision":self.session.import_stack(request.fixture,request.layer,&request.yaml,request.expected_revision).map_err(error)?})
+            }
             "/api/session" => return self.checkpoint(),
             "/api/plugins" => {
                 let frame = self.session.publication();
@@ -288,20 +302,4 @@ impl BrowserEngine {
         };
         serde_json::to_string(&value).map_err(error)
     }
-}
-
-fn browser_command(command: &mut Command) -> Result<(), String> {
-    match command {
-        Command::SetOutput { config } if config.enabled => {
-            return Err("Physical output is unavailable in the browser host".into())
-        }
-        Command::ReplaceProject { project } => project.output.enabled = false,
-        Command::Batch { commands } => {
-            for command in commands {
-                browser_command(command)?;
-            }
-        }
-        _ => {}
-    }
-    Ok(())
 }

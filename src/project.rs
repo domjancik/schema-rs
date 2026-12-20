@@ -89,6 +89,7 @@ pub fn save(root: &Path, p: &Project, name: &str) -> Result<()> {
         crate::migrations::backup_existing(&root.join(path), kind)?;
     }
     let layout = Layout {
+        authoring: p.authoring.clone(),
         dmx_models: p.dmx_models.clone(),
         dimming: p.dimming.clone(),
         version: crate::migrations::LAYOUT_VERSION,
@@ -189,6 +190,7 @@ pub fn load(root: &Path, name: &str) -> Result<Project> {
     let mut output = output.output;
     output.enabled = false;
     let p = Project {
+        authoring: layout.authoring,
         dmx_models: layout.dmx_models,
         dimming: layout.dimming,
         version: crate::migrations::PROJECT_VERSION,
@@ -244,6 +246,7 @@ pub fn save_layout(root: &Path, p: &Project, name: &str) -> Result<()> {
     p.validate()?;
     initialize(root)?;
     let layout = Layout {
+        authoring: p.authoring.clone(),
         dmx_models: p.dmx_models.clone(),
         dimming: p.dimming.clone(),
         version: crate::migrations::LAYOUT_VERSION,

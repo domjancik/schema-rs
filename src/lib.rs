@@ -1,12 +1,18 @@
 #[cfg(feature = "native")]
+pub mod agent_interface;
+#[cfg(feature = "native")]
 pub mod artnet;
 pub mod engine;
+#[cfg(feature = "native")]
+mod installation_preview;
 pub mod model;
 #[cfg(feature = "native")]
 pub mod project;
 pub mod scenic;
 #[cfg(feature = "native")]
 pub mod server;
+#[cfg(feature = "native")]
+pub mod startup;
 #[cfg(feature = "native")]
 pub mod tui;
 
@@ -31,6 +37,8 @@ pub mod pixel_extension;
 pub mod plugin_host;
 
 pub mod output_design;
+pub mod performance;
+pub mod show;
 
 #[cfg(feature = "native")]
 pub mod project_library;
@@ -51,6 +59,7 @@ pub mod dmx_test;
 
 mod clock;
 pub mod runtime;
+pub mod wire;
 
 pub mod bundle;
 pub mod history;

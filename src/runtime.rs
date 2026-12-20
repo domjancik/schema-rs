@@ -50,6 +50,12 @@ impl EngineSession {
             logs: std::sync::Mutex::new(crate::logs::Journal::new()),
         })
     }
+    pub fn new_with_plugins(
+        project: Project,
+        plugins: Arc<crate::plugins::Registry>,
+    ) -> Result<Self> {
+        crate::scenic::with_plugins(plugins, || Self::new(project))
+    }
     pub fn set_pixel_runtime(
         &mut self,
         runner: Option<std::sync::Arc<dyn crate::pixel_extension::Runtime>>,
@@ -172,6 +178,7 @@ impl EngineSession {
                 crate::migrations::Kind::Project => serde_json::to_string(&project),
                 crate::migrations::Kind::Layout => {
                     serde_json::to_string(&crate::storage_formats::Layout {
+                        authoring: project.authoring,
                         version: crate::migrations::LAYOUT_VERSION,
                         name: project.name,
                         fixtures: project.fixtures,
@@ -258,6 +265,7 @@ impl EngineSession {
                 serde_json::from_value(crate::migrations::parse(text.as_bytes())?)
                     .map_err(|e| e.to_string())?;
             project.name = layout.name;
+            project.authoring = layout.authoring;
             project.fixtures = layout.fixtures;
             project.dmx_models = layout.dmx_models;
             project.dimming = layout.dimming;
@@ -311,6 +319,18 @@ impl EngineSession {
     pub fn history(&self) -> serde_json::Value {
         crate::history::view(&self.engine.checkpoint())
     }
+    pub fn control_history(&mut self, control: crate::history::Control) -> Result<u64> {
+        self.engine.control_history(control)
+    }
+    pub fn performance(
+        &mut self,
+        control: Option<crate::performance::Control>,
+    ) -> Result<serde_json::Value> {
+        match control {
+            None => Ok(self.engine.performance_status()),
+            Some(control) => self.engine.control_performance(control),
+        }
+    }
     pub fn bundle(&self) -> crate::bundle::Bundle {
         crate::bundle::Bundle::from_session(&self.engine.checkpoint())
     }
@@ -337,12 +357,10 @@ impl EngineSession {
         self.engine.install_bundle(prepared)
     }
     pub fn catalog(&self) -> Vec<serde_json::Value> {
-        let mut rows = crate::scenic::catalog()
-            .iter()
-            .map(|row| serde_json::to_value(row).expect("catalog row"))
-            .collect::<Vec<_>>();
-        rows.extend(self.engine.plugins().catalog());
-        rows
+        crate::wire::catalog(&self.engine.plugins())
+    }
+    pub fn validate_stack(&self, yaml: &str) -> Result<crate::model::Stack> {
+        crate::wire::validate_stack(yaml, self.engine.plugins())
     }
     pub fn import_stack(
         &mut self,
@@ -351,15 +369,13 @@ impl EngineSession {
         yaml: &str,
         expected: Option<u64>,
     ) -> Result<u64> {
-        let stack =
-            crate::scenic::with_plugins(self.engine.plugins(), || crate::scenic::parse(yaml))?;
-        self.command(
-            Command::ReplaceLayer {
-                fixture,
-                layer,
-                stack: Some(stack),
-            },
-            expected,
-        )
+        let request = crate::wire::ImportRequest {
+            fixture,
+            layer,
+            yaml: yaml.into(),
+            expected_revision: expected,
+        }
+        .into_command(self.engine.plugins())?;
+        self.command(request.command, request.expected_revision)
     }
 }

@@ -225,9 +225,11 @@ const server = http.createServer((req, res) => {
       { waitUntil: "domcontentloaded" },
     );
     await page.waitForSelector(".block.has-attributes");
+    await page.locator("details:not([open]) > summary:visible").filter({hasText: /^Live attributes$/}).first().click();
     await page.waitForSelector('[data-attributes="outgoing"]');
     await page.screenshot({ path: "target/inspection-studio.png" });
     console.log("Starting phone check");
+    await page.locator(".inspector-menu > summary:visible").first().click();
     await page.locator(".debug-control:visible").first().click();
     await page.waitForSelector(".block.is-debug-output");
     const focused = page.locator('.block.is-debug-output').first();

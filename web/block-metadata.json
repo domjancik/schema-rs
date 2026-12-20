@@ -597,7 +597,7 @@
     ],
     "inputs": "Clock, fixture and pixel context",
     "output": "Colors",
-    "icon": "icons/Script.Value.svg"
+    "icon": "icons/Script.Pixel.svg"
   },
   "Light.Emitter": {
     "name": "Light emitter",
@@ -3107,6 +3107,37 @@
       "Color": "Color4"
     }
   },
+  "Modify.Look": {
+    "name": "Look Modifier",
+    "category": "Modify",
+    "domain": "Color",
+    "summary": "Adjust gain, tint, saturation and evaluated position on an existing look.",
+    "description": "Attach one input stack. Adjust its existing Value, Colors and Position while preserving alpha and other channels.",
+    "keywords": [
+      "look",
+      "gain",
+      "tint",
+      "saturation",
+      "offset"
+    ],
+    "inputs": "One child bank and typed property drivers",
+    "output": "Input attributes with adjusted Value, Colors and Position",
+    "icon": "icons/Modify.Look.svg",
+    "source_scope": "native",
+    "parameter_types": {
+      "Gain": "Float32",
+      "Tint": "Color4",
+      "Tint Mix": "Float32",
+      "Saturation": "Float32",
+      "X": "Float32",
+      "Y": "Float32",
+      "Z": "Float32"
+    },
+    "driver_types": {
+      "Tint": "Colors"
+    },
+    "max_inputs": 1
+  },
   "Modify.Color.Alpha.AsAlpha": {
     "name": "Color Alpha AsAlpha",
     "category": "Modify",
@@ -3215,8 +3246,8 @@
     "name": "Color EvenOdd",
     "category": "Modify",
     "domain": "Color",
-    "summary": "Applies odd/even visibility and flipping using fixture channel/pixel context.",
-    "description": "Applies odd/even visibility and flipping using fixture channel/pixel context. Use ordered child blocks to supply incoming channels, and property drivers to animate numeric or boolean settings.",
+    "summary": "Flips or dims a whole strip by patch offset.",
+    "description": "Address 1 has even offset 0. Hidden strips retain 1% RGB and their original alpha.",
     "keywords": [
       "modify",
       "color",
@@ -3368,7 +3399,7 @@
     ],
     "inputs": "Row-major Colors",
     "output": "Colors in wiring order",
-    "icon": "icons/Modify.Color.RangeSlice.svg",
+    "icon": "icons/Modify.Color.Pixel.MatrixOrder.svg",
     "options": {
       "Layout": [
         "Rows",
@@ -3530,28 +3561,6 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "Duration": "Float32"
-    }
-  },
-  "Modify.Deprecated.Color.Flickerize": {
-    "name": "Deprecated Color Flickerize",
-    "category": "Modify",
-    "domain": "Color",
-    "summary": "The editable source registers FlickerizeBee under an explicitly deprecated key; the selected export still uses Modify.Color.Flickerize.",
-    "description": "The editable source registers FlickerizeBee under an explicitly deprecated key; the selected export still uses Modify.Color.Flickerize. Use ordered child blocks to supply incoming channels, and property drivers to animate numeric or boolean settings.",
-    "keywords": [
-      "modify",
-      "deprecated",
-      "color",
-      "flickerize",
-      "color",
-      "modify"
-    ],
-    "inputs": "Ordered child result banks / typed property drivers",
-    "output": "Colors",
-    "icon": "icons/Modify.Deprecated.Color.Flickerize.svg",
-    "source_scope": "editable-only",
-    "parameter_types": {
-      "Enabled": "Boolean"
     }
   },
   "Modify.Memorize": {
@@ -4071,8 +4080,8 @@
     "name": "Channel",
     "category": "Pick",
     "domain": "Utility",
-    "summary": "Selects a child result using the current fixture's channel context.",
-    "description": "Selects a child result using the current fixture's channel context. Children continue to evaluate while selection chooses which result bank to return.",
+    "summary": "Selects a child by patch start.",
+    "description": "Address 1 selects the first child. Selection wraps at the end of the list.",
     "keywords": [
       "pick",
       "channel",
@@ -4164,44 +4173,6 @@
       "Minutes": "Float32"
     }
   },
-  "S.Pong.Paddle": {
-    "name": "Pong Paddle",
-    "category": "S",
-    "domain": "Color",
-    "summary": "A legacy Pong-paddle color/fixture behavior defined in VVVV.Schema.Pong.vl.",
-    "description": "A legacy Pong-paddle color/fixture behavior defined in VVVV.Schema.Pong.vl. Use ordered child blocks to supply incoming channels, and property drivers to animate numeric or boolean settings.",
-    "keywords": [
-      "s",
-      "pong",
-      "paddle",
-      "utility",
-      "s"
-    ],
-    "inputs": "Ordered child result banks / typed property drivers",
-    "output": "Colors",
-    "icon": "icons/S.Pong.Paddle.svg",
-    "source_scope": "editable-only",
-    "parameter_types": {}
-  },
-  "S.Pong.Position": {
-    "name": "Pong Position",
-    "category": "S",
-    "domain": "Position",
-    "summary": "A legacy Pong-position behavior defined in VVVV.Schema.Pong.vl.",
-    "description": "A legacy Pong-position behavior defined in VVVV.Schema.Pong.vl. Use ordered child blocks to supply incoming channels, and property drivers to animate numeric or boolean settings.",
-    "keywords": [
-      "s",
-      "pong",
-      "position",
-      "position",
-      "s"
-    ],
-    "inputs": "Ordered child result banks / typed property drivers",
-    "output": "Selected or transformed result bank",
-    "icon": "icons/S.Pong.Position.svg",
-    "source_scope": "editable-only",
-    "parameter_types": {}
-  },
   "Setup.Pixels.Circle": {
     "name": "Pixels Circle",
     "category": "Setup",
@@ -4279,7 +4250,7 @@
     ],
     "inputs": "Optional ordered palette Colors",
     "output": "Colors",
-    "icon": "icons/Create.Color.Pixel.Rainbow.svg"
+    "icon": "icons/Create.Color.Pixel.WLED.svg"
   },
   "Spatial.System.Fire": {
     "name": "Fire system",

@@ -1,6 +1,51 @@
 //! Read-only presentation of the engine-owned undo/redo timeline.
 use crate::{model::Project, session::Session};
 use serde_json::{json, Value};
+
+#[derive(serde::Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Control {
+    Create {
+        name: String,
+        expected_revision: u64,
+    },
+    Remove {
+        name: String,
+        expected_revision: u64,
+    },
+    Restore {
+        name: String,
+        expected_revision: u64,
+    },
+    Undo {
+        expected_revision: u64,
+    },
+    Redo {
+        expected_revision: u64,
+    },
+}
+
+impl Control {
+    pub(crate) fn parts(self) -> (crate::engine::Command, u64) {
+        use crate::engine::Command;
+        match self {
+            Self::Create {
+                name,
+                expected_revision,
+            } => (Command::SaveCheckpoint { name }, expected_revision),
+            Self::Remove {
+                name,
+                expected_revision,
+            } => (Command::RemoveCheckpoint { name }, expected_revision),
+            Self::Restore {
+                name,
+                expected_revision,
+            } => (Command::RestoreCheckpoint { name }, expected_revision),
+            Self::Undo { expected_revision } => (Command::Undo, expected_revision),
+            Self::Redo { expected_revision } => (Command::Redo, expected_revision),
+        }
+    }
+}
 fn describe(a: &Project, b: &Project) -> String {
     if a.name != b.name {
         return format!("Project: {}", b.name);
