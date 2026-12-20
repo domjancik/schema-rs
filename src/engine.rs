@@ -3145,7 +3145,10 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                 bank = Bank::default()
             }
         }
-        "Convert.Value.ToColor" => bank.colors = Some(vec![[value, value, value, 1.]]),
+        "Convert.Value.ToColor" => {
+            let count = crate::native::pixels::count(&bank, c.fixture);
+            bank.colors = Some(vec![[value, value, value, 1.]; count]);
+        }
         "Modify.Color.Invert" => {
             if let Some(colors) = bank.colors.as_mut() {
                 for color in colors {
