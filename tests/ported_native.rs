@@ -8,6 +8,58 @@ fn run(body: &str) -> serde_json::Value {
     serde_json::to_value(&engine.snapshot().fixtures[0].result).unwrap()
 }
 #[test]
+fn color_can_dim_rgb_from_value_without_consuming_it() {
+    let option = "Dim by incoming value";
+    let row = scenic::catalog()
+        .iter()
+        .find(|b| b.key == "Create.Color")
+        .unwrap();
+    assert_eq!(row.defaults[option], false);
+    assert_eq!(row.info["parameter_types"][option], "Boolean");
+    for (setting, input, factor) in [
+        ("", Some(0.25), 1.),
+        ("false", Some(0.), 1.),
+        ("true", None, 1.),
+        ("true", Some(-1.), 0.),
+        ("true", Some(0.25), 0.25),
+        ("true", Some(2.), 1.),
+    ] {
+        let mut body = "  Create.Color:\n    Color: '#ff804040'".to_owned();
+        if !setting.is_empty() {
+            body.push_str(&format!("\n    {option}: {setting}"));
+        }
+        if let Some(value) = input {
+            body.push_str(&format!(
+                "\n    in:\n      - Create.Value: {{Value: {value}}}"
+            ));
+        }
+        let result = run(&body);
+        assert_eq!(result["value"].as_f64(), input);
+        assert_eq!(
+            result["colors"][0],
+            serde_json::json!([
+                factor,
+                128. / 255. * factor,
+                64. / 255. * factor,
+                64. / 255.
+            ])
+        );
+    }
+}
+#[test]
+fn incoming_color_dimming_survives_scene_and_script_roundtrip() {
+    let stack =
+        scenic::parse("name: Test\nstack:\n  Create.Color.Color: {Dim by incoming value: true}")
+            .unwrap();
+    let mut project = Project::demo();
+    project.content.get_mut("fixture-1").unwrap()[0] = Some(stack.clone());
+    let restored: Project = serde_json::from_slice(&serde_json::to_vec(&project).unwrap()).unwrap();
+    let yaml = scenic::encode(restored.content["fixture-1"][0].as_ref().unwrap()).unwrap();
+    assert!(yaml.contains("Dim by incoming value: true"));
+    assert!(!yaml.contains("Create.Color.Color"));
+    assert_eq!(scenic::parse(&yaml).unwrap(), stack);
+}
+#[test]
 fn duration_speed_and_rotation_are_distinct_merged_channels() {
     let result=run("  Combine.Merge:\n    in:\n      - Create.Duration.Constant: {Value: 2.5}\n      - Create.Speed.Constant: {Range: 2, Value: 0.25}\n      - Create.Rotation.PanTilt: {Pan: 0.2, Tilt: 0.7}");
     assert_eq!(result["duration"], 2.5);

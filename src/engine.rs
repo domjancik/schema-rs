@@ -3003,8 +3003,14 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
             ])
         }
         "Create.Color" => {
-            let color = scenic::color(props["Color"].as_str().unwrap_or("#ffffff"))
+            let mut color = scenic::color(props["Color"].as_str().unwrap_or("#ffffff"))
                 .unwrap_or([0., 0., 0., 1.]);
+            if props.get("Dim by incoming value").and_then(Value::as_bool) == Some(true) {
+                let dim = bank.value.unwrap_or(1.).clamp(0., 1.);
+                for channel in &mut color[..3] {
+                    *channel *= dim;
+                }
+            }
             bank.colors = Some(vec![color; crate::native::pixels::count(&bank, c.fixture)])
         }
         "Create.Layer.Above" => {

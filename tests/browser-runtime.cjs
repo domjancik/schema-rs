@@ -146,6 +146,17 @@ const server = http.createServer((req,res) => {
     assert.deepEqual(apiRequests,[],'No engine API requests leave the browser');
     assert.deepEqual(errors,[]);
 
+    const dimmed=await page.evaluate(async()=>{
+      const {SchemaPlayer}=await import('/schema-player.mjs');
+      const player=await SchemaPlayer.create({autoTick:false});
+      try {
+        await player.request('/api/import',{fixture:'fixture-1',layer:0,expected_revision:0,
+          yaml:"name: Color\nstack:\n  Create.Color:\n    Color: '#ff00ff33'\n    Dim by incoming value: true\n    in:\n      - Create.Value: {Value: 0.5}"});
+        const bank=(await player.advance(.1)).snapshot.fixtures[0].result;
+        return [bank.colors[0],bank.value];
+      } finally {player.dispose();}
+    });
+    assert.deepEqual(dimmed,[[.5,0,.5,.2],.5]);
     const authoring=await page.evaluate(async()=>{
       const request=(path,body)=>SchemaEngine.request(path,body),state=()=>request('/api/state');
       const command=async command=>request('/api/command',{command,expected_revision:(await state()).snapshot.revision});

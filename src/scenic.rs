@@ -45,7 +45,10 @@ fn build_catalog() -> Vec<Behavior> {
             json!({"Period":1.0,"Type":0,"Clock mode":0}),
         ),
         ("Create.Color.Grayscale", json!({"Value":1.0})),
-        ("Create.Color", json!({"Color":"#ffffff"})),
+        (
+            "Create.Color",
+            json!({"Color":"#ffffff","Dim by incoming value":false}),
+        ),
         ("Create.Layer.Above", json!({"Layer":0})),
         ("Modify.Value.Invert", json!({})),
         ("Modify.Value.Clamp", json!({"Minimum":0.,"Maximum":1.})),

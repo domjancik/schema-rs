@@ -80,7 +80,7 @@
     "category": "Create",
     "domain": "Color",
     "summary": "Generate a chosen RGB color and alpha.",
-    "description": "Produces the selected Color as an output color. Use hexadecimal RGB or RGBA values. The color becomes a fixture result directly, or can feed dimming, inversion, and color combinations.",
+    "description": "Choose an RGB or RGBA color. Enable Dim by incoming value to scale RGB from black (0) to full color (1). Without a Value input the color stays at full strength. Alpha and Value pass through unchanged.",
     "keywords": [
       "rgb",
       "rgba",
@@ -93,7 +93,8 @@
     "output": "Colors",
     "icon": "icons/Create.Color.svg",
     "parameter_types": {
-      "Color": "Color4"
+      "Color": "Color4",
+      "Dim by incoming value": "Boolean"
     }
   },
   "Create.Layer.Above": {
