@@ -14,7 +14,7 @@ For an authored commit send SetProperty commands in a single revision-checked Ba
 
 ## Repatch
 
-Build a draft separately. Call output_patch::plan_repatch(&base, &draft) in the same plugin context as validation. Keep the base revision with the plan. Existing stacks, Show, Director, project name, dimming and output arming must stay unchanged. New fixtures may have content. Model definitions, addressing, removal and endpoint changes are validated together. Use normal content commands for changes to retained stacks.
+Build a draft separately. Call output_patch::plan_repatch(&base, &draft) in the same plugin context as validation. Keep the base revision with the plan. Existing stacks, Show, Director, project name, dimming and output arming must stay unchanged. New fixtures may have content. The sole Show exception is a membership change in show.managed for newly added or removed fixture IDs. Both lists must contain unique, valid IDs. Omission means empty. Retained membership and all cue data must remain unchanged. Model definitions, addressing, removal and endpoint changes are validated together. Use normal content commands for changes to retained stacks.
 
 Review plan.vacated. Each span has target (physical IPv4:port or usb:SERIAL), universe (zero for the physical USB stream), zero-based start and length. Reused slots are excluded. Spans describe coverage, never a safe value. The sender owns any deliberate hold or explicit replacement bytes, including retired universes. Honor blackout over hold. Do not transmit padded capture buffers blindly.
 

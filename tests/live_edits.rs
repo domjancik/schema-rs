@@ -136,6 +136,63 @@ fn repatch_preserves_active_fade_and_gain_and_performs_one_edit() {
     assert_eq!(host.publication().project, p);
 }
 #[test]
+fn repatch_only_changes_managed_membership_for_added_or_removed_ids() {
+    let mut full = demo();
+    full.authoring = Some(
+        serde_json::from_value(json!({"version":1,"show":{
+            "managed":["fixture-1","fixture-2"],
+            "cues":[{"name":"Blue","items":{"fixture-1":color("#0000ff")},"fade":1.0}]
+        }}))
+        .unwrap(),
+    );
+    let mut one = full.clone();
+    one.fixtures.pop();
+    one.content.remove("fixture-2");
+    one.authoring
+        .as_mut()
+        .unwrap()
+        .show
+        .as_mut()
+        .unwrap()
+        .insert("managed".into(), json!(["fixture-1"]));
+    for invalid in [
+        json!(["fixture-2"]),
+        json!(["fixture-1", "fixture-2", "fixture-2"]),
+        json!(["unknown"]),
+        json!(1),
+    ] {
+        let mut bad = full.clone();
+        bad.authoring
+            .as_mut()
+            .unwrap()
+            .show
+            .as_mut()
+            .unwrap()
+            .insert("managed".into(), invalid);
+        assert!(plan_repatch(&one, &bad).is_err());
+    }
+    let mut changed = full.clone();
+    changed.authoring.as_mut().unwrap().show.as_mut().unwrap()["cues"][0]["fade"] = json!(2.);
+    assert!(plan_repatch(&one, &changed).is_err());
+    let mut host = EngineSession::new(one.clone()).unwrap();
+    host.performance(Some(Control::Go {
+        expected_revision: 0,
+    }))
+    .unwrap();
+    host.advance(0.25).unwrap();
+    host.apply_repatch(plan_repatch(&one, &full).unwrap(), 0)
+        .unwrap();
+    assert_eq!(
+        &host.advance(0.25).unwrap().snapshot.universes[&0][..3],
+        &[128, 0, 128]
+    );
+    host.apply_repatch(plan_repatch(&full, &one).unwrap(), 1)
+        .unwrap();
+    assert_eq!(host.advance(0.25).unwrap().project, one);
+    assert_eq!(host.performance(None).unwrap()["show"]["current"], 0);
+}
+
+#[test]
 fn swaps_additions_and_removed_destinations_are_reviewed_by_physical_slot() {
     let p = demo();
     let mut next = p.clone();
