@@ -146,6 +146,21 @@ const server = http.createServer((req,res) => {
     assert.deepEqual(apiRequests,[],'No engine API requests leave the browser');
     assert.deepEqual(errors,[]);
 
+    const held=await page.evaluate(async()=>{
+      const {SchemaPlayer}=await import('/schema-player.mjs');
+      const player=await SchemaPlayer.create({autoTick:false});
+      try {
+        await player.request('/api/import',{fixture:'fixture-1',layer:0,expected_revision:0,
+          yaml:"name: Hold\nstack:\n  Modify.SampleAndHold:\n    Sample: true\n    in:\n      - Create.Value: {Value: 0.25}"});
+        const first=await player.advance(.1);
+        const root=first.project.content['fixture-1'][0].root;
+        const set=(node,key,value)=>({type:'set_property',fixture:'fixture-1',layer:0,node,key,value});
+        await player.request('/api/command',{expected_revision:first.snapshot.revision,
+          command:{type:'batch',commands:[set(root.id,'Sample',false),set(root.children[0].id,'Value',.9)]}});
+        return (await player.advance(.1)).snapshot.fixtures[0].result.value;
+      } finally {player.dispose();}
+    });
+    assert.equal(held,.25);
     const dimmed=await page.evaluate(async()=>{
       const {SchemaPlayer}=await import('/schema-player.mjs');
       const player=await SchemaPlayer.create({autoTick:false});

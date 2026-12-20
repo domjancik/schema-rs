@@ -189,6 +189,8 @@ pub(crate) struct NodeState {
     pub(crate) spatial: Option<crate::spatial::State>,
     driven: BTreeMap<String, Value>,
     held: Bank,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    sampled: bool,
     accumulator: f64,
     motion: crate::motion::MotionState,
     #[serde(default)]
@@ -1182,7 +1184,7 @@ impl Engine {
                 to.extend(span.into_iter().rev());
                 self.scripts = scripts;
                 if !keep_nodes {
-                    crate::spatial::retain_history_state(&mut self.nodes, &self.project);
+                    retain_history_state(&mut self.nodes, &self.project);
                 }
                 self.debug_focus = self
                     .debug_focus
@@ -1246,7 +1248,7 @@ impl Engine {
                 ));
                 self.scripts = scripts;
                 if !keep_nodes {
-                    crate::spatial::retain_history_state(&mut self.nodes, &self.project);
+                    retain_history_state(&mut self.nodes, &self.project);
                 }
                 self.debug_focus = self
                     .debug_focus
@@ -1269,7 +1271,7 @@ impl Engine {
                 ));
                 self.scripts = scripts;
                 if !keep_nodes {
-                    crate::spatial::retain_history_state(&mut self.nodes, &self.project);
+                    retain_history_state(&mut self.nodes, &self.project);
                 }
                 self.debug_focus = self
                     .debug_focus
@@ -1387,7 +1389,11 @@ impl Engine {
                                             crate::spatial::FIRE | crate::spatial::SPARKS
                                         )
                                 });
+                                let retained_sample = current.zip(before).is_some_and(|(a, b)| {
+                                    a.behavior == "Modify.SampleAndHold" && b.behavior == a.behavior
+                                });
                                 if current == before
+                                    || retained_sample
                                     || retained_spatial
                                     || retained_motion
                                     || retained_native
@@ -3120,12 +3126,17 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
             bank.value = Some(state.accumulator)
         }
         "Modify.SampleAndHold" => {
-            if props
+            let sample = props
                 .get("Sample")
                 .and_then(Value::as_bool)
-                .unwrap_or(false)
-            {
-                state.held = bank.clone()
+                .unwrap_or(false);
+            // Older sessions have the held bank but no explicit capture flag.
+            if !state.sampled && state.held != Bank::default() {
+                state.sampled = true;
+            }
+            if sample || (!state.sampled && bank != Bank::default()) {
+                state.held = bank;
+                state.sampled = true;
             }
             bank = state.held.clone()
         }
@@ -3555,6 +3566,40 @@ fn parameter_edit(target: &crate::performance::ParameterTarget, value: f64) -> C
         node: target.node,
         key: target.key.clone(),
         value: json!(value),
+    }
+}
+
+// Undo changes authored controls, not the last sample taken by a surviving latch.
+fn retain_history_state(nodes: &mut HashMap<String, NodeState>, project: &Project) {
+    let mut samples = Vec::new();
+    for (key, state) in nodes.iter_mut().filter(|(_, s)| s.sampled) {
+        let mut parts = key.rsplitn(3, '/');
+        let (Some(id), Some(layer), Some(fixture)) = (parts.next(), parts.next(), parts.next())
+        else {
+            continue;
+        };
+        let (Ok(node), Ok(layer)) = (id.parse(), layer.parse()) else {
+            continue;
+        };
+        let target = DebugFocus {
+            fixture: fixture.into(),
+            layer,
+            node,
+        };
+        if debug_node(project, &target).is_some_and(|n| n.behavior == "Modify.SampleAndHold") {
+            samples.push((key.clone(), std::mem::take(&mut state.held)));
+        }
+    }
+    crate::spatial::retain_history_state(nodes, project);
+    for (key, held) in samples {
+        nodes.insert(
+            key,
+            NodeState {
+                held,
+                sampled: true,
+                ..Default::default()
+            },
+        );
     }
 }
 
