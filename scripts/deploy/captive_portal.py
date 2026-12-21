@@ -103,6 +103,9 @@ class PortalServer(http.server.ThreadingHTTPServer):
     allow_reuse_address = True
 
     def __init__(self, address, config):
+        self.studio_origins = set(config.get("studio_origins", []))
+        if not self.studio_origins <= {"https://schema-studio.domj.net", "https://schema-preview.domj.net"}:
+            raise ValueError("Invalid Studio origins")
         token = config.get('schema_token', '')
         pin = config.get('admin_pin', '')
         if not re.fullmatch(r'(?:[0-9]{4}|[A-Za-z0-9_-]{16,256})', token):
@@ -240,12 +243,34 @@ class PortalHandler(http.server.BaseHTTPRequestHandler):
     def authenticated(self):
         return self.server.auth.valid(self.cookie('schema_admin'), self.client_address[0])
 
+    def studio_request(self, length):
+        # Only the engine may authorize these requests. Never inject portal credentials.
+        if (self.headers.get("Origin") not in self.server.studio_origins
+                or len(self.headers.get_all("Origin", [])) != 1
+                or not self.host() or self.path not in {
+                    "/api/remote/login", "/api/remote/logout", "/api/remote/output",
+                    "/api/state", "/api/state/compact", "/api/command", "/api/history",
+                    "/api/performance", "/api/preview"}):
+            return False
+        if self.command not in ("GET", "POST", "OPTIONS"):
+            self.respond(405, "Invalid Studio method")
+            return True
+        self.proxy(self.rfile.read(length) if length else None, studio=True)
+        return True
+
+    def do_OPTIONS(self):
+        length = self.framing()
+        if length is not None and not self.studio_request(length):
+            self.respond(403, "Origin not permitted")
+
     def do_HEAD(self):
         self.do_GET()
 
     def do_GET(self):
         length = self.framing()
         if length is None:
+            return
+        if self.studio_request(length):
             return
         if not self.path.startswith('/') or self.path.startswith('//'):
             return self.respond(400, 'Origin-form requests required')
@@ -270,6 +295,8 @@ class PortalHandler(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         length = self.framing()
         if length is None:
+            return
+        if self.studio_request(length):
             return
         if not self.path.startswith('/') or self.path.startswith('//'):
             return self.respond(400, 'Origin-form requests required')
@@ -304,15 +331,21 @@ class PortalHandler(http.server.BaseHTTPRequestHandler):
             return self.redirect('/login', 303, {'Set-Cookie': 'schema_admin=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict'})
         self.proxy(body)
 
-    def proxy(self, body=None):
+    def proxy(self, body=None, studio=False):
         connection = http.client.HTTPConnection('127.0.0.1', self.server.upstream_port, timeout=10)
         forbidden = HOP_HEADERS | {'host', 'origin', 'cookie', 'content-length', 'x-schema-token'}
         forbidden.update(h.strip().lower() for h in self.headers.get('Connection', '').split(','))
         headers = {k: v for k, v in self.headers.items() if k.lower() not in forbidden}
         headers['Host'] = '127.0.0.1:' + str(self.server.upstream_port)
-        headers['x-schema-token'] = self.server.engine_token
-        if self.headers.get('Origin'):
-            headers['Origin'] = 'http://' + headers['Host']
+        if studio:
+            headers = {key: self.headers[key] for key in (
+                "Origin", "Content-Type", "Access-Control-Request-Method",
+                "Access-Control-Request-Headers", "Access-Control-Request-Private-Network",
+                "X-Schema-Token") if key in self.headers}
+        else:
+            headers['x-schema-token'] = self.server.engine_token
+            if self.headers.get('Origin'):
+                headers['Origin'] = 'http://' + headers['Host']
         started = False
         try:
             connection.request(self.command, self.path, body=body, headers=headers)

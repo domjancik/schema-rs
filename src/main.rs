@@ -174,7 +174,12 @@ async fn run() -> Result<(), String> {
             let _inputs =
                 schema_rs::io::Services::start(runtime.controller.clone(), root.clone(), osc)?;
             println!("Schéma engine: http://{}\nTUI: schema-rs tui --server {}\nProject: {}\nArt-Net: {}",listener.local_addr().unwrap(),bind,root.display(),if is_live{"enabled"}else{"disabled (capture only)"});
-            let app_state = AppState::new(runtime.controller.clone(), root, token);
+            let mut app_state = AppState::new(runtime.controller.clone(), root, token);
+            if let Ok(origins) = std::env::var("SCHEMA_STUDIO_ORIGINS") {
+                app_state = app_state.with_studio_origins(
+                    origins.split(',').map(|s| s.trim().to_owned()).collect(),
+                )?;
+            }
             app_state.plugins.set_initial_watch(plugin_watch);
             let plugin_watcher = app_state.start_plugin_watcher()?;
             if desktop && !args.iter().any(|arg| arg == "--no-open") {

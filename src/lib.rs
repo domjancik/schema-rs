@@ -3,11 +3,13 @@ pub mod agent_interface;
 #[cfg(feature = "native")]
 pub mod artnet;
 pub mod engine;
-#[cfg(feature = "native")]
+#[cfg(feature = "remote")]
 mod installation_preview;
 pub mod model;
 #[cfg(feature = "native")]
 pub mod project;
+#[cfg(feature = "remote")]
+pub mod remote;
 pub mod scenic;
 #[cfg(feature = "native")]
 pub mod server;

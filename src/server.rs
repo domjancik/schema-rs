@@ -25,6 +25,7 @@ use std::{
 };
 
 enum RequestMessage {
+    Remote(Box<crate::remote::Pending>),
     Performance(
         Option<crate::performance::Control>,
         tokio::sync::oneshot::Sender<Result<serde_json::Value>>,
@@ -71,6 +72,12 @@ pub struct Controller {
     session_store: Option<Arc<crate::session::Store>>,
 }
 impl Controller {
+    pub(crate) fn submit_remote(&self, pending: Box<crate::remote::Pending>) -> bool {
+        self.commands
+            .try_send(RequestMessage::Remote(pending))
+            .is_ok()
+    }
+
     async fn performance(
         &self,
         control: Option<crate::performance::Control>,
@@ -410,6 +417,9 @@ impl Runtime {
                     for _ in 0..4 {
                         let Ok(request) = rx.try_recv() else { break };
                         let message = match request {
+                            RequestMessage::Remote(request)=>{
+ request.execute(&mut engine,&mut preview,None,updating);continue;
+ }
                             RequestMessage::Performance(control, reply) => {
                                 if reply.is_closed() {
                                     continue;
@@ -829,63 +839,10 @@ pub fn valid_lan_token(token: &str) -> bool {
 fn is_access_pin(token: &str) -> bool {
     token.len() == 4 && token.bytes().all(|byte| byte.is_ascii_digit())
 }
-#[derive(Default)]
-struct PinAttempts {
-    peers: std::collections::BTreeMap<std::net::IpAddr, std::collections::VecDeque<Instant>>,
-    global: std::collections::VecDeque<Instant>,
-}
-impl PinAttempts {
-    fn authorize(
-        &mut self,
-        peer: std::net::IpAddr,
-        candidate: &str,
-        expected: &str,
-        now: Instant,
-    ) -> StatusCode {
-        self.peers.retain(|_, attempts| {
-            while attempts
-                .front()
-                .is_some_and(|time| now.duration_since(*time) >= Duration::from_secs(60))
-            {
-                attempts.pop_front();
-            }
-            !attempts.is_empty()
-        });
-        while self
-            .global
-            .front()
-            .is_some_and(|time| now.duration_since(*time) >= Duration::from_secs(60))
-        {
-            self.global.pop_front();
-        }
-        if self.global.len() >= 32
-            || self
-                .peers
-                .get(&peer)
-                .is_some_and(|attempts| attempts.len() >= 5)
-        {
-            return StatusCode::TOO_MANY_REQUESTS;
-        }
-        if candidate.len() == expected.len()
-            && candidate
-                .bytes()
-                .zip(expected.bytes())
-                .fold(0, |different, (a, b)| different | (a ^ b))
-                == 0
-        {
-            self.peers.remove(&peer);
-            return StatusCode::OK;
-        }
-        if !self.peers.contains_key(&peer) && self.peers.len() >= 256 {
-            return StatusCode::TOO_MANY_REQUESTS;
-        }
-        self.peers.entry(peer).or_default().push_back(now);
-        self.global.push_back(now);
-        StatusCode::UNAUTHORIZED
-    }
-}
+use crate::remote::PinAttempts;
 #[derive(Clone)]
 pub struct AppState {
+    remote: Option<crate::remote::Gateway>,
     pub plugins: Arc<crate::plugin_host::Manager>,
     pub controller: Controller,
     pub root: PathBuf,
@@ -894,11 +851,26 @@ pub struct AppState {
     pub(crate) io_lock: Arc<tokio::sync::Mutex<()>>,
 }
 impl AppState {
+    pub fn with_studio_origins(self, origins: Vec<String>) -> Result<Self> {
+        let token = self
+            .token
+            .as_deref()
+            .ok_or("Studio access requires SCHEMA_TOKEN")?;
+        let mut state = self.clone();
+        state.remote = Some(crate::remote::Gateway::node(
+            self.controller.clone(),
+            token.clone(),
+            origins,
+            self.pin_attempts.clone(),
+        )?);
+        Ok(state)
+    }
     pub fn start_plugin_watcher(&self) -> Result<crate::plugin_host::Watcher> {
         self.plugins.start_watcher()
     }
     pub fn new(controller: Controller, root: PathBuf, token: Option<String>) -> Self {
         Self {
+            remote: None,
             plugins: Arc::new(crate::plugin_host::Manager::new(
                 controller.clone(),
                 root.clone(),
@@ -959,6 +931,11 @@ impl IntoResponse for ApiError {
     }
 }
 async fn guard(State(state): State<AppState>, request: Request, next: Next) -> Response {
+    if let Some(remote) = &state.remote {
+        if remote.handles(&request) {
+            return remote.handle(request).await;
+        }
+    }
     let headers = request.headers();
     let host = headers
         .get(header::HOST)
@@ -1286,6 +1263,7 @@ fn router_with_discovery(state: AppState, discover: Discovery) -> Router {
         .route("/scene-stacks.js",get(||async{([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../web/scene-stacks.js"))}))
         .route("/api/output/devices", get(move || output_devices(discover)))
         .route("/dimming-editor.js",get(||async{ ([(header::CONTENT_TYPE,"text/javascript")],include_str!("../web/dimming-editor.js")) }))
+        .route("/api/remote/{op}",axum::routing::any(||async{StatusCode::NOT_FOUND}))
         .route("/api/state", get(state_get))
         .route("/api/preview", get(installation_preview_get).post(installation_preview_post))
         .route("/api/dimming/clock",get(dimming_clock_get).post(dimming_clock_control))

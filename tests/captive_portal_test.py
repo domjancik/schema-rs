@@ -10,6 +10,7 @@ class PortalTests(unittest.TestCase):
   self.assertTrue((ROOT/'scripts/deploy/captive_portal.py').exists(),'Captive login portal exists')
   class Backend(http.server.BaseHTTPRequestHandler):
    def do_GET(s):s.respond()
+   def do_OPTIONS(s):s.respond()
    def do_POST(s):s.respond()
    def respond(s):
     if s.command=='POST':s.rfile.read(int(s.headers.get('Content-Length','0')))
@@ -24,6 +25,16 @@ class PortalTests(unittest.TestCase):
    if s:s.shutdown();s.server_close()
  def request(self,method,path,body=None,headers=None):
   c=http.client.HTTPConnection('127.0.0.1',self.server.server_port,timeout=3);c.request(method,path,body,headers or {});r=c.getresponse();result=(r.status,dict(r.getheaders()),r.read());c.close();return result
+ def test_studio_never_substitutes_admin_credentials(self):
+  origin="https://schema-studio.domj.net"
+  headers={"Origin":origin,"Cookie":"schema_admin=ignored","X-Schema-Token":"sr1_example"}
+  self.assertEqual(self.request("OPTIONS","/api/state",headers=headers)[0],403)
+  self.server.studio_origins={origin}
+  for method,path in [("GET","/api/state"),("OPTIONS","/api/preview"),("POST","/api/command")]:
+   code,_,body=self.request(method,path,headers=headers)
+   self.assertEqual(code,200)
+   self.assertEqual(json.loads(body),dict(path=path,token="sr1_example",origin=origin,cookie=None))
+  self.assertEqual(self.request("POST","/api/plugins/load",headers=headers)[0],403)
  def challenge(self):
   code,h,b=self.request('GET','/login');self.assertEqual(code,200);self.assertNotIn(b'test-backend-token',b);nonce=re.search(b'name="nonce" value="([^"]+)"',b).group(1).decode();return nonce,h['Set-Cookie'].split(';')[0]
  def login(self,pin='064219',origin=None):

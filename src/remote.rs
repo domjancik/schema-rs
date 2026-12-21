@@ -1,0 +1,572 @@
+#[derive(Default)]
+pub(crate) struct PinAttempts {
+    pub(crate) peers:
+        std::collections::BTreeMap<std::net::IpAddr, std::collections::VecDeque<Instant>>,
+    pub(crate) global: std::collections::VecDeque<Instant>,
+}
+impl PinAttempts {
+    pub(crate) fn authorize(
+        &mut self,
+        peer: std::net::IpAddr,
+        candidate: &str,
+        expected: &str,
+        now: Instant,
+    ) -> StatusCode {
+        self.peers.retain(|_, attempts| {
+            while attempts
+                .front()
+                .is_some_and(|time| now.duration_since(*time) >= Duration::from_secs(60))
+            {
+                attempts.pop_front();
+            }
+            !attempts.is_empty()
+        });
+        while self
+            .global
+            .front()
+            .is_some_and(|time| now.duration_since(*time) >= Duration::from_secs(60))
+        {
+            self.global.pop_front();
+        }
+        if self.global.len() >= 32
+            || self
+                .peers
+                .get(&peer)
+                .is_some_and(|attempts| attempts.len() >= 5)
+        {
+            return StatusCode::TOO_MANY_REQUESTS;
+        }
+        if candidate.len() == expected.len()
+            && candidate
+                .bytes()
+                .zip(expected.bytes())
+                .fold(0, |different, (a, b)| different | (a ^ b))
+                == 0
+        {
+            self.peers.remove(&peer);
+            return StatusCode::OK;
+        }
+        if !self.peers.contains_key(&peer) && self.peers.len() >= 256 {
+            return StatusCode::TOO_MANY_REQUESTS;
+        }
+        self.peers.entry(peer).or_default().push_back(now);
+        self.global.push_back(now);
+        StatusCode::UNAUTHORIZED
+    }
+}
+
+use crate::{
+    engine::Engine,
+    installation_preview::{self, Preview},
+    model::Snapshot,
+    runtime::{EngineSession, Published},
+    wire::CommandRequest,
+};
+use axum::{
+    extract::{ConnectInfo, Request},
+    http::{header, Method, StatusCode},
+    response::{IntoResponse, Response},
+    Json,
+};
+use serde_json::{json, Value};
+use std::{
+    collections::HashMap,
+    net::SocketAddr,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc, Mutex,
+    },
+    time::{Duration, Instant},
+};
+use tokio::sync::oneshot;
+const TTL: Duration = Duration::from_secs(28800);
+const TOKEN: &str = "x-schema-token";
+const HOSTS: [&str; 2] = [
+    "https://schema-studio.domj.net",
+    "https://schema-preview.domj.net",
+];
+#[derive(Clone)]
+pub(crate) struct Grant {
+    alive: Arc<AtomicBool>,
+    expires: Instant,
+    origin: Option<String>,
+}
+impl Grant {
+    pub(crate) fn same(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.alive, &other.alive)
+    }
+    pub(crate) fn valid(&self) -> bool {
+        self.alive.load(Ordering::Acquire) && Instant::now() < self.expires
+    }
+    fn revoke(&self) {
+        self.alive.store(false, Ordering::Release)
+    }
+}
+enum Op {
+    State(bool),
+    Output,
+    Command(Box<CommandRequest>),
+    Preview(Option<installation_preview::Control>),
+    History(Option<crate::history::Control>),
+    Performance(Option<crate::performance::Control>),
+}
+enum Data {
+    State(Box<Published>),
+    Json(Value),
+}
+type Reply = Result<Data, (StatusCode, String)>;
+pub(crate) struct Pending {
+    op: Op,
+    grant: Grant,
+    reply: oneshot::Sender<Reply>,
+}
+fn failure(error: String) -> (StatusCode, String) {
+    (
+        if error.contains("Revision conflict") {
+            StatusCode::CONFLICT
+        } else {
+            StatusCode::BAD_REQUEST
+        },
+        error,
+    )
+}
+impl Pending {
+    pub(crate) fn execute(
+        mut self,
+        engine: &mut Engine,
+        preview: &mut Preview,
+        output: Option<&Value>,
+        updating: bool,
+    ) {
+        if self.reply.is_closed() {
+            return;
+        }
+        let reply = if !self.grant.valid() {
+            Err((StatusCode::UNAUTHORIZED, "Session ended".into()))
+        } else if updating {
+            Err((StatusCode::SERVICE_UNAVAILABLE, "Node updating".into()))
+        } else {
+            self.run(engine, preview, output)
+        };
+        let _ = self.reply.send(reply);
+    }
+    fn run(&mut self, engine: &mut Engine, preview: &mut Preview, output: Option<&Value>) -> Reply {
+        let now = Instant::now();
+        let busy = preview.active(engine, now);
+        let conflict = || {
+            (
+                StatusCode::CONFLICT,
+                "Close the active preview first".into(),
+            )
+        };
+        use crate::performance::Control as Perf;
+        let data = match std::mem::replace(&mut self.op, Op::Output) {
+            Op::State(compact) => {
+                let state = Published::capture(engine);
+                return Ok(Data::State(Box::new(if compact {
+                    state.compact()
+                } else {
+                    state
+                })));
+            }
+            Op::Output => output.cloned().unwrap_or_else(
+                || json!({"active":engine.project().output.enabled,"stopping":false}),
+            ),
+            Op::Command(body) => {
+                if busy {
+                    return Err(conflict());
+                }
+                if !installation_preview::editable(&body.command, 0) {
+                    return Err((StatusCode::FORBIDDEN, "Local operator required".into()));
+                }
+                if body.expected_revision != Some(engine.revision()) {
+                    return Err((StatusCode::CONFLICT, "Expected current revision".into()));
+                }
+                engine.apply(body.command).map_err(failure)?;
+                json!({"revision":engine.revision()})
+            }
+            Op::History(None) => crate::history::view(&engine.checkpoint()),
+            Op::History(Some(control)) => {
+                if busy {
+                    return Err(conflict());
+                }
+                json!({"revision":engine.remote_history(control).map_err(failure)?})
+            }
+            Op::Preview(control) => json!(preview.paired(engine, now, control, &self.grant)?),
+            Op::Performance(None) => engine.performance_status(),
+            Op::Performance(Some(control)) => {
+                if busy
+                    && matches!(
+                        control,
+                        Perf::Capture { .. }
+                            | Perf::Promote { .. }
+                            | Perf::CaptureParameters { .. }
+                            | Perf::PromoteParameters { .. }
+                    )
+                {
+                    return Err(conflict());
+                }
+                engine.control_performance(control).map_err(failure)?
+            }
+        };
+        Ok(Data::Json(data))
+    }
+}
+#[derive(Clone)]
+enum Queue {
+    Local(mpsc::SyncSender<Box<Pending>>),
+    #[cfg(feature = "native")]
+    Node(crate::server::Controller),
+}
+#[derive(Clone)]
+pub(crate) struct Gateway {
+    queue: Queue,
+    secret: Arc<String>,
+    origins: Arc<Vec<String>>,
+    attempts: Arc<Mutex<PinAttempts>>,
+    sessions: Arc<Mutex<HashMap<String, Grant>>>,
+}
+fn error(status: StatusCode, text: &str) -> Response {
+    (status, Json(json!({"error":text}))).into_response()
+}
+fn allowed(path: &str, method: &str) -> bool {
+    match path {
+        "/api/remote/login" | "/api/history" | "/api/performance" | "/api/preview" => {
+            matches!(method, "GET" | "POST")
+        }
+        "/api/state" | "/api/state/compact" | "/api/remote/output" => method == "GET",
+        "/api/command" | "/api/remote/logout" => method == "POST",
+        _ => false,
+    }
+}
+impl Gateway {
+    fn new(
+        queue: Queue,
+        secret: String,
+        origins: Vec<String>,
+        attempts: Arc<Mutex<PinAttempts>>,
+    ) -> Result<Self, String> {
+        if origins.iter().any(|v| !HOSTS.contains(&v.as_str())) {
+            return Err("Unknown Studio HTTPS origin".into());
+        }
+        Ok(Self {
+            queue,
+            secret: Arc::new(secret),
+            origins: Arc::new(origins),
+            attempts,
+            sessions: Default::default(),
+        })
+    }
+    #[cfg(feature = "native")]
+    pub(crate) fn node(
+        c: crate::server::Controller,
+        secret: String,
+        origins: Vec<String>,
+        attempts: Arc<Mutex<PinAttempts>>,
+    ) -> Result<Self, String> {
+        if !crate::server::valid_lan_token(&secret) {
+            return Err("Invalid Studio secret".into());
+        }
+        Self::new(Queue::Node(c), secret, origins, attempts)
+    }
+    #[cfg(feature = "native")]
+    pub(crate) fn handles(&self, r: &Request) -> bool {
+        let h = r.headers();
+        r.uri().path().starts_with("/api/remote/")
+            || h.get(TOKEN).is_some_and(|v| {
+                v.as_bytes().starts_with(b"sr1_") && v.as_bytes() != self.secret.as_bytes()
+            })
+            || h.get_all(header::ORIGIN)
+                .iter()
+                .any(|o| self.origins.iter().any(|v| v.as_bytes() == o.as_bytes()))
+    }
+    fn revoke(&self) {
+        for (_, grant) in self.sessions.lock().unwrap().drain() {
+            grant.revoke()
+        }
+    }
+    pub(crate) async fn handle(&self, r: Request) -> Response {
+        let h = r.headers();
+        if r.uri().query().is_some()
+            || h.get_all(header::ORIGIN).iter().count() > 1
+            || h.get_all(TOKEN).iter().count() > 1
+        {
+            return StatusCode::BAD_REQUEST.into_response();
+        }
+        let origin = h.get(header::ORIGIN).cloned();
+        if origin
+            .as_ref()
+            .is_some_and(|o| !self.origins.iter().any(|v| v.as_bytes() == o.as_bytes()))
+        {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        let pre = r.method() == Method::OPTIONS;
+        let method = if pre {
+            h.get("access-control-request-method")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("")
+        } else {
+            r.method().as_str()
+        };
+        if !allowed(r.uri().path(), method) {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        let private = h
+            .get("access-control-request-private-network")
+            .is_some_and(|v| v == "true");
+        let mut response = if pre {
+            if origin.is_none()
+                || h.get_all("access-control-request-headers").iter().any(|v| {
+                    v.to_str().map_or(true, |s| {
+                        s.split(',').any(|name| {
+                            !matches!(
+                                name.trim().to_ascii_lowercase().as_str(),
+                                "content-type" | "x-schema-token"
+                            )
+                        })
+                    })
+                })
+            {
+                return StatusCode::FORBIDDEN.into_response();
+            }
+            let mut res = StatusCode::NO_CONTENT.into_response();
+            let headers = res.headers_mut();
+            headers.insert(
+                header::ACCESS_CONTROL_ALLOW_METHODS,
+                "GET, POST".parse().unwrap(),
+            );
+            headers.insert(
+                header::ACCESS_CONTROL_ALLOW_HEADERS,
+                "Content-Type, X-Schema-Token".parse().unwrap(),
+            );
+            if private {
+                headers.insert(
+                    "access-control-allow-private-network",
+                    "true".parse().unwrap(),
+                );
+            }
+            res
+        } else {
+            self.dispatch(r, origin.as_ref().map(|o| o.to_str().unwrap().to_owned()))
+                .await
+        };
+        let headers = response.headers_mut();
+        headers.insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+        headers.insert(header::VARY,"Origin, Access-Control-Request-Method, Access-Control-Request-Headers, Access-Control-Request-Private-Network".parse().unwrap());
+        if let Some(o) = origin {
+            headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, o);
+        }
+        response
+    }
+
+    async fn dispatch(&self, r: Request, origin: Option<String>) -> Response {
+        let path = r.uri().path().to_owned();
+        let login = path == "/api/remote/login";
+        if login && r.method() == Method::GET {
+            return Json(json!({"version":1,"auth":if self.secret.len()==4{"pin"}else{"token"}}))
+                .into_response();
+        }
+        let peer = r
+            .extensions()
+            .get::<ConnectInfo<SocketAddr>>()
+            .map(|c| c.0.ip())
+            .unwrap_or([0, 0, 0, 0].into());
+        let token = r
+            .headers()
+            .get(TOKEN)
+            .and_then(|s| s.to_str().ok())
+            .unwrap_or("")
+            .to_owned();
+        let auth = self
+            .sessions
+            .lock()
+            .unwrap()
+            .get(&token)
+            .filter(|g| g.valid() && g.origin == origin)
+            .cloned();
+        if !login && auth.is_none() {
+            return error(StatusCode::UNAUTHORIZED, "Pairing required");
+        }
+        if path == "/api/remote/logout" {
+            if let Some(g) = self.sessions.lock().unwrap().remove(&token) {
+                g.revoke()
+            }
+            return StatusCode::NO_CONTENT.into_response();
+        }
+        let post = r.method() == Method::POST;
+        let bytes = if post {
+            if !r.headers().get(header::CONTENT_TYPE).is_some_and(|v| {
+                v.to_str().unwrap_or("").split(';').next() == Some("application/json")
+            }) {
+                return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
+            }
+            match axum::body::to_bytes(r.into_body(), if login { 1024 } else { 512 * 1024 }).await {
+                Ok(b) => b,
+                Err(_) => return StatusCode::PAYLOAD_TOO_LARGE.into_response(),
+            }
+        } else {
+            Default::default()
+        };
+        macro_rules! parse {
+            () => {
+                match serde_json::from_slice(&bytes) {
+                    Ok(v) => v,
+                    Err(_) => return error(StatusCode::BAD_REQUEST, "Invalid JSON request"),
+                }
+            };
+        }
+        if login {
+            #[derive(serde::Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Login {
+                pin: String,
+            }
+            let login: Login = parse!();
+            let status = self.attempts.lock().unwrap().authorize(
+                peer,
+                &login.pin,
+                &self.secret,
+                Instant::now(),
+            );
+            if status != StatusCode::OK {
+                return error(status, "Pairing rejected");
+            }
+            let mut random = [0u8; 32];
+            if getrandom::fill(&mut random).is_err() {
+                return StatusCode::SERVICE_UNAVAILABLE.into_response();
+            }
+            let token = format!(
+                "sr1_{}",
+                random
+                    .iter()
+                    .map(|b| format!("{b:02x}"))
+                    .collect::<String>()
+            );
+            let mut sessions = self.sessions.lock().unwrap();
+            sessions.retain(|_, g| g.valid());
+            if sessions.len() >= 64 {
+                return StatusCode::SERVICE_UNAVAILABLE.into_response();
+            }
+            sessions.insert(
+                token.clone(),
+                Grant {
+                    alive: Arc::new(AtomicBool::new(true)),
+                    expires: Instant::now() + TTL,
+                    origin,
+                },
+            );
+            return Json(json!({"token":token,"expires_in":TTL.as_secs()})).into_response();
+        }
+        let op = match path.as_str() {
+            "/api/state" => Op::State(false),
+            "/api/state/compact" => Op::State(true),
+            "/api/remote/output" => Op::Output,
+            "/api/command" => Op::Command(parse!()),
+            "/api/history" => Op::History(if post { Some(parse!()) } else { None }),
+            "/api/preview" => Op::Preview(if post { Some(parse!()) } else { None }),
+            "/api/performance" => Op::Performance(if post { Some(parse!()) } else { None }),
+            _ => return StatusCode::NOT_FOUND.into_response(),
+        };
+        let (reply, rx) = oneshot::channel();
+        let request = Box::new(Pending {
+            grant: auth.unwrap(),
+            op,
+            reply,
+        });
+        let sent = match &self.queue {
+            Queue::Local(tx) => tx.try_send(request).is_ok(),
+            #[cfg(feature = "native")]
+            Queue::Node(c) => c.submit_remote(request),
+        };
+        if !sent {
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        }
+        match tokio::time::timeout(Duration::from_secs(3), rx).await {
+            Ok(Ok(Ok(Data::State(v)))) => Json(v).into_response(),
+            Ok(Ok(Ok(Data::Json(v)))) => Json(v).into_response(),
+            Ok(Ok(Err((s, e)))) => error(s, &e),
+            _ => StatusCode::SERVICE_UNAVAILABLE.into_response(),
+        }
+    }
+}
+
+/// Owns only the HTTP listener, its bounded mailbox and the temporary draft.
+/// The application continues to own the live session, frame clock and sender.
+pub struct Server {
+    addr: SocketAddr,
+    gateway: Gateway,
+    rx: mpsc::Receiver<Box<Pending>>,
+    preview: Preview,
+    shutdown: Option<oneshot::Sender<()>>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+impl Server {
+    pub fn start(addr: SocketAddr, pin: String, origins: Vec<String>) -> Result<Self, String> {
+        if pin.len() != 4 || !pin.bytes().all(|b| b.is_ascii_digit()) {
+            return Err("Expected four PIN digits".into());
+        }
+        let (tx, rx) = mpsc::sync_channel(32);
+        let gateway = Gateway::new(Queue::Local(tx), pin, origins, Default::default())?;
+        let listener = std::net::TcpListener::bind(addr).map_err(|e| e.to_string())?;
+        let addr = listener.local_addr().map_err(|e| e.to_string())?;
+        listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+        let (shutdown, done) = oneshot::channel();
+        let handler = gateway.clone();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|e| e.to_string())?;
+        let thread=std::thread::Builder::new().name("studio-http".into()).spawn(move||runtime.block_on(async move{
+ let Ok(listener)=tokio::net::TcpListener::from_std(listener)else{return};
+ let app=axum::Router::new().fallback(move|r:Request|{let g=handler.clone();async move{g.handle(r).await}});
+ tokio::select!{_=done=>{},_=axum::serve(listener,app.into_make_service_with_connect_info::<SocketAddr>())=>{}}
+ })).map_err(|e|e.to_string())?;
+        Ok(Self {
+            addr,
+            gateway,
+            rx,
+            preview: Preview::default(),
+            shutdown: Some(shutdown),
+            thread: Some(thread),
+        })
+    }
+    pub fn addr(&self) -> SocketAddr {
+        self.addr
+    }
+    pub fn pump(&mut self, session: &mut EngineSession, output: Value) {
+        for request in self.rx.try_iter().take(4) {
+            request.execute(&mut session.engine, &mut self.preview, Some(&output), false)
+        }
+    }
+    pub fn preview_snapshot(&mut self, session: &EngineSession, dt: f64) -> Option<Snapshot> {
+        if !dt.is_finite() || dt < 0. || !self.preview.active(&session.engine, Instant::now()) {
+            return None;
+        }
+        self.preview
+            .evaluate(
+                &session.engine,
+                Instant::now(),
+                dt,
+                &session.engine.current_snapshot(),
+            )
+            .map(|(_, s)| s)
+    }
+    pub fn revoke(&mut self) {
+        self.gateway.revoke();
+        self.preview.clear();
+    }
+    pub fn stop(&mut self) {
+        if let Some(tx) = self.shutdown.take() {
+            let _ = tx.send(());
+        }
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+        self.revoke()
+    }
+}
+impl Drop for Server {
+    fn drop(&mut self) {
+        self.stop()
+    }
+}

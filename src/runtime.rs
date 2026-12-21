@@ -42,7 +42,7 @@ impl Published {
     }
 }
 pub struct EngineSession {
-    engine: Engine,
+    pub(crate) engine: Engine,
     action_diagnostics: Vec<String>,
     logs: std::sync::Mutex<crate::logs::Journal>,
 }

@@ -12,7 +12,8 @@ default-members = ["."]
 
 [features]
 default = ["native"]
-native = ["dep:axum", "dep:tokio", "dep:crossterm", "dep:reqwest", "dep:getrandom"]
+remote = ["dep:axum", "dep:tokio", "dep:getrandom"]
+native = ["remote", "dep:crossterm", "dep:reqwest"]
 browser = ["rhai/wasm-bindgen", "dep:web-time"]
 
 [[bin]]
@@ -28,7 +29,7 @@ serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["unbounded_depth", "float_roundtrip"] }
 serde_yaml = "0.9"
 axum = { version = "0.8", optional = true }
-tokio = { version = "1", features = ["rt-multi-thread", "net", "macros", "signal"], optional = true }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "macros", "signal", "time", "sync"], optional = true }
 crossterm = { version = "0.28.1", optional = true }
 rhai = { version = "1", features = ["sync", "no_module"] }
 

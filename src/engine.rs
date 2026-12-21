@@ -425,7 +425,7 @@ impl Engine {
         self.tick(dt);
     }
 
-    #[cfg(feature = "native")]
+    #[cfg(feature = "remote")]
     pub(crate) fn commit_installation_preview(&mut self, draft: Self) -> Result<()> {
         self.install(PreparedEdit {
             reset_runtime: false,
@@ -452,6 +452,34 @@ impl Engine {
         Ok(())
     }
 
+    #[cfg(feature = "remote")]
+    pub(crate) fn remote_history(&mut self, control: crate::history::Control) -> Result<u64> {
+        use crate::history::Control;
+        let target = match &control {
+            Control::Undo { .. } => self.undo.last().map(|(p, _)| &**p),
+            Control::Redo { .. } => self.redo.last().map(|(p, _)| &**p),
+            Control::Restore { name, .. } => self.checkpoints.get(name).map(|p| &**p),
+            _ => None,
+        };
+        if let Some(p) = target {
+            let current = &self.project;
+            if p.dmx_models != current.dmx_models
+                || p.director != current.director
+                || p.fixtures.len() != current.fixtures.len()
+                || p.fixtures.iter().zip(&current.fixtures).any(|(a, b)| {
+                    if a == b {
+                        return false;
+                    }
+                    let mut fixture = a.clone();
+                    fixture.dimmer = b.dimmer;
+                    fixture != *b
+                })
+            {
+                return Err("History step would change protected fixture setup or director".into());
+            }
+        }
+        self.control_history(control)
+    }
     pub(crate) fn control_history(&mut self, control: crate::history::Control) -> Result<u64> {
         let (command, expected) = control.parts();
         if expected != self.revision {

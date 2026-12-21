@@ -69,6 +69,7 @@ struct Lease {
     expires: Instant,
     seq: u64,
     draft: Engine,
+    owner: Option<crate::remote::Grant>,
 }
 
 #[derive(Default)]
@@ -80,7 +81,7 @@ fn err(status: StatusCode, text: impl Into<String>) -> (StatusCode, String) {
     (status, text.into())
 }
 
-fn editable(command: &Command, depth: usize) -> bool {
+pub(crate) fn editable(command: &Command, depth: usize) -> bool {
     if depth >= 8 {
         return false;
     }
@@ -121,6 +122,7 @@ impl Preview {
     fn reconcile(&mut self, engine: &Engine, now: Instant) {
         if self.lease.as_ref().is_some_and(|lease| {
             now >= lease.expires
+                || lease.owner.as_ref().is_some_and(|g| !g.valid())
                 || engine.revision() != lease.base
                 || engine.plugins().state.generation != lease.generation
         }) {
@@ -142,6 +144,33 @@ impl Preview {
         }
     }
 
+    pub(crate) fn paired(
+        &mut self,
+        engine: &mut Engine,
+        now: Instant,
+        control: Option<Control>,
+        grant: &crate::remote::Grant,
+    ) -> Reply {
+        self.reconcile(engine, now);
+        let start = matches!(control, Some(Control::Start { .. }));
+        if control.is_some()
+            && !start
+            && !self
+                .lease
+                .as_ref()
+                .and_then(|l| l.owner.as_ref())
+                .is_some_and(|g| g.same(grant))
+        {
+            return Err(err(StatusCode::FORBIDDEN, "Preview owner required"));
+        }
+        let status = self.control(engine, now, control)?;
+        if start {
+            if let Some(lease) = self.lease.as_mut() {
+                lease.owner = Some(grant.clone());
+            }
+        }
+        Ok(status)
+    }
     pub(crate) fn control(
         &mut self,
         engine: &mut Engine,
@@ -170,6 +199,7 @@ impl Preview {
                 expires: now + TTL,
                 seq: 0,
                 draft: engine.fork_installation_preview(),
+                owner: None,
             });
             return Ok(self.status(engine, now, true));
         }
