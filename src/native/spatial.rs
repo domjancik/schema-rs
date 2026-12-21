@@ -18,8 +18,6 @@ pub(crate) fn supported(key: &str) -> bool {
             | "Create.Rotation.Follow"
             | "Modify.Color.Rainbow"
             | "Modify.Value.Map.HalfUpDown"
-            | "Pick.Group"
-            | "Pick.LTP"
             | "Create.Value.Expression"
     )
 }
@@ -49,7 +47,7 @@ fn rotated(mut point: [f64; 3], rotation: [f64; 3], inverse: bool) -> [f64; 3] {
 pub(crate) fn evaluate(
     node: &Node,
     p: &BTreeMap<String, Value>,
-    inputs: &[Bank],
+    _inputs: &[Bank],
     bank: &mut Bank,
     state: &mut State,
     c: &mut Context<'_>,
@@ -342,52 +340,6 @@ pub(crate) fn evaluate(
             } else {
                 (value * 2.).clamp(0., 1.)
             });
-        }
-        "Pick.Group" => {
-            if !inputs.is_empty() {
-                let index = node
-                    .children
-                    .iter()
-                    .enumerate()
-                    .find(|(i, child)| {
-                        let group = child
-                            .properties
-                            .get("Group")
-                            .and_then(Value::as_str)
-                            .or_else(|| {
-                                p.get("Group")
-                                    .and_then(Value::as_array)
-                                    .and_then(|v| v.get(*i))
-                                    .and_then(Value::as_str)
-                            })
-                            .unwrap_or(text(p, "Group", "Group"));
-                        c.fixture.groups.iter().any(|g| g == group)
-                    })
-                    .map(|(i, _)| i)
-                    .unwrap_or(inputs.len() - 1);
-                *bank = inputs[index].clone();
-                bank.pick = Some(index);
-            }
-        }
-        "Pick.LTP" => {
-            for (i, input) in inputs.iter().enumerate() {
-                let changed = state
-                    .samples
-                    .get(i)
-                    .is_none_or(|(_, previous)| previous != input);
-                let nonzero = input.value.is_some_and(|v| v != 0.)
-                    || input.colors.as_ref().is_some_and(|colors| {
-                        colors.iter().any(|c| c[..3].iter().any(|v| *v != 0.))
-                    });
-                if changed && (!flag(p, "AvoidZero", false) || nonzero) {
-                    state.index = i;
-                }
-            }
-            state.samples = inputs.iter().cloned().map(|bank| (c.time, bank)).collect();
-            if !inputs.is_empty() {
-                *bank = inputs[state.index.min(inputs.len() - 1)].clone();
-                bank.pick = Some(state.index.min(inputs.len() - 1));
-            }
         }
         _ => return false,
     }

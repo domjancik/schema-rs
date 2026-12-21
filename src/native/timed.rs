@@ -6,6 +6,8 @@ use std::collections::{BTreeMap, VecDeque};
 #[derive(Default, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct State {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selection_mode: Option<usize>,
     pub event: u64,
     pub last_time: Option<f64>,
     pub start: Option<f64>,
@@ -89,7 +91,6 @@ pub(crate) fn supported(key: &str) -> bool {
             | "Modify.Delay"
             | "Modify.Repeat"
             | "Convert.Speed.PositionToTarget"
-            | "Pick.Alternate"
             | "Create.Value.Trigger"
             | "Create.Rotation.Timed"
             | "Create.Color.Flash.BPM"
@@ -405,30 +406,6 @@ pub(crate) fn evaluate(
                 speed: Some(difference.signum() * state.output),
                 ..Bank::default()
             };
-        }
-        "Pick.Alternate" => {
-            if !inputs.is_empty() {
-                if first {
-                    state.until = time + n("Period", 2.).max(0.001);
-                }
-                if !flag(p, "Pause", false)
-                    && (time >= state.until || flag(p, "Skip", false) && !state.latch)
-                {
-                    state.index = if flag(p, "Random", false) {
-                        (state.random() * inputs.len() as f64) as usize
-                    } else if flag(p, "Reverse", false) {
-                        (state.index + inputs.len() - 1) % inputs.len()
-                    } else {
-                        (state.index + 1) % inputs.len()
-                    };
-                    state.until = time
-                        + n("Period", 2.).max(0.001)
-                            * (1. + (state.random() * 2. - 1.) * n("Randomness", 0.).clamp(0., 1.));
-                }
-                state.latch = flag(p, "Skip", false);
-                *bank = inputs[state.index % inputs.len()].clone();
-                bank.pick = Some(state.index % inputs.len());
-            }
         }
         "Create.Value.Trigger" => {
             if first {

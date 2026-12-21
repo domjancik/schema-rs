@@ -1,6 +1,7 @@
 pub(crate) mod actions;
 pub(crate) mod pixels;
 pub(crate) mod providers;
+pub(crate) mod selection;
 pub(crate) mod spatial;
 pub(crate) mod timed;
 use crate::model::{Bank, Fixture};
@@ -30,6 +31,7 @@ pub(crate) fn supported(key: &str) -> bool {
         || pixels::supported(key)
         || providers::supported(key)
         || spatial::supported(key)
+        || selection::supported(key)
         || actions::supported(key)
 }
 pub(crate) fn pure_supported(key: &str) -> bool {

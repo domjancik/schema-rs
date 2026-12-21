@@ -54,11 +54,6 @@ pub(crate) fn supported(key: &str) -> bool {
             | "Create.Color.Audio.Level"
             | "Create.Color.Flash.Beat"
             | "Filter.Audio.Power"
-            | "Pick.Audio.Beat"
-            | "Pick.Audio.Power"
-            | "Pick.BPM"
-            | "Pick.Controller"
-            | "Pick.Time"
             | "Create.Texture.Color"
             | "Create.Texture.Noise"
             | "Combine.Texture.Multiply"
@@ -443,10 +438,7 @@ pub(crate) fn evaluate(
         | "Create.Color.Audio.FFTPixels"
         | "Create.Color.Audio.Level"
         | "Create.Color.Flash.Beat"
-        | "Filter.Audio.Power"
-        | "Pick.Audio.Beat"
-        | "Pick.Audio.Power"
-        | "Pick.BPM" => {
+        | "Filter.Audio.Power" => {
             let audio = c.host.audio.get(&slot).filter(|_| {
                 c.frame
                     .saturating_sub(*c.host.audio_frames.get(&slot).unwrap_or(&c.frame))
@@ -460,7 +452,6 @@ pub(crate) fn evaluate(
                     .copied()
                     .unwrap_or(false)
                     && state.event != event;
-                let input_changed = state.event != event;
                 state.event = event;
                 match key {
                     "Create.Value.Audio.Level" => {
@@ -544,48 +535,7 @@ pub(crate) fn evaluate(
                             *bank = Bank::default();
                         }
                     }
-                    "Pick.Audio.Beat" => {
-                        if beat
-                            && audio.level >= n("Threshold", 0.5)
-                            && state.random() < n("Probability", 0.5)
-                        {
-                            state.index = state.index.wrapping_add(1);
-                        }
-                        if !inputs.is_empty() {
-                            *bank = inputs[state.index % inputs.len()].clone();
-                            bank.pick = Some(state.index % inputs.len());
-                        }
-                    }
-                    _ => {
-                        if !inputs.is_empty() {
-                            if (key == "Pick.BPM" || c.time >= state.until) && input_changed {
-                                let threshold = if key == "Pick.BPM" { "BPM" } else { "Power" };
-                                let value = if key == "Pick.BPM" {
-                                    audio.bpm
-                                } else {
-                                    audio.power
-                                };
-                                state.index = node
-                                    .children
-                                    .iter()
-                                    .enumerate()
-                                    .filter(|(_, child)| {
-                                        child
-                                            .properties
-                                            .get(threshold)
-                                            .and_then(crate::scenic::number)
-                                            .unwrap_or(n(threshold, 0.5))
-                                            <= value
-                                    })
-                                    .map(|(i, _)| i)
-                                    .next_back()
-                                    .unwrap_or(0);
-                                state.until = c.time + n("Wait", 1.).max(0.);
-                            }
-                            *bank = inputs[state.index % inputs.len()].clone();
-                            bank.pick = Some(state.index % inputs.len());
-                        }
-                    }
+                    _ => unreachable!(),
                 }
             } else {
                 diagnostic(c, "Audio analysis provider is not configured");
@@ -595,35 +545,6 @@ pub(crate) fn evaluate(
                     bank.value = None;
                     bank.colors = None;
                 }
-            }
-        }
-        "Pick.Controller" => {
-            if !inputs.is_empty() {
-                let index = c.host.last_controller.unwrap_or(0) % inputs.len();
-                *bank = inputs[index].clone();
-                bank.pick = Some(index);
-            }
-        }
-        "Pick.Time" => {
-            if !inputs.is_empty() {
-                let time = c.host.clock_seconds as f64 / 3600.;
-                let thresholds: Vec<_> = node
-                    .children
-                    .iter()
-                    .map(|child| {
-                        num(&child.properties, "Hour", n("Hour", 0.))
-                            + num(&child.properties, "Minutes", n("Minutes", 0.)) / 60.
-                    })
-                    .collect();
-                let index = thresholds
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, hour)| **hour < time)
-                    .map(|(i, _)| i)
-                    .next_back()
-                    .unwrap_or(inputs.len() - 1);
-                *bank = inputs[index].clone();
-                bank.pick = Some(index);
             }
         }
         "Create.Texture.Color" => {

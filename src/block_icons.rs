@@ -1,5 +1,19 @@
 pub fn get(name: &str) -> Option<&'static str> {
     match name {
+        "Create.Value.Clock.svg" => Some(include_str!("../web/icons/Create.Value.Clock.svg")),
+        "Create.Value.Controller.Index.svg" => Some(include_str!(
+            "../web/icons/Create.Value.Controller.Index.svg"
+        )),
+        "Create.Value.Audio.BPM.svg" => {
+            Some(include_str!("../web/icons/Create.Value.Audio.BPM.svg"))
+        }
+        "Create.Value.FixtureIndex.svg" => {
+            Some(include_str!("../web/icons/Create.Value.FixtureIndex.svg"))
+        }
+        "Create.Value.Counter.svg" => Some(include_str!("../web/icons/Create.Value.Counter.svg")),
+        "Combine.Priority.svg" => Some(include_str!("../web/icons/Combine.Priority.svg")),
+        "Combine.Switch.svg" => Some(include_str!("../web/icons/Combine.Switch.svg")),
+        "Combine.Select.svg" => Some(include_str!("../web/icons/Combine.Select.svg")),
         "Create.Color.Pixel.WLED.svg" => {
             Some(include_str!("../web/icons/Create.Color.Pixel.WLED.svg"))
         }

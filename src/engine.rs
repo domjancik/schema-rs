@@ -216,6 +216,14 @@ impl NodeState {
             return Err("Invalid session runtime values".into());
         }
         for (key, value) in &self.driven {
+            // Parent-specific legacy driver keys have already been checked by scenic::validate.
+            if !defs.contains_key(key)
+                && node.drivers.contains_key(key)
+                && matches!(key.as_str(), "BPM" | "Power" | "Hour" | "Minutes")
+                && value.as_f64().is_some_and(f64::is_finite)
+            {
+                continue;
+            }
             if !node.drivers.contains_key(key)
                 || !defs.get(key).is_some_and(|default| {
                     if scenic::is_color_driver(&node.behavior, key) {
@@ -3198,17 +3206,6 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
             }
         }
         "Combine.Merge" => {}
-        "Combine.Crossfade" => {
-            if inputs.len() >= 2 {
-                let scaled = num("Fader", 0.).clamp(0., 1.) * (inputs.len() - 1) as f64;
-                let index = (scaled.floor() as usize).min(inputs.len() - 2);
-                let a = &inputs[index];
-                let b = &inputs[index + 1];
-                let f = scaled - index as f64;
-                let f = crate::native::timed::ease(f, num("Shape", 0.) as usize, 0);
-                bank = crate::native::actions::blend(a, b, f);
-            }
-        }
         "Script.Pixel" => {
             let code = props["Code"].as_str().unwrap_or("1.0");
             let color = scenic::color(props["Color"].as_str().unwrap_or("#ffffff"));
@@ -3330,7 +3327,14 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                 frame: c.frame,
                 diagnostics: c.diagnostics,
             };
-            if !crate::native::actions::evaluate(
+            if !crate::native::selection::evaluate(
+                n,
+                &props,
+                &inputs,
+                &mut bank,
+                &mut state.native,
+                &mut native_context,
+            ) && !crate::native::actions::evaluate(
                 n,
                 &props,
                 &inputs,
@@ -3481,6 +3485,11 @@ fn driver_value(n: &Node, key: &str, value: f64) -> f64 {
     if n.behavior == crate::native::LOOK_MODIFIER {
         let [min, max] = crate::native::specs()[crate::native::LOOK_MODIFIER].ranges[key];
         return value.clamp(min, max);
+    }
+    // Index and threshold selectors consume raw counters, clock values and
+    // provider units. Normalized selection clamps at the point of use.
+    if n.behavior == "Combine.Select" && key == "Value" {
+        return value;
     }
     if !extended {
         return value.clamp(0., 1.);

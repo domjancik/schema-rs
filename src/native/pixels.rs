@@ -17,7 +17,6 @@ pub(crate) fn supported(key: &str) -> bool {
             | "Modify.Color.Complement"
             | "Combine.Color.Max"
             | "Combine.Color.Mix"
-            | "Pick.Channel"
             | "Setup.Pixels.Circle"
     )
 }
@@ -85,15 +84,6 @@ pub(crate) fn evaluate(
     let n = |key, default| num(p, key, default);
     let count = count(bank, f);
     match key {
-        "Pick.Channel" => {
-            let index = f.channel_offset();
-            *bank = if inputs.is_empty() {
-                Bank::default()
-            } else {
-                inputs[index % inputs.len()].clone()
-            };
-            bank.pick = Some(index);
-        }
         "Create.Color.Pixel.Segment" => {
             let colors: Vec<_> = inputs
                 .iter()

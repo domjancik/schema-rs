@@ -65,7 +65,6 @@ fn build_catalog() -> Vec<Behavior> {
         ("Modify.SampleAndHold", json!({"Sample":false})),
         ("Combine.Add", json!({})),
         ("Combine.Multiply", json!({})),
-        ("Combine.Crossfade", json!({"Fader":0.,"Shape":0})),
         ("Filter.Manual", json!({"Open":true})),
         ("Convert.Value.ToColor", json!({})),
         ("Combine.Merge", json!({})),
@@ -162,7 +161,10 @@ fn build_catalog() -> Vec<Behavior> {
         })
         .collect();
     for (key, spec) in crate::native::specs() {
-        if crate::native::supported(key) && !catalog.iter().any(|b| b.key == key) {
+        if key != "Test.Widgets.FilePicker"
+            && crate::native::supported(key)
+            && !catalog.iter().any(|b| b.key == key)
+        {
             let mut info = metadata[key].clone();
             if !spec.ranges.is_empty() {
                 info.insert("property_ranges".into(), json!(spec.ranges));
@@ -196,6 +198,9 @@ pub fn with_plugins<T>(
     f()
 }
 pub fn defaults(key: &str) -> Result<BTreeMap<String, Value>> {
+    if crate::native::selection::legacy(key).is_some() || key == "Test.Widgets.FilePicker" {
+        return Ok(crate::native::specs()[key].defaults.clone());
+    }
     if key == crate::pixel_extension::KEY {
         return Ok(BTreeMap::from([
             ("Operation".into(), json!("")),
@@ -286,7 +291,9 @@ pub(crate) fn switch_effect(node: &mut Node, effect: &str) -> Result<()> {
 }
 
 pub fn new_node(key: &str, id: u64) -> Result<Node> {
-    node_from_key(key, id)
+    let mut node = node_from_key(key, id)?;
+    crate::native::selection::migrate(&mut node);
+    Ok(node)
 }
 
 fn node_from_key(key: &str, id: u64) -> Result<Node> {
@@ -337,7 +344,7 @@ fn parse_node(v: &Value, next: &mut u64, depth: usize, parent: Option<&str>) -> 
         return Err("Program exceeds 64 levels or 2048 nodes".into());
     }
     if let Some(key) = v.as_str() {
-        let node = node_from_key(crate::model::canonical_behavior(key), *next)?;
+        let node = new_node(crate::model::canonical_behavior(key), *next)?;
         *next += 1;
         return Ok(node);
     }
@@ -350,6 +357,7 @@ fn parse_node(v: &Value, next: &mut u64, depth: usize, parent: Option<&str>) -> 
     let mut node = node_from_key(key, *next)?;
     *next += 1;
     if fields.is_null() {
+        crate::native::selection::migrate(&mut node);
         return Ok(node);
     }
     let fields = fields.as_object().ok_or("Block fields must be a map")?;
@@ -404,6 +412,7 @@ fn parse_node(v: &Value, next: &mut u64, depth: usize, parent: Option<&str>) -> 
             continue;
         }
         let known = node.properties.contains_key(k)
+            || (v.is_object() && crate::native::selection::legacy_driver(parent, k))
             || (key == "Modify.Color.Dim" && k == "Amount")
             || matches!(
                 (parent, k.as_str()),
@@ -447,6 +456,7 @@ fn parse_node(v: &Value, next: &mut u64, depth: usize, parent: Option<&str>) -> 
         }
     }
     node.normalize_dim();
+    crate::native::selection::migrate(&mut node);
     Ok(node)
 }
 pub fn validate(stack: &Stack) -> Result<()> {
@@ -469,15 +479,9 @@ pub fn validate(stack: &Stack) -> Result<()> {
             return Err("Invalid depth, node count or duplicate node identity".into());
         }
         let mut defs = node_defaults(n)?;
-        for (owner, key, value) in [
-            ("Pick.Group", "Group", json!("")),
-            ("Pick.Audio.Power", "Power", json!(0.5)),
-            ("Pick.BPM", "BPM", json!(100.)),
-            ("Pick.Time", "Hour", json!(0.)),
-            ("Pick.Time", "Minutes", json!(0.)),
-        ] {
-            if parent == Some(owner) {
-                defs.entry(key.to_owned()).or_insert(value);
+        for key in n.drivers.keys() {
+            if crate::native::selection::legacy_driver(parent, key) {
+                defs.entry(key.clone()).or_insert(json!(0.));
             }
         }
         let spec = node_spec(n)?;
@@ -528,7 +532,14 @@ pub fn validate(stack: &Stack) -> Result<()> {
             } else if default.is_string() && !v.is_string() {
                 return Err(format!("{k} must be text"));
             } else if default.is_array() {
-                if n.behavior.starts_with("Spatial.System.") && k == "Emitters" {
+                if matches!(
+                    (n.behavior.as_str(), k.as_str()),
+                    ("Combine.Select", "Thresholds") | ("Combine.Switch", "Cases")
+                ) {
+                    if !crate::native::selection::valid_slots(n, k, v) {
+                        return Err(format!("Invalid {k} slots"));
+                    }
+                } else if n.behavior.starts_with("Spatial.System.") && k == "Emitters" {
                     if !v.as_array().is_some_and(|ids| {
                         ids.len() <= 256
                             && ids
@@ -552,6 +563,23 @@ pub fn validate(stack: &Stack) -> Result<()> {
             }
             if k == "Count" && number(v).unwrap_or(0.) < 1. {
                 return Err("Count must be positive".into());
+            }
+        }
+        if crate::native::selection::supported(&n.behavior) {
+            for key in ["Duration", "Release"] {
+                if n.properties
+                    .get(key)
+                    .and_then(number)
+                    .is_some_and(|v| v < 0.)
+                {
+                    return Err(format!("{key} must be nonnegative"));
+                }
+            }
+            if n.behavior == "Create.Value.Counter"
+                && super::native::num(&n.properties, "Minimum", 0.)
+                    > super::native::num(&n.properties, "Maximum", 15.)
+            {
+                return Err("Minimum must not exceed Maximum".into());
             }
         }
         crate::spatial::validate_node(n)?;

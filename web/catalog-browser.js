@@ -9,9 +9,9 @@
   return rows.filter(row=>{
    if(filters.category==='favorites'&&!favorites.has(row.key)||filters.category==='recent'&&!recent.includes(row.key))return false;
    if(filters.category&&!['all','favorites','recent'].includes(filters.category)&&row.category!==filters.category)return false;
-   if(filters.domain&&row.domain!==filters.domain)return false;
+   if(filters.domain&&row.domain!==filters.domain&&!(row.tags||[]).includes(filters.domain))return false;
    if(filters.scope==='native'&&row.extension||filters.scope==='extension'&&!row.extension)return false;return true;
-  }).map(row=>{let score=0;for(const term of terms){const match=Math.max(termScore(term,row.name)*1.3,termScore(term,row.key)*1.1,termScore(term,(row.keywords||[]).join(' '))*1.15,termScore(term,row.summary),termScore(term,row.domain),termScore(term,Object.keys(row.defaults||{}).join(' '))*.85,termScore(term,row.description)*.65);if(match<=0)return null;score+=match;}return{row,score,exact:row.key.toLowerCase()===exactKey};}).filter(Boolean).sort((a,b)=>Number(b.exact)-Number(a.exact)||b.score-a.score||(filters.category==='recent'?recent.indexOf(a.row.key)-recent.indexOf(b.row.key):0)||(a.row.name||a.row.key).localeCompare(b.row.name||b.row.key)).map(x=>x.row);
+  }).map(row=>{let score=0;for(const term of terms){const match=Math.max(termScore(term,row.name)*1.3,termScore(term,row.key)*1.1,termScore(term,(row.keywords||[]).join(' '))*1.15,termScore(term,row.summary),termScore(term,row.domain),termScore(term,(row.tags||[]).join(' ')),termScore(term,Object.keys(row.defaults||{}).join(' '))*.85,termScore(term,row.description)*.65);if(match<=0)return null;score+=match;}return{row,score,exact:row.key.toLowerCase()===exactKey};}).filter(Boolean).sort((a,b)=>Number(b.exact)-Number(a.exact)||b.score-a.score||(filters.category==='recent'?recent.indexOf(a.row.key)-recent.indexOf(b.row.key):0)||(a.row.name||a.row.key).localeCompare(b.row.name||b.row.key)).map(x=>x.row);
  }
  global.SchemaCatalog={normalize,editDistance,search};
 })(globalThis);
