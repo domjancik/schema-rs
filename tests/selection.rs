@@ -245,3 +245,25 @@ fn switching_blends_running_sources_and_does_not_require_user_edits() {
     assert_eq!(value(&mut e), Some(0.4));
     assert!(e.checkpoint().undo.is_empty());
 }
+
+#[test]
+fn published_example_repeats_by_fixture_order() {
+    let yaml = include_str!("../docs/selection.md")
+        .split("```yaml")
+        .nth(1)
+        .unwrap()
+        .split("```")
+        .next()
+        .unwrap();
+    let mut project = Project::demo();
+    let stack = scenic::parse(yaml).unwrap();
+    for layers in project.content.values_mut() {
+        *layers = vec![Some(stack.clone()), None, None];
+    }
+    let mut engine = Engine::new(project).unwrap();
+    engine.tick(0.);
+    engine.tick(0.);
+    for (i, f) in engine.snapshot().fixtures.iter().enumerate() {
+        assert_eq!(f.result.pick, Some(i % 3));
+    }
+}

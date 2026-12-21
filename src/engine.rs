@@ -3486,6 +3486,11 @@ fn driver_value(n: &Node, key: &str, value: f64) -> f64 {
         let [min, max] = crate::native::specs()[crate::native::LOOK_MODIFIER].ranges[key];
         return value.clamp(min, max);
     }
+    // Index and threshold selectors consume raw counters, clock values and
+    // provider units. Normalized selection clamps at the point of use.
+    if n.behavior == "Combine.Select" && key == "Value" {
+        return value;
+    }
     if !extended {
         return value.clamp(0., 1.);
     }

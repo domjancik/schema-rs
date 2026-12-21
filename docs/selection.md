@@ -10,7 +10,7 @@ stack:
   Combine.Select:
     Mode: Index
     Wrap: true
-    Value: Create.Value.FixtureIndex
+    Value: {Create.Value.FixtureIndex: {}}
     in:
       - Create.Color: {Color: '#72dec2'}
       - Create.Color: {Color: '#ffaa33'}
