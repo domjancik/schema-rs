@@ -34,6 +34,15 @@ pub(crate) fn supported(k: &str) -> bool {
     )
 }
 
+// Old files could attach a driver tree to a child's synthetic condition.
+// The original picker read the static field, never the child's driver latch.
+// Keep these trees and their IDs intact without feeding them into selection.
+pub(crate) fn legacy_driver(parent: Option<&str>, key: &str) -> bool {
+    matches!(
+        (parent, key),
+        (Some("Combine.Select"), "Power" | "BPM") | (Some("Combine.Switch"), "Hour" | "Minutes")
+    )
+}
 pub(crate) fn migrate(node: &mut Node) {
     let Some((key, mode)) = legacy(&node.behavior) else {
         return;
@@ -82,6 +91,10 @@ pub(crate) fn migrate(node: &mut Node) {
                     json!(total.to_string())
                 }
             }
+        } else if field != "Group" && v.as_ref().is_some_and(Value::is_string) {
+            v.as_ref()
+                .and_then(crate::scenic::number)
+                .map_or_else(|| v.unwrap_or_default(), |x| json!(x))
         } else {
             v.unwrap_or_default()
         });

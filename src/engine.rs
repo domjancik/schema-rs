@@ -216,6 +216,14 @@ impl NodeState {
             return Err("Invalid session runtime values".into());
         }
         for (key, value) in &self.driven {
+            // Parent-specific legacy driver keys have already been checked by scenic::validate.
+            if !defs.contains_key(key)
+                && node.drivers.contains_key(key)
+                && matches!(key.as_str(), "BPM" | "Power" | "Hour" | "Minutes")
+                && value.as_f64().is_some_and(f64::is_finite)
+            {
+                continue;
+            }
             if !node.drivers.contains_key(key)
                 || !defs.get(key).is_some_and(|default| {
                     if scenic::is_color_driver(&node.behavior, key) {

@@ -412,6 +412,7 @@ fn parse_node(v: &Value, next: &mut u64, depth: usize, parent: Option<&str>) -> 
             continue;
         }
         let known = node.properties.contains_key(k)
+            || (v.is_object() && crate::native::selection::legacy_driver(parent, k))
             || (key == "Modify.Color.Dim" && k == "Amount")
             || matches!(
                 (parent, k.as_str()),
@@ -478,15 +479,9 @@ pub fn validate(stack: &Stack) -> Result<()> {
             return Err("Invalid depth, node count or duplicate node identity".into());
         }
         let mut defs = node_defaults(n)?;
-        for (owner, key, value) in [
-            ("Pick.Group", "Group", json!("")),
-            ("Pick.Audio.Power", "Power", json!(0.5)),
-            ("Pick.BPM", "BPM", json!(100.)),
-            ("Pick.Time", "Hour", json!(0.)),
-            ("Pick.Time", "Minutes", json!(0.)),
-        ] {
-            if parent == Some(owner) {
-                defs.entry(key.to_owned()).or_insert(value);
+        for key in n.drivers.keys() {
+            if crate::native::selection::legacy_driver(parent, key) {
+                defs.entry(key.clone()).or_insert(json!(0.));
             }
         }
         let spec = node_spec(n)?;
@@ -568,6 +563,23 @@ pub fn validate(stack: &Stack) -> Result<()> {
             }
             if k == "Count" && number(v).unwrap_or(0.) < 1. {
                 return Err("Count must be positive".into());
+            }
+        }
+        if crate::native::selection::supported(&n.behavior) {
+            for key in ["Duration", "Release"] {
+                if n.properties
+                    .get(key)
+                    .and_then(number)
+                    .is_some_and(|v| v < 0.)
+                {
+                    return Err(format!("{key} must be nonnegative"));
+                }
+            }
+            if n.behavior == "Create.Value.Counter"
+                && super::native::num(&n.properties, "Minimum", 0.)
+                    > super::native::num(&n.properties, "Maximum", 15.)
+            {
+                return Err("Minimum must not exceed Maximum".into());
             }
         }
         crate::spatial::validate_node(n)?;

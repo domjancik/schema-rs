@@ -64,13 +64,13 @@ fn edge_counter_and_advance_survive_session_reopen() {
     for (spec, k, start, step) in [
         ("Create.Value.Counter:\n    Maximum: 1", "Increment", 0., 1.),
         (
-            "Combine.Select:\n    Mode: Advance\n    in: [Create.Value, Create.Value: {Value: 1}]",
+            "Combine.Select:\n    Mode: Advance\n    in: [Create.Value: {Value: 0}, Create.Value: {Value: 1}]",
             "Advance",
             0.,
             1.,
         ),
     ] {
-        let mut e = engine(&spec.replace("[Create.Value,", "[Create.Value: {Value: 0},"));
+        let mut e = engine(spec);
         assert_eq!(value(&mut e), Some(start));
         set(&mut e, k, json!(true));
         assert_eq!(value(&mut e), Some(step));
@@ -167,4 +167,81 @@ fn legacy_graphs_migrate_once() {
     assert_eq!(node.drivers["BPM"].properties["Mode"], 9);
     assert_eq!(node.driver_ranges["BPM"], [30., 180.]);
     assert_eq!(serde_json::from_value::<Node>(json!(node)).unwrap(), node);
+}
+
+#[test]
+fn scene_session_history_show_and_palette_upgrade_together() {
+    let mut e = engine(&format!("Combine.Select:\n    Mode: Crossfade\n{BANKS}"));
+    set(&mut e, "Fader", json!(1.));
+    value(&mut e);
+    let mut doc = json!(e.checkpoint());
+    fn old(project: &mut Value) {
+        let root = &mut project["content"]["fixture-1"][0]["root"];
+        let fader = root["properties"]["Fader"].clone();
+        root["behavior"] = json!("Combine.Crossfade");
+        root["properties"] = json!({"Fader":fader,"Shape":0});
+    }
+    old(&mut doc["project"]);
+    old(&mut doc["undo"][0]);
+    doc["checkpoints"] = json!({"old":doc["project"]});
+    let mut e =
+        Engine::from_session(session::decode(&serde_json::to_vec(&doc).unwrap()).unwrap()).unwrap();
+    assert_eq!(value(&mut e), Some(0.2));
+    e.apply(Command::Undo).unwrap();
+    assert_eq!(value(&mut e), Some(0.1));
+    e.apply(Command::Redo).unwrap();
+    assert_eq!(value(&mut e), Some(0.2));
+    assert!(!json!(e.checkpoint())
+        .to_string()
+        .contains("Combine.Crossfade"));
+    let mut show = json!({"cues":[{"items":{"fixture-1":{"layers":[doc["project"]["content"]["fixture-1"][0]]}},"controls":[{"links":[{"behavior":"Combine.Crossfade","field":"prop:Fader"}]}]}]});
+    schema_rs::model::normalize_show(show.as_object_mut().unwrap());
+    assert!(!show.to_string().contains("Combine.Crossfade"));
+    assert_eq!(
+        show["cues"][0]["items"]["fixture-1"]["layers"][0]["root"]["properties"]["Mode"],
+        10
+    );
+    let palette:schema_rs::model::PaletteGroup=serde_json::from_value(json!({"name":"Live","blocks":["Pick.BPM","Pick.Controller","Pick.Group","Combine.Select"]})).unwrap();
+    assert_eq!(palette.blocks, ["Combine.Select", "Combine.Switch"]);
+}
+#[test]
+fn migrated_threshold_driver_is_preserved_but_not_used_as_a_condition() {
+    let source="Pick.BPM:\n    in:\n      - Create.Value: {BPM: '0', Value: 0.1}\n      - Create.Value: {BPM: {Create.Value: {Value: 1}}, Value: 0.9}";
+    let mut e = engine(source);
+    input(
+        &mut e,
+        Event::Audio {
+            slot: 0,
+            audio: Audio {
+                bpm: 80.,
+                ..Default::default()
+            },
+        },
+    );
+    assert_eq!(value(&mut e), Some(0.1));
+    let checkpoint = session::decode(&serde_json::to_vec(&e.checkpoint()).unwrap()).unwrap();
+    let stack = checkpoint.project.content["fixture-1"][0].as_ref().unwrap();
+    let again = scenic::parse(&scenic::encode(stack).unwrap()).unwrap();
+    assert!(again.root.children[1].drivers.contains_key("BPM"));
+    assert_eq!(again.root.properties["Thresholds"], json!([0., null]));
+}
+#[test]
+fn switching_blends_running_sources_and_does_not_require_user_edits() {
+    let mut e = engine(&format!(
+        "Combine.Select:\n    Mode: Controller\n    Duration: 0.2\n{BANKS}"
+    ));
+    assert_eq!(value(&mut e), Some(0.1));
+    input(
+        &mut e,
+        Event::Controller {
+            index: 1,
+            value: 1.,
+        },
+    );
+    assert_eq!(value(&mut e), Some(0.1));
+    e.tick(0.1);
+    assert!((value(&mut e).unwrap() - 0.25).abs() < 1e-8);
+    e.tick(0.1);
+    assert_eq!(value(&mut e), Some(0.4));
+    assert!(e.checkpoint().undo.is_empty());
 }
