@@ -144,6 +144,18 @@ impl Preview {
         }
     }
 
+    pub(crate) fn performance(
+        &mut self,
+        engine: &mut Engine,
+        control: Option<crate::performance::Control>,
+    ) -> Result<serde_json::Value, String> {
+        use crate::performance::Control;
+        match control {
+      None=>Ok(engine.performance_status()),
+      Some(Control::Capture{..}|Control::Promote{..}|Control::CaptureParameters{..}|Control::PromoteParameters{..}|Control::ApplyMacro{..}) if self.active(engine,Instant::now())=>Err("Revision conflict: close the installation preview before changing authored performance data".into()),
+      Some(c)=>engine.control_performance(c)
+    }
+    }
     pub(crate) fn paired(
         &mut self,
         engine: &mut Engine,
@@ -237,10 +249,12 @@ impl Preview {
                         "Command is unavailable in preview",
                     ));
                 }
-                lease
-                    .draft
-                    .update_installation_preview(*command)
-                    .map_err(|e| err(StatusCode::UNPROCESSABLE_ENTITY, e))?;
+                if lease.owner.is_some() {
+                    lease.draft.remote_edit(*command, true)
+                } else {
+                    lease.draft.update_installation_preview(*command)
+                }
+                .map_err(|e| err(StatusCode::UNPROCESSABLE_ENTITY, e))?;
                 lease.seq = seq;
                 lease.expires = now + TTL;
             }

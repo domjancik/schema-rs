@@ -159,7 +159,6 @@ impl Pending {
                 "Close the active preview first".into(),
             )
         };
-        use crate::performance::Control as Perf;
         let data = match std::mem::replace(&mut self.op, Op::Output) {
             Op::State(compact) => {
                 let state = Published::capture(engine);
@@ -182,7 +181,7 @@ impl Pending {
                 if body.expected_revision != Some(engine.revision()) {
                     return Err((StatusCode::CONFLICT, "Expected current revision".into()));
                 }
-                engine.apply(body.command).map_err(failure)?;
+                engine.remote_edit(body.command, false).map_err(failure)?;
                 json!({"revision":engine.revision()})
             }
             Op::History(None) => crate::history::view(&engine.checkpoint()),
@@ -193,21 +192,7 @@ impl Pending {
                 json!({"revision":engine.remote_history(control).map_err(failure)?})
             }
             Op::Preview(control) => json!(preview.paired(engine, now, control, &self.grant)?),
-            Op::Performance(None) => engine.performance_status(),
-            Op::Performance(Some(control)) => {
-                if busy
-                    && matches!(
-                        control,
-                        Perf::Capture { .. }
-                            | Perf::Promote { .. }
-                            | Perf::CaptureParameters { .. }
-                            | Perf::PromoteParameters { .. }
-                    )
-                {
-                    return Err(conflict());
-                }
-                engine.control_performance(control).map_err(failure)?
-            }
+            Op::Performance(control) => preview.performance(engine, control).map_err(failure)?,
         };
         Ok(Data::Json(data))
     }
@@ -568,5 +553,39 @@ impl Server {
 impl Drop for Server {
     fn drop(&mut self) {
         self.stop()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn revoked_commands_already_in_the_queue_are_inert() {
+        let mut session = EngineSession::new(crate::model::Project::demo()).unwrap();
+        let rev = session.engine.revision();
+        let (tx, mut rx) = oneshot::channel();
+        let grant = Grant {
+            alive: Arc::new(AtomicBool::new(true)),
+            expires: Instant::now() + TTL,
+            origin: None,
+        };
+        let request = Pending {
+            grant: grant.clone(),
+            reply: tx,
+            op: Op::Command(Box::new(CommandRequest {
+                expected_revision: Some(rev),
+                command: crate::engine::Command::SetDimmer {
+                    fixture: "fixture-1".into(),
+                    value: 0.1,
+                },
+            })),
+        };
+        grant.revoke();
+        request.execute(&mut session.engine, &mut Preview::default(), None, false);
+        assert!(matches!(
+            rx.try_recv(),
+            Ok(Err((StatusCode::UNAUTHORIZED, _)))
+        ));
+        assert_eq!(session.engine.revision(), rev);
     }
 }

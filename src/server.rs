@@ -417,24 +417,18 @@ impl Runtime {
                     for _ in 0..4 {
                         let Ok(request) = rx.try_recv() else { break };
                         let message = match request {
-                            RequestMessage::Remote(request)=>{
- request.execute(&mut engine,&mut preview,None,updating);continue;
- }
+                            RequestMessage::Remote(request) => {
+                                request.execute(&mut engine, &mut preview, None, updating);
+                                continue;
+                            }
                             RequestMessage::Performance(control, reply) => {
                                 if reply.is_closed() {
                                     continue;
                                 }
-                                use crate::performance::Control;
-                                let result = match control {
-                                    None => Ok(engine.performance_status()),
-                                    Some(_) if updating => Err("Engine updating; retry shortly".into()),
-                                    Some(Control::Capture { .. } | Control::Promote { .. }
-                                        | Control::CaptureParameters { .. } | Control::PromoteParameters { .. }
-                                        | Control::ApplyMacro { .. })
-                                        if preview.active(&engine, Instant::now()) => {
-                                            Err("Revision conflict: close the installation preview before capturing or promoting gains".into())
-                                        }
-                                    Some(control) => engine.control_performance(control),
+                                let result = if updating && control.is_some() {
+                                    Err("Engine updating; retry shortly".into())
+                                } else {
+                                    preview.performance(&mut engine, control)
                                 };
                                 performance_replies.push((reply, result));
                                 continue;

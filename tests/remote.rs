@@ -103,7 +103,30 @@ async fn one_session_two_clients() {
     assert_eq!(call!(&a, "remote/logout", json!({})).0, 204);
     assert_eq!(call!(&a, "state", Value::Null).0, 401);
     assert_eq!(call!(&b, "state", Value::Null).0, 200);
+    let rev = engine.publication().snapshot.revision;
+    let setup = json!({"type":"replace_layer","fixture":"fixture-1","layer":0,"stack":{"name":"change footprint","enabled":true,"root":{"id":1,"behavior":"Setup.Pixels.Circle","properties":{"Count":32}}}});
+    let (code, msg) = call!(
+        &b,
+        "command",
+        json!({"command":setup,"expected_revision":rev})
+    );
+    assert_eq!(code, 400);
+    assert!(
+        msg["error"].as_str().unwrap().contains("Setup stacks"),
+        "{msg}"
+    );
+    let (_, p) = call!(
+        &b,
+        "preview",
+        json!({"action":"start","expected_revision":rev})
+    );
+    let draft = json!({"action":"update","lease":p["lease"],"seq":1,"expected_revision":rev,"command":setup});
+    assert_eq!(call!(&b, "preview", draft).0, 422);
+    assert_eq!(call!(&b,"preview",json!({"action":"update","lease":p["lease"],"seq":1,"expected_revision":rev,"command":edit})).0,200);
+    assert!(server.preview_snapshot(&engine, 0.01).is_some());
     server.revoke();
+    assert!(server.preview_snapshot(&engine, 0.01).is_none());
+    assert_eq!(engine.publication().snapshot.revision, rev);
     assert_eq!(call!(&b, "state", Value::Null).0, 401);
     server.stop();
     assert!(std::net::TcpListener::bind(addr).is_ok());

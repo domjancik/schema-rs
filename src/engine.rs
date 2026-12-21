@@ -452,6 +452,42 @@ impl Engine {
         Ok(())
     }
 
+    // A setup block emits a delayed SetFixture action, so guarding only
+    // the command variant would still allow changing the patch footprint.
+    #[cfg(feature = "remote")]
+    fn guard_remote_stacks(&self, next: &Project) -> Result<()> {
+        fn setup(n: &Node) -> bool {
+            n.behavior.starts_with("Setup.")
+                || n.children.iter().chain(n.drivers.values()).any(setup)
+        }
+        for (a, b) in [
+            (&self.project.content, &next.content),
+            (&next.content, &self.project.content),
+        ] {
+            for (id, layers) in a {
+                for (i, stack) in layers.iter().enumerate() {
+                    if let Some(stack) = stack {
+                        if setup(&stack.root)
+                            && b.get(id).and_then(|ls| ls.get(i)).and_then(Option::as_ref)
+                                != Some(stack)
+                        {
+                            return Err("Setup stacks require a local operator".into());
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+    #[cfg(feature = "remote")]
+    pub(crate) fn remote_edit(&mut self, command: Command, draft: bool) -> Result<()> {
+        let mut prepared = scenic::with_plugins(self.plugins.clone(), || {
+            Self::prepare(self.project.clone(), command)
+        })?;
+        self.guard_remote_stacks(&prepared.project)?;
+        prepared.record_history = !draft;
+        self.install(prepared)
+    }
     #[cfg(feature = "remote")]
     pub(crate) fn remote_history(&mut self, control: crate::history::Control) -> Result<u64> {
         use crate::history::Control;
@@ -462,6 +498,7 @@ impl Engine {
             _ => None,
         };
         if let Some(p) = target {
+            self.guard_remote_stacks(p)?;
             let current = &self.project;
             if p.dmx_models != current.dmx_models
                 || p.director != current.director
