@@ -3198,17 +3198,6 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
             }
         }
         "Combine.Merge" => {}
-        "Combine.Crossfade" => {
-            if inputs.len() >= 2 {
-                let scaled = num("Fader", 0.).clamp(0., 1.) * (inputs.len() - 1) as f64;
-                let index = (scaled.floor() as usize).min(inputs.len() - 2);
-                let a = &inputs[index];
-                let b = &inputs[index + 1];
-                let f = scaled - index as f64;
-                let f = crate::native::timed::ease(f, num("Shape", 0.) as usize, 0);
-                bank = crate::native::actions::blend(a, b, f);
-            }
-        }
         "Script.Pixel" => {
             let code = props["Code"].as_str().unwrap_or("1.0");
             let color = scenic::color(props["Color"].as_str().unwrap_or("#ffffff"));
@@ -3330,7 +3319,14 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                 frame: c.frame,
                 diagnostics: c.diagnostics,
             };
-            if !crate::native::actions::evaluate(
+            if !crate::native::selection::evaluate(
+                n,
+                &props,
+                &inputs,
+                &mut bank,
+                &mut state.native,
+                &mut native_context,
+            ) && !crate::native::actions::evaluate(
                 n,
                 &props,
                 &inputs,

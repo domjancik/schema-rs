@@ -65,7 +65,6 @@ fn build_catalog() -> Vec<Behavior> {
         ("Modify.SampleAndHold", json!({"Sample":false})),
         ("Combine.Add", json!({})),
         ("Combine.Multiply", json!({})),
-        ("Combine.Crossfade", json!({"Fader":0.,"Shape":0})),
         ("Filter.Manual", json!({"Open":true})),
         ("Convert.Value.ToColor", json!({})),
         ("Combine.Merge", json!({})),
@@ -162,7 +161,10 @@ fn build_catalog() -> Vec<Behavior> {
         })
         .collect();
     for (key, spec) in crate::native::specs() {
-        if crate::native::supported(key) && !catalog.iter().any(|b| b.key == key) {
+        if key != "Test.Widgets.FilePicker"
+            && crate::native::supported(key)
+            && !catalog.iter().any(|b| b.key == key)
+        {
             let mut info = metadata[key].clone();
             if !spec.ranges.is_empty() {
                 info.insert("property_ranges".into(), json!(spec.ranges));
@@ -196,6 +198,9 @@ pub fn with_plugins<T>(
     f()
 }
 pub fn defaults(key: &str) -> Result<BTreeMap<String, Value>> {
+    if crate::native::selection::legacy(key).is_some() || key == "Test.Widgets.FilePicker" {
+        return Ok(crate::native::specs()[key].defaults.clone());
+    }
     if key == crate::pixel_extension::KEY {
         return Ok(BTreeMap::from([
             ("Operation".into(), json!("")),
@@ -286,7 +291,9 @@ pub(crate) fn switch_effect(node: &mut Node, effect: &str) -> Result<()> {
 }
 
 pub fn new_node(key: &str, id: u64) -> Result<Node> {
-    node_from_key(key, id)
+    let mut node = node_from_key(key, id)?;
+    crate::native::selection::migrate(&mut node);
+    Ok(node)
 }
 
 fn node_from_key(key: &str, id: u64) -> Result<Node> {
@@ -337,7 +344,7 @@ fn parse_node(v: &Value, next: &mut u64, depth: usize, parent: Option<&str>) -> 
         return Err("Program exceeds 64 levels or 2048 nodes".into());
     }
     if let Some(key) = v.as_str() {
-        let node = node_from_key(crate::model::canonical_behavior(key), *next)?;
+        let node = new_node(crate::model::canonical_behavior(key), *next)?;
         *next += 1;
         return Ok(node);
     }
@@ -350,6 +357,7 @@ fn parse_node(v: &Value, next: &mut u64, depth: usize, parent: Option<&str>) -> 
     let mut node = node_from_key(key, *next)?;
     *next += 1;
     if fields.is_null() {
+        crate::native::selection::migrate(&mut node);
         return Ok(node);
     }
     let fields = fields.as_object().ok_or("Block fields must be a map")?;
@@ -447,6 +455,7 @@ fn parse_node(v: &Value, next: &mut u64, depth: usize, parent: Option<&str>) -> 
         }
     }
     node.normalize_dim();
+    crate::native::selection::migrate(&mut node);
     Ok(node)
 }
 pub fn validate(stack: &Stack) -> Result<()> {
@@ -528,7 +537,14 @@ pub fn validate(stack: &Stack) -> Result<()> {
             } else if default.is_string() && !v.is_string() {
                 return Err(format!("{k} must be text"));
             } else if default.is_array() {
-                if n.behavior.starts_with("Spatial.System.") && k == "Emitters" {
+                if matches!(
+                    (n.behavior.as_str(), k.as_str()),
+                    ("Combine.Select", "Thresholds") | ("Combine.Switch", "Cases")
+                ) {
+                    if !crate::native::selection::valid_slots(n, k, v) {
+                        return Err(format!("Invalid {k} slots"));
+                    }
+                } else if n.behavior.starts_with("Spatial.System.") && k == "Emitters" {
                     if !v.as_array().is_some_and(|ids| {
                         ids.len() <= 256
                             && ids

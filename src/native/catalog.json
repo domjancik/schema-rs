@@ -482,7 +482,11 @@
       "Fixture": "String"
     },
     "options": {
-      "Axis": ["X", "Y", "Z"],
+      "Axis": [
+        "X",
+        "Y",
+        "Z"
+      ],
       "Direction": [
         "Both",
         "Above",
@@ -2109,5 +2113,203 @@
       "Duration": "Float32"
     },
     "options": {}
+  },
+  "Combine.Select": {
+    "defaults": {
+      "Period": 2.0,
+      "Randomness": 0.0,
+      "Random": false,
+      "Pause": false,
+      "Skip": false,
+      "Reverse": false,
+      "Probability": 0.5,
+      "Threshold": 0.5,
+      "Frequency": 0,
+      "Power": 0.5,
+      "Wait": 1.0,
+      "BPM": 100.0,
+      "Fader": 0.0,
+      "Shape": 0,
+      "Value": 0.0,
+      "Wrap": false,
+      "Blend": false,
+      "Duration": 0.0,
+      "Thresholds": [],
+      "Advance": false,
+      "Reset": false,
+      "Mode": 0
+    },
+    "types": {
+      "Period": "Float32",
+      "Randomness": "Float32",
+      "Random": "Boolean",
+      "Pause": "Boolean",
+      "Skip": "Boolean",
+      "Reverse": "Boolean",
+      "Probability": "Float32",
+      "Threshold": "Float32",
+      "Frequency": "EnumIndex",
+      "Power": "Float32",
+      "Wait": "Float32",
+      "BPM": "Float32",
+      "Fader": "Float32",
+      "Shape": "EnumIndex",
+      "Value": "Float32",
+      "Wrap": "Boolean",
+      "Blend": "Boolean",
+      "Duration": "Float32",
+      "Thresholds": "Array",
+      "Advance": "Boolean",
+      "Reset": "Boolean",
+      "Mode": "EnumIndex"
+    },
+    "options": {
+      "Frequency": [
+        "Low",
+        "MidLow",
+        "MidHigh",
+        "High"
+      ],
+      "Shape": [
+        "Linear",
+        "Sine",
+        "Quad",
+        "Cubic",
+        "Quart",
+        "Quint",
+        "Expo",
+        "Circular",
+        "Elastic",
+        "Back",
+        "Bounce"
+      ],
+      "Mode": [
+        "Index",
+        "Normalized",
+        "Threshold",
+        "Advance",
+        "Alternate",
+        "Beat",
+        "Audio power",
+        "BPM",
+        "Channel",
+        "Controller",
+        "Crossfade"
+      ]
+    }
+  },
+  "Combine.Switch": {
+    "defaults": {
+      "Group": "Group",
+      "Hour": 0.0,
+      "Minutes": 0.0,
+      "Cases": [],
+      "Duration": 0.0,
+      "Strict": false,
+      "Mode": 0
+    },
+    "types": {
+      "Group": "String",
+      "Hour": "Float32",
+      "Minutes": "Float32",
+      "Cases": "Array",
+      "Duration": "Float32",
+      "Strict": "Boolean",
+      "Mode": "EnumIndex"
+    },
+    "options": {
+      "Mode": [
+        "Group",
+        "Time",
+        "Fixture"
+      ]
+    }
+  },
+  "Combine.Priority": {
+    "defaults": {
+      "AvoidZero": false,
+      "Threshold": 0.0,
+      "Release": 0.0,
+      "Duration": 0.0,
+      "Mode": 0
+    },
+    "types": {
+      "AvoidZero": "Boolean",
+      "Threshold": "Float32",
+      "Release": "Float32",
+      "Duration": "Float32",
+      "Mode": "EnumIndex"
+    },
+    "options": {
+      "Mode": [
+        "Latest",
+        "Highest",
+        "First active",
+        "Last active"
+      ]
+    }
+  },
+  "Create.Value.Counter": {
+    "defaults": {
+      "Increment": false,
+      "Decrement": false,
+      "Reset": false,
+      "Minimum": 0,
+      "Maximum": 15,
+      "Wrap": true
+    },
+    "types": {
+      "Increment": "Boolean",
+      "Decrement": "Boolean",
+      "Reset": "Boolean",
+      "Minimum": "Int32",
+      "Maximum": "Int32",
+      "Wrap": "Boolean"
+    },
+    "options": {}
+  },
+  "Create.Value.FixtureIndex": {
+    "defaults": {
+      "Group": "",
+      "Mode": 0
+    },
+    "types": {
+      "Group": "String",
+      "Mode": "EnumIndex"
+    },
+    "options": {
+      "Mode": [
+        "Project",
+        "Group",
+        "Channel"
+      ]
+    }
+  },
+  "Create.Value.Audio.BPM": {
+    "defaults": {},
+    "types": {},
+    "options": {}
+  },
+  "Create.Value.Controller.Index": {
+    "defaults": {},
+    "types": {},
+    "options": {}
+  },
+  "Create.Value.Clock": {
+    "defaults": {
+      "Mode": 0
+    },
+    "types": {
+      "Mode": "EnumIndex"
+    },
+    "options": {
+      "Mode": [
+        "Seconds",
+        "Normalized",
+        "Hour",
+        "Minute",
+        "Second"
+      ]
+    }
   }
 }

@@ -16,7 +16,11 @@
     "icon": "icons/Create.Value.svg",
     "parameter_types": {
       "Value": "Float32"
-    }
+    },
+    "tags": [
+      "Value",
+      "Create"
+    ]
   },
   "Create.Value.LFO": {
     "name": "Oscillator",
@@ -52,7 +56,11 @@
       "Period": "Float32",
       "Type": "EnumIndex",
       "Clock mode": "EnumIndex"
-    }
+    },
+    "tags": [
+      "Value",
+      "Create"
+    ]
   },
   "Create.Color.Grayscale": {
     "name": "Grayscale",
@@ -73,7 +81,11 @@
     "icon": "icons/Create.Color.Grayscale.svg",
     "parameter_types": {
       "Value": "Float32"
-    }
+    },
+    "tags": [
+      "Color",
+      "Create"
+    ]
   },
   "Create.Color": {
     "name": "Color",
@@ -95,7 +107,11 @@
     "parameter_types": {
       "Color": "Color4",
       "Dim by incoming value": "Boolean"
-    }
+    },
+    "tags": [
+      "Color",
+      "Create"
+    ]
   },
   "Create.Layer.Above": {
     "name": "Layer above",
@@ -123,7 +139,11 @@
     },
     "parameter_types": {
       "Layer": "EnumIndex"
-    }
+    },
+    "tags": [
+      "Layers",
+      "Create"
+    ]
   },
   "Modify.Value.Invert": {
     "name": "Invert value",
@@ -140,7 +160,11 @@
     "inputs": "Value",
     "output": "Value",
     "icon": "icons/Modify.Value.Invert.svg",
-    "parameter_types": {}
+    "parameter_types": {},
+    "tags": [
+      "Value",
+      "Modify"
+    ]
   },
   "Modify.Value.Clamp": {
     "name": "Clamp value",
@@ -160,7 +184,11 @@
     "parameter_types": {
       "Minimum": "Float32",
       "Maximum": "Float32"
-    }
+    },
+    "tags": [
+      "Value",
+      "Modify"
+    ]
   },
   "Modify.Value.MapTo": {
     "name": "Map output range",
@@ -182,7 +210,11 @@
     "parameter_types": {
       "Minimum": "Float32",
       "Maximum": "Float32"
-    }
+    },
+    "tags": [
+      "Value",
+      "Modify"
+    ]
   },
   "Modify.Value.MapFromTo": {
     "name": "Map source to target",
@@ -207,7 +239,11 @@
       "Source Max": "Float32",
       "Minimum": "Float32",
       "Maximum": "Float32"
-    }
+    },
+    "tags": [
+      "Value",
+      "Modify"
+    ]
   },
   "Modify.Value.Steps": {
     "name": "Quantize steps",
@@ -227,7 +263,11 @@
     "icon": "icons/Modify.Value.Steps.svg",
     "parameter_types": {
       "Count": "Int32"
-    }
+    },
+    "tags": [
+      "Value",
+      "Modify"
+    ]
   },
   "Modify.Value.Integrate": {
     "name": "Accumulate value",
@@ -249,7 +289,11 @@
     "parameter_types": {
       "Reset": "Boolean",
       "Wrap/Clamp": "Boolean"
-    }
+    },
+    "tags": [
+      "Value",
+      "Modify"
+    ]
   },
   "Modify.SampleAndHold": {
     "name": "Sample and hold",
@@ -270,7 +314,11 @@
     "icon": "icons/Modify.SampleAndHold.svg",
     "parameter_types": {
       "Sample": "Boolean"
-    }
+    },
+    "tags": [
+      "Timing",
+      "Modify"
+    ]
   },
   "Combine.Add": {
     "name": "Add",
@@ -287,7 +335,11 @@
     "inputs": "Ordered input banks",
     "output": "Combined bank",
     "icon": "icons/Combine.Add.svg",
-    "parameter_types": {}
+    "parameter_types": {},
+    "tags": [
+      "Value",
+      "Combine"
+    ]
   },
   "Combine.Multiply": {
     "name": "Multiply",
@@ -305,47 +357,15 @@
     "inputs": "Ordered input banks",
     "output": "Combined bank",
     "icon": "icons/Combine.Multiply.svg",
-    "parameter_types": {}
-  },
-  "Combine.Crossfade": {
-    "name": "Crossfade",
-    "category": "Combine",
-    "domain": "Color",
-    "summary": "Blend between ordered input banks.",
-    "description": "Uses Fader to interpolate across all ordered inputs. At zero it selects the first end; at one it reaches the last. This engine supports linear Shape 0 for scalar, position, and color interpolation.",
-    "keywords": [
-      "blend",
-      "mix",
-      "interpolate",
-      "lerp",
-      "fade"
-    ],
-    "inputs": "Ordered input banks",
-    "output": "Interpolated bank",
-    "icon": "icons/Combine.Crossfade.svg",
-    "options": {
-      "Shape": [
-        "Linear",
-        "Sine",
-        "Quad",
-        "Cubic",
-        "Quart",
-        "Quint",
-        "Expo",
-        "Circular",
-        "Elastic",
-        "Back",
-        "Bounce"
-      ]
-    },
-    "parameter_types": {
-      "Fader": "Float32",
-      "Shape": "EnumIndex"
-    }
+    "parameter_types": {},
+    "tags": [
+      "Value",
+      "Combine"
+    ]
   },
   "Filter.Manual": {
     "name": "Manual gate",
-    "category": "Filter",
+    "category": "Modify",
     "domain": "Value",
     "summary": "Pass or suppress an input bank.",
     "description": "Returns merged input while Open is true, otherwise an empty bank. A closed gate does not stop child oscillators or other retained processes from evaluating. Empty output is distinct from explicit zero.",
@@ -362,11 +382,15 @@
     "icon": "icons/Filter.Manual.svg",
     "parameter_types": {
       "Open": "Boolean"
-    }
+    },
+    "tags": [
+      "Value",
+      "Filter"
+    ]
   },
   "Convert.Value.ToColor": {
     "name": "Value to grayscale",
-    "category": "Convert",
+    "category": "Modify",
     "domain": "Color",
     "summary": "Convert a scalar into a grayscale color.",
     "description": "Fill every pixel with the same shade of gray, from black (0) to white (1). Uses the incoming pixel map when present, otherwise the fixture layout. Value and other channels pass through.",
@@ -380,7 +404,11 @@
     "inputs": "Value",
     "output": "Colors",
     "icon": "icons/Convert.Value.ToColor.svg",
-    "parameter_types": {}
+    "parameter_types": {},
+    "tags": [
+      "Color",
+      "Convert"
+    ]
   },
   "Combine.Merge": {
     "name": "Merge channels",
@@ -398,7 +426,11 @@
     "inputs": "Ordered input banks",
     "output": "Merged bank",
     "icon": "icons/Combine.Merge.svg",
-    "parameter_types": {}
+    "parameter_types": {},
+    "tags": [
+      "Utility",
+      "Combine"
+    ]
   },
   "Modify.Color.Invert": {
     "name": "Invert color",
@@ -418,7 +450,11 @@
     "icon": "icons/Modify.Color.Invert.svg",
     "parameter_types": {
       "Value": "Float32"
-    }
+    },
+    "tags": [
+      "Color",
+      "Modify"
+    ]
   },
   "Modify.Color.Dim": {
     "name": "Dim color",
@@ -439,7 +475,11 @@
     "icon": "icons/Modify.Color.Dim.svg",
     "parameter_types": {
       "Value": "Float32"
-    }
+    },
+    "tags": [
+      "Color",
+      "Modify"
+    ]
   },
   "Modify.Position.Takeover": {
     "name": "Live position",
@@ -464,7 +504,11 @@
       "Maximum": "Vector3",
       "Attack": "Float32",
       "Release": "Float32"
-    }
+    },
+    "tags": [
+      "Position",
+      "Modify"
+    ]
   },
   "Create.Position": {
     "name": "Position",
@@ -484,7 +528,11 @@
     "icon": "icons/Create.Position.svg",
     "parameter_types": {
       "Position": "Vector3"
-    }
+    },
+    "tags": [
+      "Position",
+      "Create"
+    ]
   },
   "Create.Reference.Fixture": {
     "name": "Fixture reference",
@@ -504,7 +552,11 @@
     "icon": "icons/Create.Reference.Fixture.svg",
     "parameter_types": {
       "Fixture": "String"
-    }
+    },
+    "tags": [
+      "References",
+      "Create"
+    ]
   },
   "Create.Value.Distance": {
     "name": "Fixture distance",
@@ -526,11 +578,15 @@
     "parameter_types": {
       "Auto/Setup": "Boolean",
       "Fixture": "String"
-    }
+    },
+    "tags": [
+      "Spatial",
+      "Create"
+    ]
   },
   "Spatial.Distance": {
     "name": "Spatial distance",
-    "category": "Spatial",
+    "category": "Create",
     "domain": "Spatial",
     "summary": "Measure distance to a fixture or fixed point.",
     "description": "Select a Fixture for live referenced distance, or leave it empty to use Position as a fixed point. An incoming reference takes precedence. The result follows scene movement and can be mapped into light falloff.",
@@ -545,11 +601,14 @@
     ],
     "inputs": "Optional Position / fixture reference",
     "output": "Value",
-    "icon": "icons/Spatial.Distance.svg"
+    "icon": "icons/Spatial.Distance.svg",
+    "tags": [
+      "Spatial"
+    ]
   },
   "Spatial.Axis": {
     "name": "Axis position",
-    "category": "Spatial",
+    "category": "Create",
     "domain": "Spatial",
     "summary": "Normalize a fixture’s position along X, Y, or Z.",
     "description": "Reads the fixture’s scene coordinate on the selected Axis and maps Minimum–Maximum into 0–1. Use it for directional gradients or to give fixtures different modulation based on their placement.",
@@ -563,11 +622,14 @@
     ],
     "inputs": "Fixture scene position",
     "output": "Value",
-    "icon": "icons/Spatial.Axis.svg"
+    "icon": "icons/Spatial.Axis.svg",
+    "tags": [
+      "Spatial"
+    ]
   },
   "Script.Value": {
     "name": "Script value",
-    "category": "Script",
+    "category": "Create",
     "domain": "Value",
     "summary": "Evaluate a bounded custom scalar script.",
     "description": "Runs a compiled Rhai script with input, t, fixture x/y/z, index, and count. Returns a number under a fixed operation budget. Prefer native blocks for routine maps and effects; use scripting for custom math.",
@@ -581,11 +643,15 @@
     ],
     "inputs": "Value + clock / fixture context",
     "output": "Value",
-    "icon": "icons/Script.Value.svg"
+    "icon": "icons/Script.Value.svg",
+    "tags": [
+      "Value",
+      "Script"
+    ]
   },
   "Script.Pixel": {
     "name": "Script pixel",
-    "category": "Script",
+    "category": "Create",
     "domain": "Color",
     "summary": "Evaluate one bounded program at each LED.",
     "description": "Returns brightness for Color or an RGB array. pixel is the zero-based LED index, u is its normalized position, and x/y/z describe the fixture position.",
@@ -598,11 +664,15 @@
     ],
     "inputs": "Clock, fixture and pixel context",
     "output": "Colors",
-    "icon": "icons/Script.Pixel.svg"
+    "icon": "icons/Script.Pixel.svg",
+    "tags": [
+      "Color",
+      "Script"
+    ]
   },
   "Light.Emitter": {
     "name": "Light emitter",
-    "category": "Spatial",
+    "category": "Action",
     "domain": "Lighting",
     "summary": "Publish a point, plane or spot light from this fixture.",
     "description": "Declares a 3D light field attached to this fixture or incoming Position. Point is isotropic; Plane is a finite rectangular area; Spot is a cone. Receivers sample all matching scene emitters in the same frame. Range is finite, Falloff controls attenuation, and Direction sets the plane normal or spot axis. This analytic field does not simulate shadows or scattering.",
@@ -624,11 +694,16 @@
         "Plane",
         "Spot"
       ]
-    }
+    },
+    "tags": [
+      "Lighting",
+      "Spatial",
+      "Light"
+    ]
   },
   "Light.Receiver": {
     "name": "Light receiver",
-    "category": "Spatial",
+    "category": "Create",
     "domain": "Lighting",
     "summary": "Receive scene lights across mapped pixels.",
     "description": "Adds matching emitters at each mapped LED's world position, using fixture rotation and incoming or evaluated Position. Writes per-pixel RGB; scalar Value remains the received intensity at the fixture origin for dimmers and drivers. Without a pixel map, samples that origin once. Channel filters light groups; Fixture restricts the emitter by ID or name. Include Self controls lights on the same fixture. Gain scales the result. Emitters are sampled before receiver-dependent effects; recursive light feedback is not supported.",
@@ -641,7 +716,12 @@
     ],
     "inputs": "Optional Position / fixture reference",
     "output": "Value and Colors",
-    "icon": "icons/Light.Receiver.svg"
+    "icon": "icons/Light.Receiver.svg",
+    "tags": [
+      "Lighting",
+      "Spatial",
+      "Light"
+    ]
   },
   "Create.Position.Current": {
     "name": "Fixture position",
@@ -658,7 +738,11 @@
     "inputs": "Optional child channels",
     "output": "Position",
     "icon": "icons/Create.Position.Current.svg",
-    "parameter_types": {}
+    "parameter_types": {},
+    "tags": [
+      "Position",
+      "Create"
+    ]
   },
   "Create.Position.XYZ": {
     "name": "XYZ position",
@@ -679,7 +763,11 @@
       "X": "Float32",
       "Y": "Float32",
       "Z": "Float32"
-    }
+    },
+    "tags": [
+      "Position",
+      "Create"
+    ]
   },
   "Create.Position.Group.Center": {
     "name": "Group center",
@@ -698,7 +786,11 @@
     "icon": "icons/Create.Position.Group.Center.svg",
     "parameter_types": {
       "Group": "String"
-    }
+    },
+    "tags": [
+      "Position",
+      "Create"
+    ]
   },
   "Create.Position.Group.XYZ": {
     "name": "Position in group",
@@ -723,7 +815,11 @@
       "X": "Float32",
       "Y": "Float32",
       "Z": "Float32"
-    }
+    },
+    "tags": [
+      "Position",
+      "Create"
+    ]
   },
   "Create.Position.Group.Slide": {
     "name": "Slide through group",
@@ -758,7 +854,11 @@
       "Reverse": "Boolean",
       "Group": "String",
       "Axis": "EnumIndex"
-    }
+    },
+    "tags": [
+      "Position",
+      "Create"
+    ]
   },
   "Create.Position.Group.Random": {
     "name": "Random group motion",
@@ -786,7 +886,11 @@
       "Speed Audio": "Float32",
       "Padding": "Float32",
       "Continuous": "Boolean"
-    }
+    },
+    "tags": [
+      "Position",
+      "Create"
+    ]
   },
   "Create.Value.Random": {
     "name": "Random value",
@@ -814,7 +918,11 @@
       "Filter Time": "Float32",
       "Pause": "Boolean",
       "Randomness": "Float32"
-    }
+    },
+    "tags": [
+      "Value",
+      "Create"
+    ]
   },
   "Modify.Value.RandomizeTrigger": {
     "name": "Random trigger gate",
@@ -838,7 +946,11 @@
     ],
     "parameter_types": {
       "Probability": "Float32"
-    }
+    },
+    "tags": [
+      "Value",
+      "Modify"
+    ]
   },
   "Create.Position.Random": {
     "name": "Random position",
@@ -860,6 +972,10 @@
     "driver_exclusions": [
       "Seed",
       "Speed Audio"
+    ],
+    "tags": [
+      "Position",
+      "Create"
     ]
   },
   "Create.Position.Bezier": {
@@ -878,7 +994,11 @@
     ],
     "inputs": "Optional Value progress",
     "output": "Position",
-    "icon": "icons/Create.Position.Bezier.svg"
+    "icon": "icons/Create.Position.Bezier.svg",
+    "tags": [
+      "Position",
+      "Create"
+    ]
   },
   "Create.Value.Bezier": {
     "name": "Bézier value",
@@ -896,11 +1016,15 @@
     ],
     "inputs": "Optional Value progress",
     "output": "Value",
-    "icon": "icons/Create.Value.Bezier.svg"
+    "icon": "icons/Create.Value.Bezier.svg",
+    "tags": [
+      "Value",
+      "Create"
+    ]
   },
   "Assign.Content": {
     "name": "Content",
-    "category": "Assign",
+    "category": "Action",
     "domain": "Utility",
     "summary": "Appends a content-load command for a target group, rather than rendering content immediately.",
     "description": "Appends a content-load command for a target group, rather than rendering content immediately. Named stacks and content come from the project registry. Assignments execute through engine commands after fixture and director evaluation.",
@@ -920,11 +1044,15 @@
       "Group": "String",
       "Transition": "String",
       "Enabled": "Boolean"
-    }
+    },
+    "tags": [
+      "Utility",
+      "Assign"
+    ]
   },
   "Assign.Director": {
     "name": "Director",
-    "category": "Assign",
+    "category": "Action",
     "domain": "Utility",
     "summary": "Emits a director assignment command after merging children; Enabled controls command production.",
     "description": "Emits a director assignment command after merging children; Enabled controls command production. Named stacks and content come from the project registry. Assignments execute through engine commands after fixture and director evaluation.",
@@ -942,11 +1070,15 @@
       "Stack": "String",
       "Layer": "Int32",
       "Enabled": "Boolean"
-    }
+    },
+    "tags": [
+      "Utility",
+      "Assign"
+    ]
   },
   "Assign.Fixture": {
     "name": "Fixture",
-    "category": "Assign",
+    "category": "Action",
     "domain": "Utility",
     "summary": "Appends a command to assign a named stack to a fixture on layer 0 when Enabled. Applying that command is a separate runtime operation.",
     "description": "Appends a command to assign a named stack to a fixture on layer 0 when Enabled. Applying that command is a separate runtime operation. Named stacks and content come from the project registry. Assignments execute through engine commands after fixture and director evaluation.",
@@ -966,11 +1098,15 @@
       "Transition": "String",
       "Duration": "Float32",
       "Enabled": "Boolean"
-    }
+    },
+    "tags": [
+      "Utility",
+      "Assign"
+    ]
   },
   "Assign.Global.Color": {
     "name": "Global Color",
-    "category": "Assign",
+    "category": "Action",
     "domain": "Color",
     "summary": "Removes local color output and appends a global color assignment with fade duration and slot selection.",
     "description": "Removes local color output and appends a global color assignment with fade duration and slot selection. Named stacks and content come from the project registry. Assignments execute through engine commands after fixture and director evaluation.",
@@ -989,11 +1125,15 @@
       "Fade Duration": "Float32",
       "Slot": "Int32",
       "Default": "Color4"
-    }
+    },
+    "tags": [
+      "Color",
+      "Assign"
+    ]
   },
   "Assign.Group": {
     "name": "Group",
-    "category": "Assign",
+    "category": "Action",
     "domain": "Utility",
     "summary": "Appends a group stack assignment carrying a selectable layer, transition, and duration.",
     "description": "Appends a group stack assignment carrying a selectable layer, transition, and duration. Named stacks and content come from the project registry. Assignments execute through engine commands after fixture and director evaluation.",
@@ -1014,7 +1154,11 @@
       "Transition": "String",
       "Enabled": "Boolean",
       "Layer": "Int32"
-    }
+    },
+    "tags": [
+      "Utility",
+      "Assign"
+    ]
   },
   "Combine.Audio.Add": {
     "name": "Audio Add",
@@ -1033,7 +1177,11 @@
     "output": "Selected or transformed result bank",
     "icon": "icons/Combine.Audio.Add.svg",
     "source_scope": "editable-only",
-    "parameter_types": {}
+    "parameter_types": {},
+    "tags": [
+      "Audio",
+      "Combine"
+    ]
   },
   "Combine.Audio.Multiply": {
     "name": "Audio Multiply",
@@ -1052,7 +1200,11 @@
     "output": "Selected or transformed result bank",
     "icon": "icons/Combine.Audio.Multiply.svg",
     "source_scope": "editable-only",
-    "parameter_types": {}
+    "parameter_types": {},
+    "tags": [
+      "Audio",
+      "Combine"
+    ]
   },
   "Combine.Color.Distance": {
     "name": "Color Distance",
@@ -1071,7 +1223,11 @@
     "output": "Value",
     "icon": "icons/Combine.Color.Distance.svg",
     "source_scope": "export-and-editable",
-    "parameter_types": {}
+    "parameter_types": {},
+    "tags": [
+      "Value",
+      "Combine"
+    ]
   },
   "Combine.Color.Max": {
     "name": "Color Max",
@@ -1090,7 +1246,11 @@
     "output": "Colors",
     "icon": "icons/Combine.Color.Max.svg",
     "source_scope": "editable-only",
-    "parameter_types": {}
+    "parameter_types": {},
+    "tags": [
+      "Color",
+      "Combine"
+    ]
   },
   "Combine.Color.Mix": {
     "name": "Color Mix",
@@ -1109,7 +1269,11 @@
     "output": "Colors",
     "icon": "icons/Combine.Color.Mix.svg",
     "source_scope": "editable-only",
-    "parameter_types": {}
+    "parameter_types": {},
+    "tags": [
+      "Color",
+      "Combine"
+    ]
   },
   "Combine.Texture.Multiply": {
     "name": "Texture Multiply",
@@ -1128,7 +1292,11 @@
     "output": "Selected or transformed result bank",
     "icon": "icons/Combine.Texture.Multiply.svg",
     "source_scope": "editable-only",
-    "parameter_types": {}
+    "parameter_types": {},
+    "tags": [
+      "Texture",
+      "Combine"
+    ]
   },
   "Combine.Value.Boolean": {
     "name": "Value Boolean",
@@ -1149,7 +1317,11 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "And/Or": "Boolean"
-    }
+    },
+    "tags": [
+      "Value",
+      "Combine"
+    ]
   },
   "Combine.Value.Compare": {
     "name": "Value Compare",
@@ -1180,11 +1352,15 @@
     "parameter_types": {
       "Operator": "EnumIndex",
       "Epsilon": "Float32"
-    }
+    },
+    "tags": [
+      "Value",
+      "Combine"
+    ]
   },
   "Convert.Audio.Meter": {
     "name": "Audio Meter",
-    "category": "Convert",
+    "category": "Modify",
     "domain": "Value",
     "summary": "Derives metering data from an audio signal through the AudioMeterConvert graph.",
     "description": "Derives metering data from an audio signal through the AudioMeterConvert graph. Use ordered child blocks to supply incoming channels, and property drivers to animate numeric or boolean settings.",
@@ -1199,11 +1375,15 @@
     "output": "Value",
     "icon": "icons/Convert.Audio.Meter.svg",
     "source_scope": "editable-only",
-    "parameter_types": {}
+    "parameter_types": {},
+    "tags": [
+      "Value",
+      "Convert"
+    ]
   },
   "Convert.Speed.PositionToTarget": {
     "name": "Speed PositionToTarget",
-    "category": "Convert",
+    "category": "Modify",
     "domain": "Speed",
     "summary": "Convert the signed difference between two child values into Speed.",
     "description": "The first child supplies the current value and the second supplies its target. A retained difference limiter bounds changes in magnitude; the sign indicates direction.",
@@ -1218,11 +1398,15 @@
     "output": "Speed",
     "icon": "icons/Convert.Speed.PositionToTarget.svg",
     "source_scope": "export-and-editable",
-    "parameter_types": {}
+    "parameter_types": {},
+    "tags": [
+      "Speed",
+      "Convert"
+    ]
   },
   "Convert.Value.ToDuration": {
     "name": "Value ToDuration",
-    "category": "Convert",
+    "category": "Modify",
     "domain": "Duration",
     "summary": "Copies merged Value into Duration while preserving other merged channels.",
     "description": "Copies merged Value into Duration while preserving other merged channels. Use ordered child blocks to supply incoming channels, and property drivers to animate numeric or boolean settings.",
@@ -1237,11 +1421,15 @@
     "output": "Duration",
     "icon": "icons/Convert.Value.ToDuration.svg",
     "source_scope": "export-and-editable",
-    "parameter_types": {}
+    "parameter_types": {},
+    "tags": [
+      "Duration",
+      "Convert"
+    ]
   },
   "Convert.Value.ToSpeed": {
     "name": "Value ToSpeed",
-    "category": "Convert",
+    "category": "Modify",
     "domain": "Speed",
     "summary": "Converts merged Value into Speed using the selected Range.",
     "description": "Converts merged Value into Speed using the selected Range. Use ordered child blocks to supply incoming channels, and property drivers to animate numeric or boolean settings.",
@@ -1265,7 +1453,11 @@
     },
     "parameter_types": {
       "Range": "EnumIndex"
-    }
+    },
+    "tags": [
+      "Speed",
+      "Convert"
+    ]
   },
   "Create.AnimationWheel.Position": {
     "name": "AnimationWheel Position",
@@ -1287,7 +1479,11 @@
     "parameter_types": {
       "Value": "Float32",
       "Slot": "Int32"
-    }
+    },
+    "tags": [
+      "Position",
+      "Create"
+    ]
   },
   "Create.AnimationWheel.Rotation": {
     "name": "AnimationWheel Rotation",
@@ -1309,7 +1505,11 @@
     "parameter_types": {
       "Value": "Float32",
       "Slot": "Int32"
-    }
+    },
+    "tags": [
+      "Rotation",
+      "Create"
+    ]
   },
   "Create.Audio.Input": {
     "name": "Audio Input",
@@ -1331,7 +1531,11 @@
     "parameter_types": {
       "Index": "Int32",
       "Gain": "Float32"
-    }
+    },
+    "tags": [
+      "Audio",
+      "Create"
+    ]
   },
   "Create.Audio.OSC": {
     "name": "Audio OSC",
@@ -1355,7 +1559,11 @@
       "Gain": "Float32",
       "Waveform": "EnumIndex",
       "Symmetry": "Float32"
-    }
+    },
+    "tags": [
+      "Audio",
+      "Create"
+    ]
   },
   "Create.Audio.Sample": {
     "name": "Audio Sample",
@@ -1380,7 +1588,11 @@
       "Play": "Boolean",
       "Gain": "Float32",
       "Loop": "Boolean"
-    }
+    },
+    "tags": [
+      "Audio",
+      "Create"
+    ]
   },
   "Create.BeamShaper.Position": {
     "name": "BeamShaper Position",
@@ -1401,7 +1613,11 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "Value": "Float32"
-    }
+    },
+    "tags": [
+      "Position",
+      "Create"
+    ]
   },
   "Create.Blade.Position": {
     "name": "Blade Position",
@@ -1423,7 +1639,11 @@
     "parameter_types": {
       "Value": "Float32",
       "Slot": "Int32"
-    }
+    },
+    "tags": [
+      "Position",
+      "Create"
+    ]
   },
   "Create.Blade.Rotation": {
     "name": "Blade Rotation",
@@ -1445,7 +1665,11 @@
     "parameter_types": {
       "Value": "Float32",
       "Slot": "Int32"
-    }
+    },
+    "tags": [
+      "Rotation",
+      "Create"
+    ]
   },
   "Create.Color.Audio.FFTPixels": {
     "name": "Color Audio FFTPixels",
@@ -1468,7 +1692,11 @@
     "parameter_types": {
       "Gain": "Float32",
       "Linear/Spline": "Boolean"
-    }
+    },
+    "tags": [
+      "Color",
+      "Create"
+    ]
   },
   "Create.Color.Audio.Level": {
     "name": "Color Audio Level",
@@ -1492,7 +1720,11 @@
       "Value": "Float32",
       "Invert Level": "Boolean",
       "Slot": "Int32"
-    }
+    },
+    "tags": [
+      "Color",
+      "Create"
+    ]
   },
   "Create.Color.External": {
     "name": "Color External",
@@ -1513,7 +1745,11 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "Slot": "Int32"
-    }
+    },
+    "tags": [
+      "Color",
+      "Create"
+    ]
   },
   "Create.Color.Flash.Beat": {
     "name": "Color Flash Beat",
@@ -1548,7 +1784,11 @@
       "Threshold": "Float32",
       "Slot": "Int32",
       "Frequency": "EnumIndex"
-    }
+    },
+    "tags": [
+      "Color",
+      "Create"
+    ]
   },
   "Create.Color.Flash.BPM": {
     "name": "Color Flash BPM",
@@ -1572,7 +1812,11 @@
       "BPM": "Int32",
       "Attack": "Float32",
       "Decay": "Float32"
-    }
+    },
+    "tags": [
+      "Color",
+      "Create"
+    ]
   },
   "Create.Color.Flash.Timed": {
     "name": "Color Flash Timed",
@@ -1597,7 +1841,11 @@
       "Randomness": "Float32",
       "Attack": "Float32",
       "Decay": "Float32"
-    }
+    },
+    "tags": [
+      "Color",
+      "Create"
+    ]
   },
   "Create.Color.Global": {
     "name": "Color Global",
@@ -1618,7 +1866,11 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "Slot": "Int32"
-    }
+    },
+    "tags": [
+      "Color",
+      "Create"
+    ]
   },
   "Create.Color.OSC": {
     "name": "Color OSC",
@@ -1640,7 +1892,11 @@
     "parameter_types": {
       "Name": "String",
       "Default": "Color4"
-    }
+    },
+    "tags": [
+      "Color",
+      "Create"
+    ]
   },
   "Create.Color.Pixel.Distance.Axis": {
     "name": "Color Pixel Distance Axis",
@@ -1679,7 +1935,11 @@
       "Direction": "EnumIndex",
       "Axis": "EnumIndex",
       "Fixture": "String"
-    }
+    },
+    "tags": [
+      "Color",
+      "Create"
+    ]
   },
   "Create.Color.Pixel.Distance.Plane": {
     "name": "Color Pixel Distance Plane",
@@ -1713,7 +1973,11 @@
       "Direction": "EnumIndex",
       "Color From Target": "Boolean",
       "Fixture": "String"
-    }
+    },
+    "tags": [
+      "Color",
+      "Create"
+    ]
   },
   "Create.Color.Pixel.Distance.Point": {
     "name": "Color Pixel Distance Point",
@@ -1738,7 +2002,11 @@
       "Radius": "Float32",
       "Target/Local": "Boolean",
       "Fixture": "String"
-    }
+    },
+    "tags": [
+      "Color",
+      "Create"
+    ]
   },
   "Create.Color.Pixel.Pulse.Cannon": {
     "name": "Color Pixel Pulse Cannon",
@@ -1764,7 +2032,11 @@
       "Speed": "Float32",
       "Direction": "Boolean",
       "Trigger": "Boolean"
-    }
+    },
+    "tags": [
+      "Color",
+      "Create"
+    ]
   },
   "Create.Color.Pixel.Pulse.Manual": {
     "name": "Color Pixel Pulse Manual",
@@ -1788,7 +2060,11 @@
     "parameter_types": {
       "Width": "Float32",
       "Position": "Float32"
-    }
+    },
+    "tags": [
+      "Color",
+      "Create"
+    ]
   },
   "Create.Color.Pixel.Pulse": {
     "name": "Color Pixel Pulse",
@@ -1815,7 +2091,11 @@
       "Speed Audio": "Float32",
       "Speed Random": "Float32",
       "Reverse": "Boolean"
-    }
+    },
+    "tags": [
+      "Color",
+      "Create"
+    ]
   },
   "Create.Color.Pixel.Rainbow": {
     "name": "Color Pixel Rainbow",
@@ -1838,7 +2118,11 @@
     "parameter_types": {
       "Width": "Float32",
       "Position": "Float32"
-    }
+    },
+    "tags": [
+      "Color",
+      "Create"
+    ]
   },
   "Create.Color.Pixel.Segment": {
     "name": "Color Pixel Segment",
@@ -1860,7 +2144,11 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "Repeat": "Int32"
-    }
+    },
+    "tags": [
+      "Color",
+      "Create"
+    ]
   },
   "Create.Color.Primary": {
     "name": "Color Primary",
@@ -1879,7 +2167,11 @@
     "output": "Colors",
     "icon": "icons/Create.Color.Primary.svg",
     "source_scope": "export-and-editable",
-    "parameter_types": {}
+    "parameter_types": {},
+    "tags": [
+      "Color",
+      "Create"
+    ]
   },
   "Create.Color.Universe": {
     "name": "Color Universe",
@@ -1898,7 +2190,11 @@
     "output": "Colors",
     "icon": "icons/Create.Color.Universe.svg",
     "source_scope": "export-and-editable",
-    "parameter_types": {}
+    "parameter_types": {},
+    "tags": [
+      "Color",
+      "Create"
+    ]
   },
   "Create.Copycat": {
     "name": "Copycat",
@@ -1919,7 +2215,11 @@
     "parameter_types": {
       "Layer": "Int32",
       "Fixture": "String"
-    }
+    },
+    "tags": [
+      "Color",
+      "Create"
+    ]
   },
   "Create.Duration.Constant": {
     "name": "Duration Constant",
@@ -1940,7 +2240,11 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "Value": "Float32"
-    }
+    },
+    "tags": [
+      "Duration",
+      "Create"
+    ]
   },
   "Create.Focus.Value": {
     "name": "Focus Value",
@@ -1961,7 +2265,11 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "Value": "Float32"
-    }
+    },
+    "tags": [
+      "Value",
+      "Create"
+    ]
   },
   "Create.Frost.Value": {
     "name": "Frost Value",
@@ -1983,7 +2291,11 @@
     "parameter_types": {
       "Value": "Float32",
       "Slot": "Int32"
-    }
+    },
+    "tags": [
+      "Value",
+      "Create"
+    ]
   },
   "Create.Gobo.Constant": {
     "name": "Gobo Constant",
@@ -2005,7 +2317,11 @@
     "parameter_types": {
       "Gobo": "Int32",
       "Slot": "Int32"
-    }
+    },
+    "tags": [
+      "Utility",
+      "Create"
+    ]
   },
   "Create.Gobo.Rotate.Value": {
     "name": "Gobo Rotate Value",
@@ -2028,7 +2344,11 @@
     "parameter_types": {
       "Value": "Float32",
       "Slot": "Int32"
-    }
+    },
+    "tags": [
+      "Value",
+      "Create"
+    ]
   },
   "Create.Gobo.Shake.Constant": {
     "name": "Gobo Shake Constant",
@@ -2051,7 +2371,11 @@
     "parameter_types": {
       "Value": "Float32",
       "Slot": "Int32"
-    }
+    },
+    "tags": [
+      "Utility",
+      "Create"
+    ]
   },
   "Create.Iris.Value": {
     "name": "Iris Value",
@@ -2072,7 +2396,11 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "Value": "Float32"
-    }
+    },
+    "tags": [
+      "Value",
+      "Create"
+    ]
   },
   "Create.Macro.Constant": {
     "name": "Macro Constant",
@@ -2093,7 +2421,11 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "Macro": "String"
-    }
+    },
+    "tags": [
+      "Utility",
+      "Create"
+    ]
   },
   "Create.Prism.Rotate": {
     "name": "Prism Rotate",
@@ -2115,7 +2447,11 @@
     "parameter_types": {
       "Value": "Float32",
       "Slot": "Int32"
-    }
+    },
+    "tags": [
+      "Utility",
+      "Create"
+    ]
   },
   "Create.Prism.Select": {
     "name": "Prism Select",
@@ -2137,7 +2473,11 @@
     "parameter_types": {
       "Index": "Int32",
       "Slot": "Int32"
-    }
+    },
+    "tags": [
+      "Utility",
+      "Create"
+    ]
   },
   "Create.Radius.Constant": {
     "name": "Radius Constant",
@@ -2159,7 +2499,11 @@
     "parameter_types": {
       "Radius": "Float32",
       "Radius Audio": "Float32"
-    }
+    },
+    "tags": [
+      "Utility",
+      "Create"
+    ]
   },
   "Create.Reference.SequenceOffset": {
     "name": "Reference SequenceOffset",
@@ -2182,7 +2526,11 @@
       "Offset": "Int32",
       "Sequence": "String",
       "Group": "String"
-    }
+    },
+    "tags": [
+      "Utility",
+      "Create"
+    ]
   },
   "Create.Remote": {
     "name": "Remote",
@@ -2203,7 +2551,11 @@
     "parameter_types": {
       "Address": "String",
       "Index": "Int32"
-    }
+    },
+    "tags": [
+      "Utility",
+      "Create"
+    ]
   },
   "Create.Resource.Constant": {
     "name": "Resource Constant",
@@ -2224,7 +2576,11 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "Resource": "String"
-    }
+    },
+    "tags": [
+      "Utility",
+      "Create"
+    ]
   },
   "Create.Rotation.Audio.Shake": {
     "name": "Rotation Audio Shake",
@@ -2263,7 +2619,11 @@
       "Time": "Float32",
       "Frequency": "EnumIndex",
       "Axis": "EnumIndex"
-    }
+    },
+    "tags": [
+      "Rotation",
+      "Create"
+    ]
   },
   "Create.Rotation.Constant": {
     "name": "Rotation Constant",
@@ -2284,7 +2644,11 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "Rotation": "Vector3"
-    }
+    },
+    "tags": [
+      "Rotation",
+      "Create"
+    ]
   },
   "Create.Rotation.Follow": {
     "name": "Rotation Follow",
@@ -2305,7 +2669,11 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "Fixture": "String"
-    }
+    },
+    "tags": [
+      "Rotation",
+      "Create"
+    ]
   },
   "Create.Rotation.PanTilt": {
     "name": "Rotation PanTilt",
@@ -2327,7 +2695,11 @@
     "parameter_types": {
       "Pan": "Float32",
       "Tilt": "Float32"
-    }
+    },
+    "tags": [
+      "Rotation",
+      "Create"
+    ]
   },
   "Create.Rotation.Perpendicular": {
     "name": "Rotation Perpendicular",
@@ -2355,7 +2727,11 @@
     },
     "parameter_types": {
       "Axis": "EnumIndex"
-    }
+    },
+    "tags": [
+      "Rotation",
+      "Create"
+    ]
   },
   "Create.Rotation.Timed": {
     "name": "Rotation Timed",
@@ -2385,7 +2761,11 @@
       "Speed": "Float32",
       "Speed Audio": "Float32",
       "Axis": "EnumIndex"
-    }
+    },
+    "tags": [
+      "Rotation",
+      "Create"
+    ]
   },
   "Create.Rotation.XYZ": {
     "name": "Rotation XYZ",
@@ -2408,7 +2788,11 @@
       "X": "Float32",
       "Y": "Float32",
       "Z": "Float32"
-    }
+    },
+    "tags": [
+      "Rotation",
+      "Create"
+    ]
   },
   "Create.Shapes.ResourceMode.Constant": {
     "name": "Shapes ResourceMode Constant",
@@ -2431,7 +2815,11 @@
     "parameter_types": {
       "": "String",
       "ShapesResourceMode": "String"
-    }
+    },
+    "tags": [
+      "Utility",
+      "Create"
+    ]
   },
   "Create.Speed.Constant": {
     "name": "Speed Constant",
@@ -2460,7 +2848,11 @@
     "parameter_types": {
       "Range": "EnumIndex",
       "Value": "Float32"
-    }
+    },
+    "tags": [
+      "Speed",
+      "Create"
+    ]
   },
   "Create.Temperature.Constant": {
     "name": "Temperature Constant",
@@ -2481,7 +2873,11 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "Value": "Float32"
-    }
+    },
+    "tags": [
+      "Utility",
+      "Create"
+    ]
   },
   "Create.Texture.Color": {
     "name": "Texture Color",
@@ -2500,7 +2896,11 @@
     "output": "Selected or transformed result bank",
     "icon": "icons/Create.Texture.Color.svg",
     "source_scope": "editable-only",
-    "parameter_types": {}
+    "parameter_types": {},
+    "tags": [
+      "Color",
+      "Create"
+    ]
   },
   "Create.Texture.Noise": {
     "name": "Texture Noise",
@@ -2519,7 +2919,11 @@
     "output": "Selected or transformed result bank",
     "icon": "icons/Create.Texture.Noise.svg",
     "source_scope": "editable-only",
-    "parameter_types": {}
+    "parameter_types": {},
+    "tags": [
+      "Texture",
+      "Create"
+    ]
   },
   "Create.Value.Audio.Beat": {
     "name": "Value Audio Beat",
@@ -2551,7 +2955,11 @@
       "Probability": "Float32",
       "Slot": "Int32",
       "Frequency": "EnumIndex"
-    }
+    },
+    "tags": [
+      "Value",
+      "Create"
+    ]
   },
   "Create.Value.Audio.FFT16": {
     "name": "Value Audio FFT16",
@@ -2575,7 +2983,11 @@
       "Gain": "Float32",
       "Frequency Band": "Int32",
       "Average/Max": "Boolean"
-    }
+    },
+    "tags": [
+      "Value",
+      "Create"
+    ]
   },
   "Create.Value.Audio.Level": {
     "name": "Value Audio Level",
@@ -2599,7 +3011,11 @@
       "Low": "Float32",
       "High": "Float32",
       "Slot": "Int32"
-    }
+    },
+    "tags": [
+      "Value",
+      "Create"
+    ]
   },
   "Create.Value.Audio.PeakPower": {
     "name": "Value Audio PeakPower",
@@ -2621,7 +3037,11 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "Slot": "Int32"
-    }
+    },
+    "tags": [
+      "Value",
+      "Create"
+    ]
   },
   "Create.Value.Audio.Pitch": {
     "name": "Value Audio Pitch",
@@ -2643,7 +3063,11 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "Slot": "Int32"
-    }
+    },
+    "tags": [
+      "Value",
+      "Create"
+    ]
   },
   "Create.Value.Audio.Power": {
     "name": "Value Audio Power",
@@ -2666,7 +3090,11 @@
     "parameter_types": {
       "Current/Overall": "Boolean",
       "Slot": "Int32"
-    }
+    },
+    "tags": [
+      "Value",
+      "Create"
+    ]
   },
   "Create.Value.Closeness": {
     "name": "Value Closeness",
@@ -2688,7 +3116,11 @@
     "parameter_types": {
       "Radius": "Float32",
       "Fixture": "String"
-    }
+    },
+    "tags": [
+      "Value",
+      "Create"
+    ]
   },
   "Create.Value.Control": {
     "name": "Value Control",
@@ -2712,7 +3144,11 @@
       "Learn": "Boolean",
       "Default": "Float32",
       "Label": "String"
-    }
+    },
+    "tags": [
+      "Value",
+      "Create"
+    ]
   },
   "Create.Value.Controller.Pad": {
     "name": "Value Controller Pad",
@@ -2734,7 +3170,11 @@
     "source_scope": "editable-only",
     "parameter_types": {
       "Pad": "Int32"
-    }
+    },
+    "tags": [
+      "Value",
+      "Create"
+    ]
   },
   "Create.Value.Controller.Value": {
     "name": "Value Controller Value",
@@ -2758,7 +3198,11 @@
       "Index": "Int32",
       "Learn": "Boolean",
       "Label": "String"
-    }
+    },
+    "tags": [
+      "Value",
+      "Create"
+    ]
   },
   "Create.Value.Expression": {
     "name": "Value Expression",
@@ -2779,7 +3223,11 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "Expression": "String"
-    }
+    },
+    "tags": [
+      "Value",
+      "Create"
+    ]
   },
   "Create.Value.Fixture.IsSelected": {
     "name": "Value Fixture IsSelected",
@@ -2799,7 +3247,11 @@
     "output": "Value",
     "icon": "icons/Create.Value.Fixture.IsSelected.svg",
     "source_scope": "export-and-editable",
-    "parameter_types": {}
+    "parameter_types": {},
+    "tags": [
+      "Value",
+      "Create"
+    ]
   },
   "Create.Value.Global": {
     "name": "Value Global",
@@ -2820,7 +3272,11 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "Name": "String"
-    }
+    },
+    "tags": [
+      "Value",
+      "Create"
+    ]
   },
   "Create.Value.Group.AxisPosition": {
     "name": "Value Group AxisPosition",
@@ -2850,7 +3306,11 @@
     "parameter_types": {
       "Group": "String",
       "Axis": "EnumIndex"
-    }
+    },
+    "tags": [
+      "Value",
+      "Create"
+    ]
   },
   "Create.Value.Keyboard": {
     "name": "Value Keyboard",
@@ -2871,7 +3331,11 @@
     "source_scope": "editable-only",
     "parameter_types": {
       "Key Name": "String"
-    }
+    },
+    "tags": [
+      "Value",
+      "Create"
+    ]
   },
   "Create.Value.OSC": {
     "name": "Value OSC",
@@ -2894,7 +3358,11 @@
       "Name": "String",
       "Default": "Float32",
       "Index": "Int32"
-    }
+    },
+    "tags": [
+      "Value",
+      "Create"
+    ]
   },
   "Create.Value.OSCReceived": {
     "name": "Value OSCReceived",
@@ -2916,7 +3384,11 @@
     "parameter_types": {
       "Name": "String",
       "Simulate": "Boolean"
-    }
+    },
+    "tags": [
+      "Value",
+      "Create"
+    ]
   },
   "Create.Value.SequenceIndex": {
     "name": "Value SequenceIndex",
@@ -2938,7 +3410,11 @@
     "parameter_types": {
       "Sequence": "String",
       "Group": "String"
-    }
+    },
+    "tags": [
+      "Value",
+      "Create"
+    ]
   },
   "Create.Value.System.FileExists": {
     "name": "Value System FileExists",
@@ -2960,7 +3436,11 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "File": "String"
-    }
+    },
+    "tags": [
+      "Value",
+      "Create"
+    ]
   },
   "Create.Value.Trigger": {
     "name": "Value Trigger",
@@ -2983,7 +3463,11 @@
       "Interval": "Float32",
       "Randomness": "Float32",
       "Hold": "Float32"
-    }
+    },
+    "tags": [
+      "Value",
+      "Create"
+    ]
   },
   "Create.Value.XBox": {
     "name": "Value XBox",
@@ -3018,7 +3502,11 @@
     },
     "parameter_types": {
       "Input": "EnumIndex"
-    }
+    },
+    "tags": [
+      "Value",
+      "Create"
+    ]
   },
   "Create.Zoom.Value": {
     "name": "Zoom Value",
@@ -3039,11 +3527,15 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "Value": "Float32"
-    }
+    },
+    "tags": [
+      "Value",
+      "Create"
+    ]
   },
   "Filter.Audio.Power": {
     "name": "Audio Power",
-    "category": "Filter",
+    "category": "Modify",
     "domain": "Audio",
     "summary": "Passes or suppresses merged state according to selected audio power and a threshold/below-above condition.",
     "description": "Passes or suppresses merged state according to selected audio power and a threshold/below-above condition. Use ordered child blocks to supply incoming channels, and property drivers to animate numeric or boolean settings.",
@@ -3061,11 +3553,15 @@
     "parameter_types": {
       "Threshold": "Float32",
       "Below/Above": "Boolean"
-    }
+    },
+    "tags": [
+      "Audio",
+      "Filter"
+    ]
   },
   "Global.Set.Color": {
     "name": "Set Color",
-    "category": "Global",
+    "category": "Action",
     "domain": "Color",
     "summary": "Converts child color state into a slotted global color assignment command with fade duration.",
     "description": "Converts child color state into a slotted global color assignment command with fade duration. Use ordered child blocks to supply incoming channels, and property drivers to animate numeric or boolean settings.",
@@ -3083,11 +3579,15 @@
     "parameter_types": {
       "Fade Duration": "Float32",
       "Slot": "Int32"
-    }
+    },
+    "tags": [
+      "Color",
+      "Global"
+    ]
   },
   "Global.Set.Primary.FromColor": {
     "name": "Set Primary FromColor",
-    "category": "Global",
+    "category": "Action",
     "domain": "Utility",
     "summary": "Uses child Colors to emit a global primary-color assignment command with fade duration.",
     "description": "Uses child Colors to emit a global primary-color assignment command with fade duration. Use ordered child blocks to supply incoming channels, and property drivers to animate numeric or boolean settings.",
@@ -3106,7 +3606,11 @@
     "parameter_types": {
       "Fade Duration": "Float32",
       "Color": "Color4"
-    }
+    },
+    "tags": [
+      "Utility",
+      "Global"
+    ]
   },
   "Modify.Look": {
     "name": "Look Modifier",
@@ -3137,7 +3641,11 @@
     "driver_types": {
       "Tint": "Colors"
     },
-    "max_inputs": 1
+    "max_inputs": 1,
+    "tags": [
+      "Color",
+      "Modify"
+    ]
   },
   "Modify.Color.Alpha.AsAlpha": {
     "name": "Color Alpha AsAlpha",
@@ -3157,7 +3665,11 @@
     "output": "Colors",
     "icon": "icons/Modify.Color.Alpha.AsAlpha.svg",
     "source_scope": "export-and-editable",
-    "parameter_types": {}
+    "parameter_types": {},
+    "tags": [
+      "Color",
+      "Modify"
+    ]
   },
   "Modify.Color.AttackDecay": {
     "name": "Color AttackDecay",
@@ -3179,7 +3691,11 @@
     "parameter_types": {
       "Attack": "Float32",
       "Decay": "Float32"
-    }
+    },
+    "tags": [
+      "Color",
+      "Modify"
+    ]
   },
   "Modify.Color.Blur": {
     "name": "Color Blur",
@@ -3200,7 +3716,11 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "Value": "Float32"
-    }
+    },
+    "tags": [
+      "Color",
+      "Modify"
+    ]
   },
   "Modify.Color.Clamp": {
     "name": "Color Clamp",
@@ -3222,7 +3742,11 @@
     "parameter_types": {
       "Minimum": "Float32",
       "Maximum": "Float32"
-    }
+    },
+    "tags": [
+      "Color",
+      "Modify"
+    ]
   },
   "Modify.Color.Complement": {
     "name": "Color Complement",
@@ -3241,7 +3765,11 @@
     "output": "Colors",
     "icon": "icons/Modify.Color.Complement.svg",
     "source_scope": "export-and-editable",
-    "parameter_types": {}
+    "parameter_types": {},
+    "tags": [
+      "Color",
+      "Modify"
+    ]
   },
   "Modify.Color.EvenOdd": {
     "name": "Color EvenOdd",
@@ -3264,7 +3792,11 @@
       "Flip Even": "Boolean",
       "Show Odd": "Boolean",
       "Show Even": "Boolean"
-    }
+    },
+    "tags": [
+      "Color",
+      "Modify"
+    ]
   },
   "Modify.Color.Flickerize": {
     "name": "Color Flickerize",
@@ -3285,7 +3817,11 @@
     "source_scope": "export-only",
     "parameter_types": {
       "Enabled": "Boolean"
-    }
+    },
+    "tags": [
+      "Color",
+      "Modify"
+    ]
   },
   "Modify.Color.Hue.Rotate": {
     "name": "Color Hue Rotate",
@@ -3307,7 +3843,11 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "Value": "Float32"
-    }
+    },
+    "tags": [
+      "Color",
+      "Modify"
+    ]
   },
   "Modify.Color.Paint.AlphaBased": {
     "name": "Color Paint AlphaBased",
@@ -3329,7 +3869,11 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "Clear": "Boolean"
-    }
+    },
+    "tags": [
+      "Color",
+      "Modify"
+    ]
   },
   "Modify.Color.Paint.BlackAndWhite": {
     "name": "Color Paint BlackAndWhite",
@@ -3352,7 +3896,11 @@
     "parameter_types": {
       "Clear": "Boolean",
       "Color": "Color4"
-    }
+    },
+    "tags": [
+      "Color",
+      "Modify"
+    ]
   },
   "Modify.Color.Rainbow": {
     "name": "Color Rainbow",
@@ -3383,7 +3931,11 @@
       "Offset": "Float32",
       "Group": "String",
       "Axis": "EnumIndex"
-    }
+    },
+    "tags": [
+      "Color",
+      "Modify"
+    ]
   },
   "Modify.Color.Pixel.MatrixOrder": {
     "name": "Pixel Matrix Order",
@@ -3411,7 +3963,11 @@
     },
     "parameter_types": {
       "Columns": "Int32"
-    }
+    },
+    "tags": [
+      "Color",
+      "Modify"
+    ]
   },
   "Modify.Color.RangeSlice": {
     "name": "Color RangeSlice",
@@ -3433,7 +3989,11 @@
     "parameter_types": {
       "From": "Float32",
       "To": "Float32"
-    }
+    },
+    "tags": [
+      "Color",
+      "Modify"
+    ]
   },
   "Modify.Color.Saturation.Set": {
     "name": "Color Saturation Set",
@@ -3455,7 +4015,11 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "Value": "Float32"
-    }
+    },
+    "tags": [
+      "Color",
+      "Modify"
+    ]
   },
   "Modify.Color.Scramble": {
     "name": "Color Scramble",
@@ -3477,7 +4041,11 @@
     "parameter_types": {
       "Value": "Float32",
       "Seed": "Int32"
-    }
+    },
+    "tags": [
+      "Color",
+      "Modify"
+    ]
   },
   "Modify.Color.Shift": {
     "name": "Color Shift",
@@ -3498,7 +4066,11 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "Offset": "Float32"
-    }
+    },
+    "tags": [
+      "Color",
+      "Modify"
+    ]
   },
   "Modify.Color.Strobe": {
     "name": "Color Strobe",
@@ -3521,7 +4093,11 @@
       "Enabled": "Boolean",
       "Period": "Float32",
       "Maximum Lightness": "Boolean"
-    }
+    },
+    "tags": [
+      "Color",
+      "Modify"
+    ]
   },
   "Modify.ColorWheel.Offset": {
     "name": "ColorWheel Offset",
@@ -3542,7 +4118,11 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "Value": "Float32"
-    }
+    },
+    "tags": [
+      "Utility",
+      "Modify"
+    ]
   },
   "Modify.Delay": {
     "name": "Delay",
@@ -3562,7 +4142,11 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "Duration": "Float32"
-    }
+    },
+    "tags": [
+      "Utility",
+      "Modify"
+    ]
   },
   "Modify.Memorize": {
     "name": "Memorize",
@@ -3585,7 +4169,11 @@
       "Load": "Boolean",
       "Name": "String",
       "Slot": "Int32"
-    }
+    },
+    "tags": [
+      "Utility",
+      "Modify"
+    ]
   },
   "Modify.Repeat": {
     "name": "Repeat",
@@ -3614,7 +4202,11 @@
       "Record": "Boolean",
       "Play": "Boolean",
       "Mode": "EnumIndex"
-    }
+    },
+    "tags": [
+      "Utility",
+      "Modify"
+    ]
   },
   "Modify.Value.ADSR": {
     "name": "Value ADSR",
@@ -3636,7 +4228,11 @@
     "parameter_types": {
       "Attack": "Float32",
       "Decay": "Float32"
-    }
+    },
+    "tags": [
+      "Value",
+      "Modify"
+    ]
   },
   "Modify.Value.AttackDecay": {
     "name": "Value AttackDecay",
@@ -3658,7 +4254,11 @@
     "parameter_types": {
       "Attack": "Float32",
       "Decay": "Float32"
-    }
+    },
+    "tags": [
+      "Value",
+      "Modify"
+    ]
   },
   "Modify.Value.Cooldown": {
     "name": "Value Cooldown",
@@ -3681,7 +4281,11 @@
       "Duration": "Float32",
       "Threshold": "Float32",
       "Reset": "Boolean"
-    }
+    },
+    "tags": [
+      "Value",
+      "Modify"
+    ]
   },
   "Modify.Value.Damper": {
     "name": "Value Damper",
@@ -3702,7 +4306,11 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "Time": "Float32"
-    }
+    },
+    "tags": [
+      "Value",
+      "Modify"
+    ]
   },
   "Modify.Value.Edge.Falling": {
     "name": "Value Edge Falling",
@@ -3724,7 +4332,11 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "Threshold": "Float32"
-    }
+    },
+    "tags": [
+      "Value",
+      "Modify"
+    ]
   },
   "Modify.Value.Edge.Rising": {
     "name": "Value Edge Rising",
@@ -3746,7 +4358,11 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "Threshold": "Float32"
-    }
+    },
+    "tags": [
+      "Value",
+      "Modify"
+    ]
   },
   "Modify.Value.Hold": {
     "name": "Value Hold",
@@ -3768,7 +4384,11 @@
     "parameter_types": {
       "Time": "Float32",
       "Threshold": "Float32"
-    }
+    },
+    "tags": [
+      "Value",
+      "Modify"
+    ]
   },
   "Modify.Value.Map.HalfUpDown": {
     "name": "Value Map HalfUpDown",
@@ -3790,7 +4410,11 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "Up/Down": "Boolean"
-    }
+    },
+    "tags": [
+      "Value",
+      "Modify"
+    ]
   },
   "Modify.Value.RunningMap": {
     "name": "Value RunningMap",
@@ -3815,7 +4439,11 @@
       "Minimum": "Float32",
       "Maximum": "Float32",
       "Clamp": "Boolean"
-    }
+    },
+    "tags": [
+      "Value",
+      "Modify"
+    ]
   },
   "Modify.Value.SelectRange": {
     "name": "Value SelectRange",
@@ -3838,7 +4466,11 @@
       "Min": "Float32",
       "Max": "Float32",
       "Clamp": "Boolean"
-    }
+    },
+    "tags": [
+      "Value",
+      "Modify"
+    ]
   },
   "Modify.Value.Shape": {
     "name": "Value Shape",
@@ -3881,7 +4513,11 @@
     "parameter_types": {
       "Shape": "EnumIndex",
       "Ease": "EnumIndex"
-    }
+    },
+    "tags": [
+      "Value",
+      "Modify"
+    ]
   },
   "Modify.Value.Smooth": {
     "name": "Value Smooth",
@@ -3903,7 +4539,11 @@
     "parameter_types": {
       "Up Speed": "Float32",
       "Down Speed": "Float32"
-    }
+    },
+    "tags": [
+      "Value",
+      "Modify"
+    ]
   },
   "Modify.Value.SmoothAcceleration": {
     "name": "Value SmoothAcceleration",
@@ -3925,7 +4565,11 @@
     "parameter_types": {
       "Up Acceleration": "Float32",
       "Down Acceleration": "Float32"
-    }
+    },
+    "tags": [
+      "Value",
+      "Modify"
+    ]
   },
   "Modify.Value.Toggle": {
     "name": "Value Toggle",
@@ -3946,7 +4590,11 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "Threshold": "Float32"
-    }
+    },
+    "tags": [
+      "Value",
+      "Modify"
+    ]
   },
   "Modify.Value.Wave": {
     "name": "Value Wave",
@@ -3977,206 +4625,15 @@
     "parameter_types": {
       "Shape": "EnumIndex",
       "Pulse Width": "Float32"
-    }
-  },
-  "Pick.Alternate": {
-    "name": "Alternate",
-    "category": "Pick",
-    "domain": "Value",
-    "summary": "Advances a retained child-selection counter over time, with randomness, pause, skip, and reverse controls.",
-    "description": "Advances a retained child-selection counter over time, with randomness, pause, skip, and reverse controls. Children continue to evaluate while selection chooses which result bank to return.",
-    "keywords": [
-      "pick",
-      "alternate",
-      "utility",
-      "pick"
-    ],
-    "inputs": "Ordered child result banks / typed property drivers",
-    "output": "Value",
-    "icon": "icons/Pick.Alternate.svg",
-    "source_scope": "export-and-editable",
-    "parameter_types": {
-      "Period": "Float32",
-      "Randomness": "Float32",
-      "Random": "Boolean",
-      "Pause": "Boolean",
-      "Skip": "Boolean",
-      "Reverse": "Boolean"
-    }
-  },
-  "Pick.Audio.Beat": {
-    "name": "Audio Beat",
-    "category": "Pick",
-    "domain": "Audio",
-    "summary": "Advances child selection from filtered audio beat events and retains the selected index.",
-    "description": "Advances child selection from filtered audio beat events and retains the selected index. Children continue to evaluate while selection chooses which result bank to return.",
-    "keywords": [
-      "pick",
-      "audio",
-      "beat",
-      "audio",
-      "pick"
-    ],
-    "inputs": "Ordered child result banks / typed property drivers",
-    "output": "*",
-    "icon": "icons/Pick.Audio.Beat.svg",
-    "source_scope": "export-and-editable",
-    "options": {
-      "Frequency": [
-        "Low",
-        "MidLow",
-        "MidHigh",
-        "High"
-      ]
     },
-    "parameter_types": {
-      "Probability": "Float32",
-      "Threshold": "Float32",
-      "Frequency": "EnumIndex"
-    }
-  },
-  "Pick.Audio.Power": {
-    "name": "Audio Power",
-    "category": "Pick",
-    "domain": "Value",
-    "summary": "Selects a child from per-child power thresholds, with retained waiting/state behavior.",
-    "description": "Selects a child from per-child power thresholds, with retained waiting/state behavior. Children continue to evaluate while selection chooses which result bank to return.",
-    "keywords": [
-      "pick",
-      "audio",
-      "power",
-      "audio",
-      "pick"
-    ],
-    "inputs": "Ordered child result banks / typed property drivers",
-    "output": "Value",
-    "icon": "icons/Pick.Audio.Power.svg",
-    "source_scope": "export-and-editable",
-    "parameter_types": {
-      "Power": "Float32",
-      "Wait": "Float32"
-    }
-  },
-  "Pick.BPM": {
-    "name": "BPM",
-    "category": "Pick",
-    "domain": "Utility",
-    "summary": "Selects a child according to per-child BPM thresholds and audio-state BPM.",
-    "description": "Selects a child according to per-child BPM thresholds and audio-state BPM. Children continue to evaluate while selection chooses which result bank to return.",
-    "keywords": [
-      "pick",
-      "bpm",
-      "utility",
-      "pick"
-    ],
-    "inputs": "Ordered child result banks / typed property drivers",
-    "output": "*",
-    "icon": "icons/Pick.BPM.svg",
-    "source_scope": "export-and-editable",
-    "parameter_types": {
-      "BPM": "Float32"
-    }
-  },
-  "Pick.Channel": {
-    "name": "Channel",
-    "category": "Pick",
-    "domain": "Utility",
-    "summary": "Selects a child by patch start.",
-    "description": "Address 1 selects the first child. Selection wraps at the end of the list.",
-    "keywords": [
-      "pick",
-      "channel",
-      "utility",
-      "pick"
-    ],
-    "inputs": "Ordered child result banks / typed property drivers",
-    "output": "*",
-    "icon": "icons/Pick.Channel.svg",
-    "source_scope": "export-and-editable",
-    "parameter_types": {}
-  },
-  "Pick.Controller": {
-    "name": "Controller",
-    "category": "Pick",
-    "domain": "Utility",
-    "summary": "A legacy controller-driven child selector defined in Schema.Controllers1.vl.",
-    "description": "A legacy controller-driven child selector defined in Schema.Controllers1.vl. Children continue to evaluate while selection chooses which result bank to return.",
-    "keywords": [
-      "pick",
-      "controller",
-      "utility",
-      "pick"
-    ],
-    "inputs": "Ordered child result banks / typed property drivers",
-    "output": "Selected or transformed result bank",
-    "icon": "icons/Pick.Controller.svg",
-    "source_scope": "editable-only",
-    "parameter_types": {}
-  },
-  "Pick.Group": {
-    "name": "Group",
-    "category": "Pick",
-    "domain": "Utility",
-    "summary": "Selects a child by matching fixture group membership against per-child Group parameters.",
-    "description": "Selects a child by matching fixture group membership against per-child Group parameters. Children continue to evaluate while selection chooses which result bank to return.",
-    "keywords": [
-      "pick",
-      "group",
-      "utility",
-      "pick"
-    ],
-    "inputs": "Ordered child result banks / typed property drivers",
-    "output": "*",
-    "icon": "icons/Pick.Group.svg",
-    "source_scope": "export-and-editable",
-    "parameter_types": {
-      "Group": "String"
-    }
-  },
-  "Pick.LTP": {
-    "name": "LTP",
-    "category": "Pick",
-    "domain": "Utility",
-    "summary": "Selects among child results using the Geister LTPBee graph and its retained/context-dependent selection logic.",
-    "description": "Selects among child results using the Geister LTPBee graph and its retained/context-dependent selection logic. Children continue to evaluate while selection chooses which result bank to return.",
-    "keywords": [
-      "pick",
-      "ltp",
-      "utility",
-      "pick"
-    ],
-    "inputs": "Ordered child result banks / typed property drivers",
-    "output": "Selected or transformed result bank",
-    "icon": "icons/Pick.LTP.svg",
-    "source_scope": "editable-only",
-    "parameter_types": {
-      "AvoidZero": "Boolean"
-    }
-  },
-  "Pick.Time": {
-    "name": "Time",
-    "category": "Pick",
-    "domain": "Utility",
-    "summary": "Selects a child using per-child time-of-day thresholds; exact boundary comparisons are strict and Minutes metadata has a source inconsistency.",
-    "description": "Selects a child using per-child time-of-day thresholds; exact boundary comparisons are strict and Minutes metadata has a source inconsistency. Children continue to evaluate while selection chooses which result bank to return.",
-    "keywords": [
-      "pick",
-      "time",
-      "utility",
-      "pick"
-    ],
-    "inputs": "Ordered child result banks / typed property drivers",
-    "output": "*",
-    "icon": "icons/Pick.Time.svg",
-    "source_scope": "export-and-editable",
-    "parameter_types": {
-      "Hour": "Float32",
-      "Minutes": "Float32"
-    }
+    "tags": [
+      "Value",
+      "Modify"
+    ]
   },
   "Setup.Pixels.Circle": {
     "name": "Pixels Circle",
-    "category": "Setup",
+    "category": "Action",
     "domain": "Utility",
     "summary": "Constructs circular pixel positions from Count and Radius and emits a fixture setup operation alongside updated pixel metadata.",
     "description": "Constructs circular pixel positions from Count and Radius and emits a fixture setup operation alongside updated pixel metadata. Use ordered child blocks to supply incoming channels, and property drivers to animate numeric or boolean settings.",
@@ -4194,32 +4651,15 @@
     "parameter_types": {
       "Count": "Int32",
       "Radius": "Float32"
-    }
-  },
-  "Test.Widgets.FilePicker": {
-    "name": "Widgets FilePicker",
-    "category": "Test",
-    "domain": "Value",
-    "summary": "Choose a project resource path for a test widget.",
-    "description": "The File property retains the chosen path and exposes it in the result bank. Resource files are resolved inside the project resources folder.",
-    "keywords": [
-      "test",
-      "widgets",
-      "filepicker",
-      "utility",
-      "test"
-    ],
-    "inputs": "Ordered child result banks / typed property drivers",
-    "output": "Value",
-    "icon": "icons/Test.Widgets.FilePicker.svg",
-    "source_scope": "editable-only",
-    "parameter_types": {
-      "File": "String"
-    }
+    },
+    "tags": [
+      "Utility",
+      "Setup"
+    ]
   },
   "Transition.Fade": {
     "name": "Fade",
-    "category": "Transition",
+    "category": "Combine",
     "domain": "Utility",
     "summary": "Blends supported color/vector fields between two child banks over Duration, then requests replacement of the transition node with its second child.",
     "description": "Blends supported color/vector fields between two child banks over Duration, then requests replacement of the transition node with its second child. Use ordered child blocks to supply incoming channels, and property drivers to animate numeric or boolean settings.",
@@ -4235,7 +4675,11 @@
     "source_scope": "export-and-editable",
     "parameter_types": {
       "Duration": "Float32"
-    }
+    },
+    "tags": [
+      "Utility",
+      "Transition"
+    ]
   },
   "Create.Color.Pixel.WLED": {
     "name": "WLED",
@@ -4251,11 +4695,15 @@
     ],
     "inputs": "Optional ordered palette Colors",
     "output": "Colors",
-    "icon": "icons/Create.Color.Pixel.WLED.svg"
+    "icon": "icons/Create.Color.Pixel.WLED.svg",
+    "tags": [
+      "Color",
+      "Create"
+    ]
   },
   "Spatial.System.Fire": {
     "name": "Fire system",
-    "category": "Spatial",
+    "category": "Action",
     "description": "Evolves heat only on mapped pixels of fixtures sampling this block. Cached distance links transfer heat upward. Runs once per engine tick; no volume grid.",
     "icon": "icons/Spatial.System.Fire.svg",
     "driver_exclusions": [
@@ -4295,11 +4743,15 @@
       "kind": "fire",
       "input": "fuel/v1",
       "output": "heat/v1"
-    }
+    },
+    "tags": [
+      "Shared systems",
+      "Spatial"
+    ]
   },
   "Spatial.System.Sparks": {
     "name": "Spatial spark system",
-    "category": "Spatial",
+    "category": "Action",
     "description": "Evolves bounded particles in scene coordinates. Can read nearby mapped-pixel heat from a Fire system. Runs once regardless of sampler count.",
     "icon": "icons/Spatial.System.Sparks.svg",
     "driver_exclusions": [
@@ -4343,11 +4795,15 @@
       "kind": "sparks",
       "input": "particle-birth/v1",
       "output": "particles/v1"
-    }
+    },
+    "tags": [
+      "Shared systems",
+      "Spatial"
+    ]
   },
   "Spatial.Emit.Fuel": {
     "name": "Fuel emitter",
-    "category": "Spatial",
+    "category": "Action",
     "description": "Feeds selected mapped-pixel Fire systems at incoming or animated fixture Position. Assign the system, then select this emitter in its inputs.",
     "icon": "icons/Spatial.Emit.Fuel.svg",
     "driver_exclusions": [
@@ -4382,11 +4838,15 @@
       "role": "emit",
       "kind": "fire",
       "output": "fuel/v1"
-    }
+    },
+    "tags": [
+      "Shared systems",
+      "Spatial"
+    ]
   },
   "Spatial.Emit.Sparks": {
     "name": "Spark emitter",
-    "category": "Spatial",
+    "category": "Action",
     "description": "Creates particle births at incoming or animated fixture Position. Only selected, compatible Spark systems receive this typed source.",
     "icon": "icons/Spatial.Emit.Sparks.svg",
     "driver_exclusions": [
@@ -4425,11 +4885,15 @@
       "role": "emit",
       "kind": "sparks",
       "output": "particle-birth/v1"
-    }
+    },
+    "tags": [
+      "Shared systems",
+      "Spatial"
+    ]
   },
   "Spatial.Sample.Fire": {
     "name": "Fire sample",
-    "category": "Spatial",
+    "category": "Create",
     "description": "Reads the referenced shared Fire system at this fixture’s mapped pixels, producing a composable color bank. Does not duplicate simulation.",
     "icon": "icons/Spatial.Sample.Fire.svg",
     "driver_exclusions": [
@@ -4460,11 +4924,15 @@
       "role": "sample",
       "kind": "fire",
       "input": "heat/v1"
-    }
+    },
+    "tags": [
+      "Shared systems",
+      "Spatial"
+    ]
   },
   "Spatial.Sample.Sparks": {
     "name": "Sparks sample",
-    "category": "Spatial",
+    "category": "Create",
     "description": "Samples spatial spark particles at this fixture’s actual mapped pixels. Produces ordinary colors for further composition.",
     "icon": "icons/Spatial.Sample.Sparks.svg",
     "driver_exclusions": [
@@ -4495,6 +4963,325 @@
       "role": "sample",
       "kind": "sparks",
       "input": "particles/v1"
-    }
+    },
+    "tags": [
+      "Shared systems",
+      "Spatial"
+    ]
+  },
+  "Combine.Select": {
+    "name": "Select",
+    "category": "Combine",
+    "domain": "Selection",
+    "summary": "Choose an input by index, signal, timing or event. Blend interpolates adjacent inputs.",
+    "description": "Choose an input by index, signal, timing or event. Blend interpolates adjacent inputs. All inputs keep running. Duration fades between discrete selections in seconds.",
+    "keywords": [
+      "combine",
+      "select",
+      "index",
+      "normalized",
+      "threshold",
+      "advance",
+      "alternate",
+      "beat",
+      "audio power",
+      "bpm",
+      "channel",
+      "controller",
+      "crossfade",
+      "pick.alternate",
+      "pick.audio.beat",
+      "pick.audio.power",
+      "pick.bpm",
+      "pick.channel",
+      "pick.controller",
+      "combine.crossfade",
+      "pick"
+    ],
+    "inputs": "Ordered input banks",
+    "output": "*",
+    "icon": "icons/Combine.Select.svg",
+    "parameter_types": {
+      "Period": "Float32",
+      "Randomness": "Float32",
+      "Random": "Boolean",
+      "Pause": "Boolean",
+      "Skip": "Boolean",
+      "Reverse": "Boolean",
+      "Probability": "Float32",
+      "Threshold": "Float32",
+      "Frequency": "EnumIndex",
+      "Power": "Float32",
+      "Wait": "Float32",
+      "BPM": "Float32",
+      "Fader": "Float32",
+      "Shape": "EnumIndex",
+      "Value": "Float32",
+      "Wrap": "Boolean",
+      "Blend": "Boolean",
+      "Duration": "Float32",
+      "Thresholds": "Array",
+      "Advance": "Boolean",
+      "Reset": "Boolean",
+      "Mode": "EnumIndex"
+    },
+    "options": {
+      "Frequency": [
+        "Low",
+        "MidLow",
+        "MidHigh",
+        "High"
+      ],
+      "Shape": [
+        "Linear",
+        "Sine",
+        "Quad",
+        "Cubic",
+        "Quart",
+        "Quint",
+        "Expo",
+        "Circular",
+        "Elastic",
+        "Back",
+        "Bounce"
+      ],
+      "Mode": [
+        "Index",
+        "Normalized",
+        "Threshold",
+        "Advance",
+        "Alternate",
+        "Beat",
+        "Audio power",
+        "BPM",
+        "Channel",
+        "Controller",
+        "Crossfade"
+      ]
+    },
+    "tags": [
+      "Selection",
+      "Combine"
+    ]
+  },
+  "Combine.Switch": {
+    "name": "Switch",
+    "category": "Combine",
+    "domain": "Selection",
+    "summary": "Match groups or fixture IDs in order, or schedule inputs by local time. The last input is the fallback.",
+    "description": "Match groups or fixture IDs in order, or schedule inputs by local time. The last input is the fallback. All inputs keep running. Duration fades between discrete selections in seconds.",
+    "keywords": [
+      "combine",
+      "switch",
+      "group",
+      "time",
+      "fixture",
+      "pick.group",
+      "pick.time",
+      "pick"
+    ],
+    "inputs": "Ordered input banks",
+    "output": "*",
+    "icon": "icons/Combine.Switch.svg",
+    "parameter_types": {
+      "Group": "String",
+      "Hour": "Float32",
+      "Minutes": "Float32",
+      "Cases": "Array",
+      "Duration": "Float32",
+      "Strict": "Boolean",
+      "Mode": "EnumIndex"
+    },
+    "options": {
+      "Mode": [
+        "Group",
+        "Time",
+        "Fixture"
+      ]
+    },
+    "tags": [
+      "Selection",
+      "Combine"
+    ]
+  },
+  "Combine.Priority": {
+    "name": "Priority",
+    "category": "Combine",
+    "domain": "Selection",
+    "summary": "Choose the latest change, highest level, first or last active input. Release holds the last active selection in seconds.",
+    "description": "Choose the latest change, highest level, first or last active input. Release holds the last active selection in seconds. All inputs keep running. Duration fades between discrete selections in seconds.",
+    "keywords": [
+      "combine",
+      "priority",
+      "latest",
+      "highest",
+      "first active",
+      "last active",
+      "pick.ltp",
+      "pick"
+    ],
+    "inputs": "Ordered input banks",
+    "output": "*",
+    "icon": "icons/Combine.Priority.svg",
+    "parameter_types": {
+      "AvoidZero": "Boolean",
+      "Threshold": "Float32",
+      "Release": "Float32",
+      "Duration": "Float32",
+      "Mode": "EnumIndex"
+    },
+    "options": {
+      "Mode": [
+        "Latest",
+        "Highest",
+        "First active",
+        "Last active"
+      ]
+    },
+    "tags": [
+      "Selection",
+      "Combine"
+    ]
+  },
+  "Create.Value.Counter": {
+    "name": "Counter",
+    "category": "Create",
+    "domain": "Value",
+    "summary": "Count rising edges of the input or Increment. Decrement steps back and Reset returns to Minimum.",
+    "description": "Count rising edges of the input or Increment. Decrement steps back and Reset returns to Minimum.",
+    "keywords": [
+      "create",
+      "value",
+      "counter"
+    ],
+    "inputs": "Optional input bank",
+    "output": "Value",
+    "icon": "icons/Create.Value.Counter.svg",
+    "parameter_types": {
+      "Increment": "Boolean",
+      "Decrement": "Boolean",
+      "Reset": "Boolean",
+      "Minimum": "Int32",
+      "Maximum": "Int32",
+      "Wrap": "Boolean"
+    },
+    "options": {},
+    "tags": [
+      "Value",
+      "Create"
+    ]
+  },
+  "Create.Value.FixtureIndex": {
+    "name": "Fixture Index",
+    "category": "Create",
+    "domain": "Value",
+    "summary": "Read the zero-based project order, order within a group or patch channel offset.",
+    "description": "Read the zero-based project order, order within a group or patch channel offset.",
+    "keywords": [
+      "create",
+      "value",
+      "fixtureindex",
+      "project",
+      "group",
+      "channel"
+    ],
+    "inputs": "Optional input bank",
+    "output": "Value",
+    "icon": "icons/Create.Value.FixtureIndex.svg",
+    "parameter_types": {
+      "Group": "String",
+      "Mode": "EnumIndex"
+    },
+    "options": {
+      "Mode": [
+        "Project",
+        "Group",
+        "Channel"
+      ]
+    },
+    "tags": [
+      "Value",
+      "Create"
+    ]
+  },
+  "Create.Value.Audio.BPM": {
+    "name": "Audio BPM",
+    "category": "Create",
+    "domain": "Audio",
+    "summary": "Read the detected tempo in beats per minute from the audio provider.",
+    "description": "Read the detected tempo in beats per minute from the audio provider.",
+    "keywords": [
+      "create",
+      "value",
+      "audio",
+      "bpm"
+    ],
+    "inputs": "Optional input bank",
+    "output": "Value",
+    "icon": "icons/Create.Value.Audio.BPM.svg",
+    "parameter_types": {},
+    "options": {},
+    "tags": [
+      "Audio",
+      "Create"
+    ]
+  },
+  "Create.Value.Controller.Index": {
+    "name": "Controller Index",
+    "category": "Create",
+    "domain": "Value",
+    "summary": "Read the last active controller index, starting at zero.",
+    "description": "Read the last active controller index, starting at zero.",
+    "keywords": [
+      "create",
+      "value",
+      "controller",
+      "index"
+    ],
+    "inputs": "Optional input bank",
+    "output": "Value",
+    "icon": "icons/Create.Value.Controller.Index.svg",
+    "parameter_types": {},
+    "options": {},
+    "tags": [
+      "Value",
+      "Create"
+    ]
+  },
+  "Create.Value.Clock": {
+    "name": "Clock",
+    "category": "Create",
+    "domain": "Value",
+    "summary": "Read local time as seconds since midnight, a fraction of the day or a clock component.",
+    "description": "Read local time as seconds since midnight, a fraction of the day or a clock component.",
+    "keywords": [
+      "create",
+      "value",
+      "clock",
+      "seconds",
+      "normalized",
+      "hour",
+      "minute",
+      "second"
+    ],
+    "inputs": "Optional input bank",
+    "output": "Value",
+    "icon": "icons/Create.Value.Clock.svg",
+    "parameter_types": {
+      "Mode": "EnumIndex"
+    },
+    "options": {
+      "Mode": [
+        "Seconds",
+        "Normalized",
+        "Hour",
+        "Minute",
+        "Second"
+      ]
+    },
+    "tags": [
+      "Value",
+      "Create"
+    ]
   }
 }

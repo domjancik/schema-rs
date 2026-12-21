@@ -38,6 +38,7 @@ impl<'de> Deserialize<'de> for Node {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
         let mut node = NodeWire::deserialize(d)?;
         node.normalize_dim();
+        crate::native::selection::migrate(&mut node);
         Ok(node)
     }
 }
@@ -72,6 +73,9 @@ impl Node {
     }
 }
 
+pub fn selector_alias(key: &str) -> Option<(&'static str, usize)> {
+    crate::native::selection::legacy(key)
+}
 pub(crate) fn canonical_behavior(key: &str) -> &str {
     match key {
         "Create.Color.Color" => "Create.Color",
@@ -301,6 +305,13 @@ fn palette_blocks<'de, D: serde::Deserializer<'de>>(
             *key = canonical.to_owned();
         }
     }
+    let mut seen = std::collections::BTreeMap::new();
+    blocks.retain_mut(|key| {
+        let new = selector_alias(key).map(|(k, _)| k).unwrap_or(key);
+        let retain = seen.entry(new.to_owned()).or_insert_with(|| key.clone()) == key;
+        *key = new.to_owned();
+        retain
+    });
     Ok(blocks)
 }
 impl Default for Palette {
@@ -381,6 +392,19 @@ pub fn normalize_show(show: &mut serde_json::Map<String, Value>) {
         match v {
             Value::Array(items) => items.iter_mut().for_each(graph),
             Value::Object(map) => {
+                if map
+                    .get("behavior")
+                    .and_then(Value::as_str)
+                    .and_then(selector_alias)
+                    .is_some()
+                {
+                    if let Ok(node) = serde_json::from_value::<Node>(Value::Object(map.clone())) {
+                        if let Ok(Value::Object(new)) = serde_json::to_value(node) {
+                            *map = new;
+                            return;
+                        }
+                    }
+                }
                 if map.get("behavior").and_then(Value::as_str) == Some("Modify.Color.Dim") {
                     let prefer = prefer_dim_value(
                         map.get("properties").and_then(|p| p.get("Value")),
@@ -426,6 +450,13 @@ pub fn normalize_show(show: &mut serde_json::Map<String, Value>) {
                 .into_iter()
                 .flatten()
             {
+                if let Some((k, _)) = link
+                    .get("behavior")
+                    .and_then(Value::as_str)
+                    .and_then(selector_alias)
+                {
+                    link["behavior"] = Value::String(k.into());
+                }
                 if link.get("behavior").and_then(Value::as_str) == Some("Modify.Color.Dim") {
                     if let Some(Value::String(field)) = link.get_mut("field") {
                         if matches!(field.as_str(), "prop:Amount" | "min:Amount" | "max:Amount") {
