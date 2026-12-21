@@ -475,6 +475,48 @@ impl Gateway {
     }
 }
 
+/// Shared QR and browser destination for a bound desktop LAN listener.
+/// The endpoint is a fragment, never a credential or an HTTP query.
+pub fn pairing_url(addr: SocketAddr, origins: &[String]) -> Option<String> {
+    let SocketAddr::V4(v4) = addr else {
+        return None;
+    };
+    if v4.port() == 0 || !(v4.ip().is_private() || v4.ip().is_link_local()) {
+        return None;
+    }
+    HOSTS
+        .into_iter()
+        .find(|host| origins.iter().any(|o| o == host))
+        .map(|host| format!("{host}/#connect={addr}"))
+}
+
+// Never trust Host or forwarded headers to supply the pairing address.
+fn desktop_router(addr: SocketAddr, gateway: Gateway) -> axum::Router {
+    let target = pairing_url(addr, &gateway.origins);
+    axum::Router::new().fallback(move |request: Request| {
+        let gateway = gateway.clone();
+        let target = target.clone();
+        async move {
+            if request.uri().path() == "/"
+                && request.uri().query().is_none()
+                && matches!(*request.method(), Method::GET | Method::HEAD)
+            {
+                if let Some(location) = target {
+                    return (
+                        [
+                            (header::CACHE_CONTROL, "no-store"),
+                            (header::REFERRER_POLICY, "no-referrer"),
+                        ],
+                        axum::response::Redirect::temporary(&location),
+                    )
+                        .into_response();
+                }
+            }
+            gateway.handle(request).await
+        }
+    })
+}
+
 /// Owns only the HTTP listener, its bounded mailbox and the temporary draft.
 /// The application continues to own the live session, frame clock and sender.
 pub struct Server {
@@ -501,11 +543,19 @@ impl Server {
             .enable_all()
             .build()
             .map_err(|e| e.to_string())?;
-        let thread=std::thread::Builder::new().name("studio-http".into()).spawn(move||runtime.block_on(async move{
- let Ok(listener)=tokio::net::TcpListener::from_std(listener)else{return};
- let app=axum::Router::new().fallback(move|r:Request|{let g=handler.clone();async move{g.handle(r).await}});
- tokio::select!{_=done=>{},_=axum::serve(listener,app.into_make_service_with_connect_info::<SocketAddr>())=>{}}
- })).map_err(|e|e.to_string())?;
+        let thread = std::thread::Builder::new()
+            .name("studio-http".into())
+            .spawn(move || {
+                runtime.block_on(async move {
+                    let Ok(listener) = tokio::net::TcpListener::from_std(listener) else {return};
+                    let app = desktop_router(addr, handler);
+                    tokio::select! {
+                        _ = done => {},
+                        _ = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()) => {}
+                    }
+                })
+            })
+            .map_err(|e| e.to_string())?;
         Ok(Self {
             addr,
             gateway,
@@ -559,6 +609,89 @@ impl Drop for Server {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn desktop_pairing_uses_only_the_bound_private_address() {
+        use tower::ServiceExt;
+        async fn request(addr: &str, origins: &[&str], method: Method, path: &str) -> Response {
+            let (tx, _rx) = mpsc::sync_channel(1);
+            let g = Gateway::new(
+                Queue::Local(tx),
+                "1234".into(),
+                origins.iter().map(|o| o.to_string()).collect(),
+                Default::default(),
+            )
+            .unwrap();
+            desktop_router(addr.parse().unwrap(), g)
+                .oneshot(
+                    Request::builder()
+                        .method(method)
+                        .uri(path)
+                        .header("host", "other.invalid:1234")
+                        .header("x-forwarded-host", "attacker.invalid")
+                        .body(axum::body::Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap()
+        }
+        let addr = "192.168.7.3:49832";
+        for method in [Method::GET, Method::HEAD] {
+            for (origins, preferred) in [
+                (vec![HOSTS[1], HOSTS[0]], HOSTS[0]),
+                (vec![HOSTS[1]], HOSTS[1]),
+            ] {
+                let response = request(addr, &origins, method.clone(), "/").await;
+                assert_eq!(response.status(), 307);
+                assert_eq!(
+                    response.headers()[header::LOCATION],
+                    format!("{preferred}/#connect={addr}")
+                );
+                assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+                assert_eq!(response.headers()[header::REFERRER_POLICY], "no-referrer");
+                assert!(axum::body::to_bytes(response.into_body(), 0)
+                    .await
+                    .unwrap()
+                    .is_empty());
+            }
+        }
+        assert_eq!(
+            request("169.254.1.2:8080", &HOSTS, Method::GET, "/")
+                .await
+                .headers()[header::LOCATION],
+            "https://schema-studio.domj.net/#connect=169.254.1.2:8080"
+        );
+        for other in [
+            "192.168.1.20:0",
+            "0.0.0.0:8080",
+            "127.0.0.1:8080",
+            "203.0.113.1:8080",
+            "[::1]:8080",
+        ] {
+            assert!(!request(other, &HOSTS, Method::GET, "/")
+                .await
+                .status()
+                .is_redirection());
+        }
+        assert!(!request(addr, &[], Method::GET, "/")
+            .await
+            .status()
+            .is_redirection());
+        assert!(!request(addr, &HOSTS, Method::POST, "/")
+            .await
+            .status()
+            .is_redirection());
+        assert!(!request(addr, &HOSTS, Method::GET, "/?pin=1234")
+            .await
+            .status()
+            .is_redirection());
+        assert_eq!(
+            request(addr, &HOSTS, Method::GET, "/api/state")
+                .await
+                .status(),
+            401
+        );
+    }
+
     #[test]
     fn revoked_commands_already_in_the_queue_are_inert() {
         let mut session = EngineSession::new(crate::model::Project::demo()).unwrap();
