@@ -128,7 +128,7 @@ pub(crate) fn apply_components(props: &mut Props, driven: &Props) {
         let Some(v) = value.as_f64() else { continue };
         let base = props.get_mut(key).unwrap();
         if let Some(a) = base.as_array_mut() {
-            a[i] = json!(v);
+            a[i] = json!(if a.len() == 4 { v.clamp(0., 1.) } else { v });
         } else if let Ok(mut c) = color(base) {
             c[i] = v.clamp(0., 1.);
             *base = json!(c);
@@ -182,6 +182,20 @@ fn build() -> Vec<Value> {
     expression["drivers"]["param.gain"] =
         node(2, "Create.Value.LFO", json!({"Period":6.,"Type":2}));
     vec![
+        entry(
+            "coordinates.random",
+            "Random coordinates",
+            "Move inside the unit cube.",
+            "position",
+            random["drivers"]["Coordinates"].clone(),
+        ),
+        entry(
+            "coordinates.path",
+            "Normalized path",
+            "Sweep through the unit cube.",
+            "position",
+            path["drivers"]["Coordinates"].clone(),
+        ),
         entry(
             "group.random",
             "Move randomly within a group",
@@ -278,7 +292,11 @@ fn build() -> Vec<Value> {
             "Oscillate",
             "Smooth sine oscillator.",
             "value",
-            node(1, "Create.Value.LFO", json!({"Type":2,"Clock mode":1})),
+            node(
+                1,
+                "Create.Value.LFO",
+                json!({"Type":2,"Clock mode":1,"Period":4.}),
+            ),
         ),
         entry(
             "value.random",
@@ -343,7 +361,13 @@ pub fn targets(defs: &Props) -> Value {
             result[path] =
                 json!({"kind":"value","components":[],"suggestions":suggestions("value")});
         }
-        result[key] = json!({"kind":k,"components":components,"suggestions":suggestions(k)});
+        let mut ranked = suggestions(k);
+        if key == "Coordinates" {
+            ranked.retain(|id| id.starts_with("coordinates."));
+        } else {
+            ranked.retain(|id| !id.starts_with("coordinates."));
+        }
+        result[key] = json!({"kind":k,"components":components,"suggestions":ranked});
     }
     result
 }
@@ -382,6 +406,10 @@ pub(crate) fn decorate(rows: &mut Vec<Behavior>) {
         r.info.insert("driver_targets".into(), targets(&r.defaults));
         if matches!(r.key, "Script.Value" | "Script.Pixel") {
             r.info.insert("parameter_prefix".into(), json!("param."));
+            r.info.insert(
+                "parameter_target".into(),
+                json!({"kind":"value","components":[],"suggestions":suggestions("value")}),
+            );
         }
     }
 }

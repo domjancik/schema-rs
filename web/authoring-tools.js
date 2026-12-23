@@ -61,6 +61,107 @@ window.SchemaAuthoring = (() => {
       s.node,
     );
   }
+  let recipeCache;
+  async function recipes() {
+    if (!recipeCache) recipeCache = SchemaEngine.request("/api/recipes")
+      .then(({ recipes }) => new Map(recipes.map(r => [r.id, r])))
+      .catch(error => { recipeCache = null; throw error; });
+    return recipeCache;
+  }
+  function driverTargets(info, node) {
+    const active = SchemaAuthoringCore.activeProperties(info, node);
+    const result = {};
+    for (const key of Object.keys(active)) {
+      const spec = info?.driver_targets?.[key] ||
+        (info?.parameter_prefix && key.startsWith(info.parameter_prefix) && info.parameter_target);
+      if (!spec || info.driver_exclusions?.includes(key)) continue;
+      result[key] = spec;
+      for (const part of spec.components) result[part] = info.driver_targets[part];
+    }
+    return result;
+  }
+  async function quickDriver(node, target, key) {
+    const revision = adapter.getRevision();
+    const info = adapter.getCatalog().find(row => row.key === node.behavior);
+    try {
+      const id = driverTargets(info, node)[key]?.suggestions[0];
+      const recipe = (await recipes()).get(id);
+      if (!recipe) throw new Error("No suggested driver for " + key);
+      return run({ type: "set_driver", ...target, key, driver: recipe.root }, revision);
+    } catch (error) { notify(error.message, true); return false; }
+  }
+  async function driveSheet(node, target, revision, targets) {
+    const d = sheet("Drive a property");
+    const pick = field(d, "Property", el("select"));
+    for (const key of Object.keys(targets)) {
+      pick.add(new Option(key + (node.drivers?.[key] ? " · driven" : ""), key));
+    }
+    const list = el("div");
+    d.append(list);
+    d.showModal();
+    const set = async (key, driver) => {
+      if (await run({ type: "set_driver", ...target, key, driver }, revision)) d.close();
+    };
+    try {
+      const all = await recipes();
+      pick.onchange = () => {
+        const key = pick.value;
+        list.replaceChildren();
+        const source = node.drivers?.[key];
+        if (source) {
+          list.append(button("Edit driver", () => {
+            const trail = adapter.getSelection().context || [];
+            d.close();
+            adapter.onSelection({ ...target, node: source.id,
+              context: [...trail, { owner: node.id, key }] });
+          }), button("Remove driver", () => set(key, null)));
+        }
+        list.append(el("h3", source ? "Replace driver" : "Suggested drivers"));
+        for (const id of targets[key].suggestions) {
+          const r = all.get(id);
+          if (!r) continue;
+          const row = el("p");
+          row.append(button(r.title, () => set(key, r.root)), " " + r.description);
+          list.append(row);
+        }
+      };
+      pick.onchange();
+    } catch (error) { list.textContent = error.message; }
+  }
+  function parameters(info, node, target, revision) {
+    const d = sheet("Expression parameters");
+    const save = async (key, value) => {
+      if (await run({ type: "set_property", ...target, key, value }, revision)) d.close();
+    };
+    const prefix = info.parameter_prefix;
+    function row(name, value) {
+      const form = el("form");
+      const label = field(form, "Name", el("input"));
+      label.value = name;
+      label.required = true;
+      label.readOnly = !!name;
+      label.pattern = "[a-zA-Z][a-zA-Z0-9_]{0,39}";
+      const input = field(form, "Value", el("input"));
+      input.type = "number";
+      input.step = "any";
+      input.required = true;
+      input.value = value;
+      form.append(el("button", name ? "Save" : "Add"));
+      if (name) form.append(button("Remove", () => save(prefix + name, null)));
+      form.onsubmit = event => {
+        event.preventDefault();
+        if (!name && Object.hasOwn(node.properties || {}, prefix + label.value))
+          return notify("Parameter already exists", true);
+        save(prefix + label.value, input.valueAsNumber);
+      };
+      d.append(form);
+    }
+    d.append(el("p", "Use the name directly in Code. Choose Drive to animate its value."));
+    for (const [key, value] of Object.entries(node.properties || {}))
+      if (key.startsWith(prefix)) row(key.slice(prefix.length), value);
+    row("", 1);
+    d.showModal();
+  }
   function blockControls(host, node, target) {
     if (!node || !adapter) return;
     const revision = adapter.getRevision();
@@ -79,6 +180,12 @@ window.SchemaAuthoring = (() => {
     bypass.title =
       "Pass inputs through without evaluating this block or its property drivers. Saved and undoable.";
     wrap.append(bypass);
+    const info = adapter.getCatalog().find(row => row.key === node.behavior);
+    const targets = driverTargets(info, node);
+    if (Object.keys(targets).length)
+      wrap.append(button("Drive…", () => driveSheet(node, target, revision, targets)));
+    if (info?.parameter_prefix)
+      wrap.append(button("Parameters…", () => parameters(info, node, target, revision)));
     if (target.fixture !== "__director") {
       const focus = button("Focus output", () => {
         const current = latest?.snapshot.debug_focus;
@@ -829,6 +936,7 @@ window.SchemaAuthoring = (() => {
     input.focus();
   }
   function configure(value) {
+    recipeCache = null;
     adapter = value;
     if (paletteButton) return;
     const actions = document.querySelector(".header-actions,.app-menu-panel");
@@ -921,6 +1029,7 @@ window.SchemaAuthoring = (() => {
   return {
     configure,
     update,
+    quickDriver,
     blockControls,
     decorateBlock,
     choose,

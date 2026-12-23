@@ -140,10 +140,47 @@ fn partial(current: &Stack, incoming: &Stack, mask: u8) -> Result<Stack> {
                 target.properties.insert(key.into(), amount);
             }
         } else {
-            if target.drivers.contains_key(key) || source.drivers.contains_key(key) {
+            let driven = |n: &Node| {
+                if key == "Position" && n.properties.get("Mode").and_then(Value::as_f64) == Some(1.)
+                {
+                    ["X", "Y", "Z"]
+                        .iter()
+                        .any(|axis| n.drivers.contains_key(*axis))
+                } else {
+                    n.drivers.keys().any(|k| {
+                        k == key
+                            || k.strip_prefix(key)
+                                .is_some_and(|suffix| suffix.starts_with('.'))
+                    })
+                }
+            };
+            if driven(target) || driven(source) {
                 return Err(format!("Partial recall cannot replace driven {key}"));
             }
-            target.properties.insert(key.into(), property(source, key)?);
+            if key == "Position" {
+                let xyz = |n: &Node| n.properties.get("Mode").and_then(Value::as_f64) == Some(1.);
+                let value = if xyz(source) {
+                    json!([
+                        property(source, "X")?,
+                        property(source, "Y")?,
+                        property(source, "Z")?
+                    ])
+                } else {
+                    property(source, key)?
+                };
+                if xyz(target) {
+                    for (i, axis) in ["X", "Y", "Z"].iter().enumerate() {
+                        target.properties.insert(
+                            (*axis).into(),
+                            value.get(i).ok_or("Invalid cue position")?.clone(),
+                        );
+                    }
+                } else {
+                    target.properties.insert(key.into(), value);
+                }
+            } else {
+                target.properties.insert(key.into(), property(source, key)?);
+            }
         }
     }
     Ok(stack)
@@ -459,4 +496,24 @@ pub fn project_macro(project: &Project, id: u64, value: f64) -> Result<Command> 
         }
     }
     Ok(Command::Batch { commands })
+}
+
+#[cfg(test)]
+mod position_recall {
+    use super::*;
+    #[test]
+    fn partial_preserves_destination_form_and_rejects_driven_components() {
+        let stack = |body: &str| {
+            crate::scenic::parse(&format!("name: Cue\nstack:\n  Create.Position: {body}")).unwrap()
+        };
+        let xyz = stack("{Mode: 1, X: 2, Y: 3, Z: 4}");
+        let vector = stack("{Position: [5,6,7]}");
+        let a = partial(&xyz, &vector, 4).unwrap();
+        assert_eq!(a.root.properties["Mode"].as_f64(), Some(1.));
+        assert_eq!(a.root.properties["Y"].as_f64(), Some(6.));
+        let b = partial(&vector, &xyz, 4).unwrap();
+        assert_eq!(b.root.properties["Position"][2].as_f64(), Some(4.));
+        let driven = stack("{Position.Y: {Create.Value: {Value: 0.3}}}");
+        assert!(partial(&driven, &xyz, 4).is_err());
+    }
 }

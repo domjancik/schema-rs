@@ -977,22 +977,9 @@ impl Engine {
             };
             let defaults = scenic::node_defaults(n).unwrap_or_default();
             for (key, driver) in &n.drivers {
-                let value = trace
-                    .get(&format!("{layer}/{}", driver.id))
-                    .and_then(|b| b.value)
-                    .unwrap_or(0.);
-                let value = driver_value(n, key, value);
-                let default = defaults.get(key).cloned().unwrap_or(json!(0.));
-                state.driven.insert(
-                    key.clone(),
-                    if default.is_boolean() {
-                        json!(value > 0.5)
-                    } else if default.as_i64().is_some() {
-                        json!(value.round())
-                    } else {
-                        json!(value)
-                    },
-                );
+                if let Some(bank) = trace.get(&format!("{layer}/{}", driver.id)) {
+                    latch_driver(&mut state, n, key, bank, defaults.get(key));
+                }
             }
             states.insert(format!("{fixture}/{layer}/{}", n.id), state);
             for child in n.children.iter().chain(n.drivers.values()) {
@@ -3523,6 +3510,7 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
         }
     }
     // Preserve selected-export driver timing: owner update precedes driver writes.
+    let defaults = (!n.drivers.is_empty()).then(|| scenic::node_defaults(n).unwrap_or_default());
     for (key, driver) in &n.drivers {
         if key != "Mode"
             && controls.is_some_and(|fields| {
@@ -3535,38 +3523,12 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
             continue;
         }
         let bank = evaluate(driver, c);
-        let default = scenic::node_defaults(n)
-            .ok()
-            .and_then(|m| m.get(key).cloned())
-            .unwrap_or(json!(0.));
-        let kind = crate::recipes::kind(key, &default);
-        if matches!(kind, Some("position" | "rotation" | "color")) {
-            let sample = match kind {
-                Some("color") => bank
-                    .colors
-                    .as_ref()
-                    .and_then(|v| v.first())
-                    .map(|v| json!(v)),
-                Some("rotation") => bank.rotation.map(|v| json!(v)),
-                _ => bank.position.map(|v| json!(v)),
-            };
-            if let Some(v) = sample {
-                state.driven.insert(key.clone(), v);
-            } else {
-                state.driven.remove(key);
-            }
-            continue;
-        }
-        let result = driver_value(n, key, bank.value.unwrap_or(0.));
-        state.driven.insert(
-            key.clone(),
-            if default.is_boolean() {
-                json!(result > 0.5)
-            } else if default.as_i64().is_some() {
-                json!(result.round())
-            } else {
-                json!(result)
-            },
+        latch_driver(
+            &mut state,
+            n,
+            key,
+            &bank,
+            defaults.as_ref().and_then(|d| d.get(key)),
         );
     }
     if bank.spatial_emitters.iter().any(|e| e.validate().is_err()) {
@@ -3624,6 +3586,38 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
     }
     c.nodes.insert(id, state);
     bank
+}
+fn latch_driver(state: &mut NodeState, n: &Node, key: &str, bank: &Bank, default: Option<&Value>) {
+    let default = default.cloned().unwrap_or(json!(0.));
+    let kind = crate::recipes::kind(key, &default);
+    if matches!(kind, Some("position" | "rotation" | "color")) {
+        let sample = match kind {
+            Some("color") => bank
+                .colors
+                .as_ref()
+                .and_then(|v| v.first())
+                .map(|v| json!(v)),
+            Some("rotation") => bank.rotation.map(|v| json!(v)),
+            _ => bank.position.map(|v| json!(v)),
+        };
+        if let Some(v) = sample {
+            state.driven.insert(key.to_owned(), v);
+        } else {
+            state.driven.remove(key);
+        }
+        return;
+    }
+    let result = driver_value(n, key, bank.value.unwrap_or(0.));
+    state.driven.insert(
+        key.to_owned(),
+        if default.is_boolean() {
+            json!(result > 0.5)
+        } else if default.as_i64().is_some() {
+            json!(result.round())
+        } else {
+            json!(result)
+        },
+    );
 }
 fn driver_value(n: &Node, key: &str, value: f64) -> f64 {
     if let Some([start, end]) = n.driver_ranges.get(key) {

@@ -41,6 +41,15 @@ fn registry_matches_catalog_and_every_recipe_runs() {
         );
     }
     for row in scenic::catalog() {
+        if row.key == recipes::BOUNDS {
+            assert_eq!(
+                row.info["driver_targets"]["Coordinates"]["suggestions"],
+                json!(["coordinates.random", "coordinates.path"])
+            );
+        }
+        if row.key.starts_with("Script.") && row.info.contains_key("parameter_prefix") {
+            assert_eq!(row.info["parameter_target"]["kind"], "value");
+        }
         for (_, v) in row.info["driver_targets"].as_object().unwrap() {
             for id in v["suggestions"].as_array().unwrap() {
                 let recipe = reg["recipes"]
@@ -58,6 +67,12 @@ fn registry_matches_catalog_and_every_recipe_runs() {
 fn grouped_override_and_release() {
     let mut e=make("Create.Position:\n    Position:\n      Create.Position: {Position: [-2,3,4]}\n    Position.Y:\n      Create.Value: {Value: 0.25}\n    driver ranges: {Position.Y: [8, 0]}");
     e.tick(0.);
+    e.tick(0.);
+    assert_eq!(
+        e.snapshot().fixtures[0].result.position,
+        Some([-2., 6., 4.])
+    );
+    e.resume_snapshot(e.snapshot()).unwrap();
     e.tick(0.);
     assert_eq!(
         e.snapshot().fixtures[0].result.position,
