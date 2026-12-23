@@ -28,9 +28,30 @@ pub fn initialize(root: &Path) -> Result<()> {
     }
     Ok(())
 }
+fn content_entries(p: &Project) -> Vec<ContentEntry> {
+    p.content
+        .iter()
+        .chain(std::iter::once((&"__director".to_owned(), &p.director)))
+        .flat_map(|(fixture, layers)| {
+            layers
+                .iter()
+                .enumerate()
+                .map(|(layer, stack)| ContentEntry {
+                    fixture: fixture.clone(),
+                    layer,
+                    stack: stack.clone(),
+                })
+        })
+        .collect()
+}
 pub fn save(root: &Path, p: &Project, name: &str) -> Result<()> {
     filename(name)?;
     p.validate()?;
+    if name == "init" && root.join("schema.json").exists() {
+        let mut folder = crate::project_folder::Folder::load(root)?;
+        folder.bundle.project = p.clone();
+        return folder.save(root);
+    }
     initialize(root)?;
     for (path, kind) in [
         (
@@ -60,21 +81,7 @@ pub fn save(root: &Path, p: &Project, name: &str) -> Result<()> {
         root.join(format!("registry/layouts/{name}.json")),
         &serde_json::to_vec_pretty(&layout).map_err(|e| e.to_string())?,
     )?;
-    let entries: Vec<_> = p
-        .content
-        .iter()
-        .chain(std::iter::once((&"__director".to_owned(), &p.director)))
-        .flat_map(|(fixture, layers)| {
-            layers
-                .iter()
-                .enumerate()
-                .map(|(layer, stack)| ContentEntry {
-                    fixture: fixture.clone(),
-                    layer,
-                    stack: stack.clone(),
-                })
-        })
-        .collect();
+    let entries = content_entries(p);
     write(
         root.join(format!("registry/content/{name}.json")),
         &serde_json::to_vec_pretty(&Content {
@@ -112,6 +119,11 @@ pub fn save(root: &Path, p: &Project, name: &str) -> Result<()> {
     Ok(())
 }
 pub fn load(root: &Path, name: &str) -> Result<Project> {
+    if name == "init" && root.join("schema.json").exists() {
+        return Ok(crate::project_folder::Folder::load(root)?
+            .into_bundle()?
+            .project);
+    }
     filename(name)?;
     let layout: Layout = serde_json::from_slice(
         &fs::read(root.join(format!("registry/layouts/{name}.json"))).map_err(|e| e.to_string())?,
@@ -165,6 +177,11 @@ pub fn load(root: &Path, name: &str) -> Result<Project> {
 }
 pub fn read_content(root: &Path, name: &str) -> Result<Vec<ContentEntry>> {
     filename(name)?;
+    if name == "init" && root.join("schema.json").exists() {
+        return Ok(content_entries(
+            &crate::project_folder::Folder::load(root)?.bundle.project,
+        ));
+    }
     let value = crate::migrations::parse(
         &fs::read(root.join(format!("registry/content/{name}.json"))).map_err(|e| e.to_string())?,
     )?;
@@ -174,6 +191,28 @@ pub fn read_content(root: &Path, name: &str) -> Result<Vec<ContentEntry>> {
 }
 pub fn save_content(root: &Path, entries: &[ContentEntry], name: &str) -> Result<()> {
     filename(name)?;
+    if name == "init" && root.join("schema.json").exists() {
+        let mut f = crate::project_folder::Folder::load(root)?;
+        let p = &mut f.bundle.project;
+        let mut seen = std::collections::HashSet::new();
+        for e in entries {
+            if e.layer >= MAX_LAYERS || !seen.insert((&e.fixture, e.layer)) {
+                return Err("Invalid or duplicate content target".into());
+            }
+            let layers = if e.fixture == "__director" {
+                &mut p.director
+            } else {
+                p.content
+                    .get_mut(&e.fixture)
+                    .ok_or("Save the new layout and content together first")?
+            };
+            if layers.len() <= e.layer {
+                layers.resize(e.layer + 1, None);
+            }
+            layers[e.layer].clone_from(&e.stack);
+        }
+        return f.save(root);
+    }
     crate::migrations::backup_existing(
         &root.join(format!("registry/content/{name}.json")),
         crate::migrations::Kind::Content,
@@ -199,6 +238,14 @@ pub fn save_content(root: &Path, entries: &[ContentEntry], name: &str) -> Result
 }
 pub fn save_layout(root: &Path, p: &Project, name: &str) -> Result<()> {
     filename(name)?;
+    if name == "init" && root.join("schema.json").exists() {
+        let mut f = crate::project_folder::Folder::load(root)?;
+        let saved = &mut f.bundle.project;
+        saved.fixtures.clone_from(&p.fixtures);
+        saved.dmx_models.clone_from(&p.dmx_models);
+        saved.name.clone_from(&p.name);
+        return f.save(root);
+    }
     crate::migrations::backup_existing(
         &root.join(format!("registry/layouts/{name}.json")),
         crate::migrations::Kind::Layout,

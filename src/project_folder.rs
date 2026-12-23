@@ -224,6 +224,9 @@ impl Folder {
         let mut files = Files::new();
         let mut project = serde_json::to_value(&b.project).map_err(|e| e.to_string())?;
         project["output"]["enabled"] = json!(false);
+        if let Some(a) = project.get_mut("authoring").and_then(Value::as_object_mut) {
+            a.remove("schema_project_id");
+        }
         let show = project
             .get_mut("authoring")
             .and_then(Value::as_object_mut)
@@ -566,4 +569,121 @@ pub fn machine_root() -> Result<PathBuf> {
         return Err("Machine configuration requires an absolute path".into());
     }
     Ok(root)
+}
+
+/// Runtime identity travels with undo, checkpoint and transfer data. On disk
+/// schema.json is authoritative, including when a copy receives a fresh ID.
+pub fn project_id(p: &crate::model::Project) -> Option<&str> {
+    p.authoring
+        .as_ref()?
+        .extra
+        .get("schema_project_id")?
+        .as_str()
+}
+pub(crate) fn bind_id(project: &mut crate::model::Project, id: &str) {
+    project
+        .authoring
+        .get_or_insert_with(|| crate::model::Authoring {
+            version: 1,
+            palette: None,
+            show: None,
+            led: None,
+            extra: Default::default(),
+        })
+        .extra
+        .insert("schema_project_id".into(), json!(id));
+}
+impl Folder {
+    pub fn into_bundle(mut self) -> Result<Bundle> {
+        validate_id(&self.id)?;
+        let project = &mut self.bundle.project;
+        project.output.enabled = false;
+        bind_id(project, &self.id);
+        Ok(self.bundle)
+    }
+    pub fn into_engine(self) -> Result<crate::engine::Engine> {
+        let b = self.into_bundle()?;
+        let plugins = Arc::new(plugins::Registry::compile(b.plugins)?);
+        let engine = crate::engine::Engine::new_with_plugins(b.project, plugins.clone())?;
+        let mut session = engine.checkpoint();
+        scenic::with_plugins(plugins, || {
+            crate::bundle::merge_assets(Arc::make_mut(&mut session.inputs), &b.assets)?;
+            for name in b.resources.keys() {
+                Arc::make_mut(&mut session.inputs)
+                    .files
+                    .insert(name.clone(), true);
+            }
+            session.resources = Arc::new(b.resources);
+            crate::engine::Engine::from_session(session)
+        })
+    }
+}
+#[cfg(feature = "native")]
+impl Folder {
+    pub fn capture(frame: &crate::runtime::Published, root: &Path) -> Result<Self> {
+        let mut bundle = Bundle {
+            version: crate::migrations::BUNDLE_VERSION,
+            project: frame.project.clone(),
+            plugins: (*frame.plugins.state).clone(),
+            assets: crate::bundle::Assets::from_inputs(&frame.host),
+            resources: (*frame.resources).clone(),
+        };
+        bundle.project.output.enabled = false;
+        let prior = if root.join("schema.json").exists() {
+            Some(Self::load(root)?)
+        } else {
+            None
+        };
+        if prior.is_none() {
+            bundle.collect(root)?;
+        }
+        let id = match project_id(&bundle.project) {
+            Some(id) => id.to_owned(),
+            None => new_id()?,
+        };
+        let extras = prior
+            .filter(|p| p.id == id)
+            .map(|p| p.extras)
+            .unwrap_or_default();
+        Ok(Self { id, bundle, extras })
+    }
+}
+
+#[cfg(feature = "native")]
+#[derive(Default)]
+pub(crate) struct MachineOutput {
+    cache: Option<(String, OutputConfig, Result<OutputConfig>)>,
+}
+#[cfg(feature = "native")]
+impl MachineOutput {
+    // Called only on the output thread. Read local settings once per arming or topology edit.
+    pub(crate) fn resolve<'a>(
+        &'a mut self,
+        p: &'a crate::model::Project,
+    ) -> Result<&'a OutputConfig> {
+        let Some(id) = project_id(p).filter(|_| p.output.enabled) else {
+            self.cache = None;
+            return Ok(&p.output);
+        };
+        if !self
+            .cache
+            .as_ref()
+            .is_some_and(|(key, config, _)| key == id && config == &p.output)
+        {
+            let effective = machine_root()
+                .and_then(|root| Overrides::load(&root, id))
+                .and_then(|o| o.resolve(id, &p.output))
+                .map(|mut config| {
+                    config.enabled = p.output.enabled;
+                    config
+                });
+            self.cache = Some((id.into(), p.output.clone(), effective));
+        }
+        self.cache
+            .as_ref()
+            .unwrap()
+            .2
+            .as_ref()
+            .map_err(Clone::clone)
+    }
 }

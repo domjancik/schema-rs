@@ -230,6 +230,10 @@ impl Backend {
             return Err("--name requires a project directory".into());
         }
         let mut session = match project {
+            Some(root) if root.join("schema.json").exists() && name.unwrap_or("init") == "init" => {
+                let engine = crate::project_folder::Folder::load(&root)?.into_engine()?;
+                EngineSession::from_engine(engine)
+            }
             Some(root) if root.is_dir() => {
                 let (plugins, _) = crate::plugin_host::load_configuration(&root)?;
                 let project = crate::scenic::with_plugins(plugins.clone(), || {
@@ -241,40 +245,7 @@ impl Backend {
                 if !bundle.resources.is_empty() {
                     session.import_bundle(bundle, None)?;
                 }
-                for (folder, is_stack) in crate::io::REGISTRY_INPUTS {
-                    let mut paths = match std::fs::read_dir(root.join(folder)) {
-                        Ok(entries) => entries
-                            .filter_map(|entry| {
-                                let entry = entry.ok()?;
-                                let path = entry.path();
-                                (entry.file_type().ok()?.is_file()
-                                    && crate::io::registry_file(&path, is_stack))
-                                .then_some(path)
-                            })
-                            .take(513)
-                            .collect::<Vec<_>>(),
-                        Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-                        Err(error) => return Err(error.to_string()),
-                    };
-                    if paths.len() > 512 {
-                        return Err(format!("{folder} exceeds 512 registry entries"));
-                    }
-                    paths.sort();
-                    for path in paths {
-                        let file = std::fs::File::open(&path).map_err(|error| error.to_string())?;
-                        let mut bytes = Vec::new();
-                        file.take(1024 * 1024 + 1)
-                            .read_to_end(&mut bytes)
-                            .map_err(|error| error.to_string())?;
-                        if bytes.len() > 1024 * 1024 {
-                            return Err(format!("{} exceeds 1 MiB", path.display()));
-                        }
-                        let event =
-                            crate::io::registry_event(&path, is_stack, &bytes, plugins.clone())
-                                .map_err(|error| format!("{}: {error}", path.display()))?;
-                        session.command(crate::engine::Command::Input { event }, None)?;
-                    }
-                }
+                load_registry_inputs(&root, &mut session, plugins)?;
                 session
             }
             path => {
@@ -697,4 +668,130 @@ pub async fn run(args: &[String]) -> Result<()> {
     writeln!(stdout)
         .and_then(|_| stdout.flush())
         .map_err(|e| e.to_string())
+}
+
+/// Explicit conversion into a fresh destination. Never rewrite the source on open.
+pub fn migrate_project(source: &Path, destination: &Path, name: Option<&str>) -> Result<String> {
+    use crate::project_folder::{new_id, Folder};
+    if destination.try_exists().map_err(|e| e.to_string())? {
+        return Err("Choose a new folder for migration".into());
+    }
+    let mut history = None;
+    let bundle = if source.is_dir() {
+        if source.join("schema.json").exists() {
+            return Err("Already a project folder".into());
+        }
+        if let Some(id) = name {
+            if let Some(f) = crate::project_library::load_folder(source, id)? {
+                f.save(destination)?;
+                return Ok(f.id);
+            }
+            if let Some(dir) = crate::project_library::generation_dir(source, id)? {
+                let (plugins, _) = crate::plugin_host::load_configuration(source)?;
+                let project = crate::scenic::with_plugins(plugins.clone(), || {
+                    crate::project_library::load(source, id)
+                })?;
+                let mut session = EngineSession::new_with_plugins(project, plugins.clone())?;
+                load_registry_inputs(&dir, &mut session, plugins)?;
+                let mut b = session.bundle();
+                b.collect(source)?;
+                b
+            } else {
+                Backend::offline(Some(source.into()), None, name)?.exported_bundle()?
+            }
+        } else {
+            Backend::offline(Some(source.into()), None, None)?.exported_bundle()?
+        }
+    } else {
+        let v = read_value(source)?;
+        if v.get("snapshot").is_some() && v.get("undo").is_some() {
+            let mut s: crate::session::Session = decode(v)?;
+            s.validate()?;
+            s.disarm_output();
+            let b = crate::bundle::Bundle::from_session(&s);
+            history = Some(s);
+            b
+        } else if v.get("project").is_some() {
+            decode(v)?
+        } else {
+            let mut project: Project = decode(v)?;
+            project.output.enabled = false;
+            EngineSession::new(project)?.bundle()
+        }
+    };
+    let id = match crate::project_folder::project_id(&bundle.project) {
+        Some(id) => id.to_owned(),
+        None => new_id()?,
+    };
+    let folder = Folder {
+        id: id.clone(),
+        bundle,
+        extras: Default::default(),
+    };
+    let expected = folder.files()?;
+    folder.save(destination)?;
+    let loaded = Folder::load(destination)?;
+    if expected != loaded.files()? {
+        return Err("Reopened folder differs from source".into());
+    }
+    loaded.into_engine()?;
+    if let Some(mut session) = history {
+        for project in std::iter::once(&mut session.project)
+            .chain(&mut session.undo)
+            .chain(&mut session.redo)
+            .chain(session.checkpoints.values_mut())
+        {
+            if crate::project_folder::project_id(project).is_none() {
+                crate::project_folder::bind_id(std::sync::Arc::make_mut(project), &id);
+            }
+        }
+        session.validate()?;
+        let dir = destination.join(".schema");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        crate::project::write(
+            dir.join("legacy-session.json"),
+            &serde_json::to_vec(&session).map_err(|e| e.to_string())?,
+        )?;
+    }
+    Ok(id)
+}
+
+fn load_registry_inputs(
+    root: &Path,
+    session: &mut EngineSession,
+    plugins: std::sync::Arc<crate::plugins::Registry>,
+) -> Result<()> {
+    for (folder, is_stack) in crate::io::REGISTRY_INPUTS {
+        let mut paths = match std::fs::read_dir(crate::project_library::guarded(root, folder)?) {
+            Ok(entries) => entries
+                .filter_map(|entry| {
+                    let entry = entry.ok()?;
+                    let path = entry.path();
+                    (entry.file_type().ok()?.is_file() && crate::io::registry_file(&path, is_stack))
+                        .then_some(path)
+                })
+                .take(513)
+                .collect::<Vec<_>>(),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error.to_string()),
+        };
+        if paths.len() > 512 {
+            return Err(format!("{folder} exceeds 512 registry entries"));
+        }
+        paths.sort();
+        for path in paths {
+            let file = std::fs::File::open(&path).map_err(|error| error.to_string())?;
+            let mut bytes = Vec::new();
+            file.take(1024 * 1024 + 1)
+                .read_to_end(&mut bytes)
+                .map_err(|error| error.to_string())?;
+            if bytes.len() > 1024 * 1024 {
+                return Err(format!("{} exceeds 1 MiB", path.display()));
+            }
+            let event = crate::io::registry_event(&path, is_stack, &bytes, plugins.clone())
+                .map_err(|error| format!("{}: {error}", path.display()))?;
+            session.command(crate::engine::Command::Input { event }, None)?;
+        }
+    }
+    Ok(())
 }

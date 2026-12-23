@@ -55,11 +55,14 @@ impl EngineSession {
     }
 
     pub fn new(project: Project) -> Result<Self> {
-        Ok(Self {
-            engine: Engine::new(project)?,
+        Ok(Self::from_engine(Engine::new(project)?))
+    }
+    pub fn from_engine(engine: Engine) -> Self {
+        Self {
+            engine,
             action_diagnostics: Vec::new(),
             logs: std::sync::Mutex::new(crate::logs::Journal::new()),
-        })
+        }
     }
     pub fn new_with_plugins(
         project: Project,

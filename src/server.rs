@@ -652,6 +652,7 @@ impl Runtime {
         let output = std::thread::Builder::new()
             .name("schema-output".into())
             .spawn(move || {
+                let mut machine = crate::project_folder::MachineOutput::default();
                 let mut artnet = None;
                 let mut usb: Option<crate::open_dmx::Sender> = None;
                 let mut device = String::new();
@@ -664,7 +665,18 @@ impl Runtime {
                         .unwrap_or_else(|e| e.into_inner())
                         .clone();
                     let (frame, draft) = &*evaluated;
-                    let config = &frame.project.output;
+                    let config = match machine.resolve(&frame.project) {
+                        Ok(c) => c,
+                        Err(e) => {
+                            usb = None;
+                            device.clear();
+                            artnet = None;
+                            *output_status.write().unwrap_or_else(|e| e.into_inner()) =
+                                format!("Output blocked by machine settings: {e}");
+                            std::thread::sleep(Duration::from_millis(100));
+                            continue;
+                        }
+                    };
                     let snapshot = draft
                         .as_ref()
                         .filter(|(deadline, _)| Instant::now() < *deadline)
@@ -1395,6 +1407,9 @@ async fn save(
     }
     tokio::task::spawn_blocking(move || {
         scenic::with_plugins(frame.plugins.clone(), || match body.scope {
+            SaveScope::All if root.join("schema.json").exists() && body.name == "init" => {
+                crate::project_folder::Folder::capture(&frame, &root)?.save(&root)
+            }
             SaveScope::All => project::save(&root, &frame.project, &body.name),
             SaveScope::Layout => project::save_layout(&root, &frame.project, &body.name),
             SaveScope::Content => {
@@ -1583,9 +1598,9 @@ async fn project_store(
     let revision = frame.snapshot.revision;
     let entry = tokio::task::spawn_blocking(move || {
         scenic::with_plugins(frame.plugins.clone(), || {
-            crate::project_library::store(
+            crate::project_library::store_folder(
                 &root,
-                &frame.project,
+                crate::project_folder::Folder::capture(&frame, &root)?,
                 &body.id,
                 &body.title,
                 body.overwrite,
@@ -1606,22 +1621,32 @@ async fn project_open(
     let _guard = state.io_lock.lock().await;
     let frame = state.controller.current();
     let root = state.root;
-    let project = tokio::task::spawn_blocking(move || {
-        scenic::with_plugins(frame.plugins.clone(), || {
-            crate::project_library::load(&root, &body.id)
+    let (project, bundle) = tokio::task::spawn_blocking(move || {
+        scenic::with_plugins(frame.plugins.clone(), || -> Result<_> {
+            if let Some(folder) = crate::project_library::load_folder(&root, &body.id)? {
+                return Ok((None, Some(folder.into_bundle()?)));
+            }
+            Ok((Some(crate::project_library::load(&root, &body.id)?), None))
         })
     })
     .await
     .map_err(|e| e.to_string())??;
-    let revision = state
-        .controller
-        .command(
-            Command::ReplaceProject {
-                project: Box::new(project),
-            },
-            Some(body.expected_revision),
-        )
-        .await?;
+    let revision = if let Some(b) = bundle {
+        state
+            .controller
+            .import_bundle(b, Some(body.expected_revision))
+            .await?
+    } else {
+        state
+            .controller
+            .command(
+                Command::ReplaceProject {
+                    project: Box::new(project.unwrap()),
+                },
+                Some(body.expected_revision),
+            )
+            .await?
+    };
     Ok(Json(serde_json::json!({"revision":revision})))
 }
 

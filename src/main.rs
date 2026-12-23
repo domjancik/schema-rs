@@ -84,10 +84,18 @@ async fn run() -> Result<(), String> {
                 } else {
                     None
                 };
+            let folder =
+                if session.is_none() && resume.is_none() && root.join("schema.json").exists() {
+                    Some(schema_rs::project_folder::Folder::load(&root)?)
+                } else {
+                    None
+                };
             let mut project = if let Some(session) = &session {
                 (*session.project).clone()
             } else if let Some(state) = &resume {
                 state.project.clone()
+            } else if let Some(folder) = &folder {
+                folder.bundle.project.clone()
             } else if root.join("registry/layouts/init.json").exists() {
                 schema_rs::scenic::with_plugins(configured_plugins.clone(), || {
                     schema_rs::project::load(&root, "init")
@@ -121,6 +129,8 @@ async fn run() -> Result<(), String> {
             let mut engine = if let Some(session) = session {
                 println!("Restoring session history and runtime state");
                 schema_rs::engine::Engine::from_session(session)?
+            } else if let Some(folder) = folder {
+                folder.into_engine()?
             } else {
                 let mut engine = schema_rs::engine::Engine::new_with_plugins(
                     project.clone(),
@@ -336,12 +346,34 @@ async fn run() -> Result<(), String> {
             );
             Ok(())
         }
+        "migrate-project" => {
+            let src = PathBuf::from(args.get(1).ok_or("Expected source project")?);
+            let dest = PathBuf::from(args.get(2).ok_or("Expected new destination")?);
+            let name = args
+                .iter()
+                .position(|v| v == "--name")
+                .map(|i| {
+                    args.get(i + 1)
+                        .map(String::as_str)
+                        .ok_or("--name requires id")
+                })
+                .transpose()?;
+            let id = schema_rs::agent_interface::migrate_project(&src, &dest, name)?;
+            println!("Migrated {id} into {}", dest.display());
+            Ok(())
+        }
         "init" => {
             let root = PathBuf::from(option("--project", "schema-project"));
-            if root.join("registry/layouts/init.json").exists() {
+            if root.join("schema.json").exists() || root.join("registry/layouts/init.json").exists()
+            {
                 return Err("Project already initialized".into());
             }
-            schema_rs::project::save(&root, &Project::demo(), "init")?;
+            schema_rs::project_folder::Folder {
+                id: schema_rs::project_folder::new_id()?,
+                bundle: schema_rs::runtime::EngineSession::new(Project::demo())?.bundle(),
+                extras: Default::default(),
+            }
+            .save(&root)?;
             println!("Initialized {}", root.display());
             Ok(())
         }
@@ -354,7 +386,7 @@ async fn run() -> Result<(), String> {
         }
         "capture" | "offline" | "connected" | "mcp" => schema_rs::agent_interface::run(&args).await,
         _ => {
-            println!("schema-rs desktop [--project DIR] [--bind 127.0.0.1:PORT] [--no-open]\nschema-rs serve [--project DIR] [--bind IP:PORT] [--artnet IP:PORT] [--resume-session FILE | --fresh-session] [--pixel-runner PROVIDER=ABSOLUTE_EXECUTABLE_PATH]\nschema-rs tui [--server HOST:PORT]\nschema-rs plugins list|load FOLDER|reload ID|unload ID|watch on|off [--server HOST:PORT]\nschema-rs init [--project DIR]\nschema-rs validate FILE\nschema-rs capture\nLAN API authentication: SCHEMA_TOKEN environment variable");
+            println!("schema-rs desktop [--project DIR] [--bind 127.0.0.1:PORT] [--no-open]\nschema-rs serve [--project DIR] [--bind IP:PORT] [--artnet IP:PORT] [--resume-session FILE | --fresh-session] [--pixel-runner PROVIDER=ABSOLUTE_EXECUTABLE_PATH]\nschema-rs tui [--server HOST:PORT]\nschema-rs plugins list|load FOLDER|reload ID|unload ID|watch on|off [--server HOST:PORT]\nschema-rs init [--project DIR]\nschema-rs migrate-project SOURCE NEW_DIR [--name ID]\nschema-rs validate FILE\nschema-rs capture\nLAN API authentication: SCHEMA_TOKEN environment variable");
             println!("schema-rs offline [--project FILE|DIR | --bundle FILE] OPERATION [--input JSON|-] [--output FILE]\nschema-rs connected [--server ORIGIN] OPERATION [--input JSON|-]\nschema-rs mcp offline|connected [OPTIONS]");
             Ok(())
         }

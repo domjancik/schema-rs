@@ -51,8 +51,8 @@ async fn make(state: AppState, key: String) -> crate::model::Result<Item> {
                 return library::read(&root, &key);
             }
             let mut bundle = crate::bundle::Bundle::from_session(&session);
-            bundle.collect(&root)?;
             let item = if key == "current" {
+                bundle.collect(&root)?;
                 Item::new(
                     Kind::Project,
                     "current-project".into(),
@@ -62,7 +62,12 @@ async fn make(state: AppState, key: String) -> crate::model::Result<Item> {
                 )
             } else if let Some(id) = key.strip_prefix("project:") {
                 library::valid_id(id)?;
-                bundle.project = crate::project_library::load(&root, id)?;
+                if let Some(folder) = crate::project_library::load_folder(&root, id)? {
+                    bundle = folder.into_bundle()?;
+                } else {
+                    bundle.collect(&root)?;
+                    bundle.project = crate::project_library::load(&root, id)?;
+                }
                 Item::new(
                     Kind::Project,
                     id.into(),
@@ -72,6 +77,7 @@ async fn make(state: AppState, key: String) -> crate::model::Result<Item> {
                 )
             } else if let Some(id) = key.strip_prefix("content:") {
                 library::valid_id(id)?;
+                bundle.collect(&root)?;
                 let content = crate::storage_formats::Content {
                     version: crate::migrations::CONTENT_VERSION,
                     entries: crate::project::read_content(&root, id)?,

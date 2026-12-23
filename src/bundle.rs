@@ -144,6 +144,15 @@ impl Bundle {
     }
     #[cfg(feature = "native")]
     pub fn collect(&mut self, root: &std::path::Path) -> Result<()> {
+        // A mounted folder already supplied exactly its manifest's resources.
+        // Never sweep unreferenced local files into exports or startup snapshots.
+        if root
+            .join("schema.json")
+            .try_exists()
+            .map_err(|e| e.to_string())?
+        {
+            return Ok(());
+        }
         let directory = root.join("resources");
         if !directory.exists() {
             return Ok(());

@@ -56,12 +56,12 @@ async fn named_projects_roundtrip_select_and_undo_without_affecting_clock() {
     let generation = manifest["generation"].as_str().unwrap();
     assert!(root
         .join(format!(
-            "projects/night/revisions/{generation}/registry/layouts/init.json"
+            "projects/night/revisions/{generation}/layouts/main.json"
         ))
         .exists());
     assert!(root
         .join(format!(
-            "projects/night/revisions/{generation}/registry/content/init.json"
+            "projects/night/revisions/{generation}/content/init.json"
         ))
         .exists());
     runtime
@@ -230,12 +230,32 @@ fn overwriting_keeps_prior_generation_and_does_not_clobber_unrelated_temp_files(
     let _ = std::fs::remove_dir_all(&root);
     let p = Project::demo();
     schema_rs::project_library::store(&root, &p, "show", "First", false, 1).unwrap();
+    let original_id = schema_rs::project_library::load_folder(&root, "show")
+        .unwrap()
+        .unwrap()
+        .id;
     let pointer = root.join("projects/show/project.json");
     let first: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&pointer).unwrap()).unwrap();
     let other_temp = pointer.with_extension("tmp");
     std::fs::write(&other_temp, "unrelated").unwrap();
     schema_rs::project_library::store(&root, &p, "show", "Second", true, 2).unwrap();
+    assert_eq!(
+        schema_rs::project_library::load_folder(&root, "show")
+            .unwrap()
+            .unwrap()
+            .id,
+        original_id
+    );
+    let mounted = schema_rs::project_library::load(&root, "show").unwrap();
+    schema_rs::project_library::store(&root, &mounted, "copy", "Copy", false, 3).unwrap();
+    assert_ne!(
+        schema_rs::project_library::load_folder(&root, "copy")
+            .unwrap()
+            .unwrap()
+            .id,
+        original_id
+    );
     assert_eq!(std::fs::read_to_string(other_temp).unwrap(), "unrelated");
     let second: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&pointer).unwrap()).unwrap();

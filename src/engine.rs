@@ -2173,7 +2173,21 @@ fn edit(p: &mut Project, c: Command, depth: usize) -> Result<()> {
             target(p, &fixture, layer, node)?.children = children;
         }
         Command::SetDimming { timeline } => p.dimming = timeline,
-        Command::SetAuthoring { authoring } => p.authoring = authoring,
+        Command::SetAuthoring { mut authoring } => {
+            if let Some(id) = crate::project_folder::project_id(p) {
+                let a = authoring.get_or_insert_with(|| crate::model::Authoring {
+                    version: 1,
+                    palette: None,
+                    show: None,
+                    led: None,
+                    extra: Default::default(),
+                });
+                a.extra.insert("schema_project_id".into(), json!(id));
+            } else if let Some(a) = &mut authoring {
+                a.extra.remove("schema_project_id");
+            }
+            p.authoring = authoring;
+        }
         Command::UpsertDmxModel { id, model } => {
             p.dmx_models.insert(id, model);
         }
