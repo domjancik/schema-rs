@@ -234,7 +234,12 @@ pub fn encode(
                 Source::Channel => bank
                     .channels
                     .get(&slot.channel)
-                    .and_then(serde_json::Value::as_f64)
+                    .or_else(|| {
+                        let (key, index) = slot.channel.rsplit_once('.')?;
+                        index.parse::<u32>().ok()?;
+                        bank.channels.get(key)?.get(index)
+                    })
+                    .and_then(|value| value.as_f64().or_else(|| value.get("0")?.as_f64()))
                     .unwrap_or(0.),
             };
             let mapped = slot.minimum as f64

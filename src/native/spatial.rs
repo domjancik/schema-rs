@@ -52,7 +52,7 @@ pub(crate) fn evaluate(
     state: &mut State,
     c: &mut Context<'_>,
 ) -> bool {
-    let key = node.behavior.as_str();
+    let key = super::families::kernel(&node.behavior, p);
     if !supported(key) || key == "Create.Value.Expression" {
         return false;
     }
@@ -80,7 +80,10 @@ pub(crate) fn evaluate(
                 .fixtures
                 .iter()
                 .find(|f| f.id == reference || f.name == reference);
-            if let Some(target) = target {
+            if let Some(target) = target.or_else(|| {
+                (key.starts_with("Create.Color.Pixel.Distance.") && flag(p, "Target/Local", false))
+                    .then_some(c.fixture)
+            }) {
                 let position = c
                     .positions
                     .get(&target.id)
@@ -92,11 +95,8 @@ pub(crate) fn evaluate(
                     bank.value = Some(1. - distance(source, position) / radius);
                 } else if key == "Create.Rotation.Follow" {
                     let [x, y, z] = std::array::from_fn(|i| position[i] - c.fixture.position[i]);
-                    let yaw = 1.
-                        - (if x < 0. { (-z).atan2(-x) } else { z.atan2(x) }
-                            / std::f64::consts::TAU)
-                            .rem_euclid(1.);
-                    let tilt = (y.atan2(x) / std::f64::consts::TAU).rem_euclid(1.) + 0.25;
+                    let yaw = (-z.atan2(x) / std::f64::consts::TAU).rem_euclid(1.);
+                    let tilt = (y.atan2(x.hypot(z)) / std::f64::consts::TAU).rem_euclid(1.) + 0.25;
                     bank.rotation = Some([
                         (-c.fixture.rotation[0]).rem_euclid(1.),
                         (yaw - c.fixture.rotation[1]).rem_euclid(1.),
@@ -240,8 +240,13 @@ pub(crate) fn evaluate(
             }
         }
         "Create.Radius.Constant" => {
-            bank.channels
-                .insert("Radius".into(), json!(n("Radius", 1.)));
+            bank.channels.insert(
+                "Radius".into(),
+                json!(
+                    n("Radius", 1.)
+                        + n("Radius Audio", 0.) * c.host.audio.get(&0).map_or(0., |a| a.level)
+                ),
+            );
         }
         "Create.Rotation.Audio.Shake" => {
             let frequency = n("Frequency", 0.).max(0.) as usize;
@@ -272,8 +277,8 @@ pub(crate) fn evaluate(
             let width = (n("Width", 0.6) + audio * n("Width Audio", 0.)).max(1e-6);
             let speed = (n("Speed", 0.5) + audio * n("Speed Audio", 0.)).clamp(0., 1.);
             let step = dt / (100. - 99.5 * speed);
-            let reverse =
-                flag(p, "Reverse", false) || flag(p, "Direction", false) ^ c.fixture.pixel_reverse;
+            let reverse = (flag(p, "Reverse", false) || flag(p, "Direction", false))
+                ^ c.fixture.pixel_reverse;
             if key.ends_with("Cannon") {
                 let trigger = flag(p, "Trigger", false);
                 if trigger && !state.high {

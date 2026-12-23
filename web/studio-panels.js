@@ -172,7 +172,7 @@
         const info = a.catalog().find((b) => b.key === node.behavior);
         box.append(make('h3', info?.name || node.behavior), make('p', info?.description || ''));
         const revision = data.snapshot.revision;
-        for (const [key, value] of Object.entries({ ...info?.defaults, ...node.properties })) {
+        for (const [key, value] of Object.entries(SchemaAuthoringCore.activeProperties(info, node))) {
           const label = make('label', key);
           let input;
           if (info?.options?.[key]) {

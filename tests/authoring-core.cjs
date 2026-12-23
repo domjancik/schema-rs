@@ -61,3 +61,8 @@ assert.equal(A.outputColor({value:.25}), 'rgb(64,64,64)');
 assert.equal(A.outputColor({value:0}), 'rgb(0,0,0)');
 assert.equal(A.outputColor({colors:[[1,.2,0,1]],value:.25}), 'rgb(255,51,0)');
 assert.equal(A.outputColor({}), 'rgb(0,0,0)');
+
+const family = { defaults: { Mode: 0, X: 1, Position: [1,2,3] }, mode_properties: [["Position"], ["X"]] };
+const xyz = { properties: { Mode: 1, X: -5 } };
+assert.deepEqual(A.activeProperties(family, xyz), { Mode: 1, X: -5 });
+assert.deepEqual(A.activeProperties(family, {}), { Mode: 0, Position: [1,2,3] });

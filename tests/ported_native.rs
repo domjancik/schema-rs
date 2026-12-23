@@ -64,7 +64,7 @@ fn duration_speed_and_rotation_are_distinct_merged_channels() {
     let result=run("  Combine.Merge:\n    in:\n      - Create.Duration.Constant: {Value: 2.5}\n      - Create.Speed.Constant: {Range: 2, Value: 0.25}\n      - Create.Rotation.PanTilt: {Pan: 0.2, Tilt: 0.7}");
     assert_eq!(result["duration"], 2.5);
     assert_eq!(result["speed"], -0.5);
-    assert_eq!(result["rotation"], serde_json::json!([0., 0.2, 0.7]));
+    assert_eq!(result["rotation"], serde_json::json!([0.2, 0.7, 0.]));
 }
 #[test]
 fn moving_head_slots_do_not_overwrite_other_slots() {

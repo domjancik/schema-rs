@@ -76,7 +76,7 @@ pub(crate) fn evaluate(
     state: &mut State,
     c: &mut Context<'_>,
 ) -> bool {
-    let key = node.behavior.as_str();
+    let key = super::families::kernel(&node.behavior, p);
     if !supported(key) {
         return false;
     }
@@ -496,8 +496,12 @@ pub(crate) fn evaluate(
                         bank.colors = Some(
                             (0..count)
                                 .map(|i| {
-                                    let level = audio.bands.get(i % 16).copied().unwrap_or(0.)
-                                        * n("Gain", 1.);
+                                    let level = fft_sample(
+                                        &audio.bands,
+                                        i,
+                                        count,
+                                        flag(p, "Linear/Spline", false),
+                                    ) * n("Gain", 1.);
                                     [level, level, level, 1.]
                                 })
                                 .collect(),
@@ -595,4 +599,32 @@ pub(crate) fn evaluate(
         _ => return false,
     }
     true
+}
+
+fn fft_sample(bands: &[f64], i: usize, count: usize, spline: bool) -> f64 {
+    if bands.is_empty() {
+        return 0.;
+    }
+    let last = bands.len() - 1;
+    let x = i as f64 * last as f64 / count.saturating_sub(1).max(1) as f64;
+    let k = x as usize;
+    let t = x.fract();
+    let b = bands[k];
+    let c = bands[(k + 1).min(last)];
+    if !spline {
+        return b + (c - b) * t;
+    }
+    let a = bands[k.saturating_sub(1)];
+    let d = bands[(k + 2).min(last)];
+    (b + 0.5 * t * (c - a + t * (2. * a - 5. * b + 4. * c - d + t * (3. * (b - c) + d - a))))
+        .clamp(b.min(c), b.max(c))
+}
+
+#[cfg(test)]
+#[test]
+fn fft_spans_all_pixels() {
+    let bins = [0., 1., 0.];
+    assert_eq!(fft_sample(&bins, 1, 5, false), 0.5);
+    assert_eq!(fft_sample(&bins, 1, 5, true), 0.5625);
+    assert_eq!(fft_sample(&bins, 9, 10, true), 0.);
 }

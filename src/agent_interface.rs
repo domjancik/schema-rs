@@ -677,10 +677,18 @@ pub fn migrate_project(source: &Path, destination: &Path, name: Option<&str>) ->
         return Err("Choose a new folder for migration".into());
     }
     let mut history = None;
-    let bundle = if source.is_dir() {
-        if source.join("schema.json").exists() {
-            return Err("Already a project folder".into());
+    let mut extras = Default::default();
+    let bundle = if source.is_dir() && name.is_none() && source.join("schema.json").is_file() {
+        let mut f = Folder::load(source)?;
+        let path = crate::project_library::guarded(source, ".schema/legacy-session.json")?;
+        if path.try_exists().map_err(|e| e.to_string())? {
+            let mut s = crate::session::load(&path)?;
+            s.disarm_output();
+            history = Some(s);
         }
+        extras = std::mem::take(&mut f.extras);
+        f.into_bundle()?
+    } else if source.is_dir() {
         if let Some(id) = name {
             if let Some(f) = crate::project_library::load_folder(source, id)? {
                 f.save(destination)?;
@@ -726,7 +734,7 @@ pub fn migrate_project(source: &Path, destination: &Path, name: Option<&str>) ->
     let folder = Folder {
         id: id.clone(),
         bundle,
-        extras: Default::default(),
+        extras,
     };
     let expected = folder.files()?;
     folder.save(destination)?;

@@ -157,7 +157,11 @@ impl EngineSession {
         Ok(self.publication())
     }
     pub fn encode_session(&self) -> Result<Vec<u8>> {
-        serde_json::to_vec(&self.engine.checkpoint()).map_err(|e| e.to_string())
+        let bytes = serde_json::to_vec(&self.engine.checkpoint()).map_err(|e| e.to_string())?;
+        if bytes.len() > crate::migrations::MAX_BYTES {
+            return Err("Session exceeds the 64 MiB restore limit".into());
+        }
+        Ok(bytes)
     }
     pub fn decode_session(bytes: &[u8]) -> Result<Self> {
         Self::decode_session_with_report(bytes).map(|(session, _)| session)

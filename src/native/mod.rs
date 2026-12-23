@@ -1,4 +1,5 @@
 pub(crate) mod actions;
+pub(crate) mod families;
 pub(crate) mod pixels;
 pub(crate) mod providers;
 pub(crate) mod selection;
@@ -22,8 +23,11 @@ pub(crate) struct Spec {
 }
 pub(crate) fn specs() -> &'static BTreeMap<String, Spec> {
     static SPECS: std::sync::OnceLock<BTreeMap<String, Spec>> = std::sync::OnceLock::new();
-    SPECS
-        .get_or_init(|| serde_json::from_str(include_str!("catalog.json")).expect("native catalog"))
+    SPECS.get_or_init(|| {
+        let mut s = serde_json::from_str(include_str!("catalog.json")).expect("native catalog");
+        families::install(&mut s);
+        s
+    })
 }
 pub(crate) fn supported(key: &str) -> bool {
     pure_supported(key)
@@ -194,7 +198,7 @@ pub(crate) fn evaluate(
         "Convert.Value.ToSpeed" => bank.speed = Some(speed(v, n("Range", 0.) as usize)),
         "Create.Rotation.Constant" => bank.rotation = crate::scenic::vector(&p["Rotation"]).ok(),
         "Create.Rotation.XYZ" => bank.rotation = Some([n("X", 0.), n("Y", 0.), n("Z", 0.)]),
-        "Create.Rotation.PanTilt" => bank.rotation = Some([0., n("Pan", 0.5), n("Tilt", 0.5)]),
+        "Create.Rotation.PanTilt" => bank.rotation = Some([n("Pan", 0.5), n("Tilt", 0.5), 0.]),
         "Create.Rotation.Perpendicular" => {
             bank.rotation =
                 Some([[0., 0., 0.25], [0.; 3], [0.25, 0., 0.]][(n("Axis", 0.) as usize).min(2)])
@@ -353,7 +357,6 @@ pub(crate) fn evaluate(
                             for c in color.iter_mut().take(3) {
                                 *c = c.clamp(a.min(b), a.max(b));
                             }
-                            color[3] = 1.;
                         }
                         "Modify.Color.Hue.Rotate" => {
                             h[0] += n("Value", 0.);

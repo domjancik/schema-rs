@@ -39,6 +39,7 @@ impl<'de> Deserialize<'de> for Node {
         let mut node = NodeWire::deserialize(d)?;
         node.normalize_dim();
         crate::native::selection::migrate(&mut node);
+        crate::native::families::migrate(&mut node);
         Ok(node)
     }
 }
@@ -73,6 +74,7 @@ impl Node {
     }
 }
 
+pub use crate::native::families::alias as family_alias;
 pub fn selector_alias(key: &str) -> Option<(&'static str, usize)> {
     crate::native::selection::legacy(key)
 }
@@ -307,7 +309,10 @@ fn palette_blocks<'de, D: serde::Deserializer<'de>>(
     }
     let mut seen = std::collections::BTreeMap::new();
     blocks.retain_mut(|key| {
-        let new = selector_alias(key).map(|(k, _)| k).unwrap_or(key);
+        let new = selector_alias(key)
+            .or_else(|| family_alias(key))
+            .map(|(k, _)| k)
+            .unwrap_or(key);
         let retain = seen.entry(new.to_owned()).or_insert_with(|| key.clone()) == key;
         *key = new.to_owned();
         retain
@@ -395,7 +400,7 @@ pub fn normalize_show(show: &mut serde_json::Map<String, Value>) {
                 if map
                     .get("behavior")
                     .and_then(Value::as_str)
-                    .and_then(selector_alias)
+                    .and_then(|k| selector_alias(k).or_else(|| family_alias(k)))
                     .is_some()
                 {
                     if let Ok(node) = serde_json::from_value::<Node>(Value::Object(map.clone())) {
@@ -453,8 +458,15 @@ pub fn normalize_show(show: &mut serde_json::Map<String, Value>) {
                 if let Some((k, _)) = link
                     .get("behavior")
                     .and_then(Value::as_str)
-                    .and_then(selector_alias)
+                    .and_then(|k| selector_alias(k).or_else(|| family_alias(k)))
                 {
+                    if link["behavior"] == "Create.Value.Expression" {
+                        if let Some(Value::String(field)) = link.get_mut("field") {
+                            if field.ends_with(":Expression") {
+                                *field = field.replace(":Expression", ":Code");
+                            }
+                        }
+                    }
                     link["behavior"] = Value::String(k.into());
                 }
                 if link.get("behavior").and_then(Value::as_str) == Some("Modify.Color.Dim") {

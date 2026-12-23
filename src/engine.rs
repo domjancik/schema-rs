@@ -1640,7 +1640,9 @@ impl Engine {
         let mut spatial = crate::spatial::Frame::probe(&self.project);
         fn has_lighting(n: &Node, plugins: &crate::plugins::Registry) -> bool {
             (n.behavior.starts_with("Light.")
-                || n.behavior == "Create.Color.Pixel.Distance.Plane"
+                || (n.behavior == "Create.Color.Pixel.Distance"
+                    && (n.drivers.contains_key("Mode")
+                        || n.properties.get("Mode").and_then(scenic::number) == Some(2.)))
                 || n.behavior.starts_with("Spatial.System.")
                 || n.behavior.starts_with("Spatial.Emit.")
                 || n.behavior.starts_with("Spatial.Sample."))
@@ -2531,7 +2533,9 @@ fn compile_scripts(p: &Project, e: &rhai::Engine) -> Result<HashMap<String, rhai
                 Ok(ast) => {
                     out.insert(code.into(), ast);
                 }
-                Err(_) if n.behavior == "Create.Value.Expression" => {}
+                Err(_)
+                    if n.behavior == "Create.Value.Expression"
+                        || n.properties.get("Keep Last") == Some(&Value::Bool(true)) => {}
                 Err(error) => return Err(format!("Script compile: {error}")),
             }
         }
@@ -2670,14 +2674,6 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
         }
         return bank;
     }
-    match crate::native::specs()
-        .get(&n.behavior)
-        .map(|s| s.basis.as_str())
-    {
-        Some("first") => bank = inputs.first().cloned().unwrap_or_default(),
-        Some("fresh") => bank = Bank::default(),
-        _ => {}
-    }
 
     let id = format!("{}/{}", c.prefix, n.id);
     let mut state = c.nodes.remove(&id).unwrap_or_default();
@@ -2719,9 +2715,24 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
         let level = c.host.audio.get(&0).map_or(0., |a| a.level);
         props.insert("Speed".into(), json!((base + level * amount).min(1.)));
     }
+    let kernel = crate::native::families::kernel(&n.behavior, &props);
+    let controls = crate::native::families::fields(kernel);
+    if let Some(fields) = controls {
+        props.retain(|k, _| k == "Mode" || fields.contains(k));
+        let mode = props.get("Mode").and_then(scenic::number).unwrap_or(0.) as usize;
+        if state.native.selection_mode.is_some_and(|prev| prev != mode) {
+            state.native = Default::default();
+        }
+        state.native.selection_mode = Some(mode);
+    }
     let num = |key: &str, default: f64| props.get(key).and_then(scenic::number).unwrap_or(default);
+    match crate::native::specs().get(kernel).map(|s| s.basis.as_str()) {
+        Some("first") => bank = inputs.first().cloned().unwrap_or_default(),
+        Some("fresh") => bank = Bank::default(),
+        _ => {}
+    }
     let value = bank.value.unwrap_or(0.);
-    match n.behavior.as_str() {
+    match kernel {
         crate::spatial::FIRE
         | crate::spatial::SPARKS
         | crate::spatial::FUEL
@@ -3140,7 +3151,10 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                     .or_else(|| c.live_positions.get(&c.fixture.id).copied())
                     .unwrap_or(c.fixture.position)
             };
-            if reference.is_empty() && n.behavior == "Spatial.Distance" {
+            if reference.is_empty()
+                && n.behavior == "Spatial.Distance"
+                && props.get("Fixture Only") != Some(&Value::Bool(true))
+            {
                 let point = scenic::vector(&props["Position"]).unwrap_or([0.; 3]);
                 bank.value = Some(distance(source, point));
             } else if let Some(target) = c
@@ -3198,7 +3212,7 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
         "Modify.Value.Integrate" => {
             if props.get("Reset").and_then(Value::as_bool).unwrap_or(false) {
                 state.accumulator = 0.;
-            } else {
+            } else if state.native.last_time != Some(c.time) {
                 state.accumulator += value;
                 state.accumulator = if props
                     .get("Wrap/Clamp")
@@ -3210,6 +3224,7 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                     state.accumulator.rem_euclid(1.)
                 };
             }
+            state.native.last_time = Some(c.time);
             bank.value = Some(state.accumulator)
         }
         "Modify.SampleAndHold" => {
@@ -3364,7 +3379,9 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                         "{} node {}: script failed or exceeded its budget",
                         c.fixture.name, n.id
                     ));
-                    if n.behavior == "Create.Value.Expression" {
+                    if n.behavior == "Create.Value.Expression"
+                        || props.get("Keep Last") == Some(&Value::Bool(true))
+                    {
                         bank.value = Some(state.native.output);
                     } else {
                         bank = Bank::default();
@@ -3436,28 +3453,47 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                 &mut state.native,
                 &mut native_context,
             ) && !crate::native::pixels::evaluate(
-                &n.behavior,
+                kernel,
                 &props,
                 &inputs,
                 &mut bank,
                 c.fixture,
                 c.diagnostics,
             ) && !crate::native::timed::evaluate(
-                &n.behavior,
+                kernel,
                 &props,
                 &inputs,
                 &mut bank,
                 &mut state.native,
                 c.time,
-            ) && !crate::native::evaluate(&n.behavior, &props, &inputs, &mut bank, c.fixture)
+            ) && !crate::native::evaluate(kernel, &props, &inputs, &mut bank, c.fixture)
             {
                 c.diagnostics
                     .push(format!("Unsupported native behavior {}", n.behavior));
+            }
+            if matches!(
+                kernel,
+                "Create.Color.Flash.Timed" | "Create.Color.Flash.BPM"
+            ) {
+                let count = crate::native::pixels::count(&bank, c.fixture);
+                if let Some(colors) = bank.colors.as_mut() {
+                    colors.resize(count, colors[0]);
+                }
+            }
+            if state.native.limited {
+                c.diagnostics.push(format!(
+                    "{}: {} sample buffer reached its memory limit",
+                    c.fixture.name, kernel
+                ));
             }
         }
     }
     // Preserve selected-export driver timing: owner update precedes driver writes.
     for (key, driver) in &n.drivers {
+        if key != "Mode" && controls.is_some_and(|fields| !fields.contains(key)) {
+            state.driven.remove(key);
+            continue;
+        }
         let bank = evaluate(driver, c);
         if scenic::is_color_driver(&n.behavior, key) {
             if let Some(color) = bank.colors.as_ref().and_then(|colors| colors.first()) {
@@ -3553,6 +3589,7 @@ fn driver_value(n: &Node, key: &str, value: f64) -> f64 {
         return start + (end - start) * unit;
     }
     let extended = n.behavior.starts_with("Light.")
+        || n.behavior == "Create.Position"
         || n.behavior.starts_with("Create.Position.")
         || matches!(
             n.behavior.as_str(),

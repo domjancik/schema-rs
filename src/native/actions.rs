@@ -202,7 +202,7 @@ pub(crate) fn evaluate(
                     duration: n("Fade Duration", 1.).max(0.),
                 },
             );
-            if key == "Assign.Global.Color" {
+            if key == "Assign.Global.Color" && !flag(p, "Pass Through", false) {
                 bank.colors = None;
             }
         }
@@ -291,6 +291,29 @@ pub(crate) struct Resolution {
     pub internal: Vec<Command>,
     pub events: Vec<Event>,
     pub errors: Vec<String>,
+}
+// A running Fade renumbers its destination branch. Compare authored
+// content in a common ID space so repeated requests cannot restart it.
+fn same_assignment(old: Option<&Stack>, new: Option<&Stack>) -> bool {
+    let (Some(a), Some(b)) = (old, new) else {
+        return old.is_none() && new.is_none();
+    };
+    if a.name != b.name || a.enabled != b.enabled {
+        return false;
+    }
+    if a.root == b.root {
+        return true;
+    }
+    let dest = if a.root.behavior == "Transition.Fade" && a.root.children.len() == 2 {
+        &a.root.children[1]
+    } else {
+        &a.root
+    };
+    let mut left = dest.clone();
+    let mut right = b.root.clone();
+    left.reidentify(&mut 1);
+    right.reidentify(&mut 1);
+    left == right
 }
 pub(crate) fn resolve(frame: &crate::runtime::Published) -> Resolution {
     let mut result = Resolution {
@@ -442,7 +465,7 @@ pub(crate) fn resolve(frame: &crate::runtime::Published) -> Resolution {
                 .and_then(|layers| layers.get(layer))
                 .and_then(Option::as_ref)
         };
-        if previous.map(|s| &s.name) == stack.as_ref().map(|s| &s.name) {
+        if same_assignment(previous, stack.as_ref()) {
             continue;
         }
         let duration = if transition == "Transition.Fade" {
@@ -461,4 +484,16 @@ pub(crate) fn resolve(frame: &crate::runtime::Published) -> Resolution {
         result.commands.push(Command::ApplyContent { entries });
     }
     result
+}
+
+#[cfg(test)]
+#[test]
+fn assignment_checks_same_name_content_and_current_fade_destination() {
+    let red = crate::scenic::parse("name: Same\nstack: Create.Color").unwrap();
+    let green =
+        crate::scenic::parse("name: Same\nstack:\n  Create.Color: {Color: '#00ff00'}").unwrap();
+    assert!(!same_assignment(Some(&red), Some(&green)));
+    let fade = transitioned(Some(&red), green.clone(), 1.);
+    assert!(same_assignment(Some(&fade), Some(&green)));
+    assert!(!same_assignment(Some(&fade), Some(&red)));
 }

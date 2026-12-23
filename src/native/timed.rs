@@ -25,8 +25,53 @@ pub(crate) struct State {
     pub heat: Vec<f64>,
     pub samples: VecDeque<(f64, Bank)>,
     pub playing: bool,
+    #[serde(skip)]
+    pub limited: bool,
+    #[serde(skip)]
+    pub sample_peak: usize,
+}
+// Conservative JSON checkpoint budget per history block, including frame overhead.
+const HISTORY_BYTES: usize = 12 * 1024 * 1024;
+fn frame_bytes(b: &Bank) -> usize {
+    let base = 1024
+        + b.colors.as_ref().map_or(0, |v| v.len() * 112)
+        + b.pixel_positions.as_ref().map_or(0, |v| v.len() * 84)
+        + b.fixture_reference.as_ref().map_or(0, |v| v.len() * 6);
+    if b.channels.is_empty()
+        && b.audio.is_none()
+        && b.texture.is_none()
+        && b.actions.is_empty()
+        && b.emitters.is_empty()
+        && b.spatial_emitters.is_empty()
+    {
+        return base;
+    }
+    let mut other = Bank {
+        colors: None,
+        pixel_positions: None,
+        ..Default::default()
+    };
+    other.channels.clone_from(&b.channels);
+    other.audio.clone_from(&b.audio);
+    other.texture.clone_from(&b.texture);
+    other.actions.clone_from(&b.actions);
+    other.emitters.clone_from(&b.emitters);
+    other.spatial_emitters.clone_from(&b.spatial_emitters);
+    base + serde_json::to_vec(&other).map_or(HISTORY_BYTES, |v| v.len())
 }
 impl State {
+    fn capacity(&mut self, bank: &Bank) -> usize {
+        if self.sample_peak == 0 {
+            self.sample_peak = self
+                .samples
+                .iter()
+                .map(|(_, b)| frame_bytes(b))
+                .max()
+                .unwrap_or(0);
+        }
+        self.sample_peak = self.sample_peak.max(frame_bytes(bank));
+        (HISTORY_BYTES / self.sample_peak).min(8192)
+    }
     pub fn validate(&self, time: f64) -> crate::model::Result<()> {
         if [
             self.previous,
@@ -47,7 +92,7 @@ impl State {
             || self.heat.iter().any(|value| !(0. ..=1.).contains(value))
             || self.colors.len() > crate::model::MAX_PIXELS
             || self.colors.iter().flatten().any(|v| !v.is_finite())
-            || self.samples.len() > 1024
+            || self.samples.len() > 8192
         {
             return Err("Invalid native runtime state".into());
         }
@@ -77,6 +122,7 @@ pub(crate) fn supported(key: &str) -> bool {
         key,
         "Create.Value.LFO"
             | "Modify.Value.Edge.Rising"
+            | "Modify.Value.Edge.Both"
             | "Modify.Value.Edge.Falling"
             | "Modify.Value.Toggle"
             | "Modify.Value.Hold"
@@ -208,6 +254,7 @@ pub(crate) fn evaluate(
             });
             return true;
         }
+        "Modify.Value.Edge.Both" => bank.value = Some(if rising || falling { 1. } else { 0. }),
         "Modify.Value.Edge.Rising" => bank.value = Some(if rising { 1. } else { 0. }),
         "Modify.Value.Edge.Falling" => bank.value = Some(if falling { 1. } else { 0. }),
         "Modify.Value.Toggle" => {
@@ -295,6 +342,9 @@ pub(crate) fn evaluate(
             bank.value = Some(state.output);
         }
         "Modify.Value.RunningMap" => {
+            if state.samples.back().is_some_and(|(t, _)| *t == time) {
+                state.samples.pop_back();
+            }
             state.samples.push_back((
                 time,
                 Bank {
@@ -339,7 +389,15 @@ pub(crate) fn evaluate(
             bank.value = Some(ease(v, n("Shape", 0.) as usize, n("Ease", 0.) as usize))
         }
         "Modify.Delay" => {
-            state.samples.push_back((time, bank.clone()));
+            let capacity = state.capacity(bank);
+            if state.samples.back().is_some_and(|(t, _)| *t == time) {
+                state.samples.pop_back();
+            }
+            if capacity >= 2 {
+                state.samples.push_back((time, bank.clone()));
+            } else {
+                state.limited = true;
+            }
             let target = time - n("Duration", 1.).max(0.);
             let mut result = None;
             while state
@@ -357,8 +415,16 @@ pub(crate) fn evaluate(
             } else {
                 *bank = Bank::default();
             }
-            while state.samples.len() > 1024 {
-                state.samples.pop_front();
+            // Thin the interior, retaining the oldest anchor until it matures.
+            while state.samples.len() > capacity.max(2) {
+                state.limited = true;
+                let last = state.samples.len() - 1;
+                let mut i = 0;
+                state.samples.retain(|_| {
+                    let keep = i & 1 == 0 || i == last;
+                    i += 1;
+                    keep
+                });
             }
         }
         "Modify.Repeat" => {
@@ -374,12 +440,21 @@ pub(crate) fn evaluate(
                 state.index = 0;
                 if record {
                     state.samples.clear();
+                    state.sample_peak = 0;
+                    state.limited = false;
                 }
-            } else if flag(p, "Play", true) || record {
+            } else if dt > 0. && (flag(p, "Play", true) || record) {
                 state.index = state.index.wrapping_add(1);
             }
             if record {
-                state.samples.push_back((time, bank.clone()));
+                if state.samples.back().is_none_or(|(t, _)| *t != time) {
+                    if state.samples.len() < state.capacity(bank) {
+                        state.samples.push_back((time, bank.clone()));
+                    } else {
+                        state.latch = true;
+                        state.limited = true;
+                    }
+                }
                 if state.samples.len() >= 402 {
                     state.latch = true;
                 }
@@ -476,25 +551,29 @@ pub(crate) fn evaluate(
         }
         "Modify.Color.Paint.AlphaBased" | "Modify.Color.Paint.BlackAndWhite" => {
             if let Some(colors) = bank.colors.as_ref() {
-                if flag(p, "Clear", false) || state.colors.len() != colors.len() {
+                let reset = flag(p, "Clear", false) || state.colors.len() != colors.len();
+                if reset {
                     state.colors = vec![[0.; 4]; colors.len()];
                 }
-                let paint =
-                    crate::scenic::color(super::text(p, "Color", "#ffffff")).unwrap_or([1.; 4]);
-                for (out, input) in state.colors.iter_mut().zip(colors) {
-                    let alpha = if key.ends_with("BlackAndWhite") {
-                        super::hsv(*input)[2]
-                    } else {
-                        input[3]
-                    }
-                    .clamp(0., 1.);
-                    for i in 0..4 {
-                        let incoming = if key.ends_with("BlackAndWhite") {
-                            paint[i]
+                if reset || first || dt > 0. {
+                    let paint =
+                        crate::scenic::color(super::text(p, "Color", "#ffffff")).unwrap_or([1.; 4]);
+                    for (out, input) in state.colors.iter_mut().zip(colors) {
+                        let (src, a) = if key.ends_with("BlackAndWhite") {
+                            (paint, super::hsv(*input)[2] * paint[3])
                         } else {
-                            input[i]
+                            (*input, input[3])
                         };
-                        out[i] += (incoming - out[i]) * alpha;
+                        // Source-over with straight alpha. Do not multiply coverage twice.
+                        let a = a.clamp(0., 1.);
+                        let retained = out[3] * (1. - a);
+                        let coverage = a + retained;
+                        if coverage > 0. {
+                            for i in 0..3 {
+                                out[i] = (src[i] * a + out[i] * retained) / coverage;
+                            }
+                        }
+                        out[3] = coverage;
                     }
                 }
                 bank.colors = Some(state.colors.clone());
@@ -518,7 +597,10 @@ pub(crate) fn evaluate(
         }
         "Modify.Color.Flickerize" => {
             if flag(p, "Enabled", true) {
-                let intensity = state.random();
+                if first || dt > 0. {
+                    state.output = state.random();
+                }
+                let intensity = state.output;
                 if let Some(colors) = bank.colors.as_mut() {
                     for color in colors {
                         for channel in color.iter_mut().take(3) {
@@ -609,5 +691,65 @@ mod repeat_tests {
             assert_eq!(frame(&mut s, false, true, 2, 99.), expected);
             assert_eq!(frame(&mut restored, false, true, 2, 99.), expected);
         }
+    }
+}
+
+#[cfg(test)]
+mod history_tests {
+    use super::*;
+    use serde_json::json;
+    fn tick(s: &mut State, k: &str, time: f64, v: f64) -> Bank {
+        let mut b = Bank {
+            value: Some(v),
+            ..Default::default()
+        };
+        let p = BTreeMap::from([
+            ("Duration".into(), json!(20.)),
+            ("Filter Time".into(), json!(0.)),
+        ]);
+        evaluate(k, &p, &[], &mut b, s, time);
+        b
+    }
+    #[test]
+    fn long_delay_and_running_map_survive_frozen_frames() {
+        let mut s = State::default();
+        for i in 0..1300 {
+            tick(&mut s, "Modify.Delay", i as f64 * 0.016, 1.);
+        }
+        for _ in 0..1030 {
+            assert_eq!(tick(&mut s, "Modify.Delay", 20.8, 1.).value, Some(1.));
+        }
+        s.validate(20.8).unwrap();
+        let mut s = State::default();
+        tick(&mut s, "Modify.Value.RunningMap", 0., 0.);
+        for _ in 0..1030 {
+            assert_eq!(
+                tick(&mut s, "Modify.Value.RunningMap", 1., 1.).value,
+                Some(1.)
+            );
+        }
+        assert_eq!(s.samples.len(), 2);
+    }
+    #[test]
+    fn repeat_bounds_large_frames_and_stops_when_time_is_frozen() {
+        let mut s = State::default();
+        let p = BTreeMap::from([("Record".into(), json!(true))]);
+        for i in 0..165 {
+            let mut b = Bank {
+                colors: Some(vec![[0.123456789012345; 4]; 6480]),
+                ..Default::default()
+            };
+            evaluate("Modify.Repeat", &p, &[], &mut b, &mut s, i as f64 / 60.);
+        }
+        assert!(s.limited);
+        let index = s.index;
+        tick(&mut s, "Modify.Repeat", 164. / 60., 0.);
+        assert_eq!(s.index, index);
+        let bytes = serde_json::to_vec(&s).unwrap();
+        assert!(bytes.len() < HISTORY_BYTES);
+        serde_json::from_slice::<State>(&bytes)
+            .unwrap()
+            .validate(3.)
+            .unwrap();
     }
 }

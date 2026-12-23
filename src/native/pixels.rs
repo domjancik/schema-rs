@@ -239,17 +239,24 @@ pub(crate) fn evaluate(
                         "Modify.Color.Blur" => {
                             let radius = (n("Value", 0.).abs() * len as f64).round().min(len as f64)
                                 as isize;
-                            let width = (radius * 2).max(1);
-                            for (i, color) in out.iter_mut().enumerate() {
-                                let mut total = [0.; 4];
-                                for offset in -radius..(-radius + width) {
-                                    let c = colors
-                                        [(i as isize + offset).rem_euclid(len as isize) as usize];
-                                    for ch in 0..4 {
-                                        total[ch] += c[ch] / width as f64;
-                                    }
+                            // Odd, centred circular window. Once it covers the strip,
+                            // each pixel contributes exactly once.
+                            let width = (radius as usize * 2 + 1).min(len);
+                            let start = (len - radius as usize) % len;
+                            let mut total = [0.; 4];
+                            for offset in 0..width {
+                                for (sum, v) in total.iter_mut().zip(colors[(start + offset) % len])
+                                {
+                                    *sum += v;
                                 }
-                                *color = total;
+                            }
+                            for (i, color) in out.iter_mut().enumerate() {
+                                *color = total.map(|v| v / width as f64);
+                                let a = colors[(start + i) % len];
+                                let b = colors[(start + i + width) % len];
+                                for ch in 0..4 {
+                                    total[ch] += b[ch] - a[ch];
+                                }
                             }
                         }
                         "Modify.Color.Scramble" => {
@@ -300,4 +307,27 @@ pub(crate) fn evaluate(
         _ => return false,
     }
     true
+}
+
+#[cfg(test)]
+#[test]
+fn blur_centres_and_wraps() {
+    let p = crate::model::Project::demo();
+    let mut b = Bank {
+        colors: Some(vec![[0.; 4]; 5]),
+        ..Bank::default()
+    };
+    b.colors.as_mut().unwrap()[0] = [1.; 4];
+    evaluate(
+        "Modify.Color.Blur",
+        &BTreeMap::from([("Value".into(), serde_json::json!(0.2))]),
+        &[],
+        &mut b,
+        &p.fixtures[0],
+        &mut vec![],
+    );
+    assert_eq!(
+        b.colors.unwrap(),
+        [[1. / 3.; 4], [1. / 3.; 4], [0.; 4], [0.; 4], [1. / 3.; 4]]
+    );
 }

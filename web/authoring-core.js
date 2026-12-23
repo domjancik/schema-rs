@@ -175,7 +175,16 @@
     if (!commands.length) throw Error('Select a fixture first.');
     return commands.length === 1 ? commands[0] : {type:'batch', commands};
   }
-  const api = { hits, labels, arrange, search, markerColor, outputColor, groupChoices, groupCommand };
+  // Keep inactive values on the node so switching modes is reversible.
+  function activeProperties(info, node) {
+    const values = { ...info?.defaults, ...node?.properties };
+    const fields = info?.mode_properties?.[values.Mode];
+    if (!fields) return values;
+    const active = { Mode: values.Mode };
+    for (const key of fields) active[key] = values[key];
+    return active;
+  }
+  const api = { activeProperties, hits, labels, arrange, search, markerColor, outputColor, groupChoices, groupCommand };
   root.SchemaAuthoringCore = api;
   if (typeof module !== "undefined") module.exports = api;
 })(globalThis);

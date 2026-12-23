@@ -11,7 +11,7 @@
  const base=()=>S.data?.project.content[S.fixture]?.[S.layer]||null;
  const root=()=>{let n=base()?.root;for(const ctx of S.context)n=C.find(n,ctx.owner)?.drivers[ctx.key];return n||null;};
  const selected=()=>C.find(root(),S.node)||root();
- const properties=()=>({...info(selected())?.defaults,...selected()?.properties});
+ const properties=()=>SchemaAuthoringCore.activeProperties(info(selected()),selected());
  const propKey=()=>{const keys=Object.keys(properties());S.property=C.wrap(S.property,0,keys.length);return keys[S.property];};
  const stateTarget=()=>({fixture:S.fixture,layer:S.layer,node:selected()?.id,revision:S.data.snapshot.revision});
  const valueText=v=>typeof v==='number'?(Number.isFinite(v)?String(Math.round(v*10000)/10000):'—'):typeof v==='object'?JSON.stringify(v):String(v??'—');

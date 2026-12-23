@@ -82,7 +82,7 @@ fn build_catalog() -> Vec<Behavior> {
         ),
         (
             "Spatial.Distance",
-            json!({"Position":[0,0,0],"Fixture":"","Auto/Setup":false}),
+            json!({"Position":[0,0,0],"Fixture":"","Auto/Setup":false,"Fixture Only":false}),
         ),
         ("Spatial.Axis", json!({"Axis":0,"Minimum":-5.,"Maximum":5.})),
         (
@@ -131,7 +131,7 @@ fn build_catalog() -> Vec<Behavior> {
             "Create.Value.Bezier",
             json!({"Start": 0.0, "Control1": 0.0, "Control2": 1.0, "End": 1.0, "Duration": 4.0, "Progress": -1.0, "Loop": true, "Ping Pong": false}),
         ),
-        ("Script.Value", json!({"Code":"input"})),
+        ("Script.Value", json!({"Code":"input","Keep Last":false})),
         ("Script.Pixel", json!({"Code":"1.0", "Color":"#ffffff"})),
     ];
     let mut catalog: Vec<Behavior> = entries
@@ -177,6 +177,7 @@ fn build_catalog() -> Vec<Behavior> {
             });
         }
     }
+    crate::native::families::catalog(&mut catalog);
     catalog
 }
 thread_local! {static PLUGINS: std::cell::RefCell<std::sync::Arc<crate::plugins::Registry>> = std::cell::RefCell::new(std::sync::Arc::new(crate::plugins::Registry::default()));}
@@ -198,8 +199,19 @@ pub fn with_plugins<T>(
     f()
 }
 pub fn defaults(key: &str) -> Result<BTreeMap<String, Value>> {
-    if crate::native::selection::legacy(key).is_some() || key == "Test.Widgets.FilePicker" {
-        return Ok(crate::native::specs()[key].defaults.clone());
+    if crate::native::selection::legacy(key).is_some()
+        || crate::model::family_alias(key).is_some()
+        || matches!(
+            key,
+            "Test.Widgets.FilePicker"
+                | "Modify.Color.Flickerize"
+                | "Create.Shapes.ResourceMode.Constant"
+        )
+    {
+        return crate::native::specs()
+            .get(key)
+            .map(|s| s.defaults.clone())
+            .ok_or_else(|| format!("Unsupported behavior: {key}"));
     }
     if key == crate::pixel_extension::KEY {
         return Ok(BTreeMap::from([
@@ -293,6 +305,7 @@ pub(crate) fn switch_effect(node: &mut Node, effect: &str) -> Result<()> {
 pub fn new_node(key: &str, id: u64) -> Result<Node> {
     let mut node = node_from_key(key, id)?;
     crate::native::selection::migrate(&mut node);
+    crate::native::families::migrate(&mut node);
     Ok(node)
 }
 
@@ -358,6 +371,7 @@ fn parse_node(v: &Value, next: &mut u64, depth: usize, parent: Option<&str>) -> 
     *next += 1;
     if fields.is_null() {
         crate::native::selection::migrate(&mut node);
+        crate::native::families::migrate(&mut node);
         return Ok(node);
     }
     let fields = fields.as_object().ok_or("Block fields must be a map")?;
@@ -457,6 +471,7 @@ fn parse_node(v: &Value, next: &mut u64, depth: usize, parent: Option<&str>) -> 
     }
     node.normalize_dim();
     crate::native::selection::migrate(&mut node);
+    crate::native::families::migrate(&mut node);
     Ok(node)
 }
 pub fn validate(stack: &Stack) -> Result<()> {
