@@ -26,7 +26,7 @@ const server = http.createServer((req,res) => {
  const nav=page.locator('#stack-breadcrumbs');await nav.getByRole('button',{name:'Go to layer root',exact:true}).waitFor();await until(async()=>await nav.getByLabel('Breadcrumb layer',{exact:true}).inputValue()==='0');const before=await state();
  await page.locator('#inspector').getByTitle('Edit driver',{exact:true}).click();await nav.getByRole('button',{name:'Open Minimum driver',exact:true}).waitFor();await page.locator('#inspector').getByTitle('Edit driver',{exact:true}).click();await nav.getByRole('button',{name:'Open Period driver',exact:true}).waitFor();assert.equal(await nav.locator('[data-driver-key]').count(),2);
  await nav.getByRole('button',{name:'Open Minimum driver',exact:true}).click();await until(async()=>await nav.locator('[data-driver-key]').count()===1);assert((await page.locator('#inspector .key').textContent()).includes('Create.Value.LFO'));
- await nav.getByRole('button',{name:'Go to layer root',exact:true}).click();await until(async()=>await nav.locator('[data-driver-key]').count()===0);assert((await page.locator('#inspector .key').textContent()).includes('Modify.Value.MapTo'));
+ await nav.getByRole('button',{name:'Go to layer root',exact:true}).click();await until(async()=>await nav.locator('[data-driver-key]').count()===0);await until(async()=>await page.locator('#inspector .key').textContent()==='Modify.Value.Map · #1');
 
  // Breadcrumbs reveal a selected block that was hidden by a folded ancestor.
  await page.evaluate(()=>{ui.folded.add(1);chooseNode(2);});await nav.getByRole('button',{name:'Select Value block',exact:true}).click();await page.locator('#world .block[data-node="2"]').waitFor();assert.equal(await page.evaluate(()=>ui.folded.has(1)),false);
