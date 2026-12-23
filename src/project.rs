@@ -1,9 +1,6 @@
 use crate::storage_formats::{Content, Layout, Output};
 use crate::{model::*, scenic};
-use std::{
-    fs,
-    path::{Path, PathBuf},
-};
+use std::{fs, path::Path};
 pub(crate) fn filename(name: &str) -> Result<()> {
     if name.is_empty()
         || name.len() > 80
@@ -15,44 +12,7 @@ pub(crate) fn filename(name: &str) -> Result<()> {
     }
     Ok(())
 }
-pub(crate) fn write(path: PathBuf, bytes: &[u8]) -> Result<()> {
-    use std::{
-        io::Write,
-        sync::atomic::{AtomicU64, Ordering},
-    };
-    static SERIAL: AtomicU64 = AtomicU64::new(0);
-    let parent = path.parent().ok_or("Project file has no parent")?;
-    let temp = parent.join(format!(
-        ".project-{}-{}-{}.tmp",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_err(|e| e.to_string())?
-            .as_nanos(),
-        SERIAL.fetch_add(1, Ordering::Relaxed)
-    ));
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&temp)
-        .map_err(|e| e.to_string())?;
-    let result = (|| {
-        file.write_all(bytes).map_err(|e| e.to_string())?;
-        file.sync_all().map_err(|e| e.to_string())?;
-        drop(file);
-        fs::rename(&temp, &path).map_err(|e| e.to_string())?;
-        #[cfg(unix)]
-        fs::File::open(parent)
-            .and_then(|directory| directory.sync_all())
-            .map_err(|e| e.to_string())?;
-        Ok(())
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(&temp);
-    }
-    result
-}
-
+pub(crate) use crate::project_folder::write;
 pub fn initialize(root: &Path) -> Result<()> {
     for dir in [
         "registry/config/window",

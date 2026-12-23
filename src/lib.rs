@@ -84,3 +84,5 @@ pub mod library_api;
 pub mod output_patch;
 
 pub mod spatial;
+
+pub mod project_folder;

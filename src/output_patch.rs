@@ -1,5 +1,5 @@
 //! One patch calculation shared by validation and frame placement.
-use crate::model::{Fixture, OutputConfig, Project, Result};
+use crate::model::{Fixture, OutputConfig, OutputTransport, Project, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
@@ -32,6 +32,23 @@ fn validate_target(target: &str) -> Result<std::net::SocketAddr> {
     Ok(address)
 }
 pub fn validate_outputs(config: &OutputConfig) -> Result<()> {
+    if !(1..=44).contains(&config.fps) {
+        return Err("Output FPS must be 1..44".into());
+    }
+    if config.universe > 32767
+        || config.device.len() > 64
+        || !config
+            .device
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+    {
+        return Err("Invalid USB device serial or universe".into());
+    }
+    if config.transport == OutputTransport::OpenDmx && (config.device.is_empty() || config.fps > 40)
+    {
+        return Err("Open DMX requires a device serial and1..40 FPS".into());
+    }
+
     if ![510, 512].contains(&config.channels_per_universe) || config.destinations.len() > 64 {
         return Err(
             "Art-Net packing must use 510 or 512 channels and at most 64 destinations".into(),

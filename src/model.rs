@@ -730,24 +730,6 @@ impl Project {
         {
             return Err("Invalid project version, name or fixture count".into());
         }
-        if !(1..=44).contains(&self.output.fps) {
-            return Err("Output FPS must be 1..44".into());
-        }
-        if self.output.universe > 32767
-            || self.output.device.len() > 64
-            || !self
-                .output
-                .device
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
-        {
-            return Err("Invalid USB device serial or universe".into());
-        }
-        if self.output.transport == OutputTransport::OpenDmx
-            && (self.output.device.is_empty() || self.output.fps > 40)
-        {
-            return Err("Open DMX requires a device serial and1..40 FPS".into());
-        }
         crate::output_patch::validate_outputs(&self.output)?;
         if self.director.is_empty() || self.director.len() > MAX_LAYERS {
             return Err("Director requires 1..32 layers".into());
