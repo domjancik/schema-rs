@@ -369,6 +369,18 @@ fn migrate_dim_latches(session: &mut Map<String, Value>) {
             );
         if discard {
             states.remove(&format!("{prefix}/{id}"));
+        } else if n.get("behavior").and_then(Value::as_str) == Some("Create.Position.Group.XYZ") {
+            if let Some(fields) = states
+                .get_mut(&format!("{prefix}/{id}"))
+                .and_then(|s| s.get_mut("driven"))
+                .and_then(Value::as_object_mut)
+            {
+                for axis in ["X", "Y", "Z"] {
+                    if let Some(v) = fields.remove(axis) {
+                        fields.insert(format!("Coordinates.{axis}"), v);
+                    }
+                }
+            }
         } else if dim {
             if let Some(fields) = states
                 .get_mut(&format!("{prefix}/{id}"))

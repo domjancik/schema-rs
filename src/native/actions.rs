@@ -174,12 +174,9 @@ pub(crate) fn evaluate(
                 .and_then(|v| v.first())
                 .copied()
                 .unwrap_or_else(|| {
-                    crate::scenic::color(text(
-                        p,
-                        if primary { "Color" } else { "Default" },
-                        "#ffffff",
-                    ))
-                    .unwrap_or([1.; 4])
+                    p.get(if primary { "Color" } else { "Default" })
+                        .and_then(|v| crate::recipes::color(v).ok())
+                        .unwrap_or([1.; 4])
                 });
             if state.colors.len() != 2 || state.colors[1] != color {
                 let from = if primary {

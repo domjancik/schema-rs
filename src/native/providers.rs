@@ -124,7 +124,9 @@ pub(crate) fn evaluate(
                     }
                 })
                 .unwrap_or_else(|| {
-                    crate::scenic::color(text(p, "Default", "#ffffff")).unwrap_or([0., 0., 0., 1.])
+                    p.get("Default")
+                        .and_then(|v| crate::recipes::color(v).ok())
+                        .unwrap_or([0., 0., 0., 1.])
                 });
             bank.colors = Some(vec![color; count]);
         }

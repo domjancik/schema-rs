@@ -224,9 +224,20 @@ impl NodeState {
             {
                 continue;
             }
+            if node.drivers.contains_key(key)
+                && crate::recipes::component(&defs, key).is_some()
+                && value.as_f64().is_some_and(f64::is_finite)
+            {
+                continue;
+            }
             if !node.drivers.contains_key(key)
                 || !defs.get(key).is_some_and(|default| {
-                    if scenic::is_color_driver(&node.behavior, key) {
+                    if matches!(
+                        crate::recipes::kind(key, default),
+                        Some("position" | "rotation")
+                    ) {
+                        scenic::vector(value).is_ok()
+                    } else if crate::recipes::kind(key, default) == Some("color") {
                         value.as_array().is_some_and(|channels| {
                             channels.len() == 4
                                 && channels
@@ -1433,8 +1444,7 @@ impl Engine {
                                             a.behavior.as_str(),
                                             "Create.Value.Random"
                                                 | "Create.Position.Random"
-                                                | "Create.Position.Group.Random"
-                                                | "Create.Position.Group.Slide"
+                                                | crate::recipes::BOUNDS
                                                 | "Modify.Value.RandomizeTrigger"
                                         )
                                         && a.children == b.children
@@ -1470,13 +1480,24 @@ impl Engine {
                                     || retained_spatial
                                     || retained_motion
                                     || retained_native
+                                    || current.zip(before).is_some_and(|(a, b)| {
+                                        a.behavior == b.behavior
+                                            && a.properties == b.properties
+                                            && a.bypassed == b.bypassed
+                                            && a.children == b.children
+                                            && a.drivers
+                                                .iter()
+                                                .any(|(k, d)| b.drivers.get(k) == Some(d))
+                                    })
                                     || retained_driver_range
                                 {
                                     let mut state = state.clone();
                                     if let Some(node) = current {
-                                        state
-                                            .driven
-                                            .retain(|key, _| node.drivers.contains_key(key));
+                                        state.driven.retain(|key, _| {
+                                            node.drivers.contains_key(key)
+                                                && before.and_then(|old| old.drivers.get(key))
+                                                    == node.drivers.get(key)
+                                        });
                                     }
                                     preserve.insert(key.clone(), state);
                                 }
@@ -2263,6 +2284,16 @@ fn edit(p: &mut Project, c: Command, depth: usize) -> Result<()> {
             if scenic::has_effects(&n.behavior) && key == "Effect" {
                 return Err("Use SetWledEffect to switch WLED profiles".into());
             }
+            if crate::recipes::parameter(&n.behavior, &key) {
+                if value.is_null() {
+                    n.properties.remove(&key);
+                    n.drivers.remove(&key);
+                    n.driver_ranges.remove(&key);
+                } else {
+                    n.properties.insert(key, value);
+                }
+                return Ok(());
+            }
             if !scenic::node_defaults(n)?.contains_key(&key) {
                 return Err("Unknown property".into());
             }
@@ -2592,7 +2623,12 @@ struct Context<'a> {
     capture: &'a mut crate::inspection::Capture,
     budget: usize,
 }
-fn script_pixel_colors(code: &str, color: [f64; 4], c: &Context<'_>) -> Option<Vec<[f64; 4]>> {
+fn script_pixel_colors(
+    code: &str,
+    color: [f64; 4],
+    props: &BTreeMap<String, Value>,
+    c: &Context<'_>,
+) -> Option<Vec<[f64; 4]>> {
     let ast = c.scripts.get(code)?;
     let count = c
         .fixture
@@ -2610,6 +2646,7 @@ fn script_pixel_colors(code: &str, color: [f64; 4], c: &Context<'_>) -> Option<V
     (0..count)
         .map(|pixel| {
             let mut scope = rhai::Scope::new();
+            crate::recipes::bind(&mut scope, props);
             scope
                 .push("t", c.time)
                 .push("s", c.time)
@@ -2680,6 +2717,7 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
     let mut props = scenic::node_defaults(n).unwrap_or_default();
     props.extend(n.properties.clone());
     props.extend(state.driven.clone());
+    crate::recipes::apply_components(&mut props, &state.driven);
     if let Some(bindings) = c.bindings.last().and_then(|b| b.get(&n.id)) {
         for (key, name) in bindings {
             if let Some(value) = c.parameters.last().and_then(|p| p.get(name)) {
@@ -2705,7 +2743,7 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
     }
     if matches!(
         n.behavior.as_str(),
-        "Create.Position.Group.Slide" | "Create.Position.Group.Random" | "Create.Rotation.Timed"
+        crate::recipes::BOUNDS | "Create.Rotation.Timed"
     ) {
         let base = props.get("Speed").and_then(scenic::number).unwrap_or(0.5);
         let amount = props
@@ -2920,10 +2958,7 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                 0.
             });
         }
-        "Create.Position.Group.Center"
-        | "Create.Position.Group.XYZ"
-        | "Create.Position.Group.Slide"
-        | "Create.Position.Group.Random" => {
+        crate::recipes::BOUNDS => {
             let group = props["Group"].as_str().unwrap_or("");
             if let Some((mut min, mut max)) = crate::lighting::group_bounds(c.fixtures, group) {
                 let padding = num("Padding", 0.);
@@ -2932,16 +2967,16 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                     max[i] += padding;
                 }
                 let mut position = std::array::from_fn(|i| (min[i] + max[i]) / 2.);
-                match n.behavior.as_str() {
-                    "Create.Position.Group.XYZ" => {
+                match num("Motion", 0.) as u8 {
+                    0 => {
                         let reverse = props["Reverse"].as_bool().unwrap_or(false);
-                        let xyz = [num("X", 0.5), num("Y", 0.5), num("Z", 0.5)];
+                        let xyz = scenic::vector(&props["Coordinates"]).unwrap_or([0.5; 3]);
                         position = std::array::from_fn(|i| {
                             let t = if reverse { 1. - xyz[i] } else { xyz[i] };
                             min[i] + (max[i] - min[i]) * t
                         });
                     }
-                    "Create.Position.Group.Slide" => {
+                    1 => {
                         let period = 100. - 99.5 * num("Speed", 0.5).clamp(0., 1.);
                         let dt = state.motion.delta(c.time);
                         state.motion.phase = (state.motion.phase + dt / period).rem_euclid(1.);
@@ -2953,7 +2988,7 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                         let axis = (num("Axis", 0.) as usize).min(2);
                         position[axis] = min[axis] + (max[axis] - min[axis]) * t;
                     }
-                    "Create.Position.Group.Random" => {
+                    2 => {
                         let period = 100. - 99.8 * num("Speed", 0.5).clamp(0., 1.);
                         let filter = if props["Continuous"].as_bool().unwrap_or(true) {
                             period
@@ -2983,8 +3018,7 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
         }
         "Light.Emitter" => {
             if props["Enabled"].as_bool().unwrap_or(true) {
-                let tint =
-                    scenic::color(props["Color"].as_str().unwrap_or("#ffffff")).unwrap_or([1.; 4]);
+                let tint = crate::recipes::color(&props["Color"]).unwrap_or([1.; 4]);
                 let input = bank
                     .colors
                     .as_ref()
@@ -3107,8 +3141,7 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
             ])
         }
         "Create.Color" => {
-            let mut color = scenic::color(props["Color"].as_str().unwrap_or("#ffffff"))
-                .unwrap_or([0., 0., 0., 1.]);
+            let mut color = crate::recipes::color(&props["Color"]).unwrap_or([0., 0., 0., 1.]);
             if props.get("Dim by incoming value").and_then(Value::as_bool) == Some(true) {
                 let dim = bank.value.unwrap_or(1.).clamp(0., 1.);
                 for channel in &mut color[..3] {
@@ -3302,11 +3335,11 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
         "Combine.Merge" => {}
         "Script.Pixel" => {
             let code = props["Code"].as_str().unwrap_or("1.0");
-            let color = scenic::color(props["Color"].as_str().unwrap_or("#ffffff"));
+            let color = crate::recipes::color(&props["Color"]);
             bank = Bank::default();
             bank.colors = color
                 .ok()
-                .and_then(|color| script_pixel_colors(code, color, c));
+                .and_then(|color| script_pixel_colors(code, color, &props, c));
             if bank.colors.is_none() {
                 c.diagnostics.push(format!(
                     "{} node {}: pixel script failed, exceeded its budget or returned invalid RGB",
@@ -3323,6 +3356,7 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
             .as_str()
             .unwrap_or("input");
             let mut scope = rhai::Scope::new();
+            crate::recipes::bind(&mut scope, &props);
             scope
                 .push("input", value)
                 .push("s", c.time)
@@ -3490,24 +3524,40 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
     }
     // Preserve selected-export driver timing: owner update precedes driver writes.
     for (key, driver) in &n.drivers {
-        if key != "Mode" && controls.is_some_and(|fields| !fields.contains(key)) {
+        if key != "Mode"
+            && controls.is_some_and(|fields| {
+                !fields
+                    .iter()
+                    .any(|f| key.split('.').next() == Some(f.as_str()))
+            })
+        {
             state.driven.remove(key);
             continue;
         }
         let bank = evaluate(driver, c);
-        if scenic::is_color_driver(&n.behavior, key) {
-            if let Some(color) = bank.colors.as_ref().and_then(|colors| colors.first()) {
-                state.driven.insert(key.clone(), json!(color));
+        let default = scenic::node_defaults(n)
+            .ok()
+            .and_then(|m| m.get(key).cloned())
+            .unwrap_or(json!(0.));
+        let kind = crate::recipes::kind(key, &default);
+        if matches!(kind, Some("position" | "rotation" | "color")) {
+            let sample = match kind {
+                Some("color") => bank
+                    .colors
+                    .as_ref()
+                    .and_then(|v| v.first())
+                    .map(|v| json!(v)),
+                Some("rotation") => bank.rotation.map(|v| json!(v)),
+                _ => bank.position.map(|v| json!(v)),
+            };
+            if let Some(v) = sample {
+                state.driven.insert(key.clone(), v);
             } else {
                 state.driven.remove(key);
             }
             continue;
         }
         let result = driver_value(n, key, bank.value.unwrap_or(0.));
-        let default = scenic::node_defaults(n)
-            .ok()
-            .and_then(|m| m.get(key).cloned())
-            .unwrap_or(json!(0.));
         state.driven.insert(
             key.clone(),
             if default.is_boolean() {
@@ -3566,11 +3616,7 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                 .filter_map(|key| {
                     props
                         .get(key)
-                        .filter(|value| {
-                            value.is_number()
-                                || value.is_boolean()
-                                || scenic::is_color_driver(&n.behavior, key)
-                        })
+                        .filter(|value| value.is_number() || value.is_boolean() || value.is_array())
                         .map(|value| (key.clone(), value.clone()))
                 })
                 .collect(),
@@ -3587,6 +3633,16 @@ fn driver_value(n: &Node, key: &str, value: f64) -> f64 {
             0.
         };
         return start + (end - start) * unit;
+    }
+    if key.starts_with("param.")
+        || key
+            .rsplit_once('.')
+            .is_some_and(|(k, a)| k != "Coordinates" && matches!(a, "X" | "Y" | "Z"))
+    {
+        return value.clamp(-1e9, 1e9);
+    }
+    if key.contains('.') {
+        return value.clamp(0., 1.);
     }
     let extended = n.behavior.starts_with("Light.")
         || n.behavior == "Create.Position"

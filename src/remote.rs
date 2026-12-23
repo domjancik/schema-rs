@@ -103,6 +103,8 @@ impl Grant {
     }
 }
 enum Op {
+    Recipes,
+    Catalog,
     State(bool),
     Output,
     Command(Box<CommandRequest>),
@@ -160,6 +162,8 @@ impl Pending {
             )
         };
         let data = match std::mem::replace(&mut self.op, Op::Output) {
+            Op::Recipes => crate::recipes::registry(),
+            Op::Catalog => json!(crate::wire::catalog(&engine.plugins())),
             Op::State(compact) => {
                 let state = Published::capture(engine);
                 return Ok(Data::State(Box::new(if compact {
@@ -219,7 +223,8 @@ fn allowed(path: &str, method: &str) -> bool {
         "/api/remote/login" | "/api/history" | "/api/performance" | "/api/preview" => {
             matches!(method, "GET" | "POST")
         }
-        "/api/state" | "/api/state/compact" | "/api/remote/output" => method == "GET",
+        "/api/recipes" | "/api/catalog" | "/api/state" | "/api/state/compact"
+        | "/api/remote/output" => method == "GET",
         "/api/command" | "/api/remote/logout" => method == "POST",
         _ => false,
     }
@@ -443,6 +448,8 @@ impl Gateway {
             return Json(json!({"token":token,"expires_in":TTL.as_secs()})).into_response();
         }
         let op = match path.as_str() {
+            "/api/recipes" => Op::Recipes,
+            "/api/catalog" => Op::Catalog,
             "/api/state" => Op::State(false),
             "/api/state/compact" => Op::State(true),
             "/api/remote/output" => Op::Output,

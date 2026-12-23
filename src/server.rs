@@ -1286,6 +1286,7 @@ fn router_with_discovery(state: AppState, discover: Discovery) -> Router {
         .route("/system-logs.js", get(|| async { ([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")], include_str!("../web/system-logs.js")) }))
         .route("/system-logs.css", get(|| async { ([(header::CONTENT_TYPE,"text/css; charset=utf-8")], include_str!("../web/system-logs.css")) }))
         .route("/api/logs", get(|State(state):State<AppState>|async move { Json(state.controller.logs.lock().unwrap_or_else(|e| e.into_inner()).read(crate::logs::Query::default())) }).post(logs_read))
+        .route("/api/recipes", get(||async {Json(crate::recipes::registry())}))
         .route("/api/usage",get(|State(state):State<AppState>|async move{Json(state.controller.current().usage())}))
         .route("/api/catalog", get(|State(state):State<AppState>|async move{Json(state.controller.plugin_catalog())}))
         .route("/api/command", post(command))

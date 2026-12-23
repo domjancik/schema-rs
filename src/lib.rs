@@ -8,6 +8,7 @@ mod installation_preview;
 pub mod model;
 #[cfg(feature = "native")]
 pub mod project;
+pub mod recipes;
 #[cfg(feature = "remote")]
 pub mod remote;
 pub mod scenic;

@@ -556,8 +556,10 @@ pub(crate) fn evaluate(
                     state.colors = vec![[0.; 4]; colors.len()];
                 }
                 if reset || first || dt > 0. {
-                    let paint =
-                        crate::scenic::color(super::text(p, "Color", "#ffffff")).unwrap_or([1.; 4]);
+                    let paint = p
+                        .get("Color")
+                        .and_then(|v| crate::recipes::color(v).ok())
+                        .unwrap_or([1.; 4]);
                     for (out, input) in state.colors.iter_mut().zip(colors) {
                         let (src, a) = if key.ends_with("BlackAndWhite") {
                             (paint, super::hsv(*input)[2] * paint[3])

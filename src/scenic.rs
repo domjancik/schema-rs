@@ -199,6 +199,12 @@ pub fn with_plugins<T>(
     f()
 }
 pub fn defaults(key: &str) -> Result<BTreeMap<String, Value>> {
+    if key.starts_with("Create.Position.Group.") && key != crate::recipes::BOUNDS {
+        let _ = catalog();
+        if let Some(d) = crate::recipes::group_defaults(key) {
+            return Ok(d);
+        }
+    }
     if crate::native::selection::legacy(key).is_some()
         || crate::model::family_alias(key).is_some()
         || matches!(
@@ -260,7 +266,9 @@ pub(crate) fn node_defaults(node: &Node) -> Result<BTreeMap<String, Value>> {
     if has_effects(&node.behavior) {
         effect_defaults(&node.behavior, &effect_name(node)?)
     } else {
-        defaults(&node.behavior)
+        let mut d = defaults(&node.behavior)?;
+        crate::recipes::parameters(node, &mut d)?;
+        Ok(d)
     }
 }
 
@@ -425,7 +433,21 @@ fn parse_node(v: &Value, next: &mut u64, depth: usize, parent: Option<&str>) -> 
             }
             continue;
         }
+        if k == "driver bases" {
+            let bases = v.as_object().ok_or("Expected driver bases map")?;
+            for (field, base) in bases {
+                if !fields.get(field).is_some_and(Value::is_object) {
+                    return Err("Missing driver for base".into());
+                }
+                node.properties.insert(field.clone(), base.clone());
+            }
+            continue;
+        }
+        if crate::recipes::parameter(key, k) {
+            node.properties.entry(k.clone()).or_insert(json!(0.));
+        }
         let known = node.properties.contains_key(k)
+            || (v.is_object() && crate::recipes::component(&node.properties, k).is_some())
             || (v.is_object() && crate::native::selection::legacy_driver(parent, k))
             || (key == "Modify.Color.Dim" && k == "Amount")
             || matches!(
@@ -642,7 +664,10 @@ pub fn validate(stack: &Stack) -> Result<()> {
         }
         for (key, range) in &n.driver_ranges {
             if !n.drivers.contains_key(key)
-                || is_color_driver(&n.behavior, key)
+                || defs
+                    .get(key)
+                    .and_then(|v| crate::recipes::kind(key, v))
+                    .is_some_and(|k| k != "value")
                 || range
                     .iter()
                     .any(|value| !value.is_finite() || value.abs() > 1e9)
@@ -671,8 +696,11 @@ pub fn validate(stack: &Stack) -> Result<()> {
             if has_effects(&n.behavior) && matches!(k.as_str(), "Columns" | "Audio slot") {
                 return Err(format!("{k} is a static effect setting"));
             }
-            if !is_color_driver(&n.behavior, k)
-                && !defs.get(k).is_some_and(|v| v.is_number() || v.is_boolean())
+            if crate::recipes::component(&defs, k).is_none()
+                && defs
+                    .get(k)
+                    .and_then(|v| crate::recipes::kind(k, v))
+                    .is_none()
             {
                 return Err("This property does not accept a driver".into());
             }
@@ -741,8 +769,15 @@ pub fn encode(stack: &Stack) -> Result<String> {
         if !n.driver_ranges.is_empty() {
             fields.insert("driver ranges".into(), json!(n.driver_ranges));
         }
+        let mut bases = serde_json::Map::new();
         for (k, d) in &n.drivers {
+            if let Some(v) = n.properties.get(k) {
+                bases.insert(k.clone(), v.clone());
+            }
             fields.insert(k.clone(), node(d));
+        }
+        if !bases.is_empty() {
+            fields.insert("driver bases".into(), Value::Object(bases));
         }
         if !n.effect_presets.is_empty() {
             let presets: serde_json::Map<String, Value> = n

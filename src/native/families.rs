@@ -65,6 +65,11 @@ const GROUPS: &[Family] = &[
 ];
 pub fn alias(key: &str) -> Option<(&'static str, usize)> {
     match key {
+        "Create.Position.Group.Center" | "Create.Position.Group.XYZ" => {
+            Some((crate::recipes::BOUNDS, 0))
+        }
+        "Create.Position.Group.Slide" => Some((crate::recipes::BOUNDS, 1)),
+        "Create.Position.Group.Random" => Some((crate::recipes::BOUNDS, 2)),
         "Modify.Value.Edge.Both" => None,
         "Create.Value.Controller.Value" => Some(("Create.Value.Control", 0)),
         "Create.Value.Distance" => Some(("Spatial.Distance", 0)),
@@ -87,6 +92,23 @@ pub(crate) fn migrate(n: &mut Node) {
     };
     let p = &mut n.properties;
     match n.behavior.as_str() {
+        old if old.starts_with("Create.Position.Group.") => {
+            p.insert("Motion".into(), json!(mode));
+            let mut xyz = json!([0.5, 0.5, 0.5]);
+            for (i, k) in ["X", "Y", "Z"].iter().enumerate() {
+                if let Some(v) = p.remove(*k) {
+                    xyz[i] = v;
+                }
+                let new = format!("Coordinates.{k}");
+                if let Some(d) = n.drivers.remove(*k) {
+                    n.drivers.insert(new.clone(), d);
+                }
+                if let Some(r) = n.driver_ranges.remove(*k) {
+                    n.driver_ranges.insert(new, r);
+                }
+            }
+            p.insert("Coordinates".into(), xyz);
+        }
         "Create.Value.Distance" => {
             p.entry("Fixture".into()).or_insert(json!("Fixture"));
             p.insert("Fixture Only".into(), json!(true));
@@ -220,6 +242,7 @@ pub(crate) fn catalog(rows: &mut Vec<Behavior>) {
         rows.retain(|r| !g.kernels.contains(&r.key));
         rows.push(row);
     }
+    crate::recipes::decorate(rows);
     rows.retain(|r| {
         alias(r.key).is_none()
             && !matches!(

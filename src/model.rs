@@ -460,6 +460,19 @@ pub fn normalize_show(show: &mut serde_json::Map<String, Value>) {
                     .and_then(Value::as_str)
                     .and_then(|k| selector_alias(k).or_else(|| family_alias(k)))
                 {
+                    if link["behavior"] == "Create.Position.Group.XYZ" {
+                        if let Some(Value::String(field)) = link.get_mut("field") {
+                            if let Some((prefix, axis)) = field.split_once(':') {
+                                if let Some(i) = ["X", "Y", "Z"].iter().position(|v| v == &axis) {
+                                    *field = if prefix == "prop" {
+                                        format!("component:{i}:prop:Coordinates")
+                                    } else {
+                                        format!("{prefix}:Coordinates.{axis}")
+                                    };
+                                }
+                            }
+                        }
+                    }
                     if link["behavior"] == "Create.Value.Expression" {
                         if let Some(Value::String(field)) = link.get_mut("field") {
                             if field.ends_with(":Expression") {
