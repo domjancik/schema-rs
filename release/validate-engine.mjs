@@ -9,6 +9,8 @@ export async function validateAndUpdate({action,stage,original,tip,lock}) {
   for (const path of ['Cargo.toml','Cargo.lock','engine-local','src','assets','Examples']) {
     await cp(path,join(stage,path),{recursive:true,filter:src=>!/[\\/]target$/.test(src)})
   }
+  await cp('release',join(stage,'release'),{recursive:true})
+  await cp(join(stage,'headless/examples/instrument/sdk.mjs'),join(stage,'web/instrument-sdk.mjs'))
   const env={...process.env,CARGO_TARGET_DIR:resolve(process.env.CARGO_TARGET_DIR || 'target'),
     STUDIO_CANDIDATE:lock.revision}
   const cargo=(cmd,...args)=>execFileSync('cargo',[cmd,'--locked','--release',...args],

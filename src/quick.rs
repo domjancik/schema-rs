@@ -205,7 +205,8 @@ impl Studio {
             self.quick.window.offset = 0.;
             self.quick.opened = self.time;
         }
-        let width = (self.size.x - 20.).min(346.);
+        // Make room for two short numeric rows with their per-property actions.
+        let width = (self.size.x - 20.).min(426.);
         let count = crate::inline::row_count(n, width);
         if count == 0 || width < 210. {
             return;

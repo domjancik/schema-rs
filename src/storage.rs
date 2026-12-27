@@ -2,6 +2,7 @@ use crate::*;
 pub(crate) mod compat;
 mod revisions;
 mod projects;
+pub(crate) use projects::new_id;
 pub use projects::Projects;
 pub use revisions::Revisions;
 

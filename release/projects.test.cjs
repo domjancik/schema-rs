@@ -161,6 +161,9 @@ test('project folders survive reload without numbered saves',{timeout:45000},asy
       return s.commands===expected && s.channels[0]===255 && s.channels[1]===0 && s.channels[2]>2
     },count+1,{timeout:6000})
     await blueChoices()
+    await wait('menu:undrive:Color.B')
+    if(process.env.STUDIO_DRIVER_MENU_SCREENSHOT)
+      await page.screenshot({path:process.env.STUDIO_DRIVER_MENU_SCREENSHOT})
     await tap('menu:drive:Color.B')
     await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).route.at(-1)?.[1]==='Color.B')
     await tap('dial:edit')
@@ -196,6 +199,42 @@ test('project folders survive reload without numbered saves',{timeout:45000},asy
       return channels[0]===255 && channels[1]===0 && channels[2]!==previous
     },(await state()).channels[2],{timeout:6000})
     assert.equal(await page.evaluate(()=>localStorage.getItem('atelier-session-2')),legacy)
+
+    // Exercise the real Quick Edit row with a driven vector crossing zero.
+    const motion=JSON.parse(legacy)
+    motion.doc.project.name='Axis test'
+    motion.doc.project.content['fixture-1'][0].root={
+      id:1,behavior:'Create.Position',properties:{Mode:0,Position:[0,0,0]},
+      drivers:{Position:{id:2,behavior:'Create.Position',properties:{Mode:0,Position:[0,-1.25,2.5]},
+        drivers:{'Position.X':{id:3,behavior:'Create.Value.LFO',properties:{Type:2,Period:2}}},
+        driver_ranges:{'Position.X':[-12,12]}}}
+    }
+    delete motion.doc.show
+    await page.evaluate(v=>localStorage.setItem('atelier-session-3',JSON.stringify(v)),motion)
+    await page.reload()
+    await tap('open:Projects')
+    await wait('projects:3')
+    const axisProject=(await state()).hits.find(h=>h.key.startsWith('projects:')&&h.label.includes('Axis test'))
+    assert.ok(axisProject)
+    await tap(axisProject.key)
+    await tap(axisProject.key)
+    await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).notice==='Project opened')
+    await tap('quick')
+    await wait('quick:close')
+    const sample=async negative=>{
+      const result=await page.waitForFunction(negative=>{
+        const row=JSON.parse(document.querySelector('#studio').dataset.state).hits
+          .find(h=>h.key==='owner:1:Position'&&h.label.includes('Live'))
+        if(!row) return false
+        const [x,y,z]=row.label.split('Live ')[1].split(' · ').map(Number)
+        if(y===-1.25 && z===2.5 && (negative ? x<-10 : x>1 && x<9)) return row.r
+      },negative,{timeout:6000})
+      return result.jsonValue()
+    }
+    const before=await sample(true)
+    assert.deepEqual(await sample(false),before)
+    if(process.env.STUDIO_XYZ_SCREENSHOT)
+      await page.screenshot({path:process.env.STUDIO_XYZ_SCREENSHOT})
   }catch(e){
     const s=await state()
     console.error(s.notice,s.error,s.hits?.map(h=>h.key).join(' '))

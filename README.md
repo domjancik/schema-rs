@@ -8,6 +8,18 @@ Schéma Studio is the primary UI for Schéma on Windows and WebGPU. Studio start
 
 Version tags on main publish the web build and start the desktop workflow. The latter checks the engine lock, builds all three binaries, runs each engine headlessly and publishes the archives and SHA256SUMS together. A manual desktop workflow run builds and tests without publishing.
 
+## Instruments and restricted remote controls
+
+**Projects → Exchange** offers Breathing pair and Firefly Colony demos. Save your work before opening a demo. Use **Expose** next to a block parameter and **Widgets → Instruments & input → Open instrument surface** to arrange sliders, buttons and XY pads. Assign exposed controls in Layout or use a controller profile in Controller. The on-screen controller uses synthetic input.
+
+On desktop open **Node → Remote access** on a trusted network. In **Instrument access** select Phone or Tablet, check the scope and origin, and issue a token. Open **/instrument.html** on the selected Studio origin, enter the host and paste the token. Keep the token private and clear the clipboard. LAN HTTP traffic is unencrypted. Editor pairing with the PIN grants broader access.
+
+- **Surface** is the default. Play the approved layout. A layout or button change ends access.
+- **Instrument** shares the eligible exposed parameters of one instance. Issue a new token to include new exposures.
+- **Parameter** shares one parameter including its components.
+
+Hold previews until release. Other actions can edit the running project. One gesture is active per grant. The desktop host validates each gesture. Stop sharing or revoke the individual token to end access. Restricted controllers cannot change output routing or arm transport.
+
 ## Projects and recovery
 
 Open **Projects** and click the project name to rename it. **Save** writes the active project. **Save copy** opens an independent copy under a new ID. Projects with the same name are distinguished by the first eight characters of their ID. Select a project to open it. If the current draft has unsaved edits, select the entry again to confirm.

@@ -281,34 +281,7 @@ impl Signal {
     }
     fn live_text(&self, c: &mut Canvas, r: Box2, fs: f32, tone: u32, full: bool) {
         match self {
-            Position(v) | Rotation(v) => {
-                // Each component has its own right edge. A negative Z must
-                // never shift X or Y. Keep axes when the columns allow it.
-                let stride = r.w / 3.;
-                let label = if stride >= fs * 4.95 { fs * 1.05 } else { 0. };
-                let field = stride - label - 5.;
-                let precision = if field >= fs * 3.8 + 1. {
-                    3
-                } else if field >= fs * 3.0 + 1. {
-                    2
-                } else {
-                    1
-                };
-                for (i, x) in v.iter().enumerate() {
-                    let col = r.part(i as f32 * stride, 0., stride, r.h);
-                    if label > 0. {
-                        c.caption(col, ["X", "Y", "Z"][i], fs, DIM);
-                    }
-                    c.scalar(
-                        col.part(label, 0., field, r.h),
-                        *x,
-                        fs,
-                        tone,
-                        precision,
-                        false,
-                    );
-                }
-            }
+            Position(v) | Rotation(v) => c.xyz(r, *v, fs, tone),
             Speed(v) => c.scalar(r, *v, fs, tone, 3, false),
             Duration(v) => {
                 c.scalar(r.part(0., 0., r.w - fs, r.h), *v, fs, tone, 3, false);

@@ -18,7 +18,7 @@ fn targets(n: &Node) -> Option<&'static serde_json::Map<String, Value>> {
         .get(n.behavior.as_str())
         .copied()
 }
-fn descriptor(n: &Node, key: &str) -> Option<&'static Value> {
+pub(crate) fn descriptor(n: &Node, key: &str) -> Option<&'static Value> {
     if let Some(target) = targets(n).and_then(|t| t.get(key)) {
         return Some(target);
     }
@@ -191,7 +191,7 @@ impl Studio {
         self.node
             .recipe_order(n, key, id)
             .ok_or("Recipe unavailable on this node")?;
-        let root = schema_rs::recipes::instantiate(id)?;
+        let root = schema_rs::recipes::instantiate_promoted(id,&storage::new_id()?)?;
         let name = recipe["title"].as_str().unwrap_or("Driver");
         self.edit(&format!("{name} · {key}"), |d| {
             d.insert_driver(key, root).map(|_| ())

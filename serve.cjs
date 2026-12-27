@@ -9,6 +9,11 @@ module.exports = function serve(port, dir = path.join(__dirname, 'web')) {
       try { res.end(worker(dir)) } catch { res.writeHead(503).end() }
       return
     }
+    if (file==='instrument-surface.mjs'||file==='instrument.mjs'||file==='instrument.html'||file==='instrument-sdk.mjs') {
+      res.setHeader('Content-Type',file.endsWith('.html')?'text/html; charset=utf-8':'text/javascript')
+      fs.createReadStream(path.join(dir,file)).on('error',()=>res.writeHead(404).end()).pipe(res)
+      return
+    }
     if (!Object.hasOwn(assets, file)) return res.writeHead(404).end()
     res.setHeader('Content-Type', assets[file])
     fs.createReadStream(path.join(dir, file)).on('error', () => res.writeHead(404).end()).pipe(res)

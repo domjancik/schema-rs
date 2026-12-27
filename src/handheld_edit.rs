@@ -389,21 +389,12 @@ impl Studio {
             LILAC,
         );
         let live = n.drivers.contains_key(key) && !confirm;
+        let header = heading.part(32., 0., heading.w - 35., heading.h);
         if live {
-            let r = heading.part(heading.w - 94., 0., 90., heading.h);
-            c.parameter(r, &self.driven_label(n, key), 14., MINT, true);
+            c.driver_line(header, n, key, self.output(n.id), 13.);
+        } else {
+            c.caption(header, &format!("Driver  ·  {key}"), 15., WHITE);
         }
-        c.caption(
-            heading.part(
-                32.,
-                0.,
-                heading.w - if live { 130. } else { 35. },
-                heading.h,
-            ),
-            &format!("Driver  ·  {key}"),
-            15.,
-            WHITE,
-        );
         let row = |i| cell(q, i, 0, 1);
         let color = drivers::color_driver(n, key);
         let grouped = drivers::grouped(n, key);
@@ -476,7 +467,7 @@ impl Studio {
                 "dial:edit-driver-detach",
                 "trash",
                 "Remove driver",
-                ROSE,
+                DANGER,
             );
             c.btn(row(4), "dial:edit-driver-cancel", "Keep driver", false);
             return;
@@ -516,20 +507,21 @@ impl Studio {
         c.action(
             cell(q, 4, 0, count),
             "dial:edit-driver-remove",
-            "trash",
+            "unplug",
             "Remove",
-            ROSE,
+            DANGER,
         );
         if mapped {
-            c.btn(
+            c.action(
                 cell(q, 4, 1, 3),
                 "dial:edit-driver-reset",
+                "rotate-ccw",
                 if select_block::raw_default(n, key) {
                     "Use raw"
                 } else {
                     "Reset range"
                 },
-                false,
+                GOLD,
             );
         } else if !grouped {
             c.caption(

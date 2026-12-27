@@ -4,6 +4,8 @@ pub(crate) mod changes;
 mod remote;
 #[cfg(test)]
 mod session_tests;
+mod instrument;
+mod controller;
 use std::collections::VecDeque;
 
 // Plot measured values at engine-time positions. Skipped presentation frames
@@ -52,7 +54,9 @@ impl Studio {
                 changes::sync_manual(&mut next, &project);
                 next.project = project;
                 next.repair();
-                if r.remote_edit {
+                if r.local_edit {
+                    if let Err(err)=self.record_edit(&next,"Played instrument") {self.say(err)}
+                } else if r.remote_edit {
                     if let Err(err)=self.record_edit(&next,"Remote controller") {
                         self.say(format!("Remote edit received · local undo unavailable · {err}"));
                     } else {
@@ -78,6 +82,8 @@ impl Studio {
             self.desk.play_requested=false;
         }
         self.rig = r;
+        self.instrument_heartbeat();
+        self.replica_heartbeat();
     }
 }
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -92,6 +98,10 @@ pub struct Readout {
     pub sync: u64,
     #[serde(default)]
     pub remote_edit: bool,
+    #[serde(default)]
+    pub local_edit: bool,
+    #[serde(default,skip_serializing_if="Vec::is_empty")]
+    pub parameters: Vec<schema_rs::parameters::Descriptor>,
     #[serde(default)]
     pub remote_preview: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -159,6 +169,9 @@ impl Job {
     }
 }
 pub struct Mixer {
+    stroke: Option<instrument::Stroke>,
+    controller:controller::Controller,
+    has_parameters: bool,
     color_preview: Option<crate::color_picker::preview::Preview>,
     preview_targets: Vec<schema_rs::performance::ParameterTarget>,
     preview_show: bool,
@@ -235,6 +248,7 @@ pub fn seed() -> Project {
 impl Mixer {
     pub fn new(mut doc: Project) -> Self {
         doc.output.enabled = false;
+        let has_parameters=!schema_rs::parameters::catalogue(&doc).is_empty();
         Self {
             #[cfg(not(target_arch="wasm32"))]
             output: None,
@@ -252,6 +266,7 @@ impl Mixer {
             watch: None,
             read: Readout::default(),
             last_bin: None,
+            stroke: None,has_parameters,controller:Default::default(),
         }
     }
     fn command(&mut self, command: Command) -> Result<(), String> {
@@ -350,6 +365,7 @@ impl Mixer {
             self.pending_base=None;
         }
         if job.ack == self.read.sync {
+            self.read.local_edit=false;
             self.read.remote_edit=false;
             self.pending_base = None;
             self.read.resolved = None;
@@ -364,9 +380,12 @@ impl Mixer {
         }
         // A controller committed after the latest UI frame. Never let an
         // older full-project projection silently undo the remote edit.
-        if self.read.remote_edit && job.project.is_some() {
+        if (self.read.remote_edit || self.read.local_edit) && job.project.is_some() {
             self.read.resolved=Some(self.live.clone());
         } else if let Some(doc) = job.project {
+            self.cancel_stroke();
+            self.controller.before_project(&mut self.session, &self.live, &doc)?;
+            self.has_parameters=!schema_rs::parameters::catalogue(&doc).is_empty();
             if let Some(intent) = job.intent.filter(|_| doc.fixtures == self.live.fixtures
                 && doc.output == self.live.output && doc.dmx_models == self.live.dmx_models) {
                 // Only the live session owns runtime state. Compare its result
@@ -415,6 +434,18 @@ impl Mixer {
             }
         }
         for mut control in job.performance {
+            if control["action"]=="surface-button"{ self.surface_button(&control)?; continue }
+            if control["action"]=="replica"{
+                if let Err(e)=self.controller_sample(&control){ self.controller.cancel(&mut self.session);return Err(e) }
+                continue
+            }
+            if control["action"]=="instrument" {
+                if let Err(err)=self.play_stroke(&control) {
+                    self.cancel_stroke();
+                    return Err(err)
+                }
+                continue;
+            }
             if control["action"]=="audition" {
                 self.update_audition(control);
                 continue;
@@ -489,6 +520,7 @@ impl Mixer {
         }
         #[cfg(not(target_arch="wasm32"))]
         self.pump_remote();
+        if let Err(err)=self.session.service_banks(){self.read.message=err;}
         self.bind_audition();
         let e = &mut self.session;
         let r = &mut self.read;
@@ -546,6 +578,7 @@ impl Mixer {
         if refresh_registry || r.tick % 60 == 0 {
             r.registry = frame.reference_names();
         }
+        if self.has_parameters || shared || self.stroke.is_some(){r.parameters=e.parameter_catalogue()}else{r.parameters.clear()}
         let snap = frame.snapshot;
         let status = frame.dimming_clock;
         if self.revision != snap.revision && self.live==frame.project && r.resolved.is_none() {
@@ -660,6 +693,7 @@ impl Mixer {
 }
 #[cfg(not(target_arch = "wasm32"))]
 pub struct Link {
+    pub(crate) grants: std::sync::mpsc::Sender<crate::node::sharing::GrantRequest>,
     pub(crate) host: std::sync::mpsc::Sender<Option<crate::node::sharing::Start>>,
     pub(crate) port: crate::transport::sender::Port,
     tx: std::sync::mpsc::Sender<Job>,
@@ -671,13 +705,15 @@ impl Link {
         use std::sync::mpsc::*;
         use std::time::{Duration, Instant};
         let (tx, rx) = channel::<Job>();
+        let (grants, grant_requests)=channel();
+        let mut issued=[None,None];
         let (host, inbound) = channel::<Option<crate::node::sharing::Start>>();
         let port = crate::transport::sender::Port::default();
         let latest = Arc::new(std::sync::Mutex::new(None::<Readout>));
         #[cfg(feature = "dev-reload")]
         if crate::dev_reload::client() {
             crate::dev_reload::connect(rx, latest.clone());
-            return Self { tx, latest, port, host };
+            return Self {tx,latest,port,host,grants};
         }
         let out = latest.clone();
         let bus = port.bus.clone();
@@ -694,6 +730,7 @@ impl Link {
                     Err(TryRecvError::Empty) => None,
                 };
                 mix.host_requests(&inbound);
+                mix.grant_requests(&grant_requests,&mut issued);
                 let late = due.elapsed().as_secs_f64();
                 let steps = (late * 60.).floor() as u32 + 1;
                 due += period * steps;
@@ -712,7 +749,7 @@ impl Link {
                 *slot = Some(data)
             }
         });
-        Self { tx, latest, port, host }
+        Self {tx,latest,port,host,grants}
     }
     pub fn send(&self, j: Job) {
         let _ = self.tx.send(j.for_evaluation());

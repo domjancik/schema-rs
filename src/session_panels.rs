@@ -374,6 +374,28 @@ impl Studio {
             "Exchange",
             if w < 239. { "In   /   Out" } else { "" },
         );
+        c.action(
+            next!(36.).part(0., 0., w, 30.),
+            "breathing_pair",
+            "sliders-horizontal",
+            "Open Breathing pair demo",
+            MINT,
+        );
+        c.action(next!(36.).part(0.,0.,w,30.),"firefly_pair","sliders-horizontal","Open Firefly Colony pair",MINT);
+        c.action(next!(36.).part(0.,0.,w,30.),"package_menu","download","Export edited instrument…",WHITE);
+        let import = next!(36.);
+        c.action(
+            import.part(0., 0., w, 30.),
+            "import:instrument",
+            "folder-open",
+            "Import instrument as pair",
+            WHITE,
+        );
+        if import.has(c.at) {
+            c.port_hint = Some(
+                "Open two editable copies in a new project. Export the result as a bundle.".into(),
+            );
+        }
         for (key, title) in [
             ("project", "Project JSON"),
             ("bundle", "Bundle"),

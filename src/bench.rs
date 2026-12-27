@@ -63,6 +63,34 @@ impl Studio {
     }
     pub fn replay(&mut self, t: f32) {
         #[cfg(not(target_arch="wasm32"))]
+        if self.mode=="instruments" && setting("ATELIER_CAPTURE").as_deref()==Some("1") && std::path::Path::new("instruments-trial.marker").is_file(){
+            if self.phase<0{
+                self.action("breathing_pair");
+                self.phase=0;
+            }else if t>1. && let Some((r,key))=self.canvas.hits.iter().find(|h|h.key.starts_with("instrument:control:") && h.label.contains("Hz")).map(|h|(h.r,h.key.clone())){
+                let cycle=(t-1.)%3.;
+                let q=p(r.center().x,r.end().y-1.-(r.h-2.)*(cycle/2.).min(1.));
+                if cycle<0.3 && self.phase==0{
+                    self.down(q,false);
+                    if self.drag.as_ref().is_some_and(|d|d.key==key){self.phase=1}
+                }
+                if self.phase==1{
+                    self.motion(q);
+                    if cycle>=2.{self.up(q);self.phase=2;}
+                }
+                if cycle>2.65 && self.phase==2{
+                    let item=self.rig.parameters.iter().find(|d|d.reference.instance=="wash-a"&&d.reference.parameter=="speed");
+                    eprintln!("Synthetic {key} · {:?} · {} undo steps · {}", item.and_then(|d|d.value),self.undo.len(),self.rig.message);
+                    if item.and_then(|d|d.value).is_some_and(|x|x>0.7) && self.undo.len()>1 {
+                        self.events+=1;
+                        self.history_step(false);
+                    }
+                    self.phase=0;
+                }
+            }
+            return
+        }
+        #[cfg(not(target_arch="wasm32"))]
         if self.mode=="live-rehearsal" && setting("ATELIER_CAPTURE").as_deref()==Some("1")
             && std::path::Path::new("live-trial.marker").is_file(){
             self.live_trial(t);

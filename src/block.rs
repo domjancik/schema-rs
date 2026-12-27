@@ -95,7 +95,7 @@ pub fn compact_number(x: f64) -> String {
         .trim_end_matches('.')
         .to_owned()
 }
-fn summary(n: &Node, live: Option<&crate::signals::Output>) -> String {
+fn summary(n: &Node) -> String {
     let spec = scenic::catalog().iter().find(|b| b.key == n.behavior);
     let fmt = |k: &str| {
         let v = prop(n, k);
@@ -116,12 +116,6 @@ fn summary(n: &Node, live: Option<&crate::signals::Output>) -> String {
     };
     if n.bypassed {
         return "Bypassed".into();
-    }
-    if let Some(k) = select_block::drivers(n).next() {
-        let current = live
-            .and_then(|v| v.driven.get(k))
-            .map_or_else(|| "—".into(), crate::drivers::driven_text);
-        return format!("{k}  ·  {current}");
     }
     match n.behavior.as_str() {
         LOOK_MODIFIER => format!("{}× gain  ·  {} tint mix", fmt("Gain"), fmt("Tint Mix")),
@@ -310,17 +304,19 @@ pub fn face(
     };
     let cap = ((stop - tx - 2.) / (fs * 0.53)) as usize;
     let mapped = inline.is_some() && !n.bypassed && crate::inline::has_range(n);
+    let driven = select_block::drivers(n).next().filter(|_| !n.bypassed);
     if tile && r.h >= 55. {
         let fs = (14. * s).clamp(9.5, 18.);
         let title = r.part(pad, r.h * 0.34, r.w - pad * 2., fs * 1.25);
         c.caption(title, name, fs, if n.bypassed { MUTED } else { WHITE });
         if r.h >= 98. {
-            c.caption(
-                r.part(pad, r.h * 0.52, r.w - pad * 2., 15.),
-                &summary(n, live),
-                (11.5 * s).clamp(10., 14.),
-                DIM,
-            );
+            let row = r.part(pad, r.h * 0.52, r.w - pad * 2., 15.);
+            let body = (11.5 * s).clamp(10., 14.);
+            if let Some(k) = driven {
+                c.driver_line(row, n, k, live, body);
+            } else {
+                c.caption(row, &summary(n), body, DIM);
+            }
         }
     } else if cap >= 3 {
         let title_y = if mapped {
@@ -340,29 +336,33 @@ pub fn face(
     if !dense && !tile && !mapped {
         let hs = (11.8 * s).max(10.5);
         let a = p(tx, origin.y + size - hs - 0.7 * s);
-        let info = if inline.is_some() && !n.bypassed {
-            match n.behavior.as_str() {
-                "Create.Color" => "Constant color".into(),
-                "Modify.Value.Map" => "Output range".into(),
-                "Create.Value.LFO" => "Waveform  ·  Seconds".into(),
-                _ => summary(n, live),
-            }
+        if let Some(k) = driven.filter(|_| inline.is_none()) {
+            c.driver_line(rect(a.x, a.y, more.x - a.x, hs * 1.15), n, k, live, hs);
         } else {
-            summary(n, live)
-        };
-        let swatch = info.starts_with('#');
-        let a = if swatch {
-            c.fill(rect(a.x, a.y + 2., hs - 1., hs - 1.), 2., col(&info));
-            a + p(hs + 4., 0.)
-        } else {
-            a
-        };
-        c.text(
-            a,
-            short(&info, ((more.x - a.x) / (hs * 0.54)) as usize),
-            hs,
-            DIM,
-        )
+            let info = if inline.is_some() && !n.bypassed {
+                match n.behavior.as_str() {
+                    "Create.Color" => "Constant color".into(),
+                    "Modify.Value.Map" => "Output range".into(),
+                    "Create.Value.LFO" => "Waveform  ·  Seconds".into(),
+                    _ => summary(n),
+                }
+            } else {
+                summary(n)
+            };
+            let swatch = info.starts_with('#');
+            let a = if swatch {
+                c.fill(rect(a.x, a.y + 2., hs - 1., hs - 1.), 2., col(&info));
+                a + p(hs + 4., 0.)
+            } else {
+                a
+            };
+            c.text(
+                a,
+                short(&info, ((more.x - a.x) / (hs * 0.54)) as usize),
+                hs,
+                DIM,
+            )
+        }
     }
     if show_fold {
         c.fill(

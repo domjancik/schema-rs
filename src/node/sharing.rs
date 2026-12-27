@@ -19,8 +19,11 @@ pub(crate) struct Start {
     pub pin: String,
     pub ready: mpsc::Sender<Result<std::net::SocketAddr, String>>,
 }
+mod restricted;
+pub(crate) use restricted::GrantRequest;
 #[derive(Default)]
 pub(crate) struct Sharing {
+    restricted: restricted::Handoff,
     settings: bool,
     interfaces: Vec<Ipv4Addr>,
     selected: Option<Ipv4Addr>,
@@ -106,7 +109,11 @@ impl Sharing {
             .or_else(|| self.interfaces.first().copied());
         self.notice.clear();
     }
-    pub(crate) fn poll(&mut self) {
+    pub(crate) fn poll(&mut self, doc: &Doc, serial: u64) {
+        self.restricted.poll();
+        if self.running && self.settings {
+            self.restricted.review(doc, serial)
+        }
         let Some(rx) = &self.pending else { return };
         let status = match rx.try_recv() {
             Ok(s) => s,
@@ -173,6 +180,8 @@ impl Sharing {
                 return true;
             }
             c.caption(row(27.), &format!("http://{}", pair.addr), 14., WHITE);
+            self.restricted.paint(c, row);
+            c.section(row(28.), "scan", "Editor pairing", "PIN");
             if self.hidden {
                 c.action(row(36.), "share:toggle", "eye", "Show pairing code", MINT);
             } else {
@@ -268,6 +277,9 @@ impl Studio {
         if self.node.active {
             return Err("Disconnect from the other node before hosting".into());
         }
+        if let Some(op) = key.strip_prefix("restricted:") {
+            return self.restricted_action(op);
+        }
         let share = &mut self.sharing;
         match key {
             "settings" => {
@@ -356,8 +368,14 @@ mod tests {
         assert!(s.node.pairing_pin.is_empty() && s.node.credential.len() >= 16);
         assert_eq!(s.node.host_output, Some(false));
         assert!(s.node.recipes.contains("group.sweep"));
-        assert_eq!(s.node.catalog.as_ref().unwrap()["Script.Value"]["param."]["kind"], "value");
-        assert_eq!(s.node.catalog.as_ref().unwrap()["Create.Color"]["Color.R"]["kind"],"value");
+        assert_eq!(
+            s.node.catalog.as_ref().unwrap()["Script.Value"]["param."]["kind"],
+            "value"
+        );
+        assert_eq!(
+            s.node.catalog.as_ref().unwrap()["Create.Color"]["Color.R"]["kind"],
+            "value"
+        );
         s
     }
     #[test]
@@ -414,6 +432,318 @@ mod tests {
         );
         s.share_action("stop").unwrap();
         assert!(s.sharing.pairing.is_none());
+    }
+
+    #[test]
+    #[cfg(target_os = "windows")]
+    fn instrument_scoped_sdk_two_clients() {
+        use std::io::Write;
+        let mut s = Studio::new();
+        s.write(
+            "bundle",
+            json!(schema_rs::instrument_package::breathing_demo().unwrap()),
+        )
+        .unwrap();
+        wait(|| {
+            if let Some(r) = s.link.poll() {
+                s.ingest(r)
+            }
+            s.rig.parameters.len() == 4
+        });
+        let url = local(&s);
+        s.sharing.running = true;
+        let origin = origins().last().unwrap().clone();
+        let issue = |s: &mut Studio, slot: usize| {
+            s.share_action(&format!("restricted:slot:{slot}")).unwrap();
+            s.share_action("restricted:target:wash-a:speed").unwrap();
+            s.share_action("restricted:issue").unwrap();
+            wait(|| s.share_action("restricted:copy").is_ok());
+            let secret = bridge::paste().unwrap(); // Windows test clipboard is thread-local.
+            assert!(
+                !serde_json::to_string(&s.controls())
+                    .unwrap()
+                    .contains(&secret)
+            );
+            assert!(!s.doc.bundle().unwrap().to_string().contains(&secret));
+            assert!(s.share_action("restricted:copy").is_err());
+            secret
+        };
+        let a = issue(&mut s, 0);
+        let b = issue(&mut s, 1);
+        let prior = s.undo.len();
+        let run = |tokens: [&str; 2], revoked: bool| {
+            let mut child = std::process::Command::new("node")
+                .arg("release/instrument-scoped.mjs")
+                .stdin(std::process::Stdio::piped())
+                .spawn()
+                .unwrap();
+            child
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(
+                    json!({"url":url,"origin":origin,"tokens":tokens,"revoked":revoked})
+                        .to_string()
+                        .as_bytes(),
+                )
+                .unwrap();
+            assert!(child.wait().unwrap().success());
+        };
+        run([&a, &b], false);
+        s.wait_for_parameter(prior);
+        assert_eq!(s.undo.len(), prior + 1);
+        let rotated = issue(&mut s, 0);
+        run([&a, &rotated], true);
+        s.share_action("restricted:slot:1").unwrap();
+        s.share_action("restricted:revoke").unwrap();
+        run([&b, &rotated], true);
+        // A remote value can legitimately exceed the narrower synthetic K1 range.
+        // Its first contact must not clamp the remote writer's final sample.
+        s.tools.surface.open = true;
+        s.tools.surface.page = 1;
+        let mut c = Canvas::default();
+        s.event_panel(&mut c, rect(0., 0., 410., 900.), 0.);
+        let r = c
+            .hits
+            .iter()
+            .find(|h| h.key == "instrument:control:K1")
+            .unwrap()
+            .r;
+        s.canvas = c;
+        let count = s.undo.len();
+        s.down(r.center(), false);
+        s.up(r.at() + p(2., 1.));
+        let start = s.rig.tick;
+        wait(|| {
+            if let Some(read) = s.link.poll() {
+                s.ingest(read)
+            }
+            s.rig.tick > start + 4
+        });
+        assert_eq!(s.undo.len(), count);
+        assert_eq!(
+            s.rig
+                .parameters
+                .iter()
+                .find(|d| d.reference.instance == "wash-a" && d.reference.parameter == "speed")
+                .unwrap()
+                .value,
+            Some(1.2)
+        );
+        s.share_action("stop").unwrap();
+        assert!(!s.output_state().busy());
+    }
+
+    #[test]
+    #[cfg(target_os = "windows")]
+    fn instrument_scoped_typed_roundtrip() {
+        use std::io::Write;
+        // A separate project and listener for each type. No saved sessions or hardware.
+        for (block, property, kind) in [
+            ("Create.Color", "Dim by incoming value", "bool"),
+            ("Create.Color", "Color", "color"),
+            ("Create.Position", "Position", "vector"),
+            ("Create.Value.LFO", "Type", "enum"),
+            ("Create.Value.LFO", "Period", "float"),
+            ("Create.Value.Counter", "Maximum", "integer"),
+            ("Script.Value", "Code", "string"),
+            ("Spatial.System.Fire", "Emitters", "json"),
+        ] {
+            let mut s = Studio::new();
+            s.doc.switch("fixture-1".into(), 0);
+            s.doc
+                .set_root(Some(scenic::new_node(block, 1).unwrap()))
+                .unwrap();
+            s.doc.navigate(1);
+            s.publish(true);
+            s.instrument_action(&format!("expose:{property}")).unwrap();
+            let d = s.inspected_parameters().remove(0);
+            assert_eq!(d.kind, kind);
+            let token = instruments::token(&d.reference);
+            let action = format!("restricted:target:{token}");
+            s.instrument_action(&format!("menu:{token}")).unwrap();
+            assert!(
+                s.popup
+                    .take()
+                    .unwrap()
+                    .rows
+                    .iter()
+                    .any(|r| r.0 == format!("share:{action}"))
+            );
+            wait(|| {
+                if let Some(r) = s.link.poll() {
+                    s.ingest(r)
+                }
+                s.rig.parameters.iter().any(|p| p.reference == d.reference)
+            });
+            let url = local(&s);
+            s.sharing.running = true;
+            let origin = origins().last().unwrap().clone();
+            let mut tokens = vec![];
+            for slot in 0..2 {
+                s.share_action(&format!("restricted:slot:{slot}")).unwrap();
+                s.share_action(&action).unwrap();
+                s.share_action("restricted:issue").unwrap();
+                wait(|| s.share_action("restricted:copy").is_ok());
+                tokens.push(bridge::paste().unwrap());
+            }
+            let mut child = std::process::Command::new("node")
+                .arg("release/instrument-scoped-typed.mjs")
+                .stdin(std::process::Stdio::piped())
+                .spawn()
+                .unwrap();
+            child
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(
+                    json!({"url":url,"origin":origin,"tokens":tokens,"kind":kind})
+                        .to_string()
+                        .as_bytes(),
+                )
+                .unwrap();
+            assert!(child.wait().unwrap().success(), "Scoped {kind}");
+            s.share_action("stop").unwrap();
+            assert!(!s.output_state().busy());
+        }
+    }
+
+    #[test]
+    #[cfg(target_os = "windows")]
+    fn instrument_scoped_surface_and_instance() {
+        use std::io::Write;
+        let mut s = Studio::new();
+        s.sharing.running = true;
+        assert!(
+            s.share_action("restricted:issue").is_err(),
+            "Missing surface must not fall back to another scope"
+        );
+        s.sharing.running = false;
+        s.write(
+            "bundle",
+            json!(schema_rs::instrument_package::breathing_demo().unwrap()),
+        )
+        .unwrap();
+        let a = json!({"instance":"wash-a","parameter":"speed"});
+        let b = json!({"instance":"wash-a","parameter":"level"});
+        let stack=schema_rs::surface::parse(&json!({"name":"Pulse deck","stack":{"Surface":{"in":[
+            {"Slider":{"Target":b}},
+            {"Row":{"in":[{"Button":{"Target":b,"Action":{"action":{"hold":{"value":0.4}}}}},{"Button":{"Target":b,"Action":"reset"}}]}},
+            {"XY Pad":{"X":a,"Y":b}}
+        ]}}}).to_string()).unwrap();
+        let authoring =
+            schema_rs::surface::store(s.doc.authored().unwrap().authoring.as_ref(), stack.clone())
+                .unwrap();
+        s.save_instrument_metadata(
+            Command::SetAuthoring {
+                authoring: Some(authoring),
+            },
+            "Test deck",
+        )
+        .unwrap();
+        wait(|| {
+            if let Some(r) = s.link.poll() {
+                s.ingest(r)
+            }
+            s.rig.revision == s.serial && s.rig.parameters.len() == 4
+        });
+        let url = local(&s);
+        s.sharing.running = true;
+        let mut tokens = vec![];
+        let issue = |s: &mut Studio| {
+            s.share_action("restricted:issue").unwrap();
+            wait(|| s.share_action("restricted:copy").is_ok());
+            bridge::paste().unwrap()
+        };
+        // The untouched default must yield a Surface grant.
+        tokens.push(issue(&mut s));
+        s.share_action("restricted:slot:1").unwrap();
+        s.share_action("restricted:scope:1").unwrap();
+        s.share_action("restricted:choose").unwrap();
+        let rows = s.popup.take().unwrap().rows;
+        assert_eq!(rows.len(), 2);
+        assert!(rows.iter().any(|(k, _)| k.ends_with("instrument:wash-b")));
+        s.share_action("restricted:instrument:wash-b").unwrap();
+        tokens.push(issue(&mut s));
+        let mut child = std::process::Command::new("node")
+            .arg("release/instrument-scoped-surface.mjs")
+            .stdin(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(json!({"url":url,"origin":origins().last().unwrap(),"tokens":tokens,"surface":stack}).to_string().as_bytes()).unwrap();
+        assert!(child.wait().unwrap().success());
+        wait(|| {
+            if let Some(r) = s.link.poll() {
+                s.ingest(r)
+            }
+            s.rig.parameters.iter().any(|d| {
+                d.reference.instance == "wash-b"
+                    && d.reference.parameter == "level"
+                    && d.value == Some(0.62)
+            })
+        });
+        assert_eq!(
+            schema_rs::surface::load(s.doc.source.as_deref()).unwrap(),
+            Some(stack.clone())
+        );
+        // Changing the approved action ends only the surface assignment.
+        let mut next = stack;
+        next.root.children[1].children[0]
+            .properties
+            .insert("Action".into(), json!("reset"));
+        let authoring =
+            schema_rs::surface::store(s.doc.authored().unwrap().authoring.as_ref(), next).unwrap();
+        s.save_instrument_metadata(
+            Command::SetAuthoring {
+                authoring: Some(authoring),
+            },
+            "Change button",
+        )
+        .unwrap();
+        wait(|| {
+            if let Some(r) = s.link.poll() {
+                s.ingest(r)
+            }
+            s.sharing.restricted.poll();
+            !s.sharing.restricted.assigned(0)
+        });
+        assert!(s.sharing.restricted.assigned(1));
+        s.share_action("stop").unwrap();
+        assert!(!s.output_state().busy());
+    }
+
+    #[test]
+    fn instrument_grant_omits_setup_in_picker_and_shortcuts() {
+        let mut s = Studio::new();
+        s.doc.switch("fixture-1".into(), 0);
+        s.doc
+            .set_root(Some(scenic::new_node("Setup.Pixels.Circle", 1).unwrap()))
+            .unwrap();
+        s.doc.navigate(1);
+        s.instrument_action("expose:Radius").unwrap();
+        let d = s.inspected_parameters().remove(0);
+        assert!(d.writable);
+        let mut items = Vec::new();
+        s.parameter_actions(&d, &mut items);
+        assert!(
+            items
+                .iter()
+                .any(|(k, _)| k.starts_with("event:surface:button:"))
+        );
+        assert!(
+            !items
+                .iter()
+                .any(|(k, _)| k.starts_with("share:restricted:"))
+        );
+        s.sharing.running = true;
+        assert!(s.share_action("restricted:choose").is_err());
+        assert!(
+            s.share_action(&format!(
+                "restricted:target:{}",
+                instruments::token(&d.reference)
+            ))
+            .is_err()
+        );
     }
 
     #[test]

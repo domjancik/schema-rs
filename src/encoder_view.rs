@@ -213,7 +213,14 @@ impl Studio {
                 );
                 let caption = b.part(2., start, b.w - 4., line);
                 center(c, caption, "Driver", if compact { 11. } else { 12. }, LILAC);
-                let live = self.driven_label(self.doc.node().unwrap(), property);
+                // The wheel edits one axis at a time. Give it a scalar slot even
+                // when its driver supplies a whole position or rotation.
+                let n = self.doc.node().unwrap();
+                let live = key
+                    .strip_prefix("component:")
+                    .and_then(|tail| tail.split_once(':')?.0.parse::<usize>().ok())
+                    .and_then(|axis| self.output(n.id)?.driven.get(property)?.get(axis))
+                    .map_or_else(|| self.driven_label(n, property), drivers::driven_text);
                 let number = caption.shift(p(0., line));
                 if live.parse::<f64>().is_ok() {
                     let anchor = number.center().x + readout::width("0.000", font, true) * 0.5;
@@ -512,9 +519,17 @@ impl Studio {
             let info = q.part(6., y, q.w - header - 97., header);
             let extra = q.part(q.w - header - 90., y, 84., header);
             if driven && !key.starts_with("rgb:") {
-                let v = self.driven_label(node.unwrap(), property);
+                let n = node.unwrap();
+                let value = self.output(n.id).and_then(|o| o.driven.get(property));
                 center(c, extra.part(0., 0., extra.w, 18.), "Live", 12., DIM);
-                center(c, extra.part(0., 18., extra.w, 23.), &v, 14., MINT);
+                let cell = extra.part(0., 18., extra.w, 23.);
+                if let Some(xyz) = value.and_then(drivers::vector_sample) {
+                    c.xyz(cell, xyz, 11., MINT);
+                } else if let Some(x) = value.and_then(Value::as_f64) {
+                    c.scalar(cell, x, 14., MINT, 3, true);
+                } else {
+                    c.readout(cell, &self.driven_label(n, property), 14., MINT, true);
+                }
             } else if let Some((_, color, _)) = self.wheel_rgb(
                 &key,
                 self.drag

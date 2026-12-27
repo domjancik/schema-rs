@@ -377,7 +377,13 @@ impl Studio {
         })
     }
     pub fn export(&mut self, k: &str) -> Result<(), String> {
-        let v = if k == "bundle" {
+        let package=k.strip_prefix("instrument:");
+        let v = if k=="controller-profile" {
+            json!(schema_rs::bindings::active_profile(self.doc.source.as_deref())?)
+        }else if let Some(instance)=package{
+            let instrument=schema_rs::instrument_package::Instrument::from_editable(&self.doc.authored()?,instance)?;
+            serde_json::from_str(&instrument.encode()?).map_err(|e|e.to_string())?
+        }else if k == "bundle" {
             self.transfer_bundle()?
         } else {
             self.read(k)
@@ -387,7 +393,9 @@ impl Studio {
         } else {
             serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?
         };
-        let name = if k == "script" {
+        let name = if k=="controller-profile" {
+            format!("controller-{}.json",crate::storage::new_id()?)
+        }else if package.is_some(){format!("instrument-{}.json",crate::storage::new_id()?)}else if k == "script" {
             "stack.scenic".to_string()
         } else {
             format!("{k}.json")

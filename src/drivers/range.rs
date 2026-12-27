@@ -1,5 +1,6 @@
 //! Render the engine's driven property, independent of its editable fallback.
 use super::*;
+use crate::panel_kit::blend;
 use crate::signals::Output;
 use schema_rs::runtime::EngineSession;
 
@@ -37,6 +38,48 @@ pub(crate) fn capture(
     for (l, layer) in layers.iter().enumerate() {
         if let Some(stack) = layer.as_ref().filter(|v| v.enabled) {
             visit(session, fixture, l, &stack.root, outputs)
+        }
+    }
+}
+
+pub(crate) fn vector_sample(v: &Value) -> Option<[f64; 3]> {
+    let [x, y, z] = v.as_array()?.as_slice() else {
+        return None;
+    };
+    Some([x.as_f64()?, y.as_f64()?, z.as_f64()?])
+}
+
+impl Canvas {
+    /// The name, value and hit target stay put even before the first sample.
+    pub(crate) fn driver_line(
+        &mut self,
+        r: Box2,
+        n: &Node,
+        k: &str,
+        output: Option<&Output>,
+        fs: f32,
+    ) {
+        let vector = matches!(typed::kind(n, k), Some("position" | "rotation"));
+        let value = output.and_then(|o| o.driven.get(k));
+        let budget = if vector {
+            17.
+        } else if color_driver(n, k) {
+            6.4
+        } else {
+            5.6
+        };
+        let width = (r.w * if vector { 0.73 } else { 0.49 }).min(fs * budget);
+        let label = r.part(0., 0., r.w - width - 4., r.h);
+        let data = r.part(r.w - width, 0., width, r.h);
+        let short = vector && panel_kit::width(k, fs) + 1. > label.w;
+        self.caption(label, if short { "XYZ" } else { k }, fs, LILAC);
+        if let Some(values) = value.and_then(vector_sample) {
+            self.xyz(data, values, fs, MINT);
+        } else if let Some(number) = value.and_then(Value::as_f64) {
+            self.scalar(data, number, fs, MINT, 3, false);
+        } else {
+            let text = value.map_or_else(|| "—".into(), driven_text);
+            self.readout(data, &text, fs, MINT, false);
         }
     }
 }
@@ -91,6 +134,35 @@ impl Studio {
             .map_or_else(|| "—".into(), driven_text)
     }
     pub fn mapping_header(&self, c: &mut Canvas, r: Box2, n: &Node, k: &str, inline: bool) {
+        if grouped(n, k) {
+            let active = r.has(c.at);
+            let tone = if active { MINT } else { LILAC };
+            c.outline(
+                r,
+                6.,
+                blend(BASE, tone, if active { 20 } else { 9 }),
+                blend(EDGE, tone, 27),
+            );
+            c.icon(p(r.x + 6., r.center().y - 7.5), "cable", 15., tone);
+            c.driver_line(
+                r.part(26., 0., r.w - 31., r.h),
+                n,
+                k,
+                self.output(n.id),
+                12.,
+            );
+            let key = if inline {
+                format!("owner:{}:{k}", n.id)
+            } else {
+                format!("drive:{k}")
+            };
+            let label = format!("Open {k} driver · Live {}", self.driven_label(n, k));
+            if active {
+                c.port_hint = Some(label.clone());
+            }
+            c.hit(r, key, label);
+            return;
+        }
         let right = if self.doc.fixture != DIR && !select_block::raw(n, k) {
             let area = r.part(r.w - 27., 0., 27., r.h);
             let exposed =
@@ -168,7 +240,7 @@ impl Studio {
                 action,
                 "sliders-horizontal",
                 "Map range",
-                WHITE,
+                BLUE,
             );
             return;
         }

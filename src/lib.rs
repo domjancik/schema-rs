@@ -81,6 +81,7 @@ mod tools_panel;
 mod pixel;
 mod session_panels;
 mod inspector;
+mod instruments;
 mod picker;
 mod phone;
 mod ports;
@@ -122,6 +123,7 @@ const HOVER: u32 = 0x202f42;
 const LILAC: u32 = 0xb5a1ff;
 const BLUE: u32 = 0x77b9fe;
 const ROSE: u32 = 0xf29cce;
+const DANGER: u32 = 0xff7979;
 const GOLD: u32 = 0xffc17a;
 const DIR: &str = "__director";
 fn tint(key: &str) -> u32 {
@@ -163,3 +165,5 @@ fn short(s: &str, max: usize) -> String {
 fn col(x: &str) -> u32 {
     u32::from_str_radix(x.trim_start_matches('#').get(..6).unwrap_or(""), 16).unwrap_or(MINT)
 }
+mod surface;
+mod controller_bindings;

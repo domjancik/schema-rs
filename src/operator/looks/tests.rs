@@ -203,3 +203,61 @@ fn spatial_effect_links_follow_engine_assigned_ids_after_adoption() {
     );
     assert_eq!(s.doc.show.cues, old);
 }
+
+#[test]
+fn full_look_restores_public_speed_across_interrupted_fades() {
+    use schema_rs::parameters::{Definition, ParameterEdit, ParameterRef, catalogue};
+    let mut s = Studio::new();
+    let fixture = s.doc.fixture.clone();
+    let stack = Project::demo().content["fixture-1"][0].clone().unwrap();
+    let root = &stack.root;
+    let reference = ParameterRef {
+        instance: "wash-a".into(),
+        parameter: "speed".into(),
+    };
+    let expose = ParameterEdit::Expose {
+        reference: reference.clone(),
+        fixture: fixture.clone(),
+        layer: 0,
+        owner: root.id,
+        node: root.drivers["Value"].children[0].children[0].id,
+        definition: Definition::breathing_speed(),
+    };
+    s.command_edit(
+        s.doc.clone(),
+        "Load LFO",
+        Command::ReplaceLayer {
+            fixture,
+            layer: 0,
+            stack: Some(stack),
+        },
+    )
+    .unwrap();
+    s.command_edit(s.doc.clone(), "Expose", Command::Parameter { edit: expose })
+        .unwrap();
+    let set = |s: &mut Studio, value| {
+        let edit = ParameterEdit::Set {
+            reference: reference.clone(),
+            value,
+        };
+        s.command_edit(s.doc.clone(), "Speed", Command::Parameter { edit })
+            .unwrap();
+    };
+    set(&mut s, 1.2);
+    s.desk_action("preset:0").unwrap();
+    s.desk_write("Fade", json!(1.)).unwrap();
+    s.desk_action("capture").unwrap();
+    set(&mut s, 0.25);
+    let before = s.undo.len();
+    s.recall(0).unwrap();
+    assert_eq!(s.undo.len(), before + 1);
+    assert_eq!(catalogue(&s.doc.project)[0].value, Some(1.2));
+    s.history_step(false);
+    assert_eq!(catalogue(&s.doc.project)[0].value, Some(0.25));
+    s.recall(0).unwrap();
+    s.recall(0).unwrap();
+    let descriptors = catalogue(&s.doc.authored().unwrap());
+    assert_eq!(descriptors.len(), 1);
+    assert_eq!(descriptors[0].reference, reference);
+    assert_eq!(descriptors[0].value, Some(1.2));
+}

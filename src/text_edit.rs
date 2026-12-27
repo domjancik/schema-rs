@@ -446,8 +446,8 @@ impl crate::input::Field {
         }
         matches!(
             self.key.as_str(),
-            "project" | "script" | "models" | "output" | "schedule" | "input" | "lease" | "clock"
-        ) || self.text.contains('\n')
+            "profile:import" | "profile:edit" | "profile:control" | "project" | "script" | "models" | "output" | "schedule" | "input" | "lease" | "clock"
+        ) || self.key.starts_with("publicjson:") || self.text.contains('\n')
     }
 }
 impl Studio {
