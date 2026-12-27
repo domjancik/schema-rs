@@ -1,0 +1,52 @@
+{
+  "fixture": "breathing-speed",
+  "version": 1,
+  "unit": "Hz",
+  "target": "Create.Value.LFO",
+  "property": "Period",
+  "domain": [
+    0.01,
+    2
+  ],
+  "binding": {
+    "control": "K1",
+    "range": [
+      0.1,
+      0.8
+    ],
+    "curve": "log"
+  },
+  "samples": [
+    {
+      "normalized": 0,
+      "hz": 0.1,
+      "seconds": 10
+    },
+    {
+      "normalized": 0.49606299212598426,
+      "hz": 0.2805365947737797,
+      "seconds": 3.564597341770632
+    },
+    {
+      "normalized": 0.5,
+      "hz": 0.28284271247461906,
+      "seconds": 3.5355339059327373
+    },
+    {
+      "normalized": 0.5039370078740157,
+      "hz": 0.28516778734165055,
+      "seconds": 3.506707434672246
+    },
+    {
+      "normalized": 1,
+      "hz": 0.8,
+      "seconds": 1.25
+    }
+  ],
+  "reconnect": {
+    "external_hz": 1.2,
+    "expected_hz": 1.2,
+    "expected_seconds": 0.8333333333333334,
+    "authored_changes": 0
+  }
+}

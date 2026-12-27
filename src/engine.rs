@@ -8,6 +8,9 @@ use std::{
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
+    Parameter {
+        edit: crate::parameters::ParameterEdit,
+    },
     ImportProject {
         json: String,
     },
@@ -124,6 +127,13 @@ pub enum Command {
         layer: usize,
         node: u64,
         effect: String,
+    },
+    SetVectorRange {
+        fixture: String,
+        layer: usize,
+        node: u64,
+        key: String,
+        range: Option<Vec<[f64; 2]>>,
     },
     SetDriverRange {
         fixture: String,
@@ -304,6 +314,7 @@ pub struct PreparedBundle {
     generation: u64,
 }
 pub struct Engine {
+    pub(crate) gestures: crate::parameters::Gestures,
     plugins: Arc<crate::plugins::Registry>,
     inputs: std::sync::Arc<crate::inputs::Inputs>,
     project: Project,
@@ -405,6 +416,7 @@ impl Engine {
             dimming_clock: self.dimming_clock.clone(),
             performance_gains: self.performance_gains.clone(),
             performance_parameters: self.performance_parameters.clone(),
+            gestures: Default::default(),
             color_preview: Default::default(),
             playback: Default::default(),
             inspection_pending: Vec::new(),
@@ -465,12 +477,15 @@ impl Engine {
 
     // A setup block emits a delayed SetFixture action, so guarding only
     // the command variant would still allow changing the patch footprint.
+    pub(crate) fn local_only_stack(n: &Node) -> bool {
+        n.behavior.starts_with("Setup.")
+            || n.children
+                .iter()
+                .chain(n.drivers.values())
+                .any(Self::local_only_stack)
+    }
     #[cfg(feature = "remote")]
     fn guard_remote_stacks(&self, next: &Project) -> Result<()> {
-        fn setup(n: &Node) -> bool {
-            n.behavior.starts_with("Setup.")
-                || n.children.iter().chain(n.drivers.values()).any(setup)
-        }
         for (a, b) in [
             (&self.project.content, &next.content),
             (&next.content, &self.project.content),
@@ -478,7 +493,7 @@ impl Engine {
             for (id, layers) in a {
                 for (i, stack) in layers.iter().enumerate() {
                     if let Some(stack) = stack {
-                        if setup(&stack.root)
+                        if Self::local_only_stack(&stack.root)
                             && b.get(id).and_then(|ls| ls.get(i)).and_then(Option::as_ref)
                                 != Some(stack)
                         {
@@ -492,12 +507,19 @@ impl Engine {
     }
     #[cfg(feature = "remote")]
     pub(crate) fn remote_edit(&mut self, command: Command, draft: bool) -> Result<()> {
+        let previous = self.revision;
+        let parameter = matches!(&command, Command::Parameter { .. })
+            || matches!(&command, Command::Batch { commands } if !commands.is_empty() && commands.iter().all(|c| matches!(c, Command::Parameter { edit: crate::parameters::ParameterEdit::Set { .. } })));
         let mut prepared = scenic::with_plugins(self.plugins.clone(), || {
             Self::prepare(self.project.clone(), command)
         })?;
         self.guard_remote_stacks(&prepared.project)?;
         prepared.record_history = !draft;
-        self.install(prepared)
+        self.install(prepared)?;
+        if parameter {
+            self.gestures.advance_buttons(previous, self.revision);
+        }
+        Ok(())
     }
     #[cfg(feature = "remote")]
     pub(crate) fn remote_history(&mut self, control: crate::history::Control) -> Result<u64> {
@@ -859,6 +881,7 @@ impl Engine {
             dimming_clock: crate::dimming_clock::Clock::default(),
             performance_gains: BTreeMap::new(),
             performance_parameters: BTreeMap::new(),
+            gestures: Default::default(),
             color_preview: Default::default(),
             playback: Default::default(),
             inspection_pending: Vec::new(),
@@ -1204,7 +1227,20 @@ impl Engine {
         self.last.clone()
     }
     pub fn apply(&mut self, command: Command) -> Result<()> {
-        scenic::with_plugins(self.plugins.clone(), || self.apply_inner(command))
+        self.check_gesture_write(&command)?;
+        let previous = self.revision;
+        let parameter_write = matches!(
+            &command,
+            Command::Parameter {
+                edit: crate::parameters::ParameterEdit::Set { .. }
+                    | crate::parameters::ParameterEdit::SetTyped { .. }
+            }
+        );
+        scenic::with_plugins(self.plugins.clone(), || self.apply_inner(command))?;
+        if parameter_write {
+            self.gestures.advance_buttons(previous, self.revision);
+        }
+        Ok(())
     }
     fn apply_inner(&mut self, command: Command) -> Result<()> {
         match command {
@@ -1635,6 +1671,7 @@ impl Engine {
         self.playback = playback;
     }
     fn tick_inner(&mut self, dt: f64) {
+        self.gestures.prune(self.revision);
         if let Some(authored) = self.authored_last.take() {
             self.last = authored;
         }
@@ -1800,6 +1837,7 @@ impl Engine {
         spatial: &crate::spatial::Frame,
         now: crate::clock::Instant,
     ) -> Snapshot {
+        let sources = crate::bindings::macros::Sources::new(&self.project, &self.gestures);
         let dimming_level = self.dimming_status().level;
         let mut snap = Snapshot {
             debug_focus: self.debug_focus.clone(),
@@ -1853,6 +1891,7 @@ impl Engine {
                     let mut ctx = Context {
                         now,
                         fixture,
+                        sources: &sources,
                         host: &self.inputs,
                         frame: self.frame,
                         prior: &self.last,
@@ -2009,6 +2048,7 @@ impl Engine {
                     let mut ctx = Context {
                         now,
                         fixture,
+                        sources: &sources,
                         host: &self.inputs,
                         frame: self.frame,
                         prior: &self.last,
@@ -2130,6 +2170,7 @@ fn edit(p: &mut Project, c: Command, depth: usize) -> Result<()> {
         return Err("Command nesting exceeds limit".into());
     }
     match c {
+        Command::Parameter { edit } => crate::parameters::apply(p, edit)?,
         Command::SetNodeBypassed {
             fixture,
             layer,
@@ -2273,6 +2314,11 @@ fn edit(p: &mut Project, c: Command, depth: usize) -> Result<()> {
             }
             if crate::recipes::parameter(&n.behavior, &key) {
                 if value.is_null() {
+                    // A later field with the same script name must not inherit
+                    // the removed endpoint's public assignment.
+                    let root = root_mut(p, &fixture, layer)?;
+                    crate::parameters::forget_property(root, node, &key);
+                    let n = root.find_mut(node).ok_or("Missing script node")?;
                     n.properties.remove(&key);
                     n.drivers.remove(&key);
                     n.driver_ranges.remove(&key);
@@ -2293,6 +2339,25 @@ fn edit(p: &mut Project, c: Command, depth: usize) -> Result<()> {
             effect,
         } => {
             scenic::switch_effect(target(p, &fixture, layer, node)?, &effect)?;
+        }
+        Command::SetVectorRange {
+            fixture,
+            layer,
+            node,
+            key,
+            range,
+        } => {
+            let n = target(p, &fixture, layer, node)?;
+            if !n.drivers.contains_key(&key)
+                || crate::recipes::vector_axes(&scenic::node_defaults(n)?, &key).is_none()
+            {
+                return Err("Attach a whole vector driver first".into());
+            }
+            if let Some(range) = range {
+                n.vector_ranges.insert(key, range);
+            } else {
+                n.vector_ranges.remove(&key);
+            }
         }
         Command::SetDriverRange {
             fixture,
@@ -2335,6 +2400,7 @@ fn edit(p: &mut Project, c: Command, depth: usize) -> Result<()> {
             } else {
                 n.drivers.remove(&key);
                 n.driver_ranges.remove(&key);
+                n.vector_ranges.remove(&key);
             }
         }
         Command::AddInput {
@@ -2411,6 +2477,7 @@ fn edit(p: &mut Project, c: Command, depth: usize) -> Result<()> {
                     }
                     if !n.drivers.contains_key(&key) {
                         n.driver_ranges.remove(&key);
+                        n.vector_ranges.remove(&key);
                     }
                     return Ok(Some(moving));
                 }
@@ -2578,6 +2645,7 @@ fn compile_scripts(p: &Project, e: &rhai::Engine) -> Result<HashMap<String, rhai
     Ok(out)
 }
 struct Context<'a> {
+    sources: &'a crate::bindings::macros::Sources<'a>,
     now: crate::clock::Instant,
     host: &'a crate::inputs::Inputs,
     frame: u64,
@@ -2703,6 +2771,9 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
     let mut state = c.nodes.remove(&id).unwrap_or_default();
     let mut props = scenic::node_defaults(n).unwrap_or_default();
     props.extend(n.properties.clone());
+    if !c.prefix.contains("@plugin/") {
+        c.sources.gestures.property(n, &mut props);
+    }
     props.extend(state.driven.clone());
     crate::recipes::apply_components(&mut props, &state.driven);
     if let Some(bindings) = c.bindings.last().and_then(|b| b.get(&n.id)) {
@@ -2857,6 +2928,15 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                     .push("Plugin.Input requires a component context".into());
                 Bank::default()
             });
+        }
+        crate::bindings::macros::SOURCE => {
+            bank.value = c.sources.value(n);
+            if bank.value.is_none() {
+                c.diagnostics.push(format!(
+                    "Missing public parameter on node {} · repair the macro source",
+                    n.id
+                ));
+            }
         }
         "Create.Value" => bank.value = Some(num("Value", 1.)),
         "Create.Position.Current" => bank.position = Some(c.fixture.position),
@@ -3600,7 +3680,14 @@ fn latch_driver(state: &mut NodeState, n: &Node, key: &str, bank: &Bank, default
             Some("rotation") => bank.rotation.map(|v| json!(v)),
             _ => bank.position.map(|v| json!(v)),
         };
-        if let Some(v) = sample {
+        if let Some(mut v) = sample {
+            if let (Some(ranges), Some(values)) = (n.vector_ranges.get(key), v.as_array_mut()) {
+                for ([start, end], axis) in ranges.iter().zip(values) {
+                    if let Some(x) = axis.as_f64() {
+                        *axis = json!(start + (end - start) * x.clamp(0., 1.));
+                    }
+                }
+            }
             state.driven.insert(key.to_owned(), v);
         } else {
             state.driven.remove(key);

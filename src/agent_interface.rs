@@ -16,6 +16,8 @@ pub(crate) enum Operation {
     Catalog,
     Recipes,
     Usage,
+    Instruments,
+    Instrument,
     State,
     Capture,
     Validate,
@@ -40,6 +42,20 @@ pub(crate) struct Tool {
 
 use Operation::*;
 pub(crate) const TOOLS: &[Tool] = &[
+    Tool {
+        operation: Instruments,
+        name: "instruments",
+        description: "Read assigned public parameters, accepted values, reset actions and revision.",
+        path: crate::remote::INSTRUMENTS,
+        mutates: false,
+    },
+    Tool {
+        operation: Instrument,
+        name: "instrument",
+        description: "Set a public scalar in its declared unit or reset to default. Read instruments first. Use next_sequence for begin/update/end/cancel. Supply value except for reset and cancel.",
+        path: crate::remote::INSTRUMENTS,
+        mutates: true,
+    },
     Tool {
         operation: Catalog,
         name: "catalog",
@@ -151,6 +167,14 @@ impl Tool {
     pub(crate) fn schema(&self, local: bool) -> Value {
         let string = json!({"type":"string"});
         match self.operation {
+            Instrument => json!({"type":"object","additionalProperties":false,
+                "required":["action","expected_revision","target"],"properties":{
+                "action":{"type":"string","enum":["set","reset","begin","update","end","cancel"]},
+                "sequence":{"type":"integer","minimum":1,"maximum":9_007_199_254_740_991u64},
+                "expected_revision":{"type":"integer","minimum":0},
+                "target":{"type":"object","additionalProperties":false,
+                "required":["instance","parameter"],"properties":{"instance":string,"parameter":string}},
+                "value":{"type":"number"}}}),
             Capture if local => json!({"type":"object","additionalProperties":false,"properties":{
                 "frames":{"type":"integer","minimum":0,"maximum":CaptureOptions::MAX_FRAMES,"default":CaptureOptions::default().frames},
                 "dt":{"type":"number","minimum":0,"maximum":CaptureOptions::MAX_DT,"default":CaptureOptions::default().dt}}}),
@@ -345,10 +369,12 @@ impl Backend {
             "POST" => reqwest::Method::POST,
             _ => return Err("Use GET or POST".into()),
         };
-        let request = connection
-            .client
-            .request(method, url)
-            .headers(connection.headers.clone());
+        let mut headers = connection.headers.clone();
+        if path == crate::remote::INSTRUMENTS {
+            headers.remove(reqwest::header::ORIGIN);
+            headers.remove(reqwest::header::COOKIE);
+        }
+        let request = connection.client.request(method, url).headers(headers);
         let request = if let Some(body) = body {
             request.json(&body)
         } else {
@@ -391,7 +417,7 @@ impl Backend {
             return Err("Operation arguments must be an object".into());
         }
         let op = tool.operation;
-        if matches!(op, Command | Import)
+        if matches!(op, Command | Import | Instrument)
             && body
                 .get("expected_revision")
                 .and_then(Value::as_u64)
@@ -400,8 +426,8 @@ impl Backend {
             return Err("Supply expected_revision from the current state".into());
         }
         match op {
-            Catalog | Recipes | Usage | State | Bundle | History | PerformanceStatus
-            | PreviewStatus
+            Catalog | Recipes | Usage | Instruments | State | Bundle | History
+            | PerformanceStatus | PreviewStatus
                 if body != json!({}) =>
             {
                 return Err("This operation takes no arguments".into())
@@ -414,7 +440,7 @@ impl Backend {
         }
         let Self::Offline(session) = self else {
             return match op {
-                Catalog | Recipes | Usage | State | Capture | Bundle | History
+                Catalog | Recipes | Usage | Instruments | State | Capture | Bundle | History
                 | PerformanceStatus | PreviewStatus => self.raw("GET", tool.path, None).await,
                 _ => self.raw("POST", tool.path, Some(body)).await,
             };
@@ -423,6 +449,15 @@ impl Backend {
             Catalog => encode(session.catalog()),
             Recipes => Ok(crate::recipes::registry()),
             Usage => encode(session.usage()),
+            Instruments | Instrument => {
+                let edit = if op == Instrument {
+                    Some(decode(body)?)
+                } else {
+                    None
+                };
+                crate::remote::instruments::execute(&mut session.engine, None, edit)
+                    .map_err(|(_, error)| error)
+            }
             State => encode(session.publication().compact()),
             Capture => {
                 let CaptureOptions { frames, dt } = decode(body)?;
@@ -580,7 +615,7 @@ pub async fn run(args: &[String]) -> Result<()> {
     let action = if kind == "capture" {
         "capture"
     } else {
-        positionals.first().copied().ok_or("Specify an operation: catalog, recipes, usage, state, capture, validate, command, import, inspect, bundle, history, performance, preview, or api")?
+        positionals.first().copied().ok_or("Specify an operation: catalog, recipes, usage, instruments, instrument, state, capture, validate, command, import, inspect, bundle, history, performance, preview, or api")?
     };
     let args = if kind == "capture" {
         &positionals[..]

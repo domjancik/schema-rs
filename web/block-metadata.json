@@ -3253,6 +3253,20 @@
       "Create"
     ]
   },
+  "Create.Value.Parameter": {
+    "name": "Parameter",
+    "category": "Create",
+    "domain": "Value",
+    "summary": "Read an exposed scalar in its public unit.",
+    "description": "Use the instance and parameter IDs from the catalogue. Apply each destination range in its own driver.",
+    "keywords": ["parameter", "instrument", "macro"],
+    "inputs": "Instance and parameter identifiers",
+    "output": "Value",
+    "icon": "icons/Create.Value.Global.svg",
+    "source_scope": "export-and-editable",
+    "parameter_types": {"Instance": "String", "Parameter": "String"},
+    "tags": ["Value", "Create"]
+  },
   "Create.Value.Global": {
     "name": "Value Global",
     "category": "Create",

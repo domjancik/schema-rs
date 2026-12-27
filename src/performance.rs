@@ -136,3 +136,6 @@ pub(crate) fn select(
     }
     Ok(gains.keys().cloned().collect())
 }
+
+#[path = "performance/banks.rs"]
+pub mod banks;

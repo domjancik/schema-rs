@@ -105,6 +105,10 @@ pub fn kind(key: &str, value: &Value) -> Option<&'static str> {
         None
     }
 }
+pub(crate) fn vector_axes(defs: &Props, key: &str) -> Option<&'static str> {
+    let axes = axes(kind(key, defs.get(key)?)?);
+    (!axes.is_empty()).then_some(axes)
+}
 fn axes(kind: &str) -> &'static str {
     match kind {
         "position" | "rotation" => "XYZ",
@@ -141,8 +145,105 @@ pub(crate) fn color(v: &Value) -> Result<[f64; 4]> {
     }
     serde_json::from_value(v.clone()).map_err(|_| "Invalid driver color".into())
 }
+#[derive(serde::Serialize)]
+struct Control {
+    parameter: String,
+    node: u64,
+    definition: crate::parameters::Definition,
+}
+fn controls(id: &str) -> Vec<Control> {
+    use crate::parameters::{Curve, Definition, Target};
+    let speed = |node, default| Control {
+        parameter: "speed".into(),
+        node,
+        definition: Definition {
+            default,
+            ..Definition::breathing_speed()
+        },
+    };
+    let scalar = |parameter: &str,
+                  node,
+                  label: &str,
+                  behavior: &str,
+                  key: &str,
+                  unit: &str,
+                  min,
+                  max,
+                  default| Control {
+        parameter: parameter.into(),
+        node,
+        definition: Definition {
+            label: label.into(),
+            min,
+            max,
+            default,
+            curve: Curve::Linear,
+            target: Target::Scalar {
+                behavior: behavior.into(),
+                key: key.into(),
+                unit: unit.into(),
+            },
+        },
+    };
+    let duration = |node| {
+        scalar(
+            "duration",
+            node,
+            "Travel time",
+            "Create.Position.Bezier",
+            "Duration",
+            "s",
+            0.1,
+            30.,
+            4.,
+        )
+    };
+    let interval = || {
+        scalar(
+            "interval",
+            2,
+            "Wander interval",
+            "Create.Position.Random",
+            "Interval",
+            "s",
+            0.1,
+            20.,
+            2.,
+        )
+    };
+    match id {
+        "group.sweep" => vec![speed(2, 0.25)],
+        "group.bounce" => vec![speed(3, 0.5), interval()],
+        "group.random" => vec![interval()],
+        "group.path" | "coordinates.path" => vec![duration(2)],
+        "value.oscillate" => vec![speed(1, 0.25)],
+        "value.expression" => vec![
+            scalar(
+                "rate",
+                1,
+                "Rate",
+                "Script.Value",
+                "param.rate",
+                "rad/s",
+                0.,
+                10.,
+                2.,
+            ),
+            Control {
+                parameter: "modulation".into(),
+                node: 2,
+                definition: Definition {
+                    label: "Gain modulation".into(),
+                    default: 1. / 6.,
+                    ..Definition::breathing_speed()
+                },
+            },
+        ],
+        _ => vec![],
+    }
+}
 fn entry(id: &str, title: &str, description: &str, output: &str, root: Value) -> Value {
-    json!({"id":id,"title":title,"description":description,"output":output,"root":root})
+    json!({"id":id,"title":title,"description":description,"output":output,"root":root,"controls":controls(id)})
 }
 fn node(id: u64, key: &str, p: Value) -> Value {
     json!({"id":id,"behavior":key,"properties":p,"children":[],"drivers":{}})
@@ -342,6 +443,22 @@ pub fn instantiate(id: &str) -> Result<Node> {
         .ok_or("Unknown recipe")?;
     serde_json::from_value(v["root"].clone()).map_err(|e| e.to_string())
 }
+/// Resolve local numeric IDs once, before insertion renumbers the recipe tree.
+pub fn instantiate_promoted(id: &str, instance: &str) -> Result<Node> {
+    let mut root = instantiate(id)?;
+    for c in controls(id) {
+        crate::parameters::promote(
+            &mut root,
+            c.node,
+            crate::parameters::ParameterRef {
+                instance: instance.into(),
+                parameter: c.parameter,
+            },
+            c.definition,
+        )?;
+    }
+    Ok(root)
+}
 pub fn suggestions(kind: &str) -> Vec<&'static str> {
     list()
         .iter()
@@ -368,6 +485,9 @@ pub fn targets(defs: &Props) -> Value {
             ranked.retain(|id| !id.starts_with("coordinates."));
         }
         result[key] = json!({"kind":k,"components":components,"suggestions":ranked});
+        if !axes(k).is_empty() {
+            result[key]["vector_axes"] = json!(axes(k));
+        }
     }
     result
 }

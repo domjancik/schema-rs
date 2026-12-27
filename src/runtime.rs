@@ -43,6 +43,7 @@ impl Published {
 }
 pub struct EngineSession {
     pub(crate) engine: Engine,
+    pub(crate) banks: crate::performance::banks::Banks,
     action_diagnostics: Vec<String>,
     logs: std::sync::Mutex<crate::logs::Journal>,
 }
@@ -60,6 +61,7 @@ impl EngineSession {
     pub fn from_engine(engine: Engine) -> Self {
         Self {
             engine,
+            banks: Default::default(),
             action_diagnostics: Vec::new(),
             logs: std::sync::Mutex::new(crate::logs::Journal::new()),
         }
@@ -123,17 +125,58 @@ impl EngineSession {
         self.engine.request_inspection(targets)
     }
     pub fn command(&mut self, command: Command, expected: Option<u64>) -> Result<u64> {
+        fn needs_revision(command: &Command) -> bool {
+            match command {
+                Command::Parameter { .. } => true,
+                Command::Batch { commands } => commands.iter().any(needs_revision),
+                _ => false,
+            }
+        }
+        if expected.is_none() && needs_revision(&command) {
+            return Err("Parameter commands require an expected revision".into());
+        }
         if expected.is_some_and(|revision| revision != self.engine.revision()) {
             return Err("Revision conflict: refresh state before editing".into());
         }
+        self.service_banks()?;
+        fn recalls(c: &Command) -> bool {
+            match c {
+                Command::Batch { commands } => commands.iter().any(recalls),
+                Command::FadeContent { .. }
+                | Command::RestoreCheckpoint { .. }
+                | Command::HistoryJump { .. }
+                | Command::Undo
+                | Command::Redo
+                | Command::ReplaceProject { .. }
+                | Command::ImportProject { .. }
+                | Command::SetAuthoring { .. } => true,
+                _ => false,
+            }
+        }
+        let recall = self.banks.active() && recalls(&command);
         self.engine.apply(command)?;
+        if recall {
+            self.recall_banks()?;
+        }
         Ok(self.engine.revision())
     }
     pub fn advance(&mut self, dt: f64) -> Result<Published> {
         if !dt.is_finite() || dt < 0. {
             return Err("Frame delta must be finite and nonnegative".into());
         }
+        self.service_banks()?;
+        let cue = |s: &Self| {
+            if s.banks.active() && s.show_project().is_some() {
+                s.engine.performance_status()["show"]["current"].as_u64()
+            } else {
+                None
+            }
+        };
+        let before = cue(self);
         self.engine.tick(dt);
+        if before != cue(self) {
+            self.recall_banks()?;
+        }
         let resolved = crate::native::actions::resolve(&self.publication());
         let mut errors = resolved.errors;
         for event in resolved.events {
@@ -172,6 +215,7 @@ impl EngineSession {
         Ok((
             Self {
                 engine: Engine::from_session(session)?,
+                banks: Default::default(),
                 action_diagnostics: Vec::new(),
                 logs: std::sync::Mutex::new(crate::logs::Journal::new()),
             },
@@ -344,9 +388,24 @@ impl EngineSession {
         &mut self,
         control: Option<crate::performance::Control>,
     ) -> Result<serde_json::Value> {
+        use crate::performance::Control;
+        self.service_banks()?;
         match control {
             None => Ok(self.engine.performance_status()),
-            Some(control) => self.engine.control_performance(control),
+            Some(control) => {
+                let recall = matches!(
+                    control,
+                    Control::Go { .. }
+                        | Control::Back { .. }
+                        | Control::Jump { .. }
+                        | Control::ReleaseShow { .. }
+                );
+                let result = self.engine.control_performance(control)?;
+                if recall {
+                    self.recall_banks()?;
+                }
+                Ok(result)
+            }
         }
     }
     pub fn bundle(&self) -> crate::bundle::Bundle {

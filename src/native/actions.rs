@@ -267,6 +267,16 @@ pub(crate) fn evaluate(
 pub(crate) fn transitioned(previous: Option<&Stack>, mut next: Stack, duration: f64) -> Stack {
     if duration > 0. && next.enabled {
         if let Some(previous) = previous.filter(|stack| stack.enabled) {
+            // Keep evaluating the outgoing graph, but publish and edit only
+            // the destination. The original remains intact in undo history.
+            fn retire(node: &mut Node) {
+                node.instrument = None;
+                for child in node.children.iter_mut().chain(node.drivers.values_mut()) {
+                    retire(child);
+                }
+            }
+            let mut outgoing = previous.root.clone();
+            retire(&mut outgoing);
             let root_id = previous.root.max_id() + 1;
             next.root.reidentify(&mut (root_id + 1));
             next.root = Node {
@@ -274,9 +284,11 @@ pub(crate) fn transitioned(previous: Option<&Stack>, mut next: Stack, duration: 
                 id: root_id,
                 behavior: "Transition.Fade".into(),
                 properties: BTreeMap::from([("Duration".into(), serde_json::json!(duration))]),
-                children: vec![previous.root.clone(), next.root],
+                children: vec![outgoing, next.root],
                 drivers: BTreeMap::new(),
                 driver_ranges: Default::default(),
+                vector_ranges: Default::default(),
+                instrument: None,
                 effect_presets: Default::default(),
             };
         }

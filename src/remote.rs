@@ -85,11 +85,47 @@ const HOSTS: [&str; 2] = [
     "https://schema-studio.domj.net",
     "https://schema-preview.domj.net",
 ];
+#[path = "remote/instruments.rs"]
+pub(crate) mod instruments;
+#[path = "remote/widgets.rs"]
+mod widgets;
+pub use widgets::{scope_targets, InstrumentScope};
+#[cfg(test)]
+#[path = "remote/scope_tests.rs"]
+mod scope_tests;
+use crate::parameters::ParameterRef;
+pub(crate) const INSTRUMENTS: &str = "/api/remote/instruments";
+/// Only the token leaves the host. Pair the epoch with the local selection owner.
+pub struct InstrumentGrant {
+    pub token: String,
+    pub epoch: u64,
+    grant: Grant,
+}
+impl InstrumentGrant {
+    pub fn bank_lease(&self) -> crate::performance::banks::Lease {
+        let grant = self.grant.clone();
+        crate::performance::banks::Lease::new(grant.epoch, move || grant.valid())
+    }
+    pub fn valid(&self) -> bool {
+        self.grant.valid()
+    }
+}
+struct Assignment {
+    approval: Option<widgets::Approval>,
+    owner: String,
+    targets: std::collections::BTreeSet<ParameterRef>,
+    read: AtomicBool,
+}
+type Scope = Arc<Assignment>;
+
 #[derive(Clone)]
 pub(crate) struct Grant {
+    epoch: u64,
+    sequence: Arc<std::sync::atomic::AtomicU64>,
     alive: Arc<AtomicBool>,
     expires: Instant,
     origin: Option<String>,
+    targets: Option<Scope>,
 }
 impl Grant {
     pub(crate) fn same(&self, other: &Self) -> bool {
@@ -103,6 +139,8 @@ impl Grant {
     }
 }
 enum Op {
+    Instruments(Option<instruments::Request>),
+    Widget(widgets::Event),
     Recipes,
     Catalog,
     State(bool),
@@ -162,6 +200,24 @@ impl Pending {
             )
         };
         let data = match std::mem::replace(&mut self.op, Op::Output) {
+            Op::Widget(event) => {
+                if busy {
+                    return Err(conflict());
+                }
+                widgets::execute(engine, &self.grant, event)?;
+                instruments::execute(engine, Some(&self.grant), None)?
+            }
+            Op::Instruments(edit) => {
+                if busy && edit.is_some() {
+                    return Err(conflict());
+                }
+                let scope = self.grant.targets.as_deref();
+                let snapshot = instruments::execute(engine, Some(&self.grant), edit)?;
+                if let Some(a) = scope {
+                    a.read.store(true, Ordering::Release)
+                }
+                snapshot
+            }
             Op::Recipes => crate::recipes::registry(),
             Op::Catalog => json!(crate::wire::catalog(&engine.plugins())),
             Op::State(compact) => {
@@ -220,7 +276,8 @@ fn error(status: StatusCode, text: &str) -> Response {
 }
 fn allowed(path: &str, method: &str) -> bool {
     match path {
-        "/api/remote/login" | "/api/history" | "/api/performance" | "/api/preview" => {
+        INSTRUMENTS | "/api/remote/login" | "/api/history" | "/api/performance"
+        | "/api/preview" => {
             matches!(method, "GET" | "POST")
         }
         "/api/recipes" | "/api/catalog" | "/api/state" | "/api/state/compact"
@@ -230,6 +287,88 @@ fn allowed(path: &str, method: &str) -> bool {
     }
 }
 impl Gateway {
+    pub(crate) fn issue_instrument_token(
+        &self,
+        owner: &str,
+        origin: Option<String>,
+        targets: Vec<ParameterRef>,
+    ) -> Result<InstrumentGrant, String> {
+        if owner.trim().is_empty()
+            || targets.is_empty()
+            || origin.as_ref().is_some_and(|v| !self.origins.contains(v))
+        {
+            return Err("Expected assigned targets and an enabled origin".into());
+        }
+        self.issue(
+            origin,
+            Some(Arc::new(Assignment {
+                approval: None,
+                owner: owner.into(),
+                targets: targets.into_iter().collect(),
+                read: AtomicBool::new(false),
+            })),
+        )
+    }
+    fn issue(
+        &self,
+        origin: Option<String>,
+        targets: Option<Scope>,
+    ) -> Result<InstrumentGrant, String> {
+        let mut random = [0u8; 32];
+        if getrandom::fill(&mut random).is_err() {
+            return Err("Session unavailable".into());
+        }
+        let token = format!(
+            "sr1_{}",
+            random
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>()
+        );
+        let mut sessions = self.sessions.lock().unwrap();
+        sessions.retain(|_, g| g.valid());
+        if let Some(new) = &targets {
+            sessions.retain(|_, grant| {
+                if grant
+                    .targets
+                    .as_ref()
+                    .is_some_and(|old| old.owner == new.owner)
+                {
+                    grant.revoke();
+                    false
+                } else {
+                    true
+                }
+            });
+        }
+        if sessions.len() >= 64 {
+            return Err("Session unavailable".into());
+        }
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let grant = Grant {
+            epoch: NEXT.fetch_add(1, Ordering::Relaxed),
+            sequence: Default::default(),
+            alive: Arc::new(AtomicBool::new(true)),
+            expires: Instant::now() + TTL,
+            origin,
+            targets,
+        };
+        sessions.insert(token.clone(), grant.clone());
+        Ok(InstrumentGrant {
+            token,
+            epoch: grant.epoch,
+            grant,
+        })
+    }
+    pub(crate) fn revoke_instrument_token(&self, token: &str) {
+        let mut sessions = self.sessions.lock().unwrap();
+        if sessions
+            .get(token)
+            .is_some_and(|grant| grant.targets.is_some())
+        {
+            sessions.remove(token).unwrap().revoke()
+        }
+    }
     fn new(
         queue: Queue,
         secret: String,
@@ -383,6 +522,10 @@ impl Gateway {
             }
             return StatusCode::NO_CONTENT.into_response();
         }
+        let scope = auth.as_ref().and_then(|g| g.targets.as_deref());
+        if scope.is_some() && path != INSTRUMENTS {
+            return error(StatusCode::FORBIDDEN, "Instrument access only");
+        }
         let post = r.method() == Method::POST;
         let bytes = if post {
             if !r.headers().get(header::CONTENT_TYPE).is_some_and(|v| {
@@ -421,33 +564,32 @@ impl Gateway {
             if status != StatusCode::OK {
                 return error(status, "Pairing rejected");
             }
-            let mut random = [0u8; 32];
-            if getrandom::fill(&mut random).is_err() {
+            let Ok(InstrumentGrant { token, .. }) = self.issue(origin, None) else {
                 return StatusCode::SERVICE_UNAVAILABLE.into_response();
-            }
-            let token = format!(
-                "sr1_{}",
-                random
-                    .iter()
-                    .map(|b| format!("{b:02x}"))
-                    .collect::<String>()
-            );
-            let mut sessions = self.sessions.lock().unwrap();
-            sessions.retain(|_, g| g.valid());
-            if sessions.len() >= 64 {
-                return StatusCode::SERVICE_UNAVAILABLE.into_response();
-            }
-            sessions.insert(
-                token.clone(),
-                Grant {
-                    alive: Arc::new(AtomicBool::new(true)),
-                    expires: Instant::now() + TTL,
-                    origin,
-                },
-            );
+            };
             return Json(json!({"token":token,"expires_in":TTL.as_secs()})).into_response();
         }
         let op = match path.as_str() {
+            INSTRUMENTS if post && scope.is_some_and(|s| s.surface().is_some()) => {
+                if !scope.unwrap().read.load(Ordering::Acquire) {
+                    return error(StatusCode::CONFLICT, "Read an initial snapshot first");
+                }
+                let Ok(event) = serde_json::from_slice(&bytes) else {
+                    return error(StatusCode::FORBIDDEN, "Approved widgets only");
+                };
+                Op::Widget(event)
+            }
+            INSTRUMENTS if post => {
+                let edit: instruments::Request = parse!();
+                if scope.is_some_and(|allowed| !allowed.targets.contains(edit.target())) {
+                    return error(StatusCode::FORBIDDEN, "Target not assigned");
+                }
+                if scope.is_some_and(|a| !a.read.load(Ordering::Acquire)) {
+                    return error(StatusCode::CONFLICT, "Read an initial snapshot first");
+                }
+                Op::Instruments(Some(edit))
+            }
+            INSTRUMENTS => Op::Instruments(None),
             "/api/recipes" => Op::Recipes,
             "/api/catalog" => Op::Catalog,
             "/api/state" => Op::State(false),
@@ -535,6 +677,18 @@ pub struct Server {
     thread: Option<std::thread::JoinHandle<()>>,
 }
 impl Server {
+    /// Host only. Give each client a fresh grant and revoke it on reassignment.
+    pub fn issue_instrument_token(
+        &self,
+        owner: &str,
+        origin: Option<String>,
+        targets: Vec<ParameterRef>,
+    ) -> Result<InstrumentGrant, String> {
+        self.gateway.issue_instrument_token(owner, origin, targets)
+    }
+    pub fn revoke_instrument_token(&self, token: &str) {
+        self.gateway.revoke_instrument_token(token)
+    }
     pub fn start(addr: SocketAddr, pin: String, origins: Vec<String>) -> Result<Self, String> {
         if pin.len() != 4 || !pin.bytes().all(|b| b.is_ascii_digit()) {
             return Err("Expected four PIN digits".into());
@@ -576,6 +730,8 @@ impl Server {
         self.addr
     }
     pub fn pump(&mut self, session: &mut EngineSession, output: Value) {
+        self.gateway.check_scopes(&session.engine);
+        session.engine.gestures.prune(session.engine.revision());
         for request in self.rx.try_iter().take(4) {
             request.execute(&mut session.engine, &mut self.preview, Some(&output), false)
         }
@@ -705,9 +861,12 @@ mod tests {
         let rev = session.engine.revision();
         let (tx, mut rx) = oneshot::channel();
         let grant = Grant {
+            epoch: 0,
+            sequence: Default::default(),
             alive: Arc::new(AtomicBool::new(true)),
             expires: Instant::now() + TTL,
             origin: None,
+            targets: None,
         };
         let request = Pending {
             grant: grant.clone(),

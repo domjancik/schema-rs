@@ -19,6 +19,8 @@ macro_rules! node_model {
 node_model! {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub bypassed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instrument: Option<Box<crate::parameters::Instrument>>,
     pub id: u64,
     #[serde(deserialize_with = "deserialize_behavior")]
     pub behavior: String,
@@ -30,6 +32,8 @@ node_model! {
     pub drivers: BTreeMap<String, Node>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub driver_ranges: BTreeMap<String, [f64; 2]>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub vector_ranges: BTreeMap<String, Vec<[f64; 2]>>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub effect_presets: BTreeMap<String, EffectPreset>,
 }
@@ -102,6 +106,8 @@ pub struct EffectPreset {
     pub properties: BTreeMap<String, Value>,
     pub drivers: BTreeMap<String, Node>,
     pub driver_ranges: BTreeMap<String, [f64; 2]>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub vector_ranges: BTreeMap<String, Vec<[f64; 2]>>,
 }
 
 impl Node {
@@ -832,7 +838,12 @@ impl Project {
                 crate::scenic::validate(s)?;
             }
         }
+        crate::parameters::validate(self.content.values().flatten().flatten())?;
+        crate::bindings::assignments(self)?;
+        crate::bindings::validate_profiles(self)?;
+        crate::surface::load(self.authoring.as_ref())?;
         crate::spatial::validate_project(self)?;
+        crate::bindings::macros::validate(self)?;
         Ok(())
     }
 }

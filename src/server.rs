@@ -857,6 +857,22 @@ pub struct AppState {
     pub(crate) io_lock: Arc<tokio::sync::Mutex<()>>,
 }
 impl AppState {
+    pub fn issue_instrument_token(
+        &self,
+        owner: &str,
+        origin: Option<String>,
+        targets: Vec<crate::parameters::ParameterRef>,
+    ) -> Result<crate::remote::InstrumentGrant> {
+        self.remote
+            .as_ref()
+            .ok_or("Enable paired access first")?
+            .issue_instrument_token(owner, origin, targets)
+    }
+    pub fn revoke_instrument_token(&self, token: &str) {
+        if let Some(g) = &self.remote {
+            g.revoke_instrument_token(token)
+        }
+    }
     pub fn with_studio_origins(self, origins: Vec<String>) -> Result<Self> {
         let token = self
             .token
@@ -1651,91 +1667,6 @@ async fn project_open(
     Ok(Json(serde_json::json!({"revision":revision})))
 }
 
-#[cfg(test)]
-mod pin_access_tests {
-    #[tokio::test]
-    async fn remote_discovery_is_authenticated_and_read_only() {
-        use tower::ServiceExt;
-        let runtime = Runtime::start(crate::model::Project::demo()).unwrap();
-        let before = runtime.controller.current();
-        let app = router_with_discovery(
-            AppState::new(
-                runtime.controller.clone(),
-                std::env::temp_dir(),
-                Some("1357".into()),
-            ),
-            || {
-                Ok(vec![crate::open_dmx::Device {
-                    serial: "TEST".into(),
-                    description: "FTDI".into(),
-                    device_type: 5,
-                }])
-            },
-        );
-        for (token, origin, status) in [
-            ("", "http://node", 401),
-            ("1357", "http://other", 403),
-            ("1357", "http://node", 200),
-        ] {
-            let response = app
-                .clone()
-                .oneshot(
-                    axum::http::Request::builder()
-                        .uri("/api/output/devices")
-                        .header("host", "node")
-                        .header("origin", origin)
-                        .header("x-schema-token", token)
-                        .body(axum::body::Body::empty())
-                        .unwrap(),
-                )
-                .await
-                .unwrap();
-            assert_eq!(response.status().as_u16(), status);
-            if status == 200 {
-                assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
-                let data: serde_json::Value = serde_json::from_slice(
-                    &axum::body::to_bytes(response.into_body(), 4096)
-                        .await
-                        .unwrap(),
-                )
-                .unwrap();
-                assert_eq!(
-                    data,
-                    serde_json::json!({"open_dmx":crate::open_dmx::supported(),"devices":[{"serial":"TEST","description":"FTDI","device_type":5}],"error":null})
-                );
-            }
-        }
-        let after = runtime.controller.current();
-        assert_eq!(before.snapshot.revision, after.snapshot.revision);
-        assert_eq!(before.project, after.project);
-        assert!(!after.project.output.enabled);
-    }
-
-    use super::*;
-    #[test]
-    fn failed_pin_windows_expire_without_a_sleep() {
-        let mut attempts = PinAttempts::default();
-        let peer = "10.42.0.20".parse().unwrap();
-        let now = Instant::now();
-        for _ in 0..5 {
-            assert_eq!(
-                attempts.authorize(peer, "0000", "1357", now),
-                StatusCode::UNAUTHORIZED
-            );
-        }
-        assert_eq!(
-            attempts.authorize(peer, "1357", "1357", now + Duration::from_secs(59)),
-            StatusCode::TOO_MANY_REQUESTS
-        );
-        assert_eq!(
-            attempts.authorize(peer, "1357", "1357", now + Duration::from_secs(60)),
-            StatusCode::OK
-        );
-        assert!(attempts.peers.is_empty());
-        assert!(attempts.global.is_empty());
-    }
-}
-
 async fn history_get(State(state): State<AppState>) -> ApiResult<Json<serde_json::Value>> {
     Ok(Json(crate::history::view(
         &state.controller.checkpoint().await?,
@@ -1927,4 +1858,89 @@ async fn logs_read(
             .unwrap_or_else(|e| e.into_inner())
             .read(query),
     )
+}
+
+#[cfg(test)]
+mod pin_access_tests {
+    #[tokio::test]
+    async fn remote_discovery_is_authenticated_and_read_only() {
+        use tower::ServiceExt;
+        let runtime = Runtime::start(crate::model::Project::demo()).unwrap();
+        let before = runtime.controller.current();
+        let app = router_with_discovery(
+            AppState::new(
+                runtime.controller.clone(),
+                std::env::temp_dir(),
+                Some("1357".into()),
+            ),
+            || {
+                Ok(vec![crate::open_dmx::Device {
+                    serial: "TEST".into(),
+                    description: "FTDI".into(),
+                    device_type: 5,
+                }])
+            },
+        );
+        for (token, origin, status) in [
+            ("", "http://node", 401),
+            ("1357", "http://other", 403),
+            ("1357", "http://node", 200),
+        ] {
+            let response = app
+                .clone()
+                .oneshot(
+                    axum::http::Request::builder()
+                        .uri("/api/output/devices")
+                        .header("host", "node")
+                        .header("origin", origin)
+                        .header("x-schema-token", token)
+                        .body(axum::body::Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status().as_u16(), status);
+            if status == 200 {
+                assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+                let data: serde_json::Value = serde_json::from_slice(
+                    &axum::body::to_bytes(response.into_body(), 4096)
+                        .await
+                        .unwrap(),
+                )
+                .unwrap();
+                assert_eq!(
+                    data,
+                    serde_json::json!({"open_dmx":crate::open_dmx::supported(),"devices":[{"serial":"TEST","description":"FTDI","device_type":5}],"error":null})
+                );
+            }
+        }
+        let after = runtime.controller.current();
+        assert_eq!(before.snapshot.revision, after.snapshot.revision);
+        assert_eq!(before.project, after.project);
+        assert!(!after.project.output.enabled);
+    }
+
+    use super::*;
+    #[test]
+    fn failed_pin_windows_expire_without_a_sleep() {
+        let mut attempts = PinAttempts::default();
+        let peer = "10.42.0.20".parse().unwrap();
+        let now = Instant::now();
+        for _ in 0..5 {
+            assert_eq!(
+                attempts.authorize(peer, "0000", "1357", now),
+                StatusCode::UNAUTHORIZED
+            );
+        }
+        assert_eq!(
+            attempts.authorize(peer, "1357", "1357", now + Duration::from_secs(59)),
+            StatusCode::TOO_MANY_REQUESTS
+        );
+        assert_eq!(
+            attempts.authorize(peer, "1357", "1357", now + Duration::from_secs(60)),
+            StatusCode::OK
+        );
+        assert!(attempts.peers.is_empty());
+        assert!(attempts.global.is_empty());
+    }
 }
