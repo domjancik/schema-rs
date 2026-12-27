@@ -1,6 +1,6 @@
 {
-  "branch": "instruments/preview",
-  "revision": "5750c70edeed897df6e6976fe72f1edecfbd5085",
+  "branch": "main",
+  "revision": "0701d3a9d88bf7288f1849c336df22985bb64219",
   "prefix": "",
   "files": {
     "examples/instrument/sdk.mjs": "e1122e3df25a04c6161df20d124dbe69ba16430d45e056d59bae8f3845b3231e",
