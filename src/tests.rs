@@ -469,6 +469,44 @@ fn navigate_driver() {
     assert_eq!(d.node().unwrap().id, 6)
 }
 #[test]
+fn instrument_pair_import_history_and_bundle() {
+    use schema_rs::{instrument_package::BREATHING, parameters::catalogue, surface};
+    let mut studio = Studio::new();
+    let before = studio.doc.project.clone();
+    let mut data: Value = serde_json::from_str(BREATHING).unwrap();
+    data["permissions"] = json!(true);
+    assert!(studio.write("instrument", data).is_err());
+    assert_eq!(studio.doc.project, before);
+    studio
+        .write("instrument", serde_json::from_str(BREATHING).unwrap())
+        .unwrap();
+    let pair = studio.doc.authored().unwrap();
+    assert!(!pair.output.enabled);
+    assert_eq!(catalogue(&pair).len(), 4);
+    assert!(surface::load(pair.authoring.as_ref()).unwrap().is_some());
+    studio.history_step(false);
+    assert_eq!(studio.doc.project, before);
+    studio.history_step(true);
+    let bundle = studio.doc.bundle().unwrap();
+    let mut reopened = Studio::new();
+    reopened.write("bundle", bundle).unwrap();
+    let restored = reopened.doc.authored().unwrap();
+    assert_eq!(catalogue(&restored), catalogue(&pair));
+    assert_eq!(
+        surface::load(restored.authoring.as_ref()),
+        surface::load(pair.authoring.as_ref())
+    );
+    reopened.action("breathing_pair");
+    let demo = reopened.doc.authored().unwrap();
+    assert!(!demo.output.enabled);
+    assert_eq!(schema_rs::bindings::assignments(&demo).unwrap().len(), 4);
+    let plans = schema_rs::performance::banks::Plans::read(&demo)
+        .unwrap()
+        .unwrap();
+    assert_eq!(plans.devices["mpd218"].banks.len(), 2);
+}
+
+#[test]
 fn bundle_round_trip() {
     let d = branch();
     let b: schema_rs::bundle::Bundle = serde_json::from_value(d.bundle().unwrap()).unwrap();

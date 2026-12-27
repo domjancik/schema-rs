@@ -62,7 +62,7 @@ impl Studio {
             self.ingest(r);
         }
         #[cfg(not(target_arch="wasm32"))]
-        self.sharing.poll();
+        self.sharing.poll(&self.doc, self.serial);
         self.sync_audition();
         self.sync_node();
         if let Some(d) = &mut self.drag {
@@ -444,6 +444,9 @@ impl Studio {
         self.web();
         if !self.mode.is_empty() && current - self.start > self.seconds {
             let trace = json!({"name":self.mode,"elapsed":current-self.start,"intervals":self.metrics,"ticks":self.rig.tick,"late":self.rig.peak,"misses":self.rig.misses,"revision":self.serial,"commands":self.events,"fixtures":self.doc.project.fixtures.len(),"last_us":self.rig.us,"busy_us":self.rig.busy,"channels":self.rig.channels,"size":[size.x,size.y],"engine_revision":self.rig.revision,"stage":[self.stage.w,self.stage.h],"error":self.rig.message});
+            if self.mode=="instruments"{
+                store("instrument-trace",Some(&json!({"values":self.rig.parameters,"undo":self.undo.len(),"phase":self.phase,"visible":self.canvas.hits.iter().any(|h|h.key.starts_with("instrument:control:"))}).to_string()));
+            }
             store("trace", Some(&trace.to_string()));
             self.mode.clear();
             #[cfg(not(target_arch = "wasm32"))]
@@ -824,6 +827,10 @@ impl Studio {
             return;
         }
         if let Some(d) = self.drag.as_ref().filter(|d| d.moved) {
+            if d.key.starts_with("instrument:parameter:") {
+                self.paint_assignment(c,d);
+                return;
+            }
             if let Some(id) = d
                 .key
                 .strip_prefix("pane:")
@@ -975,7 +982,10 @@ impl Studio {
             let step = ((self.size.y - 30.) / m.rows.len().max(1) as f32)
                 .min(36.)
                 .floor();
-            let size = p(246., m.rows.len() as f32 * step + 14.);
+            let width = if m.rows.iter().any(|(k,_)|k.starts_with("event:surface:")) {
+                m.rows.iter().map(|(_,t)| panel_kit::width(t,13.5)+72.).fold(246.,f32::max).min(400.).min(self.size.x-16.)
+            } else {246.};
+            let size = p(width, m.rows.len() as f32 * step + 14.);
             let mut a = m.pos.min(self.size - size - P::splat(8.)).max(P::splat(5.));
             if m.pos.y <= 59. && size.y + 66. <= self.size.y {
                 a.y = 58.;

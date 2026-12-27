@@ -67,6 +67,7 @@ impl Studio {
         };
         self.desk.preview_cue = None;
         if key != "hold" {
+            self.cancel_page_gesture();
             self.desk.play_requested = key != "stopshow";
         }
         self.desk.sample = None;

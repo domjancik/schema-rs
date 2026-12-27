@@ -5,6 +5,7 @@
 /.vercel/
 /web/.vercel/
 /web/studio.js
+/web/instrument-sdk.mjs
 /web/studio_bg.wasm
 /web/*.d.ts
 /*.exe

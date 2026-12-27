@@ -506,6 +506,7 @@ impl Studio {
     }
     fn publish_edit(&mut self, changed: bool, intent: Option<Command>) {
         if changed {
+            self.sync_controller_profile();
             self.serial += 1;
             self.spp = 0
         }
@@ -645,6 +646,8 @@ impl Studio {
         self.commit(d, name)
     }
     pub fn history_step(&mut self, redo: bool) {
+        self.cancel_instrument();
+        self.tools.surface.learn=None;
         self.desk.confirm = None;
         let patch = if (self.output_state().busy() || self.live_armed())
             && let Some((d, t)) = self.steps(redo, 1).pop()
@@ -719,7 +722,9 @@ impl Studio {
             self.phone_open(k);
             return;
         }
-        let sz = self.size.min(if k == "Pixel map" {
+        let sz = self.size.min(if k == "Event input" {
+            p(824.,690.)
+        } else if k == "Pixel map" {
             p(474., 686.)
         } else if k == "Block guide" {
             p(450., 766.)
@@ -743,6 +748,12 @@ impl Studio {
                 (k == "Pixel map" && self.stage.w > 0.).then_some(self.stage),
             )
         {
+            let bounds = if k=="Event input" && self.tools.surface.open && sz.x>=710. && bounds.w<700. {
+                // Mapping needs both source and target visible. Keep the nearest
+                // edge anchored, even if this overlaps the launch panel.
+                let x=if bounds.center().x>source.point.x { bounds.end().x-sz.x } else {bounds.x};
+                rect(x.clamp(10.,self.size.x-sz.x-10.),bounds.y,sz.x,bounds.h)
+            } else {bounds};
             self.layout.add(k, bounds);
             return;
         }

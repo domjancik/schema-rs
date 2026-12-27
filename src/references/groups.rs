@@ -197,10 +197,12 @@ impl Studio {
                 if batch.skip(&self.doc, f).is_some() {
                     return Err("Targets changed · review groups again".into());
                 }
+                let mut copy = batch.copy(f);
+                schema_rs::parameters::remap_copy(&mut copy.root, storage::new_id)?;
                 entries.push(ContentEntry {
                     fixture: f.id.clone(),
                     layer: batch.layer,
-                    stack: Some(batch.copy(f)),
+                    stack: Some(copy),
                 });
                 if batch.layer == 0 {
                     if batch.aim.is_some() {

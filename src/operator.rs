@@ -587,6 +587,7 @@ impl Studio {
         self.desk.sample = None;
         self.desk.linking = None;
         self.desk.expand_control = None;
+        self.cancel_page_gesture();
         self.desk.reveal = Some(i);
         Ok(())
     }
@@ -705,6 +706,7 @@ impl Studio {
                 self.desk.compact_list = false;
             }
             "tab" => {
+                self.cancel_page_gesture();
                 self.toast = 0.;
                 self.desk.editing_controls = false;
                 self.desk.linking = None;
@@ -1064,6 +1066,30 @@ mod show_tests {
         s.desk_action("cleartrim:Color").unwrap();
         wait_playback(&mut s, |s| s.live_fields().is_none());
         assert_eq!(s.doc.authored().unwrap(), original);
+    }
+    #[test]
+    fn page_transition_and_look_transport_release_the_original_flash() {
+        let mut s = patch();
+        for op in ["open", "all", "pulse", "capture", "tab:4"] {
+            s.desk_action(op).unwrap();
+        }
+        for op in ["new", "flash", "new", "flash", "switch:0"] {
+            s.page_action(op).unwrap();
+        }
+        let before = (s.serial, s.undo.len());
+        s.press_flash("0").unwrap();
+        wait_playback(&mut s, |s| s.live_fields().is_some());
+        assert!(s.page_action("switch:99").is_err());
+        assert_eq!(s.desk.surface.held, Some(0));
+        s.page_action("switch:1").unwrap();
+        wait_playback(&mut s, |s| s.live_fields().is_none());
+        assert!(!s.release_flash());
+        s.press_flash("0").unwrap();
+        wait_playback(&mut s, |s| s.live_fields().is_some());
+        s.desk_action("jump:0").unwrap();
+        wait_playback(&mut s, |s| s.playing_index() == Some(0) && s.live_fields().is_none());
+        assert!(!s.release_flash());
+        assert_eq!((s.serial, s.undo.len()), before);
     }
     #[test]
     fn look_scope_bakes_only_selected_overrides() {

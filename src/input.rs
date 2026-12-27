@@ -6,6 +6,7 @@ pub struct Drag {
     pub range_track: bool,
     pub encoder: Option<ui_core::precision::Encoder>,
     range_endpoint: bool,
+    logarithmic: bool,
     pub key: String,
     pub start: P,
     pub r: Box2,
@@ -151,6 +152,7 @@ impl Studio {
     pub fn range(&self, k: &str, x: f64) -> [f64; 2] {
         if let Some((op, key)) = k.split_once(':') {
             match op {
+                "public" => if let Some(d) = self.public_descriptor(key) { return [d.min, d.max] },
                 "rgb" if key.starts_with("Hue:")=>return [0.,359.],
                 "rgb"=>return [0.,255.],
                 "choice"=>return [0.,self.choice_options(key).len().saturating_sub(1) as f64],
@@ -244,6 +246,10 @@ impl Studio {
         let (op, x) = k.split_once(':').unwrap_or((k, ""));
         let node = self.doc.node();
         match op {
+            "profile" | "publiccolor" | "publictext" | "publicjson" | "publicaxis" | "buttonvalue" | "buttoncolor" => json!(""),
+            "vector" => self.vector_value(x),
+            "public" => json!(self.public_descriptor(x).and_then(|d|d.value)),
+            "publiclabel" => json!(self.public_descriptor(x).map(|d|d.label)),
             "choice" => node.map(|n|prop(n,x)).unwrap_or_default(),
             "rgb" => json!(self.wheel_rgb(k,None).map(|(_,_,x)|x)),
             "caseat" => json!(node.map(|n| select_block::read(n,num(x) as usize)).unwrap_or_default()),
@@ -328,6 +334,11 @@ impl Studio {
     pub fn write(&mut self, k: &str, v: Value) -> Result<(), String> {
         let (op, x) = k.split_once(':').unwrap_or((k, ""));
         match op {
+            "publiccolor" | "publictext" | "publicjson" | "publicaxis" => return self.write_typed(op,x,v.as_str().ok_or("Expected parameter text")?),
+            "buttonvalue" | "buttoncolor" => return self.button_input(x,v.as_str().ok_or("Expected a button value")?),
+            "profile" => return self.write_profile(x,v.as_str().ok_or("Expected profile text")?),
+            "vector" => return self.edit_vector(x,Some(v)),
+            "public" | "publiclabel" => return self.write_public(op,x,v),
             "choice" => {
                 let index=v.as_f64().filter(|i| i.fract()==0. && *i>=0. && *i<self.choice_options(x).len() as f64).ok_or("Choose an available option")? as usize;
                 if self.read(k).as_f64()==Some(index as f64) {return Ok(())}
@@ -404,6 +415,10 @@ impl Studio {
         if matches!(op, "input" | "lease" | "clock") {
             self.signal(v);
             return Ok(());
+        }
+        if op == "instrument" {
+            let package = schema_rs::instrument_package::Instrument::decode(&v.to_string())?;
+            return self.write("project", json!(package.editable_pair()?));
         }
         if op == "bundle" {
             let mut b: schema_rs::bundle::Bundle =
@@ -566,6 +581,7 @@ impl Studio {
         }
     }
     fn execute(&mut self, k: &str, source: Option<Launch>) -> Result<(), String> {
+        if let Some(action) = k.strip_prefix("binding:") { return self.binding_action(action); }
         if self.desk.open && self.desk.locked && matches!(k, "load" | "undo" | "redo") {
             return Err("Unlock Perform to change show structure".into());
         }
@@ -573,6 +589,8 @@ impl Studio {
         let i = num(x) as usize;
         let id = self.doc.selection;
         match op {
+            "vectormap" => return self.edit_vector(x,None),
+            "instrument" => return self.instrument_action(x),
             "dial" => return self.dial_action(x),
             "guide" => self.open_guide(x, source)?,
             "example" => self.example_action(x)?,
@@ -777,6 +795,23 @@ impl Studio {
                 json!({"type":"channel_test","owner":"atelier","universe":0,"channels":{}}),
             ),
             "export" => self.export(x)?,
+            "package_menu"=>{
+                let mut seen=BTreeSet::new();
+                let rows=schema_rs::parameters::catalogue(&self.doc.project).into_iter()
+                    .filter(|d|seen.insert(d.reference.instance.clone())).map(|d|{
+                        let title=self.parameter_name(&d);
+                        (format!("export:instrument:{}",d.reference.instance),title)
+                    }).collect::<Vec<_>>();
+                if rows.is_empty(){return Err("Expose a root parameter before exporting".into())}
+                self.menu(rows)
+            }
+            "breathing_pair" | "firefly_pair" => {
+                let bundle = if op=="firefly_pair"{schema_rs::instrument_package::firefly_demo()?}else{schema_rs::instrument_package::breathing_demo()?};
+                self.write("bundle", json!(bundle))?;
+                self.tools.surface.open=true;
+                self.tools.surface.page=if op=="firefly_pair"{0}else{1};
+                self.show_from("Event input",source)
+            }
             "import" => self.import(x)?,
             "pin" => {
                 let node = self.doc.node().ok_or("Select a Block")?;
@@ -1275,6 +1310,9 @@ impl Studio {
                     .map(str::to_string)
                     .unwrap_or_else(|| v.to_string());
                 let label = match x {
+                    _ if x.starts_with("vector:") => "Axis endpoint",
+                    _ if x.starts_with("public:") => "Parameter value",
+                    _ if x.starts_with("publiclabel:") => "Parameter name",
                     _ if x.starts_with("rgb:") => x.split(':').nth(1).unwrap_or("Channel"),
                     "guidequery" => "Find Block help",
                     _ if x.starts_with("sample:") => {
@@ -1416,6 +1454,7 @@ impl Studio {
                 }
                 .ok_or("No Block to paste")?;
                 self.edit("Branch copied", |d| {
+                    schema_rs::parameters::remap_copy(&mut clip, storage::new_id)?;
                     clip.reidentify(&mut d.fresh());
                     let mut slot = Slot {
                         owner: id,
@@ -1483,7 +1522,8 @@ impl Studio {
                 if self.group.iter().any(|f| f != &self.doc.fixture) {
                     return self.open_group_apply(Some(i), true);
                 }
-                let item = self.library.get(i).ok_or("Missing stack")?.clone();
+                let mut item = self.library.get(i).ok_or("Missing stack")?.clone();
+                schema_rs::parameters::remap_copy(&mut item.root, storage::new_id)?;
                 self.edit("Stack applied", |d| {
                     let l = d.layer;
                     d.layers_mut()[l] = Some(item);
@@ -1538,6 +1578,7 @@ impl Studio {
         self.focus.clear()
     }
     pub(crate) fn abort_drag(&mut self) {
+        self.cancel_instrument();
         self.stop_color_drag();
         self.release_flash();
         self.stop_carry();
@@ -1550,7 +1591,7 @@ impl Studio {
                     self.release_audition();
                 } else if let Some(key) = d.key.strip_prefix("slider:sample:") {
                     let _ = self.nav.guide.host.write(key, json!(d.value));
-                } else if !(d.key.starts_with("slider:pad:") ||
+                } else if !(d.key.starts_with("slider:public:") || d.key.starts_with("slider:pad:") ||
                     self.live_mode() && (d.key.starts_with("slider:op:") || d.key.starts_with("slider:look:play:"))) {
                     self.publish(true)
                 }
@@ -2006,7 +2047,16 @@ impl Studio {
             let Some(dial)=self.start_turn(&key[7..],value,bounds,h.r,q) else{return};
             Some(dial)
         } else {None};
+        if crate::surface::is_gesture(&key) {
+            if right { return }
+            if let Err(e) = self.start_instrument(&key, h.r, q) {
+                self.say(e);
+                return;
+            }
+        }
+        let logarithmic = self.logarithmic_field(key.strip_prefix("slider:").unwrap_or(""));
         self.drag = Some(Drag {
+            logarithmic,
             encoder,
             pane: h.pane,
             layer_source,
@@ -2088,6 +2138,13 @@ impl Studio {
             }
         }
         self.at = q;
+        if self.drag.as_ref().is_some_and(|d| crate::surface::is_gesture(&d.key)) {
+            if let Some(d) = &mut self.drag && d.key.starts_with("instrument:parameter:") {
+                d.moved |= (q - d.start).length() >= 4.;
+            }
+            self.move_instrument(q);
+            return;
+        }
         let scope = self.active;
         let Some(d) = &mut self.drag else { return };
         let delta = q - d.start;
@@ -2159,6 +2216,9 @@ impl Studio {
                 let range = hi - lo;
                 d.change = if let Some(encoder)=&mut d.encoder {
                     encoder.update(handheld::relative(d.r,q))
+                } else if d.logarithmic {
+                    let delta = (delta.x - delta.y) as f64 / d.r.w.max(80.) as f64;
+                    (d.value * (hi / lo).powf(delta)).clamp(lo, hi)
                 } else if d.range_track {
                     (d.value + delta.x as f64 / (d.r.w - 16.).max(1.) as f64 * range).clamp(lo,hi)
                 } else if operator::vertical_gain(&d.key) {
@@ -2187,8 +2247,10 @@ impl Studio {
                     let key = x.to_owned();
                     let val = d.change;
                     self.stream = self.time;
-                    if key.starts_with("choice:") {
-                        // Only a committed enum choice may change the active mode or clear cases.
+                    if let Some(id) = key.strip_prefix("public:") {
+                        if let Err(e)=self.play_public(id,val as f64,false){ self.say(e) }
+                        return;
+                    } else if key.starts_with("choice:") {
                         return;
                     } else if key.starts_with("rgb:") {
                         // The color preview lane samples the drag on the next frame.
@@ -2289,6 +2351,10 @@ impl Studio {
         self.stop_color_drag();
         self.text_drag = None;
         let Some(d) = self.drag.take() else { return };
+        if crate::surface::is_gesture(&d.key) {
+            if let Err(e) = self.release_instrument(&d, q) { self.say(e); }
+            return;
+        }
         let (op, x) = d.key.split_once(':').unwrap_or((&d.key, ""));
         let id = num(x);
         if op == "mapsweep" {
@@ -2397,7 +2463,9 @@ impl Studio {
                     .place(id as u32, t, rect(pos.x, pos.y, wh.x, wh.y))
             }
             "slider" => {
-                if let Err(e) = self.write(x, json!(d.change)) {
+                if let Some(id)=x.strip_prefix("public:") {
+                    if let Err(e)=self.play_public(id,d.change as f64,true){self.say(e)}
+                } else if let Err(e) = self.write(x, json!(d.change)) {
                     if !x.starts_with("sample:") {
                         self.publish(true);
                     }

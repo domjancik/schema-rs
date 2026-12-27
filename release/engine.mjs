@@ -24,12 +24,14 @@ function tip() {
 const revision=candidate ? tip() : locked
 if (!/^[a-f0-9]{40}$/.test(revision) || !/^(?:[a-zA-Z0-9_-]+\/)*$/.test(prefix))
   throw Error('Expected an immutable schema-rs commit and a relative engine prefix')
+const sdk = 'examples/instrument/sdk.mjs'
+const example = 'examples/instruments/breathing-speed.json'
 const paths = Object.keys(files)
 for (const path of paths) {
-  if (!(path==='web/block-metadata.json' || /^src\/(?:[\w-]+\/)*[\w-]+\.(rs|json)$/.test(path)) || !/^[a-f0-9]{64}$/.test(files[path]))
+  if (!(path===sdk || path===example || path==='src/surface/example.yaml' || path==='web/block-metadata.json' || /^src\/(?:[\w-]+\/)*[\w-]+\.(rs|json)$/.test(path)) || !/^[a-f0-9]{64}$/.test(files[path]))
     throw Error('Invalid engine lock entry: ' + path)
 }
-for (const need of ['src/engine.rs','src/show.rs','src/performance.rs','src/scenic.rs','src/wire.rs','web/block-metadata.json']) {
+for (const need of [sdk, example, 'src/remote/widgets.rs','src/surface/example.yaml','src/engine.rs','src/show.rs','src/performance.rs','src/scenic.rs','src/wire.rs','web/block-metadata.json']) {
   if (!files[need]) throw Error('Missing engine input: ' + need)
 }
 console.log('Checking schema-rs',candidate ? branch : 'locked',revision)
@@ -82,4 +84,5 @@ if (candidate) {
   await rename(root,'headless')
   await rmdir(stage)
 }
+if (action !== 'check') await writeFile('web/instrument-sdk.mjs',await readFile(join('headless',sdk)))
 console.log('Verified schema-rs',revision,Object.keys(files).length,'files')

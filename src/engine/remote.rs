@@ -30,6 +30,54 @@ impl Mixer {
             }
         }
     }
+    pub(super) fn grant_requests(
+        &mut self,
+        requests: &Receiver<crate::node::sharing::GrantRequest>,
+        issued: &mut [Option<(
+            schema_rs::remote::InstrumentGrant,
+            std::sync::mpsc::Sender<()>,
+        )>; 2],
+    ) {
+        for slot in issued.iter_mut() {
+            if slot.as_ref().is_some_and(|(g, _)| !g.valid()) {
+                *slot = None
+            }
+        }
+        for request in requests.try_iter() {
+            let Some(server) = &self.remote else { continue };
+            let Some(slot) = issued.get_mut(request.slot) else {
+                continue;
+            };
+            let Some((reviewed, origin, reply)) = request.issue else {
+                if let Some((old, _)) = slot.take() {
+                    server.revoke_instrument_token(&old.token)
+                }
+                continue;
+            };
+            if !reviewed.current(&self.live) {
+                let _ = reply.send(Err("Project changed · review and try again".into()));
+                continue;
+            }
+            match server.issue_scoped_token(
+                ["phone", "tablet"][request.slot],
+                Some(origin),
+                &self.live,
+                reviewed.scope,
+            ) {
+                Ok(grant) => {
+                    let (life, watch) = std::sync::mpsc::channel();
+                    if reply.send(Ok((grant.token.clone(), watch))).is_ok() {
+                        *slot = Some((grant, life))
+                    } else {
+                        server.revoke_instrument_token(&grant.token)
+                    }
+                }
+                Err(e) => {
+                    let _ = reply.send(Err(e));
+                }
+            }
+        }
+    }
     pub(super) fn pump_remote(&mut self) {
         let Some(server) = &mut self.remote else {
             return;

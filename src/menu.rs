@@ -135,6 +135,19 @@ impl Studio {
         }
     }
     pub fn action_icon(&self, key: &str) -> &'static str {
+        if let Some(op) = key.strip_prefix("event:surface:profile:") {
+            return match op.split(':').next().unwrap_or("") {
+                "copy" => "copy-plus",
+                "confirm" | "delete" => "trash",
+                "rename" | "label" | "control" | "edit" => "pencil",
+                "match" => "search",
+                "auto" => "rotate-ccw",
+                "export" => "download",
+                "import" => "clipboard",
+                "manage" => "settings-2",
+                _ => "paddles",
+            };
+        }
         if key=="dial:wheel"{return "sliders-horizontal"}
         if key=="dial:hand"{return "locate"}
         if let Some(action) = key.strip_prefix("shelf:") {
@@ -208,6 +221,8 @@ impl Studio {
             _ if key.starts_with("driversfor:") || key.starts_with("drive:") => "cable",
             _ if key.starts_with("recipe:") => "git-branch",
             _ if key.starts_with("undrive:") => "unplug",
+            _ if key.starts_with("clear:") => "rotate-ccw",
+            _ if key.starts_with("mapvalue:") => "sliders-horizontal",
             _ if key.starts_with("removeparam:") || key.starts_with("deleteparam:") => "trash",
             "newparam" => "plus",
             "blockshape" => "blocks",
@@ -253,7 +268,9 @@ impl Studio {
         let hot = q.has(self.at);
         let name = key.strip_prefix("open:");
         let choice = key.strip_prefix("option:").and_then(|s| s.split_once(':'));
-        let selected = if let Some(x) = key.strip_prefix("display:") {
+        let selected = if let Some(id) = key.strip_prefix("event:surface:profile:select:") {
+            schema_rs::bindings::active_profile(self.doc.source.as_deref()).is_ok_and(|p| p.id == id)
+        } else if let Some(x) = key.strip_prefix("display:") {
             if let Some(q) = x.strip_prefix('q') {
                 q.parse::<usize>().ok() == Some(self.display.quality)
             } else {
@@ -280,7 +297,26 @@ impl Studio {
         if selected || hot {
             c.fill(q.inset(1.), 6., if hot { HOVER } else { 0x1a3539 });
         }
-        let tone = if key.starts_with("droplayer:")
+        // Action identity survives hover. The highlight remains on the row.
+        let (action, target) = key.split_once(':').unwrap_or((key, ""));
+        let driver_tone = match action {
+            "undrive" | "removeparam" | "deleteparam" => Some(DANGER),
+            "clear" => Some(GOLD),
+            "mapvalue" => Some(BLUE),
+            "newparam" | "adddriver" => Some(MINT),
+            "drive" | "driversfor" => {
+                let attached = self.doc.node().is_some_and(|n| n.drivers.contains_key(target));
+                Some(if attached { LILAC } else { MINT })
+            }
+            _ => None,
+        };
+        let tone = if let Some(color) = driver_tone {
+            color
+        } else if action == "recipe" {
+            LILAC
+        } else if key.starts_with("droplayer:")
+            || key == "event:surface:profile:confirm" || key.starts_with("event:surface:profile:delete:")
+            || key=="event:surface:replica:unbind" || key.starts_with("instrument:remove:")
             || key.starts_with("emptylayer:")
             || matches!(key, "remove" | "remove:one" | "art:clear")
         {
@@ -317,7 +353,7 @@ impl Studio {
             c.icon(q.at() + p(gutter, (q.h - side) * 0.5), icon, side, color);
         }
         let start = if icon.is_some() { start } else { gutter };
-        let label = title;
+        let label = if key=="open:Event input" { "Instruments & input" } else {title};
         let text_size = if narrow {
             12.5
         } else if mobile {
@@ -363,7 +399,7 @@ impl Studio {
             q.part(start, 0., available - trail, q.h),
             label,
             text_size,
-            if selected { MINT } else { WHITE },
+            driver_tone.unwrap_or(if selected { MINT } else { WHITE }),
         );
         c.hit(q, format!("menu:{key}"), title)
     }

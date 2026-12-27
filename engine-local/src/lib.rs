@@ -60,6 +60,8 @@ impl runtime::Published {
 }
 #[path = "../../headless/src/inspection.rs"]
 pub mod inspection;
+#[path = "../../headless/src/instrument_package.rs"]
+pub mod instrument_package;
 #[path = "../../headless/src/library.rs"]
 pub mod library;
 #[path = "../../headless/src/lighting.rs"]
@@ -81,6 +83,8 @@ mod native;
 pub mod output_design;
 #[path = "../../headless/src/performance.rs"]
 pub mod performance;
+#[path = "../../headless/src/parameters.rs"]
+pub mod parameters;
 #[path = "../../headless/src/pixel_extension.rs"]
 pub mod pixel_extension;
 #[path = "../../headless/src/plugins.rs"]
@@ -194,3 +198,7 @@ pub mod output_patch {
         Ok(Vec::new())
     }
 }
+#[path = "../../headless/src/surface.rs"]
+pub mod surface;
+#[path = "../../headless/src/bindings/mod.rs"]
+pub mod bindings;

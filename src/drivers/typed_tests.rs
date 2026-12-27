@@ -42,6 +42,91 @@ fn edits_after_stack_bundle_import_use_the_loaded_registry() {
 }
 
 #[test]
+fn driver_actions_keep_their_color_on_hover_and_in_component_menus() {
+    let mut s = studio("Create.Position");
+    s.doc.attach_driver("Position.Y").unwrap();
+    let r = rect(6., 8., 288., 36.);
+    for (key, expected, icon) in [
+        ("drive:Position.X", MINT, "cable"),
+        ("driversfor:Position.Y", LILAC, "cable"),
+        ("mapvalue:Position.Y", BLUE, "sliders-horizontal"),
+        ("clear:Position.Y", GOLD, "rotate-ccw"),
+        ("undrive:Position.Y", DANGER, "unplug"),
+    ] {
+        for at in [p(0., 0.), r.center()] {
+            s.at = at;
+            let mut c = Canvas::default();
+            s.menu_row(&mut c, r, key, "Action");
+            assert!(
+                c.ops.iter().any(
+                    |op| matches!(op, Shape::Icon(_, i, _, tone) if *tone == expected && *i == icon)
+                ),
+                "{key}"
+            );
+            assert!(c.ops.iter().any(|op| matches!(op, Shape::Text(_, t, _, tone, _) if *tone == expected && t == "Action")), "{key}");
+            assert_eq!(c.hits[0].key, format!("menu:{key}"));
+        }
+    }
+}
+
+#[test]
+fn live_vectors_keep_labels_and_decimal_anchors_through_sign_changes() {
+    let mut s = studio("Create.Position");
+    s.doc.attach_driver("Position").unwrap();
+    let n = s.doc.node().unwrap();
+    for width in [150., 255., 346., 540.] {
+        let mut reference = None;
+        for values in [[0.123, 1., -8.888], [-9.7, 12.5, 0.], [-10., -0.123, 7.1]] {
+            let mut c = Canvas::default();
+            let mut output = crate::signals::Output::default();
+            output.driven.insert("Position".into(), json!(values));
+            c.driver_line(
+                rect(12., 20., width, 30.),
+                n,
+                "Position",
+                Some(&output),
+                12.,
+            );
+            let labels = c
+                .ops
+                .iter()
+                .filter_map(|op| match op {
+                    Shape::Text(pt, text, ..) => Some((text.clone(), *pt)),
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(
+                labels
+                    .iter()
+                    .map(|(text, _)| text.as_str())
+                    .collect::<Vec<_>>(),
+                if width == 150. {
+                    vec!["XYZ"]
+                } else {
+                    vec!["Position", "X", "Y", "Z"]
+                }
+            );
+            let dots = c
+                .ops
+                .iter()
+                .filter_map(|op| match op {
+                    Shape::Readout(pt, text, h, _, bold) => {
+                        Some(pt.x + readout::width(text.split_once('.').unwrap().0, *h, *bold))
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(dots.len(), 3);
+            let (first, anchors) = reference.get_or_insert_with(|| (labels.clone(), dots.clone()));
+            assert_eq!(*first, labels);
+            for (a, b) in anchors.iter().zip(dots) {
+                assert!((a - b).abs() < 0.001, "{width} {a} {b}");
+            }
+        }
+    }
+}
+
+#[test]
 fn whole_color_then_component_then_release() {
     let mut s = studio("Create.Color");
     s.write("prop:Color", json!("#ff0000")).unwrap();
@@ -203,4 +288,34 @@ fn group_xyz_pins_and_routes_bind_to_the_new_coordinate() {
         select_block::preset(&n.behavior, "Create.Position.Group.Slide"),
         Some(1)
     );
+}
+
+#[test]
+fn promoted_recipe_and_vector_axis_mapping() {
+    let mut s = studio("Create.Position");
+    s.use_recipe("1:Position:group.bounce").unwrap();
+    let d = s.doc.node().unwrap().drivers["Position"].id;
+    let parameters = schema_rs::parameters::catalogue(&s.doc.project);
+    assert!(
+        parameters.iter().any(|x| x.owner == d && x.writable),
+        "{parameters:?}"
+    );
+    let mut c = Canvas::default();
+    s.inspector_panel(&mut c, 0, rect(0., 0., 460., 1800.), "Inspector", 0.);
+    assert!(c.hits.iter().any(|h| h.key.starts_with("slider:public:")));
+    assert!(c.hits.iter().any(|h| h.key == "vectormap:toggle:Position"));
+    s.edit_vector("toggle:Position", None).unwrap();
+    s.write("vector:0:0:Position", json!(-2.)).unwrap();
+    s.edit_vector("flip:0:Position", None).unwrap();
+    assert_eq!(s.read("vector:0:1:Position"), json!(-2.));
+    s.write("vector:2:1:Position", json!(0.)).unwrap();
+    assert_eq!(
+        s.doc.node().unwrap().vector_ranges["Position"],
+        [[1., -2.], [0., 1.], [0., 0.]]
+    );
+    s.edit_vector("toggle:Position", None).unwrap();
+    assert!(s.doc.node().unwrap().vector_ranges.is_empty());
+    s.history_step(false);
+    assert_eq!(s.read("vector:0:1:Position"), json!(-2.));
+    assert!(capture(&s).aim[0].is_some());
 }

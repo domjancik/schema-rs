@@ -68,7 +68,7 @@ impl Studio {
         } else {
             MINT
         };
-        let mut right = r.w;
+        let mut right = if key.starts_with("public:") { r.w - 33. } else { r.w };
         if self.doc.fixture != DIR
             && let Some(n) = self.doc.node()
         {
@@ -85,6 +85,12 @@ impl Studio {
             }
         }
         if let Some(k) = property {
+            if !slide
+                && let Some(n) = node
+                && self.instrument_button(c, r.part(right - 27., 0., 27., 27.), n, k, false)
+            {
+                right -= 31.;
+            }
             if slide {
                 right -= 31.;
                 c.action(
@@ -128,26 +134,12 @@ impl Studio {
         };
         let b = r.part(right - span, 0., span, 27.);
         let label = r.part(0., 0., right - span - 5., 27.);
-        if driven
-            && let (Some(n), Some(k)) = (node, property)
-            && drivers::grouped(n, k)
-        {
-            let live = self.driven_label(n, k);
-            c.caption(label.part(0., -1., label.w, 14.), name, 11.5, LILAC);
-            c.caption(
-                label.part(0., 13., label.w, 15.),
-                &format!("Live {live}"),
-                11.8,
-                MINT,
-            );
-        } else {
-            c.caption(
-                label,
-                if driven { "Fallback" } else { name },
-                12.7,
-                if driven { DIM } else { WHITE },
-            );
-        }
+        c.caption(
+            label,
+            if driven { "Fallback" } else { name },
+            12.7,
+            if driven { DIM } else { WHITE },
+        );
         if label.has(c.at) {
             c.port_hint = Some(name.into())
         }
@@ -253,9 +245,20 @@ impl Studio {
         if slide && !key.starts_with("min:") && !key.starts_with("max:") {
             let x = num.unwrap();
             let [lo, hi] = self.range(key, x);
-            let level = (((x - lo) / (hi - lo)) as f32).clamp(0., 1.);
-            let q = r.part(0., 28., r.w, 22.);
-            let rail = q.part(6., 9., r.w - 12., 4.);
+            let fraction = if self.logarithmic_field(key) {
+                (x.max(lo) / lo).ln() / (hi / lo).ln()
+            } else {
+                (x - lo) / (hi - lo)
+            };
+            let level = (fraction as f32).clamp(0., 1.);
+            let mut q = r.part(0., 28., r.w, 22.);
+            if let (Some(n), Some(k)) = (node, property) {
+                let width = if r.w >= 250. { 90. } else { 27. };
+                if self.instrument_button(c, r.part(r.w - width, 30., width, 25.), n, k, false) {
+                    q.w -= width + 9.;
+                }
+            }
+            let rail = q.part(6., 10., q.w - 12., 4.);
             c.meter(rail, level, if driven { MUTED } else { tone });
             let center = rail.at() + p(rail.w * level, 2.);
             let hot = q.has(c.at) || active.is_some();
@@ -507,6 +510,7 @@ impl Studio {
                 WHITE,
             );
         }
+        self.instrument_rows(c, n, &mut next);
         let props = select_block::parameters(n);
         let meta = scenic::catalog().iter().find(|b| b.key == n.behavior);
         if select_block::array_key(n).is_some() && n.children.is_empty() {
@@ -517,6 +521,7 @@ impl Studio {
             };
             c.caption(next(30.), hint, 12., DIM);
         }
+
         for (k, v) in props {
             if let Some(i) = select_block::slot(n, &k, &v) {
                 if i == 0 {
@@ -525,7 +530,12 @@ impl Studio {
                     } else {
                         "Input cases"
                     };
-                    c.section(next(29.), "sliders-horizontal", label, "");
+                    let mut section = next(29.);
+                    let source = if n.behavior == select_block::SELECT { "Thresholds" } else { "Cases" };
+                    if self.instrument_button(c, section.part(section.w - 27., 0., 27., section.h), n, source, false) {
+                        section.w -= 29.;
+                    }
+                    c.section(section, "sliders-horizontal", label, "");
                 }
                 let b = next(35.);
                 let label = select_block::label(&self.doc.project, n, i);
@@ -548,9 +558,11 @@ impl Studio {
                 continue;
             }
             let key = format!("prop:{k}");
-            if n.drivers.contains_key(&k) && !drivers::grouped(n, &k) {
+            if n.drivers.contains_key(&k) {
                 self.mapping_header(c, next(30.), n, &k, false);
-                self.mapping_strip(c, next(41.).part(0., 0., w, 33.), n, &k, false);
+                if !drivers::grouped(n, &k) {
+                    self.mapping_strip(c, next(41.).part(0., 0., w, 33.), n, &k, false);
+                }
             }
             let opts =
                 meta.is_some_and(|b| b.info.get("options").is_some_and(|o| o.get(&k).is_some()));
@@ -561,7 +573,7 @@ impl Studio {
                         && !opts
                         && references::label(&self.doc.project, n, &k, &v).is_none()
                     {
-                        55.
+                        60.
                     } else {
                         35.
                     },
@@ -632,7 +644,7 @@ impl Studio {
                         if n.drivers.contains_key(*child) {
                             LILAC
                         } else {
-                            WHITE
+                            MINT
                         },
                     );
                     if r.has(c.at) {
@@ -663,7 +675,7 @@ impl Studio {
                         format!("clear:{k}"),
                         "rotate-ccw",
                         "Reset range",
-                        WHITE,
+                        GOLD,
                     );
                 }
                 c.action(
@@ -671,7 +683,7 @@ impl Studio {
                     format!("undrive:{k}"),
                     "unplug",
                     "Disconnect driver",
-                    ROSE,
+                    DANGER,
                 );
                 if grouped {
                     c.caption(

@@ -192,7 +192,12 @@ pub async fn start() {
     #[cfg(target_arch = "wasm32")]
     {
         console_error_panic_hook::set_once();
-        if web_sys::window().is_none() {
+        // The restricted controller imports the shared surface renderer only.
+        if web_sys::window()
+            .and_then(|w| w.document())
+            .and_then(|d| d.get_element_by_id("studio"))
+            .is_none()
+        {
             return;
         }
     }

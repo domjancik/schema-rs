@@ -10,7 +10,7 @@ pub fn is_color(key: &str, text: &str) -> bool {
         key,
         "fixture:marker_color" | "op:Color" | "op:Tint" | "event:Color"
     ) || (text.starts_with('#')
-        && ["prop:", "bind:", "sample:", "nodeparam:", "look:play:"]
+        && ["prop:", "publiccolor:", "buttoncolor:", "bind:", "sample:", "nodeparam:", "look:play:"]
             .iter()
             .any(|s| key.starts_with(s))
         && !matches!(

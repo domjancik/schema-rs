@@ -2,7 +2,7 @@
 use crate::*;
 mod attach;
 mod typed;
-pub(crate) use typed::{components, grouped, parent, script, suggested};
+pub(crate) use typed::{descriptor, components, grouped, parent, script, suggested};
 // Legacy Group.XYZ pins refer to a scalar fallback in the new vector.
 pub(crate) fn coordinate(n: &Node, k: &str) -> Option<usize> {
     if n.behavior != "Create.Position.Group.Bounds" || !k.starts_with("Coordinates.") {
@@ -20,7 +20,7 @@ pub(crate) fn property_write(n: &Node, k: &str, value: Value) -> (String, Value)
 }
 mod range;
 pub(crate) use attach::{color_driver, eligible};
-pub(crate) use range::{capture, driven_text};
+pub(crate) use range::{capture, driven_text, vector_sample};
 
 pub const GUTTER: f32 = 0.105;
 pub const LINK: f32 = 0.64;

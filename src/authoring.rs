@@ -80,7 +80,7 @@ impl Doc {
     // Skip non-playable metadata during ordinary edits. The worker needs the
     // engine's authored cue/control definitions to run a performance.
     pub(crate) fn playback_project(&self) -> Project {
-        if self.show.cues.is_empty() && self.show.controls.is_empty() && self.palette().is_none() {
+        if self.show.cues.is_empty() && self.show.controls.is_empty() && self.palette().is_none() && self.source.as_ref().is_none_or(|a|a.extra.is_empty()) {
             return self.project.clone();
         }
         self.authored().unwrap_or_else(|_| self.project.clone())

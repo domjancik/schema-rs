@@ -136,7 +136,7 @@ impl Save {
     }
 }
 
-fn new_id() -> Result<String, String> {
+pub(crate) fn new_id() -> Result<String, String> {
     let mut bytes = [0; 16];
     #[cfg(not(target_arch = "wasm32"))]
     getrandom::fill(&mut bytes).map_err(err)?;

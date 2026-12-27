@@ -2,6 +2,7 @@
 use crate::*;
 
 pub struct Tools {
+    pub(crate) surface: crate::surface::Panel,
     probe: Value,
     event: Value,
     mode: usize,
@@ -10,6 +11,7 @@ pub struct Tools {
 impl Default for Tools {
     fn default() -> Self {
         Self {
+            surface: Default::default(),
             probe: json!({"Universe":0,"Start":1,"Count":1,"Byte":255}),
             event: json!({"Index":0,"Value":0.5,"Name":"level","Address":"/level","Color":"#72dec2","Keys":"space","X":0.0,"Y":0.0,"Z":0.0}),
             mode: 0,
@@ -351,6 +353,9 @@ impl Studio {
         Ok(payload)
     }
     pub fn event_action(&mut self, k: &str) -> Result<(), String> {
+        if let Some(op) = k.strip_prefix("surface:") {
+            return self.surface_action(op);
+        }
         if let Some(x) = k.strip_prefix("mode:") {
             self.tools.mode = x
                 .parse::<usize>()
@@ -381,7 +386,10 @@ impl Studio {
     pub fn event_panel(&self, c: &mut Canvas, r: Box2, offset: f32) -> f32 {
         let mut rows = Rows::new(r, offset);
         let mode = self.tools.mode;
+        if self.tools.surface.open { return self.surface_panel(c,rows.r,rows.y); }
         c.section(rows.take(24.), "paddles", "Local input", self.output_state().label());
+        c.btn(rows.take(32.), "event:surface:toggle", "Open instrument surface", true);
+
         let cols = if r.w < 260. { 2 } else { 3 };
         for (i, modes) in MODES.chunks(cols).enumerate() {
             let q = rows.take(30.);
@@ -395,6 +403,7 @@ impl Studio {
                 );
             }
         }
+
         let icon = [
             "sliders-horizontal",
             "paddles",

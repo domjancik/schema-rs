@@ -512,7 +512,9 @@ impl Contacts {
                         self.last_tap = None;
                     }
                     if let Some(target) = hit
-                        .filter(|h| h.key.starts_with("flash:") || color_picker::is_drag(&h.key))
+                        .filter(|h| h.key.starts_with("flash:")
+                            || crate::surface::is_gesture(&h.key)
+                            || color_picker::is_drag(&h.key))
                         .cloned()
                     {
                         s.down_hit(pos, false, target);

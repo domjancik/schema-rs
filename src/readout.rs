@@ -122,6 +122,41 @@ impl Canvas {
             bold,
         );
     }
+    // Use identical columns for signal strips, grouped drivers and Block summaries.
+    // Choose the axis labels and precision from geometry alone, never the sample.
+    pub fn xyz(&mut self, r: Box2, values: [f64; 3], fs: f32, tone: u32) {
+        let stride = r.w / 3.;
+        let fs = fs.min((stride / 3.4).max(9.));
+        let label = if stride >= fs * 4.95 { fs * 1.05 } else { 0. };
+        let field = stride - label - if stride >= 40. { 5. } else { 2. };
+        // Reserve the sign and two integer digits even on a positive sample.
+        // A slight reduction in type size keeps -10.00 aligned with 9.99.
+        let mut number_size = fs;
+        let mut precision = 1;
+        for (places, template) in [(3, "-00.000"), (2, "-00.00"), (1, "-00.0")] {
+            let fit = (field - 1.1) / width(template, 1., false);
+            if fit >= (fs * 0.88).max(9.) {
+                number_size = fit.min(fs);
+                precision = places;
+                break;
+            }
+        }
+        for (i, x) in values.into_iter().enumerate() {
+            let col = r.part(i as f32 * stride, 0., stride, r.h);
+            if label > 0. {
+                self.caption(col, ["X", "Y", "Z"][i], fs, DIM);
+            }
+            self.scalar(
+                col.part(label, 0., field, r.h),
+                x,
+                number_size,
+                tone,
+                precision,
+                false,
+            );
+        }
+    }
+
     pub fn scalar(&mut self, r: Box2, x: f64, h: f32, tone: u32, places: usize, bold: bool) {
         if r.w <= 1. {
             return;

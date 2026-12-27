@@ -255,15 +255,30 @@ impl Studio {
             false
         }
     }
+    // A page index can refer to a different control after a context change.
+    pub(super) fn cancel_page_gesture(&mut self) {
+        self.release_flash();
+        if self.drag.as_ref().is_some_and(|d| {
+            d.key.starts_with("slider:pad:")
+                || d.key.starts_with("flash:")
+                || d.key.starts_with("op:jump:")
+                || (self.desk.surface.showing && d.key.starts_with("slider:look:play:"))
+        }) {
+            self.drag = None;
+        }
+    }
     pub(crate) fn page_action(&mut self, key: &str) -> Result<(), String> {
         let (op, i) = part(key);
         let page = self.desk.surface.page;
         match op {
             "open" | "cues" | "switch" => {
-                self.release_flash();
+                if op == "switch" && i >= self.doc.show.pages.len() {
+                    return Err("Missing performance page".into());
+                }
+                self.cancel_page_gesture();
                 self.desk.surface.showing = op != "cues";
                 self.desk.surface.edit = false;
-                if op == "switch" && i < self.doc.show.pages.len() {
+                if op == "switch" {
                     self.desk.surface.page = i
                 }
                 self.scroll.remove(&CONTROLS);

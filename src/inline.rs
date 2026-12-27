@@ -7,10 +7,10 @@ pub fn room(r: Box2) -> bool {
 
 // Reserve room for the value and trailing actions before choosing the grid.
 // Loading a longer property name must also change Quick Edit's scroll extent.
-fn columns<'a>(width: f32, keys: impl Iterator<Item = &'a String>) -> usize {
+fn columns<'a>(width: f32, keys: impl Iterator<Item = (&'a String, &'a Value)>) -> usize {
     let mut count = 0usize;
     let mut min = 144f32;
-    for key in keys {
+    for (key, value) in keys {
         count += 1;
         let label = match key.as_str() {
             "Maximum" => "Max",
@@ -19,10 +19,11 @@ fn columns<'a>(width: f32, keys: impl Iterator<Item = &'a String>) -> usize {
             "Source Max" => "In max",
             other => other,
         };
-        // 58 for actions, 17 for insets, 40 for a compact numeric readout.
-        // Short names can still share a row at the standard 346 px width.
+        // Reserve room for the instrument, Looks and driver actions beside a number.
         let advance = panel_kit::width(label, 11.7);
-        if advance > 46. {
+        if value.is_number() || value.is_boolean() || value.is_string() || value.is_array() {
+            min = min.max(184.).max(148. + advance);
+        } else if advance > 46. {
             min = min.max(119. + advance);
         }
     }
@@ -41,8 +42,24 @@ fn leading_mode(n: &Node) -> bool {
         && !n.drivers.contains_key("Mode")
         && select_block::drivers(n).next().is_some()
 }
+// Count metadata locally so layout doesn't resolve the full stack on every Block.
+fn exposed_rows(n: &Node) -> usize {
+    let own = n.instrument.as_ref();
+    let owners = std::iter::once(n)
+        .chain(n.drivers.values())
+        .filter_map(|node| node.instrument.as_ref())
+        .flat_map(|i| &i.parameters);
+    owners.clone().count()
+        + own.map_or(0, |i| {
+            i.anchors
+                .iter()
+                .filter(|a| !owners.clone().any(|e| &e.reference == *a))
+                .count()
+        })
+}
 pub fn mapping_row(n: &Node, key: &str) -> usize {
-    usize::from(leading_mode(n))
+    exposed_rows(n)
+        + usize::from(leading_mode(n))
         + select_block::drivers(n)
             .take_while(|k| k.as_str() != key)
             .map(|k| driver_rows(n, k))
@@ -55,10 +72,11 @@ pub fn row_count(n: &Node, width: f32) -> usize {
     let props = select_block::parameters(n);
     let keys = props
         .iter()
-        .map(|(k, _)| k)
-        .filter(|k| !n.drivers.contains_key(*k) && !(k.as_str() == "Mode" && leading_mode(n)));
+        .map(|(k, v)| (k, v))
+        .filter(|(k, _)| !n.drivers.contains_key(*k) && !(k.as_str() == "Mode" && leading_mode(n)));
     let cols = columns(width, keys.clone());
-    usize::from(leading_mode(n))
+    exposed_rows(n)
+        + usize::from(leading_mode(n))
         + select_block::drivers(n)
             .map(|k| driver_rows(n, k))
             .sum::<usize>()
@@ -76,7 +94,7 @@ fn capacity(n: &Node, r: Box2) -> usize {
 }
 pub fn fits_first(n: &Node, r: Box2) -> bool {
     capacity(n, r)
-        >= if leading_mode(n) {
+        >= if exposed_rows(n) > 0 || leading_mode(n) {
             1
         } else {
             select_block::drivers(n)
@@ -128,15 +146,64 @@ impl Studio {
         let row = |i: usize| r.part(12., start + (i as f32 - offset as f32) * step, r.w - 24., h);
         let mut used = 0;
         let end = offset + rows;
+        if exposed_rows(n) > 0 {
+            for d in self
+                .inspected_parameters()
+                .iter()
+                .filter(|d| instruments::belongs_to(n, d))
+            {
+                if used >= end {
+                    return;
+                }
+                if used >= offset {
+                    let r = row(used);
+                    let label = instruments::display_name(d);
+                    let key = instruments::token(&d.reference);
+                    let b = r.part(30., 0., r.w - 30., r.h);
+                    c.action(
+                        r.part(0., 0., 26., r.h),
+                        format!("inline:{}:instrument:menu:{key}", n.id),
+                        "sliders-horizontal",
+                        "Parameter actions",
+                        MINT,
+                    );
+                    if d.writable && !instruments::typed::numeric(d) {
+                        self.typed_parameter_cell(c, b, d, Some(n.id));
+                    } else if d.writable {
+                        self.cell(
+                            c,
+                            b,
+                            n,
+                            &label,
+                            &format!("slider:public:{key}"),
+                            &json!(d.value),
+                            MINT,
+                        );
+                    } else {
+                        c.caption(
+                            b,
+                            &format!("{label} · {}", d.reason.as_deref().unwrap_or("Read only")),
+                            12.,
+                            GOLD,
+                        );
+                    }
+                }
+                used += 1;
+            }
+        }
         if leading_mode(n) && props.first().is_some_and(|(k, _)| k == "Mode") {
             let (_, v) = props.remove(0);
-            if offset == 0 && end > 0 {
+            if used >= offset && used < end {
                 let label = select_block::modes(&n.behavior)
                     .and_then(|m| m.get(v.as_u64()? as usize))
                     .unwrap_or(&v);
-                self.cell(c, row(0), n, "Mode", "enum:Mode", label, tint);
+                let mut q = row(used);
+                if self.instrument_button(c, q.part(q.w - 27., 0., 27., q.h), n, "Mode", true) {
+                    q.w -= 29.
+                }
+                self.cell(c, q, n, "Mode", "enum:Mode", label, tint);
             }
-            used = 1;
+            used += 1;
         }
         for k in select_block::drivers(n) {
             let first = used;
@@ -148,16 +215,8 @@ impl Studio {
                 continue;
             }
             let b = row(first);
-            if drivers::grouped(n, k) {
-                c.action(
-                    b,
-                    format!("owner:{}:{k}", n.id),
-                    "cable",
-                    &format!("{k} · {}", self.driven_label(n, k)),
-                    LILAC,
-                );
-            } else {
-                self.mapping_header(c, b, n, k, true);
+            self.mapping_header(c, b, n, k, true);
+            if !drivers::grouped(n, k) {
                 self.mapping_strip(c, row(first + 1), n, k, true);
             }
         }
@@ -175,7 +234,7 @@ impl Studio {
             "Period" | "Maximum" => 2,
             _ => 3,
         });
-        let columns = columns(r.w, fields.iter().map(|(k, _)| *k));
+        let columns = columns(r.w, fields.iter().copied());
         let skip = offset.saturating_sub(used) * columns;
         let first = used.max(offset);
         for (i, (k, v)) in fields
@@ -220,9 +279,12 @@ impl Studio {
                     format!("inline:{}:{action}:{k}", n.id)
                 };
                 c.driver_button(q.part(q.w - 27., 0., 27., q.h), key, k, false);
-                q.w -= 29.;
+                q.w -= 27.;
             }
             if let Some(label) = references::label(&self.doc.project, n, k, v) {
+                if self.instrument_button(c, q.part(q.w - 27., 0., 27., q.h), n, k, true) {
+                    q.w -= 27.;
+                }
                 self.cell(c, q, n, k, &format!("refs:prop:{k}"), &json!(label), tint);
                 continue;
             }
@@ -250,7 +312,10 @@ impl Studio {
                     &format!("prop:{k}"),
                     true,
                 );
-                q.w -= 29.;
+                q.w -= 27.;
+            }
+            if self.instrument_button(c, q.part(q.w - 27., 0., 27., q.h), n, k, true) {
+                q.w -= 27.;
             }
             let (action, value) = if let Some(opts) = options {
                 (
@@ -371,15 +436,18 @@ impl Studio {
         if let (Some(key), Some(x)) = (action.strip_prefix("slider:"), val) {
             let [lo, hi] = active
                 .map(|d| d.bounds)
+                .or_else(|| key.starts_with("public:").then(|| self.range(key, x)))
                 .or_else(|| select_block::bounds(n, key.strip_prefix("prop:")?, x))
                 .unwrap_or_else(|| Self::property_range(&n.behavior, key, x));
+            let fraction = if self.logarithmic_field(key) {
+                (x.max(lo) / lo).ln() / (hi / lo).ln()
+            } else {
+                (x - lo) / (hi - lo)
+            };
             let a = b.at() + p(5., b.h - 3.);
             c.line(
                 a,
-                a + p(
-                    (b.w - 10.) * ((x - lo) / (hi - lo)).clamp(0., 1.) as f32,
-                    0.,
-                ),
+                a + p((b.w - 10.) * fraction.clamp(0., 1.) as f32, 0.),
                 2.,
                 color,
             );
