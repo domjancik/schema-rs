@@ -1,0 +1,1014 @@
+{
+  "authoring": {
+    "version": 1,
+    "instrument_bindings": {
+      "bindings": [
+        {
+          "id": "speed-knob",
+          "log": null,
+          "range": [
+            0.1,
+            0.8
+          ],
+          "source": {
+            "control": "K1",
+            "device": "mpd218"
+          },
+          "target": {
+            "public": {
+              "instance": "wash-a",
+              "parameter": "speed"
+            }
+          }
+        }
+      ],
+      "version": 1
+    }
+  },
+  "dmx_models": {
+    "uv-cob": {
+      "name": "UV COB · 2 channel",
+      "slots": [
+        {
+          "name": "Dimmer",
+          "source": "value",
+          "constant": 0,
+          "channel": "",
+          "minimum": 0,
+          "maximum": 255,
+          "fine": false
+        },
+        {
+          "name": "Program",
+          "source": "constant",
+          "constant": 0,
+          "channel": "",
+          "minimum": 0,
+          "maximum": 255,
+          "fine": false
+        }
+      ]
+    }
+  },
+  "dimming": {
+    "enabled": false,
+    "master": 1.0,
+    "utc_offset_minutes": 0,
+    "points": [
+      {
+        "minute": 480,
+        "level": 1.0
+      },
+      {
+        "minute": 1200,
+        "level": 0.2
+      }
+    ]
+  },
+  "director": [
+    null,
+    null,
+    null
+  ],
+  "version": 2,
+  "name": "Spatial light study",
+  "fixtures": [
+    {
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "pixel_positions": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "pixel_reverse": false,
+      "id": "fixture-1",
+      "name": "Wash 01",
+      "position": [
+        -3.0,
+        0.0,
+        -1.5
+      ],
+      "groups": [
+        "front"
+      ],
+      "model": "rgb",
+      "universe": 0,
+      "address": 1,
+      "dimmer": 1.0
+    },
+    {
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "pixel_positions": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "pixel_reverse": false,
+      "id": "fixture-2",
+      "name": "Wash 02",
+      "position": [
+        -1.0,
+        0.0,
+        -1.5
+      ],
+      "groups": [
+        "front"
+      ],
+      "model": "rgb",
+      "universe": 0,
+      "address": 4,
+      "dimmer": 1.0
+    },
+    {
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "pixel_positions": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "pixel_reverse": false,
+      "id": "fixture-3",
+      "name": "Wash 03",
+      "position": [
+        1.0,
+        0.0,
+        -1.5
+      ],
+      "groups": [
+        "front"
+      ],
+      "model": "rgb",
+      "universe": 0,
+      "address": 7,
+      "dimmer": 1.0
+    },
+    {
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "pixel_positions": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "pixel_reverse": false,
+      "id": "fixture-4",
+      "name": "Wash 04",
+      "position": [
+        3.0,
+        0.0,
+        -1.5
+      ],
+      "groups": [
+        "front"
+      ],
+      "model": "rgb",
+      "universe": 0,
+      "address": 10,
+      "dimmer": 1.0
+    },
+    {
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "pixel_positions": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "pixel_reverse": false,
+      "id": "fixture-5",
+      "name": "Wash 05",
+      "position": [
+        -3.0,
+        0.0,
+        1.5
+      ],
+      "groups": [
+        "back"
+      ],
+      "model": "rgb",
+      "universe": 0,
+      "address": 13,
+      "dimmer": 1.0
+    },
+    {
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "pixel_positions": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "pixel_reverse": false,
+      "id": "fixture-6",
+      "name": "Wash 06",
+      "position": [
+        -1.0,
+        0.0,
+        1.5
+      ],
+      "groups": [
+        "back"
+      ],
+      "model": "rgb",
+      "universe": 0,
+      "address": 16,
+      "dimmer": 1.0
+    },
+    {
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "pixel_positions": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "pixel_reverse": false,
+      "id": "fixture-7",
+      "name": "Wash 07",
+      "position": [
+        1.0,
+        0.0,
+        1.5
+      ],
+      "groups": [
+        "back"
+      ],
+      "model": "rgb",
+      "universe": 0,
+      "address": 19,
+      "dimmer": 1.0
+    },
+    {
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "pixel_positions": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "pixel_reverse": false,
+      "id": "fixture-8",
+      "name": "Wash 08",
+      "position": [
+        3.0,
+        0.0,
+        1.5
+      ],
+      "groups": [
+        "back"
+      ],
+      "model": "rgb",
+      "universe": 0,
+      "address": 22,
+      "dimmer": 1.0
+    }
+  ],
+  "content": {
+    "fixture-1": [
+      {
+        "name": "Spatial wash",
+        "root": {
+          "instrument": {
+            "parameters": [
+              {
+                "reference": {
+                  "instance": "wash-a",
+                  "parameter": "speed"
+                },
+                "definition": {
+                  "label": "Breathing speed",
+                  "min": 0.01,
+                  "max": 2.0,
+                  "default": 0.25,
+                  "curve": "log",
+                  "target": "lfo_frequency"
+                }
+              }
+            ]
+          },
+          "id": 1,
+          "behavior": "Modify.Color.Dim",
+          "properties": {
+            "Value": 1.0
+          },
+          "children": [
+            {
+              "id": 7,
+              "behavior": "Create.Color",
+              "properties": {
+                "Color": "#c7eb8b",
+                "Dim by incoming value": false
+              },
+              "children": [],
+              "drivers": {}
+            }
+          ],
+          "drivers": {
+            "Value": {
+              "id": 2,
+              "behavior": "Combine.Multiply",
+              "properties": {},
+              "children": [
+                {
+                  "id": 3,
+                  "behavior": "Modify.Value.Map",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.25,
+                    "Source Max": 1.0,
+                    "Source Min": 0.0
+                  },
+                  "children": [
+                    {
+                      "instrument": {
+                        "anchors": [
+                          {
+                            "instance": "wash-a",
+                            "parameter": "speed"
+                          }
+                        ]
+                      },
+                      "id": 4,
+                      "behavior": "Create.Value.LFO",
+                      "properties": {
+                        "Clock mode": 0,
+                        "Period": 4,
+                        "Type": 2
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                },
+                {
+                  "id": 5,
+                  "behavior": "Modify.Value.Map",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.2,
+                    "Source Max": 1.0,
+                    "Source Min": 0.0
+                  },
+                  "children": [
+                    {
+                      "id": 6,
+                      "behavior": "Spatial.Axis",
+                      "properties": {
+                        "Axis": 0,
+                        "Maximum": 5,
+                        "Minimum": -5
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                }
+              ],
+              "drivers": {}
+            }
+          }
+        }
+      },
+      null,
+      null
+    ],
+    "fixture-2": [
+      {
+        "name": "Spatial wash",
+        "root": {
+          "id": 1,
+          "behavior": "Modify.Color.Dim",
+          "properties": {
+            "Value": 1.0
+          },
+          "children": [
+            {
+              "id": 7,
+              "behavior": "Create.Color",
+              "properties": {
+                "Color": "#c7eb8b",
+                "Dim by incoming value": false
+              },
+              "children": [],
+              "drivers": {}
+            }
+          ],
+          "drivers": {
+            "Value": {
+              "id": 2,
+              "behavior": "Combine.Multiply",
+              "properties": {},
+              "children": [
+                {
+                  "id": 3,
+                  "behavior": "Modify.Value.Map",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.25,
+                    "Source Max": 1.0,
+                    "Source Min": 0.0
+                  },
+                  "children": [
+                    {
+                      "id": 4,
+                      "behavior": "Create.Value.LFO",
+                      "properties": {
+                        "Clock mode": 0,
+                        "Period": 4,
+                        "Type": 2
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                },
+                {
+                  "id": 5,
+                  "behavior": "Modify.Value.Map",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.2,
+                    "Source Max": 1.0,
+                    "Source Min": 0.0
+                  },
+                  "children": [
+                    {
+                      "id": 6,
+                      "behavior": "Spatial.Axis",
+                      "properties": {
+                        "Axis": 0,
+                        "Maximum": 5,
+                        "Minimum": -5
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                }
+              ],
+              "drivers": {}
+            }
+          }
+        }
+      },
+      null,
+      null
+    ],
+    "fixture-3": [
+      {
+        "name": "Spatial wash",
+        "root": {
+          "id": 1,
+          "behavior": "Modify.Color.Dim",
+          "properties": {
+            "Value": 1.0
+          },
+          "children": [
+            {
+              "id": 7,
+              "behavior": "Create.Color",
+              "properties": {
+                "Color": "#c7eb8b",
+                "Dim by incoming value": false
+              },
+              "children": [],
+              "drivers": {}
+            }
+          ],
+          "drivers": {
+            "Value": {
+              "id": 2,
+              "behavior": "Combine.Multiply",
+              "properties": {},
+              "children": [
+                {
+                  "id": 3,
+                  "behavior": "Modify.Value.Map",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.25,
+                    "Source Max": 1.0,
+                    "Source Min": 0.0
+                  },
+                  "children": [
+                    {
+                      "id": 4,
+                      "behavior": "Create.Value.LFO",
+                      "properties": {
+                        "Clock mode": 0,
+                        "Period": 4,
+                        "Type": 2
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                },
+                {
+                  "id": 5,
+                  "behavior": "Modify.Value.Map",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.2,
+                    "Source Max": 1.0,
+                    "Source Min": 0.0
+                  },
+                  "children": [
+                    {
+                      "id": 6,
+                      "behavior": "Spatial.Axis",
+                      "properties": {
+                        "Axis": 0,
+                        "Maximum": 5,
+                        "Minimum": -5
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                }
+              ],
+              "drivers": {}
+            }
+          }
+        }
+      },
+      null,
+      null
+    ],
+    "fixture-4": [
+      {
+        "name": "Spatial wash",
+        "root": {
+          "id": 1,
+          "behavior": "Modify.Color.Dim",
+          "properties": {
+            "Value": 1.0
+          },
+          "children": [
+            {
+              "id": 7,
+              "behavior": "Create.Color",
+              "properties": {
+                "Color": "#c7eb8b",
+                "Dim by incoming value": false
+              },
+              "children": [],
+              "drivers": {}
+            }
+          ],
+          "drivers": {
+            "Value": {
+              "id": 2,
+              "behavior": "Combine.Multiply",
+              "properties": {},
+              "children": [
+                {
+                  "id": 3,
+                  "behavior": "Modify.Value.Map",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.25,
+                    "Source Max": 1.0,
+                    "Source Min": 0.0
+                  },
+                  "children": [
+                    {
+                      "id": 4,
+                      "behavior": "Create.Value.LFO",
+                      "properties": {
+                        "Clock mode": 0,
+                        "Period": 4,
+                        "Type": 2
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                },
+                {
+                  "id": 5,
+                  "behavior": "Modify.Value.Map",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.2,
+                    "Source Max": 1.0,
+                    "Source Min": 0.0
+                  },
+                  "children": [
+                    {
+                      "id": 6,
+                      "behavior": "Spatial.Axis",
+                      "properties": {
+                        "Axis": 0,
+                        "Maximum": 5,
+                        "Minimum": -5
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                }
+              ],
+              "drivers": {}
+            }
+          }
+        }
+      },
+      null,
+      null
+    ],
+    "fixture-5": [
+      {
+        "name": "Spatial wash",
+        "root": {
+          "id": 1,
+          "behavior": "Modify.Color.Dim",
+          "properties": {
+            "Value": 1.0
+          },
+          "children": [
+            {
+              "id": 7,
+              "behavior": "Create.Color",
+              "properties": {
+                "Color": "#c7eb8b",
+                "Dim by incoming value": false
+              },
+              "children": [],
+              "drivers": {}
+            }
+          ],
+          "drivers": {
+            "Value": {
+              "id": 2,
+              "behavior": "Combine.Multiply",
+              "properties": {},
+              "children": [
+                {
+                  "id": 3,
+                  "behavior": "Modify.Value.Map",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.25,
+                    "Source Max": 1.0,
+                    "Source Min": 0.0
+                  },
+                  "children": [
+                    {
+                      "id": 4,
+                      "behavior": "Create.Value.LFO",
+                      "properties": {
+                        "Clock mode": 0,
+                        "Period": 4,
+                        "Type": 2
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                },
+                {
+                  "id": 5,
+                  "behavior": "Modify.Value.Map",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.2,
+                    "Source Max": 1.0,
+                    "Source Min": 0.0
+                  },
+                  "children": [
+                    {
+                      "id": 6,
+                      "behavior": "Spatial.Axis",
+                      "properties": {
+                        "Axis": 0,
+                        "Maximum": 5,
+                        "Minimum": -5
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                }
+              ],
+              "drivers": {}
+            }
+          }
+        }
+      },
+      null,
+      null
+    ],
+    "fixture-6": [
+      {
+        "name": "Spatial wash",
+        "root": {
+          "id": 1,
+          "behavior": "Modify.Color.Dim",
+          "properties": {
+            "Value": 1.0
+          },
+          "children": [
+            {
+              "id": 7,
+              "behavior": "Create.Color",
+              "properties": {
+                "Color": "#c7eb8b",
+                "Dim by incoming value": false
+              },
+              "children": [],
+              "drivers": {}
+            }
+          ],
+          "drivers": {
+            "Value": {
+              "id": 2,
+              "behavior": "Combine.Multiply",
+              "properties": {},
+              "children": [
+                {
+                  "id": 3,
+                  "behavior": "Modify.Value.Map",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.25,
+                    "Source Max": 1.0,
+                    "Source Min": 0.0
+                  },
+                  "children": [
+                    {
+                      "id": 4,
+                      "behavior": "Create.Value.LFO",
+                      "properties": {
+                        "Clock mode": 0,
+                        "Period": 4,
+                        "Type": 2
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                },
+                {
+                  "id": 5,
+                  "behavior": "Modify.Value.Map",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.2,
+                    "Source Max": 1.0,
+                    "Source Min": 0.0
+                  },
+                  "children": [
+                    {
+                      "id": 6,
+                      "behavior": "Spatial.Axis",
+                      "properties": {
+                        "Axis": 0,
+                        "Maximum": 5,
+                        "Minimum": -5
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                }
+              ],
+              "drivers": {}
+            }
+          }
+        }
+      },
+      null,
+      null
+    ],
+    "fixture-7": [
+      {
+        "name": "Spatial wash",
+        "root": {
+          "id": 1,
+          "behavior": "Modify.Color.Dim",
+          "properties": {
+            "Value": 1.0
+          },
+          "children": [
+            {
+              "id": 7,
+              "behavior": "Create.Color",
+              "properties": {
+                "Color": "#c7eb8b",
+                "Dim by incoming value": false
+              },
+              "children": [],
+              "drivers": {}
+            }
+          ],
+          "drivers": {
+            "Value": {
+              "id": 2,
+              "behavior": "Combine.Multiply",
+              "properties": {},
+              "children": [
+                {
+                  "id": 3,
+                  "behavior": "Modify.Value.Map",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.25,
+                    "Source Max": 1.0,
+                    "Source Min": 0.0
+                  },
+                  "children": [
+                    {
+                      "id": 4,
+                      "behavior": "Create.Value.LFO",
+                      "properties": {
+                        "Clock mode": 0,
+                        "Period": 4,
+                        "Type": 2
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                },
+                {
+                  "id": 5,
+                  "behavior": "Modify.Value.Map",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.2,
+                    "Source Max": 1.0,
+                    "Source Min": 0.0
+                  },
+                  "children": [
+                    {
+                      "id": 6,
+                      "behavior": "Spatial.Axis",
+                      "properties": {
+                        "Axis": 0,
+                        "Maximum": 5,
+                        "Minimum": -5
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                }
+              ],
+              "drivers": {}
+            }
+          }
+        }
+      },
+      null,
+      null
+    ],
+    "fixture-8": [
+      {
+        "name": "Spatial wash",
+        "root": {
+          "id": 1,
+          "behavior": "Modify.Color.Dim",
+          "properties": {
+            "Value": 1.0
+          },
+          "children": [
+            {
+              "id": 7,
+              "behavior": "Create.Color",
+              "properties": {
+                "Color": "#c7eb8b",
+                "Dim by incoming value": false
+              },
+              "children": [],
+              "drivers": {}
+            }
+          ],
+          "drivers": {
+            "Value": {
+              "id": 2,
+              "behavior": "Combine.Multiply",
+              "properties": {},
+              "children": [
+                {
+                  "id": 3,
+                  "behavior": "Modify.Value.Map",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.25,
+                    "Source Max": 1.0,
+                    "Source Min": 0.0
+                  },
+                  "children": [
+                    {
+                      "id": 4,
+                      "behavior": "Create.Value.LFO",
+                      "properties": {
+                        "Clock mode": 0,
+                        "Period": 4,
+                        "Type": 2
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                },
+                {
+                  "id": 5,
+                  "behavior": "Modify.Value.Map",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.2,
+                    "Source Max": 1.0,
+                    "Source Min": 0.0
+                  },
+                  "children": [
+                    {
+                      "id": 6,
+                      "behavior": "Spatial.Axis",
+                      "properties": {
+                        "Axis": 0,
+                        "Maximum": 5,
+                        "Minimum": -5
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                }
+              ],
+              "drivers": {}
+            }
+          }
+        }
+      },
+      null,
+      null
+    ]
+  },
+  "output": {
+    "enabled": false,
+    "target": "127.0.0.1:6454",
+    "fps": 40
+  }
+}

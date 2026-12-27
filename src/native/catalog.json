@@ -1198,6 +1198,11 @@
     "types": {},
     "options": {}
   },
+  "Create.Value.Parameter": {
+    "defaults": {"Instance": "", "Parameter": ""},
+    "types": {"Instance": "String", "Parameter": "String"},
+    "options": {}
+  },
   "Create.Value.Global": {
     "defaults": {
       "Name": "Value"

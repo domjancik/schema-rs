@@ -1,0 +1,18 @@
+name: Breathing
+stack:
+  Surface:
+    in:
+      - Row:
+          in:
+            - Column:
+                in:
+                  - Slider:
+                      Target: {instance: wash-a, parameter: speed}
+                      Level:
+                        Read: {Target: {instance: wash-a, parameter: speed}}
+                  - Button:
+                      Action: reset
+                      Target: {instance: wash-a, parameter: speed}
+            - XY Pad:
+                X: {instance: wash-a, parameter: x}
+                Y: {instance: wash-a, parameter: y}

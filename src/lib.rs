@@ -29,6 +29,7 @@ mod native;
 pub mod session;
 
 pub mod inputs;
+pub mod instrument_package;
 pub mod position_takeover;
 
 #[cfg(feature = "native")]
@@ -41,6 +42,7 @@ pub mod pixel_extension;
 pub mod plugin_host;
 
 pub mod output_design;
+pub mod parameters;
 pub mod performance;
 pub mod show;
 
@@ -86,4 +88,6 @@ pub mod output_patch;
 
 pub mod spatial;
 
+pub mod bindings;
 pub mod project_folder;
+pub mod surface;

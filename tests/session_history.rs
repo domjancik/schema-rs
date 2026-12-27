@@ -271,6 +271,8 @@ fn valid_deep_program_can_be_restored_from_a_checkpoint() {
         children: vec![],
         drivers: BTreeMap::new(),
         driver_ranges: Default::default(),
+        vector_ranges: Default::default(),
+        instrument: None,
         effect_presets: Default::default(),
     };
     for id in (1..64).rev() {
@@ -282,6 +284,8 @@ fn valid_deep_program_can_be_restored_from_a_checkpoint() {
             children: vec![root],
             drivers: BTreeMap::new(),
             driver_ranges: Default::default(),
+            vector_ranges: Default::default(),
+            instrument: None,
             effect_presets: Default::default(),
         };
     }

@@ -1,0 +1,58 @@
+{
+  "interface": {
+    "version": 1,
+    "properties": {"density":"Chance","scatter":"Jitter","decay":"Fade"},
+    "definitions": {
+      "density": {
+        "label":"Flash density","min":0.0,"max":1.0,"default":0.72,"curve":"linear",
+        "target":{"scalar":{"behavior":"Modify.Value.RandomizeTrigger","key":"Probability","unit":""}}
+      },
+      "scatter": {
+        "label":"Timing scatter","min":0.0,"max":1.0,"default":0.35,"curve":"linear",
+        "target":{"scalar":{"behavior":"Create.Value.Trigger","key":"Randomness","unit":""}}
+      },
+      "decay": {
+        "label":"Afterglow","min":0.02,"max":2.0,"default":0.28,"curve":"log",
+        "target":{"scalar":{"behavior":"Modify.Value.AttackDecay","key":"Decay","unit":"s"}}
+      }
+    },
+    "preferred_order":["density","scatter","decay"],
+    "panels":{
+      "compact":{
+        "name":"Firefly controls",
+        "stack":{"Surface":{"in":[
+          {"Slider":{"Target":{"instance":"self","parameter":"density"}}},
+          {"Slider":{"Target":{"instance":"self","parameter":"scatter"}}},
+          {"Slider":{"Target":{"instance":"self","parameter":"decay"}}}
+        ]}}
+      },
+      "performance":{
+        "name":"Firefly performance",
+        "stack":{"Surface":{"in":[
+          {"XY Pad":{
+            "X":{"instance":"self","parameter":"density"},
+            "Y":{"instance":"self","parameter":"scatter"},
+            "Level":{"Read":{"Target":{"instance":"self","parameter":"density"}}}
+          }},
+          {"Slider":{"Target":{"instance":"self","parameter":"decay"}}},
+          {"Button":{"Action":"reset","Target":{"instance":"self","parameter":"density"}}}
+        ]}}
+      }
+    }
+  },
+  "manifest":{
+    "api_version":1,"id":"firefly","version":"1.0.0",
+    "components":[{
+      "name":"Colony",
+      "description":"Probabilistic light pulses with timing variation and a fading tail.",
+      "defaults":{"Chance":0.72,"Jitter":0.35,"Fade":0.28},
+      "graph":{"Modify.Value.AttackDecay":{
+        "Attack":0.025,"Decay":"$Fade",
+        "in":[{"Modify.Value.RandomizeTrigger":{
+          "Probability":"$Chance",
+          "in":[{"Create.Value.Trigger":{"Interval":0.55,"Randomness":"$Jitter","Hold":0.095}}]
+        }}]
+      }}
+    }]
+  }
+}

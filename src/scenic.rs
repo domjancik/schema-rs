@@ -39,6 +39,10 @@ fn build_catalog() -> Vec<Behavior> {
         ),
         ("Spatial.Sample.Fire", json!({"System":"","Gain":1.0})),
         ("Spatial.Sample.Sparks", json!({"System":"","Gain":1.0})),
+        (
+            crate::bindings::macros::SOURCE,
+            json!({"Instance":"","Parameter":""}),
+        ),
         ("Create.Value", json!({"Value":1.0})),
         (
             "Create.Value.LFO",
@@ -298,6 +302,7 @@ pub(crate) fn switch_effect(node: &mut Node, effect: &str) -> Result<()> {
     let mut properties = std::mem::replace(&mut node.properties, values);
     properties.remove("Effect");
     let drivers = std::mem::replace(&mut node.drivers, saved.drivers);
+    let vector_ranges = std::mem::replace(&mut node.vector_ranges, saved.vector_ranges);
     let driver_ranges = std::mem::replace(&mut node.driver_ranges, saved.driver_ranges);
     node.effect_presets.insert(
         current,
@@ -305,6 +310,7 @@ pub(crate) fn switch_effect(node: &mut Node, effect: &str) -> Result<()> {
             properties,
             drivers,
             driver_ranges,
+            vector_ranges,
         },
     );
     Ok(())
@@ -326,6 +332,8 @@ fn node_from_key(key: &str, id: u64) -> Result<Node> {
         children: vec![],
         drivers: BTreeMap::new(),
         driver_ranges: Default::default(),
+        vector_ranges: Default::default(),
+        instrument: None,
         effect_presets: Default::default(),
     })
 }
@@ -411,13 +419,26 @@ fn parse_node(v: &Value, next: &mut u64, depth: usize, parent: Option<&str>) -> 
                         properties: archived.properties,
                         drivers: archived.drivers,
                         driver_ranges: archived.driver_ranges,
+                        vector_ranges: archived.vector_ranges,
                     },
                 );
             }
             continue;
         }
+        if k == "instrument" {
+            node.instrument = Some(
+                serde_json::from_value(v.clone())
+                    .map_err(|e| format!("Invalid instrument: {e}"))?,
+            );
+            continue;
+        }
         if k == "bypassed" {
             node.bypassed = v.as_bool().ok_or("bypassed must be boolean")?;
+            continue;
+        }
+        if k == "vector ranges" {
+            node.vector_ranges = serde_json::from_value(v.clone())
+                .map_err(|_| "Expected a pair of endpoints per vector axis")?;
             continue;
         }
         if k == "driver ranges" {
@@ -662,6 +683,18 @@ pub fn validate(stack: &Stack) -> Result<()> {
         if n.behavior == crate::native::LOOK_MODIFIER && n.children.len() > 1 {
             return Err("Look Modifier accepts at most one input block".into());
         }
+        for (key, ranges) in &n.vector_ranges {
+            let axes = crate::recipes::vector_axes(&defs, key)
+                .ok_or_else(|| format!("{key} is not a vector"))?;
+            if !n.drivers.contains_key(key)
+                || axes.len() != ranges.len()
+                || ranges.iter().flatten().any(|x| {
+                    !x.is_finite() || x.abs() > 1e9 || (axes == "RGBA" && !(0.0..=1.0).contains(x))
+                })
+            {
+                return Err(format!("Expected attached {key} driver with finite endpoints for {axes} (RGBA in 0..1, XYZ within ±1e9)"));
+            }
+        }
         for (key, range) in &n.driver_ranges {
             if !n.drivers.contains_key(key)
                 || defs
@@ -688,6 +721,7 @@ pub fn validate(stack: &Stack) -> Result<()> {
                 archived.properties = saved.properties.clone();
                 archived.properties.insert("Effect".into(), json!(mode));
                 archived.drivers.clone_from(&saved.drivers);
+                archived.vector_ranges.clone_from(&saved.vector_ranges);
                 archived.driver_ranges.clone_from(&saved.driver_ranges);
                 walk(&archived, depth + 1, ids, parent, true)?;
             }
@@ -711,7 +745,8 @@ pub fn validate(stack: &Stack) -> Result<()> {
         }
         Ok(())
     }
-    walk(&stack.root, 0, &mut HashSet::new(), None, false)
+    walk(&stack.root, 0, &mut HashSet::new(), None, false)?;
+    crate::parameters::validate(std::iter::once(stack))
 }
 pub(crate) fn is_color_property(
     node: &Node,
@@ -760,11 +795,17 @@ pub fn color(text: &str) -> Result<[f64; 4]> {
 pub fn encode(stack: &Stack) -> Result<String> {
     fn node(n: &Node) -> Value {
         let mut fields = serde_json::Map::new();
+        if let Some(instrument) = &n.instrument {
+            fields.insert("instrument".into(), json!(instrument));
+        }
         if n.bypassed {
             fields.insert("bypassed".into(), json!(true));
         }
         for (k, v) in &n.properties {
             fields.insert(k.clone(), v.clone());
+        }
+        if !n.vector_ranges.is_empty() {
+            fields.insert("vector ranges".into(), json!(n.vector_ranges));
         }
         if !n.driver_ranges.is_empty() {
             fields.insert("driver ranges".into(), json!(n.driver_ranges));
@@ -786,6 +827,9 @@ pub fn encode(stack: &Stack) -> Result<String> {
                 .map(|(mode, preset)| {
                     let mut values: serde_json::Map<String, Value> =
                         preset.properties.clone().into_iter().collect();
+                    if !preset.vector_ranges.is_empty() {
+                        values.insert("vector ranges".into(), json!(preset.vector_ranges));
+                    }
                     if !preset.driver_ranges.is_empty() {
                         values.insert("driver ranges".into(), json!(preset.driver_ranges));
                     }

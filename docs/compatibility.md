@@ -83,3 +83,7 @@ Schéma writes the canonical creator keys `Create.Color`, `Create.Value`, `Creat
 Combine.Merge replaces the Tool.Merge key on import and export, with the same ordered channel overwrite behavior. The two retired Index tools retain their original behavior and keys in imported stacks and sessions, including counter state. They are not listed for new authoring.
 
 `Setup.Pixels.Circle` uses Radius in metres and generates fixture-local X/Z offsets. The fixture transform places and rotates the circle in the scene. Re-evaluating an existing Circle block regenerates its map with these corrected semantics. Saved pixel maps without an active Circle block retain their authored coordinates.
+
+## Local instrument bindings experiment
+
+[Phase 2](instruments/p2.md) adds versioned project assignments and the experimental Create.Value.Parameter source. Older readers may reject that block. A stack export does not carry project assignments. Existing indexed sources still read the same live events. The synthetic MPD218 and historical LPD8 regression data establish no physical device compatibility.

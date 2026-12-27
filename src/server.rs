@@ -857,6 +857,22 @@ pub struct AppState {
     pub(crate) io_lock: Arc<tokio::sync::Mutex<()>>,
 }
 impl AppState {
+    pub fn issue_instrument_token(
+        &self,
+        owner: &str,
+        origin: Option<String>,
+        targets: Vec<crate::parameters::ParameterRef>,
+    ) -> Result<crate::remote::InstrumentGrant> {
+        self.remote
+            .as_ref()
+            .ok_or("Enable paired access first")?
+            .issue_instrument_token(owner, origin, targets)
+    }
+    pub fn revoke_instrument_token(&self, token: &str) {
+        if let Some(g) = &self.remote {
+            g.revoke_instrument_token(token)
+        }
+    }
     pub fn with_studio_origins(self, origins: Vec<String>) -> Result<Self> {
         let token = self
             .token

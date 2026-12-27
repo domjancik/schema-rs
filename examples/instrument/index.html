@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Schéma · Breathing speed</title>
+<style>
+  body {color:#edf3ea;background:#142522;font:1rem system-ui;margin:10vh auto;max-width:28rem;padding:1rem}
+  input,button {box-sizing:border-box;width:100%;padding:.8rem;margin:.4rem 0 1rem;font:inherit;accent-color:#aff3b7}
+  button {background:#aff3b7;color:#142522;border:none;border-radius:.5rem}
+  :disabled {opacity:.55}
+  output {font:2rem monospace;display:block}
+</style>
+<h1>Schéma · Instrument</h1>
+<label>Host origin<input id="host" type="url" placeholder="https://…"></label>
+<label>Scoped token<input id="token" type="password" autocomplete="off"></label>
+<button id="connect">Connect</button>
+<p id="status" role="status">Connect with a grant for one scalar.</p>
+<label><span id="label">Breathing speed</span>
+<output id="accepted">—</output>
+<input id="slider" disabled type="range" step="any"></label>
+<button id="reset" disabled>Reset to default</button>
+<script type="module">
+import { instrument } from "./sdk.mjs";
+const get = id => document.getElementById(id);
+const slider = get("slider"), reset = get("reset");
+let client, target, dragging = false;
+function disable(message) {
+  slider.disabled = reset.disabled = true;
+  get("status").textContent = message;
+}
+function show(snapshot) {
+  if (snapshot.parameters.length !== 1) return disable("Assign exactly one parameter.");
+  const p = snapshot.parameters[0];
+  if (target && (target.instance !== p.reference.instance || target.parameter !== p.reference.parameter))
+    return disable("Assignment changed. Connect again.");
+  target = p.reference;
+  get("label").textContent = p.label;
+  get("accepted").textContent = p.value == null ? "—" : p.value.toFixed(3) + " " + p.unit;
+  if (!p.writable) return disable(p.reason || "Read only");
+  slider.min = p.min;
+  slider.max = p.max;
+  if (!dragging) slider.value = p.value;
+  slider.disabled = false;
+  reset.disabled = !snapshot.actions.some(a => a.action === "reset");
+  get("status").textContent = "Accepted · revision " + snapshot.revision;
+}
+function cancel() {
+  dragging = false;
+  client?.cancel().catch(error => disable(error.message));
+}
+get("connect").onclick = () => {
+  cancel();
+  client?.disconnect();
+  target = undefined;
+  disable("Reading current values…");
+  try {
+    client = instrument(get("host").value,get("token").value);
+    get("token").value = "";
+    client.subscribe(show,error => disable(error.message));
+  } catch (error) { disable(error.message); }
+};
+slider.oninput = () => {
+  try {
+    if (!dragging) client.begin(target);
+    dragging = true;
+    const current = client;
+    client.update(slider.valueAsNumber).catch(error => {
+      if (current === client) { dragging = false; disable(error.message); }
+    });
+  } catch (error) { disable(error.message); }
+};
+function submit(promise) {
+  const current = client;
+  disable("Waiting for acceptance…");
+  promise.catch(error => { if (client === current) disable(error.message); });
+}
+slider.onchange = () => {
+  if (!dragging) return;
+  dragging = false;
+  submit(client.end(slider.valueAsNumber));
+};
+reset.onclick = () => submit(client.reset(target));
+slider.onpointercancel = cancel;
+window.onblur = cancel;
+window.onpagehide = () => { cancel(); client?.disconnect(); disable("Reconnect to read current values."); };
+</script>
+</html>

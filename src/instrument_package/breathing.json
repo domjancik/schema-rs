@@ -1,0 +1,55 @@
+{
+  "interface": {
+    "version": 1,
+    "properties": {"speed": "Period", "level": "Level"},
+    "definitions": {
+      "speed": {
+        "label": "Breathing speed", "min": 0.01, "max": 2.0, "default": 0.25,
+        "curve": "log", "target": "lfo_frequency"
+      },
+      "level": {
+        "label": "Peak level", "min": 0.0, "max": 1.0, "default": 0.8,
+        "curve": "linear",
+        "target": {"scalar": {"behavior": "Modify.Value.Map", "key": "Maximum", "unit": ""}}
+      }
+    },
+    "preferred_order": ["speed", "level"],
+    "panels": {
+      "compact": {
+        "name": "Pulse controls",
+        "stack": {"Surface": {"in": [
+          {"Slider": {"Target": {"instance":"self","parameter":"speed"}}},
+          {"Slider": {"Target": {"instance":"self","parameter":"level"}}}
+        ]}}
+      },
+      "performance": {
+        "name": "Pulse performance",
+        "stack": {"Surface": {"in": [
+          {"Slider": {
+            "Target": {"instance":"self","parameter":"speed"},
+            "Level": {"Read": {"Target": {"instance":"self","parameter":"level"}}}
+          }},
+          {"Slider": {"Target": {"instance":"self","parameter":"level"}}},
+          {"Button": {"Action":"reset","Target":{"instance":"self","parameter":"speed"}}}
+        ]}}
+      }
+    }
+  },
+  "manifest": {
+    "api_version": 1,
+    "id": "breathing",
+    "version": "1.0.0",
+    "components": [{
+      "name": "Pulse",
+      "description": "Breathing light with independent cycle duration and peak level.",
+      "defaults": {"Period": 4.0, "Level": 0.8},
+      "graph": {
+        "Modify.Value.MapTo": {
+          "Minimum": 0.0,
+          "Maximum": "$Level",
+          "in": [{"Create.Value.LFO": {"Period": "$Period", "Type": 2}}]
+        }
+      }
+    }]
+  }
+}
