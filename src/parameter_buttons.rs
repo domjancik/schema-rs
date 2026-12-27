@@ -171,9 +171,7 @@ pub fn button_value(d: &Descriptor, b: &Button) -> Result<Value> {
         Toggle { a, b: other } => {
             let a = put(a.clone())?;
             let other = put(other.clone())?;
-            let equal = if d.kind == "color" {
-                parts(d, &a)? == parts(d, base)?
-            } else if d.kind == "vector" {
+            let equal = if d.kind == "color" || d.kind == "vector" {
                 parts(d, &a)? == parts(d, base)?
             } else if a.is_number() {
                 same_number(d, &a, base)
