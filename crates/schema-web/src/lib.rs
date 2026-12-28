@@ -150,6 +150,13 @@ impl BrowserEngine {
                 json!({"document":result.document,"report":result.report})
             }
             "/api/history" if body.is_null() => self.session.history(),
+            "/api/timeline" => {
+                if !body.is_null() {
+                    let control = serde_json::from_value(body).map_err(error)?;
+                    self.session.timeline_control(control).map_err(error)?;
+                }
+                json!(self.session.timeline_snapshot())
+            }
             "/api/performance" => {
                 let control = serde_json::from_value(body).map_err(error)?;
                 self.session.performance(control).map_err(error)?

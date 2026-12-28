@@ -26,6 +26,10 @@ use std::{
 
 enum RequestMessage {
     Remote(Box<crate::remote::Pending>),
+    Timeline(
+        Option<crate::timeline::Control>,
+        tokio::sync::oneshot::Sender<Result<serde_json::Value>>,
+    ),
     Performance(
         Option<crate::performance::Control>,
         tokio::sync::oneshot::Sender<Result<serde_json::Value>>,
@@ -78,6 +82,19 @@ impl Controller {
             .is_ok()
     }
 
+    async fn timeline(
+        &self,
+        control: Option<crate::timeline::Control>,
+    ) -> Result<serde_json::Value> {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        self.commands
+            .try_send(RequestMessage::Timeline(control, tx))
+            .map_err(|_| "Engine command queue full or stopped")?;
+        tokio::time::timeout(Duration::from_secs(3), rx)
+            .await
+            .map_err(|_| "Timeline operation timed out")?
+            .map_err(|_| "Engine stopped")?
+    }
     async fn performance(
         &self,
         control: Option<crate::performance::Control>,
@@ -351,9 +368,18 @@ impl Runtime {
     }
     /// A startup-only barrier lets the installer verify restored history before runtime actions resume.
     pub fn start_engine_guarded(
+        engine: Engine,
+        session_path: Option<PathBuf>,
+        barrier: Option<PathBuf>,
+    ) -> Result<Self> {
+        Self::start_engine_with_audio(engine, session_path, barrier, None)
+    }
+    /// Player must enqueue without blocking. The host owns decoding, devices and media.
+    pub fn start_engine_with_audio(
         mut engine: Engine,
         session_path: Option<PathBuf>,
         barrier: Option<PathBuf>,
+        mut player: Option<Box<dyn crate::timeline::AudioPlayer + Send>>,
     ) -> Result<Self> {
         let mut updating = barrier.as_ref().is_some_and(|path| path.exists());
         if !updating {
@@ -419,6 +445,18 @@ impl Runtime {
                         let message = match request {
                             RequestMessage::Remote(request) => {
                                 request.execute(&mut engine, &mut preview, None, updating);
+                                continue;
+                            }
+                            RequestMessage::Timeline(control, reply) => {
+                                if reply.is_closed() {
+                                    continue;
+                                }
+                                let result = if updating && control.is_some() {
+                                    Err("Engine updating; retry shortly".into())
+                                } else {
+                                    engine.timeline_request(control,preview.active(&engine,Instant::now()))
+                                };
+                                performance_replies.push((reply, result));
                                 continue;
                             }
                             RequestMessage::Performance(control, reply) => {
@@ -515,6 +553,12 @@ impl Runtime {
                         engine.tick(dt);
                     }
                     let mut snapshot = engine.snapshot();
+                    if let Some(p)=player.as_mut(){
+                        let frame=engine.timeline_audio();
+                        let mut paused;
+                        let desired=if updating{paused=frame.clone();paused.playing=false;&paused}else{frame};
+                        if let Err(err)=p.sync(desired){snapshot.diagnostics.push(format!("Audio: {err}"));}
+                    }
                     let draft_output = if updating {
                         preview.clear();
                         None
@@ -1275,6 +1319,7 @@ fn router_with_discovery(state: AppState, discover: Discovery) -> Router {
         .route("/api/projects/bundle/raw",get(bundle_raw))
         .route("/api/history", get(history_get).post(history_post))
         .route("/api/startup", get(startup_get).post(startup_post))
+        .route("/api/timeline",get(timeline_get).post(timeline_post))
         .route("/api/performance", get(performance_get).post(performance_post))
         .route("/api/projects/bundle", get(bundle_get).post(bundle_import).layer(DefaultBodyLimit::max(64*1024*1024)))
         .route("/api/session", get(session_get))
@@ -1688,6 +1733,17 @@ async fn startup_get(State(state): State<AppState>) -> ApiResult<Json<serde_json
         .await
         .map_err(|error| error.to_string())??;
     Ok(Json(status))
+}
+
+async fn timeline_get(State(state): State<AppState>) -> ApiResult<Json<serde_json::Value>> {
+    Ok(Json(state.controller.timeline(None).await?))
+}
+
+async fn timeline_post(
+    State(state): State<AppState>,
+    Json(control): Json<crate::timeline::Control>,
+) -> ApiResult<Json<serde_json::Value>> {
+    Ok(Json(state.controller.timeline(Some(control)).await?))
 }
 
 async fn performance_get(State(state): State<AppState>) -> ApiResult<Json<serde_json::Value>> {

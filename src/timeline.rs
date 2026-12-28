@@ -7,22 +7,72 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 type Result<T> = std::result::Result<T, String>;
-macro_rules! data {
- ($($name:ident {$($field:ident:$ty:ty),*})*) => {$(
- #[derive(Clone,Debug,Serialize,Deserialize,PartialEq)]
- #[serde(deny_unknown_fields)]
- pub struct $name {$(pub $field:$ty),*}
- )*}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Library {
+    pub version: u32,
+    pub assets: BTreeMap<String, Asset>,
+    pub timelines: BTreeMap<String, Timeline>,
 }
-data! {
-Library{version:u32,assets:BTreeMap<String,Asset>,timelines:BTreeMap<String,Timeline>}
-Asset{name:String,resource:String,duration:f64}
-Timeline{name:String,duration:f64,tempo:Vec<Tempo>,lanes:Vec<Lane>,clips:Vec<Clip>}
-Tempo{at:f64,bpm:f64}
-Lane{id:String,target:ParameterRef,keys:Vec<Key>,stack:Option<Stack>,muted:bool}
-Key{at:f64,value:Value,linear:bool}
-Clip{id:String,source:Source,start:f64,duration:f64,offset:f64,rate:f64,looped:bool,gain:f64,muted:bool}
-Voice{path:Vec<String>,asset:String,offset:f64,gain:f64,rate:f64}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Asset {
+    pub name: String,
+    pub resource: String,
+    pub duration: f64,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Timeline {
+    pub name: String,
+    pub duration: f64,
+    pub tempo: Vec<Tempo>,
+    pub lanes: Vec<Lane>,
+    pub clips: Vec<Clip>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Tempo {
+    pub at: f64,
+    pub bpm: f64,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Lane {
+    pub id: String,
+    pub target: ParameterRef,
+    pub keys: Vec<Key>,
+    pub stack: Option<Stack>,
+    pub muted: bool,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Key {
+    pub at: f64,
+    pub value: Value,
+    pub linear: bool,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Clip {
+    pub id: String,
+    pub source: Source,
+    pub start: f64,
+    pub duration: f64,
+    pub offset: f64,
+    pub rate: f64,
+    pub looped: bool,
+    pub gain: f64,
+    pub muted: bool,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Voice {
+    pub path: Vec<String>,
+    pub asset: String,
+    pub offset: f64,
+    pub gain: f64,
+    pub rate: f64,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
@@ -284,6 +334,7 @@ pub(crate) struct Transport {
     state: Snapshot,
     active: bool,
     running: bool,
+    cycles: BTreeMap<Vec<String>, u64>,
     manual: BTreeMap<ParameterRef, Value>,
     rows: BTreeMap<ParameterRef, crate::parameters::Descriptor>,
 }
@@ -433,8 +484,10 @@ impl Transport {
         a.playing = self.running && !paused;
         s.beat = t.beat_at(a.seconds);
         let mut values = BTreeMap::new();
+        let mut cycles = BTreeMap::new();
         if self.active {
             let mut render = Render {
+                cycles: &mut cycles,
                 lib: &self.lib,
                 rows: &self.rows,
                 e,
@@ -444,6 +497,13 @@ impl Transport {
             };
             render.visit(t, a.seconds, &mut vec![k.clone()], 1., 1.);
         }
+        if cycles
+            .iter()
+            .any(|(k, n)| self.cycles.get(k).is_some_and(|old| old != n))
+        {
+            a.epoch += 1;
+        }
+        self.cycles = cycles;
         values.extend(self.manual.clone());
         for (r, v) in values {
             let Some(d) = self.rows.get(&r) else { continue };
@@ -458,6 +518,7 @@ impl Transport {
     }
 }
 struct Render<'a> {
+    cycles: &'a mut BTreeMap<Vec<String>, u64>,
     lib: &'a Library,
     rows: &'a BTreeMap<ParameterRef, Descriptor>,
     e: &'a Engine,
@@ -473,7 +534,18 @@ impl Render<'_> {
                     .push(format!("Unresolved parameter in {}", l.id));
                 continue;
             };
-            let mut v = l.sample(time);
+            let mut v = if matches!(d.kind.as_str(), "float" | "integer") {
+                l.sample(time)
+            } else {
+                l.keys
+                    .get(l.keys.partition_point(|k| k.at <= time).saturating_sub(1))
+                    .map(|k| k.value.clone())
+            };
+            if d.kind == "integer" {
+                if let Some(x) = v.as_ref().and_then(Value::as_f64) {
+                    v = Some(serde_json::json!(x.round()));
+                }
+            }
             if let Some(stack) = l.stack.as_ref().filter(|s| s.enabled) {
                 let Some(x) = self
                     .e
@@ -507,6 +579,9 @@ impl Render<'_> {
             };
             let mut local = c.offset + (time - c.start) * c.rate;
             if c.looped {
+                let mut key = path.clone();
+                key.push(c.id.clone());
+                self.cycles.insert(key, (local / duration).floor() as u64);
                 local = local.rem_euclid(duration)
             } else if local >= duration {
                 continue;
@@ -530,5 +605,26 @@ impl Render<'_> {
             }
             path.pop();
         }
+    }
+}
+
+impl Engine {
+    #[cfg(feature = "remote")]
+    pub(crate) fn timeline_request(
+        &mut self,
+        control: Option<Control>,
+        busy: bool,
+    ) -> Result<Value> {
+        if let Some(c) = control {
+            if busy {
+                return Err("Close the active preview first".into());
+            }
+            self.control_timeline(c)?;
+        }
+        serde_json::to_value(&self.timeline.state).map_err(|e| e.to_string())
+    }
+    #[cfg(feature = "native")]
+    pub(crate) fn timeline_audio(&self) -> &AudioFrame {
+        &self.timeline.state.audio
     }
 }
