@@ -194,3 +194,25 @@ async fn node_routes_to_injected_player() {
     assert!(frame.playing);
     assert_eq!(frame.voices[0].asset, "song");
 }
+
+#[test]
+fn independent_and_feedback() {
+    let (mut s, mut l) = demo();
+    l.make_independent("root", "first", "copy").unwrap();
+    assert_eq!(
+        l.timelines["root"].clips[0].source,
+        Source::Timeline("copy".into())
+    );
+    assert!(l.make_independent("root", "first", "child").is_err());
+    s.timeline_control(Control::Seek(1.25)).unwrap();
+    assert_eq!(s.parameter_catalogue()[0].value, Some(0.7));
+    let rev = s.publication().snapshot.revision;
+    s.parameter_gesture("desk", reference(), 1, Gesture::Begin { value: 0.9 }, rev)
+        .unwrap();
+    assert_eq!(s.parameter_catalogue()[0].value, Some(0.9));
+    s.timeline_control(Control::Seek(1.5)).unwrap();
+    s.parameter_gesture("desk", reference(), 2, Gesture::Cancel, rev)
+        .unwrap();
+    assert_eq!(s.parameter_catalogue()[0].value, Some(1.2));
+    assert_eq!(s.publication().snapshot.revision, rev);
+}

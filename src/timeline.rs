@@ -202,6 +202,32 @@ fn ordered(times: impl Iterator<Item = f64>, end: f64) -> bool {
     true
 }
 impl Library {
+    /// Fork just this definition. Nested clips keep their own links.
+    pub fn make_independent(&mut self, parent: &str, clip: &str, new_id: &str) -> Result<()> {
+        if !id(new_id) || self.timelines.contains_key(new_id) {
+            return Err("Expected a fresh timeline ID".into());
+        }
+        let mut next = self.clone();
+        let c = next
+            .timelines
+            .get_mut(parent)
+            .and_then(|t| t.clips.iter_mut().find(|c| c.id == clip))
+            .ok_or("Unknown clip")?;
+        let Source::Timeline(source) = &mut c.source else {
+            return Err("Expected a timeline clip".into());
+        };
+        let copy = self
+            .timelines
+            .get(source)
+            .ok_or("Unknown timeline")?
+            .clone();
+        *source = new_id.into();
+        next.timelines.insert(new_id.into(), copy);
+        next.validate()?;
+        *self = next;
+        Ok(())
+    }
+
     pub fn validate(&self) -> Result<()> {
         if self.version != 1 || self.timelines.len() > 256 || self.assets.len() > 1024 {
             return Err("Unsupported timeline version or library size".into());
@@ -339,6 +365,13 @@ pub(crate) struct Transport {
     rows: BTreeMap<ParameterRef, crate::parameters::Descriptor>,
 }
 use crate::{engine::Engine, parameters::Descriptor, runtime::EngineSession};
+impl Engine {
+    pub(crate) fn timeline_value(&self, r: &ParameterRef) -> Option<&Value> {
+        let values = &self.timeline.state.values;
+        let index = values.binary_search_by(|(key, _)| key.cmp(r)).ok()?;
+        Some(&values[index].1)
+    }
+}
 impl EngineSession {
     pub fn timeline_control(&mut self, c: Control) -> Result<()> {
         self.engine.control_timeline(c)

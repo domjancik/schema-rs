@@ -121,7 +121,11 @@ impl EngineSession {
             if let Some(active) = self.engine.drag(&d.reference) {
                 d.value = Some(active.value);
                 d.typed_value = Some(json!(active.value));
-            } else if let Some(v) = self.engine.held_value(&d.reference) {
+            } else if let Some(v) = self
+                .engine
+                .held_value(&d.reference)
+                .or_else(|| self.engine.timeline_value(&d.reference))
+            {
                 d.typed_value = Some(v.clone());
                 if d.value.is_some() {
                     d.value = v.as_f64()

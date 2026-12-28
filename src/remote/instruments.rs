@@ -266,6 +266,7 @@ pub(crate) fn execute(
         let typed_value = drag
             .map(|a| json!(a.value))
             .or_else(|| held.cloned())
+            .or_else(|| engine.timeline_value(&d.reference).cloned())
             .or_else(|| d.typed_value.clone());
         let value = d.value.and_then(|_| typed_value.as_ref()?.as_f64());
         if d.writable && !active {
