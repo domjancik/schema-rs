@@ -14,6 +14,7 @@ pub enum Gesture {
 pub(crate) struct Gestures(
     BTreeMap<ParameterRef, Drag>,
     pub(super) BTreeMap<String, buttons::Press>,
+    pub(crate) BTreeMap<ParameterRef, (String, Value)>,
 );
 pub(crate) struct Drag {
     pub(crate) owner: String,
@@ -55,11 +56,14 @@ impl Gestures {
         self.0.retain(|_, d| d.valid(revision, now));
     }
     pub(crate) fn property(&self, node: &Node, props: &mut BTreeMap<String, serde_json::Value>) {
-        if self.0.is_empty() && self.1.is_empty() {
+        if self.0.is_empty() && self.1.is_empty() && self.2.is_empty() {
             return;
         }
         if let Some(i) = &node.instrument {
             for anchor in &i.anchors {
+                if let Some((key, value)) = self.2.get(anchor) {
+                    props.insert(key.clone(), value.clone());
+                }
                 for p in self.1.values().filter(|p| &p.reference == anchor) {
                     if let Some(v) = &p.native {
                         props.insert(p.key.clone(), v.clone());
