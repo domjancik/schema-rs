@@ -417,11 +417,23 @@ impl Studio {
                         "Parent"
                     },
                 ),
-                (2, "delete", "Delete"),
+                (
+                    2,
+                    "delete",
+                    if matches!(target, Target::Light(_)) {
+                        "Delete light"
+                    } else {
+                        "Delete object"
+                    },
+                ),
             ] {
                 c.btn(
                     r.part(third * i as f32, y, third - 4., 26.),
-                    format!("builder:{key}"),
+                    if key == "delete" {
+                        format!("builder:delete:{}", target.key())
+                    } else {
+                        format!("builder:{key}")
+                    },
                     label,
                     key == "parent" && b.parent_for.is_some(),
                 );

@@ -1,6 +1,28 @@
 use super::*;
 
 #[test]
+fn object_delete_never_removes_a_fixture_or_stack() {
+    let mut s = Studio::new();
+    s.load_temple(true).unwrap();
+    let mut before = s.doc.project.clone();
+    s.action("builder:add:door");
+    let key = s.builder.selected.clone().unwrap();
+    let placed = s.doc.project.clone();
+    before.scene.next_id = placed.scene.next_id;
+    s.key("delete", false);
+    assert_eq!(s.doc.project, before);
+    s.key("delete", false);
+    assert_eq!(s.doc.project, before);
+    s.action("undo");
+    assert_eq!(s.doc.project, placed);
+    s.key("backspace", false);
+    assert_eq!(s.doc.project, before);
+    s.action("fixturepick:l");
+    s.action(&format!("builder:delete:object:{key}"));
+    assert_eq!(s.doc.project, before);
+}
+
+#[test]
 fn dropping_tiles_on_stage_uses_the_real_pointer_and_history_flow() {
     let mut s = Studio::new();
     s.build_layout();

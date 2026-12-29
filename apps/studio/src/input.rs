@@ -1901,6 +1901,20 @@ impl Studio {
         if self.drag.is_some() {
             return;
         }
+        if !ctrl
+            && !alt
+            && !shift
+            && matches!(k, "delete" | "backspace")
+            && self.builder_object_selected()
+            && self.builder.selected.is_some()
+            && self.popup.is_none()
+            && !self.nav.guide.host.owns(self.nav.focus)
+        {
+            if !repeat {
+                self.action("builder:delete");
+            }
+            return;
+        }
         if self.dial_key(k, ctrl, shift, alt) {
             return;
         }

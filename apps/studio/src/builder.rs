@@ -333,10 +333,13 @@ impl Studio {
         }
     }
     fn builder_target(&self) -> Option<Target> {
-        if let Some(id) = &self.builder.selected
-            && self.doc.project.scene.nodes.contains_key(id)
-        {
-            Some(Target::Object(id.clone()))
+        if let Some(id) = &self.builder.selected {
+            self.doc
+                .project
+                .scene
+                .nodes
+                .contains_key(id)
+                .then(|| Target::Object(id.clone()))
         } else {
             self.doc
                 .fixture_index()
@@ -552,10 +555,19 @@ impl Studio {
                 self.choose_target(next);
             }
             "delete" => match self.builder_target().ok_or("Select an object")? {
+                target if !arg.is_empty() && target.key() != arg => {
+                    return Err("Selection changed · choose the object again".into());
+                }
+                Target::Light(_) if arg.is_empty() => {
+                    return Err("Use Delete light on the selected fixture".into());
+                }
                 Target::Light(_) => self.action("deletefixture"),
                 Target::Object(id) => {
                     self.edit("Removed scene object", |d| d.project.scene.remove(&id))?;
-                    self.builder.clear_selection();
+                    // Keep the missing object ID as an empty selection. Undo restores
+                    // it. Another Delete must never fall through to the last lamp.
+                    self.builder.parent_for = None;
+                    self.builder.selected = Some(id);
                 }
             },
             "focus" => {
