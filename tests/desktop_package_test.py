@@ -1,5 +1,10 @@
 import importlib.util,pathlib,tempfile,unittest,zipfile,json,hashlib
 class PackageTest(unittest.TestCase):
+ def test_notices_follow_only_engine_dependencies(self):
+  spec=importlib.util.spec_from_file_location('build_desktop',pathlib.Path('scripts/build_desktop.py'));module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+  graph={'engine':['shared','runtime'],'runtime':['shared','leaf'],'shared':[],'leaf':[],'studio':['shared','gpu'],'gpu':[]}
+  resolved={'root':'engine','nodes':[{'id':key,'dependencies':deps} for key,deps in graph.items()]}
+  self.assertEqual(module.engine_dependencies(resolved),{'shared','runtime','leaf'})
  def test_release_archive_is_allowlisted_and_hash_matches(self):
   spec=importlib.util.spec_from_file_location('build_desktop',pathlib.Path('scripts/build_desktop.py'));module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
   with tempfile.TemporaryDirectory() as work:
