@@ -2,7 +2,9 @@
 use crate::scenery::{LIMIT, Model};
 use crate::*;
 mod cube;
+pub(crate) mod layers;
 mod markers;
+mod toolbar;
 #[derive(Default)]
 pub struct Scenery {
     pub(crate) fitted: Option<(P, Camera)>,
@@ -238,6 +240,9 @@ impl Studio {
     }
     pub fn stage_action(&mut self, key: &str) {
         match key {
+            "clean" | "layers" | "lamps" | "grid" | "guides" | "helpers" | "labels" | "gizmos" => {
+                self.layer_command(key)
+            }
             "ambient" => self.menu(
                 [
                     ("scene:dark", "Ambient · Off"),
@@ -267,6 +272,7 @@ impl Studio {
                         ("scene:fit", "Fit scene"),
                         ("scene:views", "All camera views…"),
                         ("scene:ambient", "Ambient light…"),
+                        ("scene:layers", "View layers…"),
                         ("scene:iso", "Isometric"),
                         ("scene:front", "Front view"),
                         ("scene:plan", "Top view"),

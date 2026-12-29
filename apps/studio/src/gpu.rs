@@ -99,7 +99,8 @@ impl Mesh {
                 v(0.061, 0.083, 0.122),
             );
             let grid = s.builder_grid();
-            let (scale, y, show) = grid.unwrap_or((scale, floor, s.ambient > 0.));
+            let (scale, y, show) = grid.unwrap_or((scale, floor, !s.stage_layers.grid_off));
+            let show = show && !s.stage_layers.clean;
             let count = if grid.is_some() {
                 (18. / scale).ceil().clamp(36., 120.) as i32
             } else {
@@ -162,6 +163,9 @@ impl Mesh {
         for j in 0..s.visible_count() {
             let pose = s.pose(j);
             let single = pose.local.len() == 1;
+            if single && !s.stage_layers.lamps() {
+                continue;
+            }
             for i in 0..pose.local.len() {
                 let point = pose.point(i);
                 let rgb = pose.color(i);

@@ -1,6 +1,32 @@
 use super::*;
 
 #[test]
+fn transform_buttons_share_tool_state_and_shortcut_hints_with_stage() {
+    let mut s = Studio::new();
+    s.build_layout();
+    s.builder_action("add:box");
+    assert!(s.builder_can_scale());
+    for width in [225., 386.] {
+        let mut canvas = Canvas::default();
+        s.builder_panel(&mut canvas, rect(0., 0., width, 1200.), 0.);
+        for (tool, key) in [("m", "W"), ("r", "E"), ("s", "R")] {
+            let action = format!("builder:tool:{tool}");
+            let button = canvas.hits.iter().find(|h| h.key == action).unwrap();
+            assert!(button.label.ends_with(key));
+            s.action(&action);
+            assert_eq!(s.builder_transform_tool(), tool);
+        }
+    }
+    s.builder_action("add:fixture");
+    assert!(!s.builder_can_scale());
+    assert_eq!(s.builder_transform_tool(), "m");
+    s.builder_set_grid_visible(false);
+    assert!(!s.builder_grid_visible());
+    s.builder_action("grid");
+    assert!(s.builder_grid_visible());
+}
+
+#[test]
 fn object_delete_never_removes_a_fixture_or_stack() {
     let mut s = Studio::new();
     s.load_temple(true).unwrap();

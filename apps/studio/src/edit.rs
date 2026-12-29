@@ -334,6 +334,7 @@ pub struct Studio {
     pub scenery: crate::stage::Scenery,
     /// Stage-only fill light shared by all views in this Studio session.
     pub ambient: f32,
+    pub(crate) stage_layers: crate::stage::layers::Layers,
     pub camera: Camera,
     pub trace_mode: bool,
     pub spp: u32,
@@ -455,6 +456,7 @@ impl Studio {
             stage: Box2::default(),
             camera: Camera::default(),
             ambient: 0.25,
+            stage_layers: Default::default(),
             scenery: Default::default(),
             trace_mode: false,
             spp: 0,

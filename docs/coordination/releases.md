@@ -21,6 +21,10 @@ For the Temple site keep the same verified Studio artifact. Add the classic buil
 
 The Stagehand panel keeps the editor in place while composing. Enter submits, Shift+Enter creates a line and Escape returns to Stage. The Builder grid uses the same 60, 30 or 15 cm step as placement. Preview a drop on the active build plane, or switch to Free. Live marker colors follow captured light and blackout. The selected beam indicates the authored optical axis.
 
+## Stage shortcuts
+
+Use Shift+H to hide or restore overlays. Escape also restores a clean view. With the Stage or Builder focused, W moves, E rotates, and R scales eligible objects. Alt+1 through Alt+6 toggle the grid, lamp markers, helpers, labels, guides and gizmos respectively. The small Stage uses a layers menu when the entire strip cannot fit. Delete or Backspace on a selected object operates on that object. Deleting the last object does not target the underlying lamp.
+
 ## Lighting
 
 Stage's Ambient menu changes only the workspace. Off removes environment illumination. Builder's grid has its own visibility switch, so placement guides can stay visible in the dark. Low is the working default and Day is useful for layout. Material emission and the editor's selection marks remain visible. The spot renderer uses distance attenuation, cone falloff, filtered shadow comparisons, and highlight compression. It is an artistic preview without measured luminaire photometry, indirect bounce or calibrated exposure.

@@ -752,6 +752,13 @@ impl Studio {
     }
     pub(crate) fn paint_stage(&self, c: &mut Canvas, r: Box2) {
         c.hit(r, "orbit", "Orbit stage");
+        if self.stage_layers.clean {
+            let corner = r.part(r.w - 50., 0., 50., 50.);
+            if corner.has(c.at) || self.touch_input {
+                c.action(corner.inset(8.), "scene:clean", "eye", "", WHITE);
+            }
+            return;
+        }
         if self.trace_mode {
             c.caption(
                 self.status_rect(r),
@@ -763,7 +770,7 @@ impl Studio {
             return;
         }
         let (_, m) = self.camera.frame(self.view());
-        if self.desk.spatial {
+        if self.desk.spatial && self.stage_layers.helpers() && self.stage_layers.guides() {
             self.spatial_overlay(c, r)
         }
         if !self.scenery.hide_handles {
@@ -773,11 +780,19 @@ impl Studio {
         if !self.scenery.hide_handles {
             self.fixture_markers(c, r, m);
         }
-        self.wiring(c, r, m);
-        if !self.scenery.hide_handles && !self.builder_object_selected() {
+        if self.stage_layers.guides() {
+            self.wiring(c, r, m);
+        }
+        if self.stage_layers.gizmos()
+            && !self.scenery.hide_handles
+            && !self.builder_object_selected()
+        {
             self.draw_gizmo(c, r)
         }
         self.scene_toolbar(c, r);
+        if !self.desk.open {
+            self.stage_tool_strip(c, r);
+        }
         let captured = self.rig.lights.iter().filter(|l| l.captured).count();
         let status = if self.black {
             "BLACKOUT"

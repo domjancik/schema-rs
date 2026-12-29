@@ -143,6 +143,32 @@ fn row(c: &mut Canvas, r: Box2, title: &str, field: &str, values: [f64; 3]) {
         );
     }
 }
+/// Centered 16 px symbols shared with the Stage toolbar.
+pub(crate) fn transform_icon(c: &mut Canvas, center: P, tool: &str, tone: u32) {
+    if tool == "r" {
+        c.icon(center - p(8., 8.), "rotate-ccw", 16., tone);
+        return;
+    }
+    let mut arrow = |tip: P| {
+        let along = tip.normalize();
+        let across = p(-along.y, along.x);
+        let point = center + tip;
+        let base = point - along * 3.;
+        c.line(center, point, 1.6, tone);
+        for side in [-1., 1.] {
+            c.line(point, base + across * (side * 2.8), 1.6, tone);
+        }
+    };
+    for sign in [-1., 1.] {
+        if tool == "s" {
+            arrow(p(6., -6.) * sign);
+        } else {
+            arrow(p(7., 0.) * sign);
+            arrow(p(0., 7.) * sign);
+        }
+    }
+}
+
 fn tool_row(c: &mut Canvas, r: Box2, selected: Tool, light: bool) {
     let tools = if light {
         &[Tool::Move, Tool::Rotate][..]
@@ -151,12 +177,61 @@ fn tool_row(c: &mut Canvas, r: Box2, selected: Tool, light: bool) {
     };
     let pitch = (r.w + 4.) / tools.len() as f32;
     for (i, t) in tools.iter().enumerate() {
-        c.btn(
-            r.part(i as f32 * pitch, 0., pitch - 4., 27.),
-            format!("builder:tool:{}", t.field()),
-            t.label(),
-            *t == selected,
+        let a = r.part(i as f32 * pitch, 0., pitch - 4., r.h);
+        let shortcut = match t {
+            Tool::Move => "W",
+            Tool::Rotate => "E",
+            Tool::Scale => "R",
+        };
+        let on = *t == selected;
+        let hot = a.has(c.at);
+        let tone = if on { MINT } else { WHITE };
+        c.outline(
+            a,
+            5.,
+            if on {
+                0x20403e
+            } else if hot {
+                HOVER
+            } else {
+                BASE
+            },
+            if on { MINT } else { EDGE },
         );
+        let width = crate::panel_kit::width(t.label(), 11.5);
+        let stacked = a.h > 36.;
+        let keycap = a.w >= 47.;
+        let inline_width = if stacked { 0. } else { width + 6. };
+        let y = if stacked { a.y + 12.5 } else { a.center().y };
+        let x = a.center().x - (inline_width + if keycap { 22. } else { 0. }) * 0.5;
+        transform_icon(c, p(x, y), t.field(), tone);
+        if keycap {
+            let badge = rect(x + 14. + inline_width, y - 8., 16., 16.);
+            c.fill(badge, 3., BG);
+            let tx = badge.center().x - crate::panel_kit::width(shortcut, 10.5) * 0.5;
+            c.caption(
+                rect(tx, badge.y, 14., badge.h),
+                shortcut,
+                10.5,
+                if on { MINT } else { DIM },
+            );
+        }
+        let name = if stacked {
+            rect(
+                (a.center().x - width * 0.5).max(a.x + 2.),
+                a.y + 22.,
+                (width + 2.).min(a.w - 4.),
+                18.,
+            )
+        } else {
+            rect(x + 14., a.y, width + 2., a.h)
+        };
+        c.caption(name, t.label(), 11.5, tone);
+        let hint = format!("{}  ·  {}", t.label(), shortcut);
+        if hot {
+            c.port_hint = Some(hint.clone());
+        }
+        c.hit(a, format!("builder:tool:{}", t.field()), hint);
     }
 }
 fn hierarchy(project: &Project) -> Vec<(usize, Target)> {
@@ -362,8 +437,13 @@ impl Studio {
                 false,
             );
             y += 30.;
-            tool_row(c, r.part(0., y, r.w, 27.), b.tool, light);
-            y += 32.;
+            let tool_height = if r.w >= if light { 202. } else { 305. } {
+                31.
+            } else {
+                43.
+            };
+            tool_row(c, r.part(0., y, r.w, tool_height), b.tool, light);
+            y += tool_height + 5.;
             row(c, r.part(0., y, r.w, 26.), "Pos m", "p", pose.position);
             y += 30.;
             row(

@@ -1806,6 +1806,14 @@ impl Studio {
             return;
         }
         if k == "escape" {
+            if self.stage_layers.clean
+                && self.popup.is_none()
+                && self.field.is_none()
+                && self.drag.is_none()
+            {
+                self.stage_action("clean");
+                return;
+            }
             if self.popup.is_none() && self.field.is_none() && self.drag.is_none() {
                 if self.dial_key(k, ctrl, shift, alt) {
                     return;
@@ -1901,11 +1909,15 @@ impl Studio {
         if self.drag.is_some() {
             return;
         }
+        if self.layer_key(k, ctrl, shift, alt, repeat) {
+            return;
+        }
         if !ctrl
             && !alt
             && !shift
             && matches!(k, "delete" | "backspace")
             && self.builder_object_selected()
+            && !self.stage_layers.clean
             && self.builder.selected.is_some()
             && self.popup.is_none()
             && !self.nav.guide.host.owns(self.nav.focus)

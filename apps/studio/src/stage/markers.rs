@@ -45,7 +45,9 @@ fn pixels_per_m(m: Mat4, world: V, r: Box2) -> f32 {
 
 impl Studio {
     pub(crate) fn light_guides(&self, c: &mut Canvas, r: Box2, m: Mat4) {
-        if self.builder_object_selected() && self.builder.selected.is_some() {
+        if !self.stage_layers.guides()
+            || (self.builder_object_selected() && self.builder.selected.is_some())
+        {
             return;
         }
         let Some(j) = self.doc.fixture_index() else {
@@ -99,9 +101,17 @@ impl Studio {
         let mut tip = None;
         let object = self.builder_object_selected() && self.builder.selected.is_some();
         let screen = |v| project(m, v, r.size()).map(|a| a + r.at());
+        let lamps = self.stage_layers.lamps();
+        let helpers = self.stage_layers.helpers();
+        let labels = self.stage_layers.labels();
+        let guides = self.stage_layers.guides();
         c.clip(r);
         for j in 0..self.visible_count() {
             let f = &self.doc.project.fixtures[j];
+            let helper = f.pixel_positions.is_empty();
+            if (helper && !helpers) || (!helper && !lamps) {
+                continue;
+            }
             let setup = self.position(j);
             let Some(a) = screen(setup).filter(|a| r.inset(14.).has(*a)) else {
                 continue;
@@ -110,7 +120,6 @@ impl Studio {
             let hovered = a.distance(self.at) < 16.;
             let radius = marker_radius(pixels_per_m(m, setup, r), picked || hovered);
             let pose = self.pose(j);
-            let helper = f.pixel_positions.is_empty();
             let emitter =
                 if helper && !self.black && self.rig.revision >= self.scenery.capture_floor {
                     self.rig.emitters.iter().find(|e| e.fixture == f.id)
@@ -137,7 +146,7 @@ impl Studio {
             } else {
                 0x718299
             };
-            let end = screen(live).filter(|b| b.distance(a) > 17.);
+            let end = screen(live).filter(|b| guides && b.distance(a) > 17.);
             if let Some(b) = end {
                 c.line(a, b, 1., if picked { MINT } else { 0x697d96 });
                 if r.has(b) {
@@ -164,24 +173,26 @@ impl Studio {
             if peak > 0. {
                 dot(c, radius - if picked { 3.5 } else { 2. }, packed(face));
             }
-            let label = format!("{:02}", j + 1);
-            let font = (radius * 2.55 / label.len() as f32).min(10.);
-            let ink = if face.dot(v(0.213, 0.715, 0.072)) > 0.52 {
-                BG
-            } else {
-                WHITE
-            };
-            c.bold(
-                a - p(label.len() as f32 * font * 0.3, font * 0.6),
-                label,
-                font,
-                ink,
-            );
+            if labels {
+                let label = format!("{:02}", j + 1);
+                let font = (radius * 2.55 / label.len() as f32).min(10.);
+                let ink = if face.dot(v(0.213, 0.715, 0.072)) > 0.52 {
+                    BG
+                } else {
+                    WHITE
+                };
+                c.bold(
+                    a - p(label.len() as f32 * font * 0.3, font * 0.6),
+                    label,
+                    font,
+                    ink,
+                );
+            }
             c.hit(square(a, 13.), self.builder_fixture_key(&f.id), &f.name);
             if hovered {
                 let state = if self.black {
                     "Blackout".to_owned()
-                } else if let Some(e) = emitter {
+                } else if let Some(e) = emitter.filter(|_| guides) {
                     format!("Emitter · {:.2} m", e.range)
                 } else if helper {
                     "Virtual".to_owned()

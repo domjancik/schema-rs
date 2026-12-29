@@ -141,7 +141,11 @@ impl Studio {
             } else {
                 b.snap.step() as f32
             };
-            (step, self.build_plane(), !b.hide_grid)
+            (
+                step,
+                self.build_plane(),
+                self.builder_grid_visible() && !self.stage_layers.clean,
+            )
         })
     }
     pub(super) fn selected_top(&self) -> Result<f64, String> {
@@ -319,18 +323,12 @@ impl Studio {
         }
     }
     pub(crate) fn builder_overlay(&self, c: &mut Canvas, r: Box2) {
-        if !self.building() {
+        if !self.building() || self.stage_layers.clean {
             return;
         }
         let draft = self.stagehand_preview_doc();
-        if self.scenery.hide_handles {
-            if draft.is_none()
-                && let Some(d) = self.drag.as_ref().filter(|d| d.moved)
-            {
-                self.builder_ghost(c, r, d);
-            }
-            return;
-        }
+        let guides = self.stage_layers.guides();
+        let gizmos = self.stage_layers.gizmos();
         let project = &draft.unwrap_or(&self.doc).project;
         let selected = self.builder_target();
         let cam = self.camera;
@@ -360,17 +358,22 @@ impl Studio {
             if node.kind == "group"
                 && let Some(a) = screen(cam, r, f3(t.position))
             {
-                c.outline(rect(a.x - 7., a.y - 7., 14., 14.), 2., BG, MINT);
-                c.hit(rect(a.x - 10., a.y - 10., 20., 20.), &key, &node.name);
+                if guides {
+                    c.outline(rect(a.x - 7., a.y - 7., 14., 14.), 2., BG, MINT);
+                }
+                if draft.is_none() {
+                    c.hit(rect(a.x - 10., a.y - 10., 20., 20.), &key, &node.name);
+                }
             }
-            if active || draft.is_some() {
+            if guides && (active || draft.is_some()) {
                 wire(c, &corners, if active { MINT } else { GOLD })
             }
         }
         if draft.is_some() {
             return;
         }
-        if let Some(target) = selected
+        if gizmos
+            && let Some(target) = selected
             && let Ok(t) = target.pose(project, false)
             && let Some(a) = screen(cam, r, f3(t.position))
             && self.builder.parent_for.is_none()
@@ -416,10 +419,11 @@ impl Studio {
                 );
             }
         }
-        if let Some(d) = self
-            .drag
-            .as_ref()
-            .filter(|d| d.moved && d.key.starts_with("builder:"))
+        if guides
+            && let Some(d) = self
+                .drag
+                .as_ref()
+                .filter(|d| d.moved && d.key.starts_with("builder:"))
         {
             self.builder_ghost(c, r, d);
         }

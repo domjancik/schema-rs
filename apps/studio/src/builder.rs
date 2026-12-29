@@ -6,6 +6,7 @@ use schema_rs::scene::{Node as SceneNode, Transform};
 mod copies;
 pub(crate) use copies::duplicate;
 mod panel;
+pub(crate) use panel::transform_icon;
 mod stage;
 #[cfg(test)]
 mod tests;
@@ -235,7 +236,7 @@ impl Tool {
     }
     fn field(self) -> &'static str {
         match self {
-            Self::Move => "p",
+            Self::Move => "m",
             Self::Rotate => "r",
             Self::Scale => "s",
         }
@@ -321,6 +322,18 @@ fn add_object(d: &mut Doc, kind: &str, pos: [f64; 3]) -> Result<Target, String> 
 impl Studio {
     fn building(&self) -> bool {
         !self.desk.open && !self.trace_mode && self.layout.items.values().any(|v| v == "Builder")
+    }
+    pub fn builder_transform_tool(&self) -> &'static str {
+        self.builder.tool.field()
+    }
+    pub fn builder_can_scale(&self) -> bool {
+        matches!(self.builder_target(), Some(Target::Object(_)))
+    }
+    pub(crate) fn builder_grid_visible(&self) -> bool {
+        !self.builder.hide_grid
+    }
+    pub(crate) fn builder_set_grid_visible(&mut self, show: bool) {
+        self.builder.hide_grid = !show;
     }
     pub(crate) fn builder_object_selected(&self) -> bool {
         self.building()
@@ -499,12 +512,13 @@ impl Studio {
             "tool" => {
                 self.builder.tool = match arg {
                     "r" => Tool::Rotate,
-                    "s" => Tool::Scale,
+                    "s" if self.builder_can_scale() => Tool::Scale,
+                    "s" => return Err("Select a module to scale".into()),
                     _ => Tool::Move,
                 }
             }
             "local" => self.builder.local = !self.builder.local,
-            "grid" => self.builder.hide_grid = !self.builder.hide_grid,
+            "grid" => self.builder_set_grid_visible(!self.builder_grid_visible()),
             "snap" => {
                 self.builder.snap = match arg {
                     "60" => Snap::Bay,
