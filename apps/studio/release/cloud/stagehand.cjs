@@ -29,10 +29,17 @@ async function plan(payload,{apiKey,model,fetchImpl=globalThis.fetch}={}) {
     !Array.isArray(history)||!Array.isArray(trees)) throw Error('Invalid Stagehand request')
  // Clients predating extension discovery always shipped with Builder enabled.
  const builder=context.permissions.builder!==false
- const instructions=guide(builder)
+ const instructions=guide(builder)+`
+For block animations inspect the exact owner first. Only use keys listed in numericTargets. An owner lists existing driven keys and ranges. Find the driver root whose driverOf is [property,owner node ID]. For an existing animation prefer changing an individual driver property using set, or adjusting the range on the owner, preserving the driver tree.
+- To animate a free numeric property use {"op":"block","action":"animate","ids":["lamp"],"layer":1,"node":7,"behavior":"Modify.Color.Dim","property":"Value","period":4,"wave":"sine","range":[0.2,1]}. Period is seconds (0.05 to 3600), wave is sine, triangle or sawtooth. Never overwrite a driven property.
+- For an existing driver use the same owner fields with "action":"range", "driver":8, "driverBehavior":"Create.Value.LFO" and "range":[0.2,1]. Include the exact inspected driver root ID and behavior. Only when explicitly asked to disconnect the entire driver use "action":"detach" with the same owner and driver identifiers. This removes its subtree and range and restores the static fallback. Explain the removal. Do not infer missing nodes from a truncated inspection.`
  const current={prompt,context,history:history.slice(-8)}
+ if(context.permissions.selected_only && Array.isArray(context.fixtures)){
+  const selected=new Set(Array.isArray(context.permissions.fixtures)?context.permissions.fixtures:[])
+  current.context={...context,fixtures:context.fixtures.map(f=>selected.has(f.id)?f:{...f,layers:[]})}
+ }
  if(!builder){
-  current.context={...context,permissions:{...context.permissions,scene:false}}
+  current.context={...current.context,permissions:{...context.permissions,scene:false}}
   delete current.context.objects
   delete current.context.permissions.object
  }
@@ -56,7 +63,13 @@ async function plan(payload,{apiKey,model,fetchImpl=globalThis.fetch}={}) {
     throw Error('Builder is disabled. Enable it in Manage extensions. No changes applied.')
    if(answer?.inspect?.length){
     if(pass||!Array.isArray(answer.inspect)||answer.inspect.length>24)throw Error('Inspection limit reached. Select a smaller set of lights.')
-    current.inspection=answer.inspect.map(ref=>trees.find(t=>t.id===ref.id&&t.layer===ref.layer)||{id:ref.id,layer:ref.layer,missing:true})
+    const scope=context.permissions
+    current.inspection=answer.inspect.map(ref=>{
+      if(typeof ref?.id!=='string'||![1,2,3].includes(ref.layer))throw Error('Choose a fixture and layer to inspect.')
+      if(scope.selected_only && (!Array.isArray(scope.fixtures)||!scope.fixtures.includes(ref.id)))
+        return {id:ref.id,layer:ref.layer,outsideSelection:true}
+      return trees.find(t=>t.id===ref.id&&t.layer===ref.layer)||{id:ref.id,layer:ref.layer,missing:true}
+    })
     continue
    }
    if(typeof answer?.reply!=='string'||!Array.isArray(answer.actions)||answer.actions.length>64||

@@ -4,6 +4,9 @@ use super::*;
 
 pub(super) fn plan(prompt: &str, doc: &Doc, scope: &Scope) -> Result<Plan, String> {
     let lower = prompt.to_lowercase();
+    if let Some(request) = lower.strip_prefix("selected block ") {
+        return selected_block(request, doc);
+    }
     let words = lower
         .split(|c: char| !c.is_alphanumeric() && c != '#')
         .filter(|w| !w.is_empty())
@@ -181,5 +184,53 @@ pub(super) fn plan(prompt: &str, doc: &Doc, scope: &Scope) -> Result<Plan, Strin
     Ok(Plan {
         actions: vec![act],
         reply: description.into(),
+    })
+}
+
+// This explicit prefix never falls through to a whole-rig recipe. A block
+// selection belongs to one fixture even if the fixture group is wider.
+fn selected_block(request: &str, doc: &Doc) -> Result<Plan, String> {
+    let owner = doc.node().ok_or("Select a block in the stack first")?;
+    let fields = request.split_whitespace().collect::<Vec<_>>();
+    let number = |text: &str| -> Result<f64, String> {
+        let (value, scale) = text.strip_suffix('%').map_or((text, 1.), |v| (v, 0.01));
+        value
+            .parse::<f64>()
+            .ok()
+            .filter(|n| n.is_finite())
+            .map(|n| n * scale)
+            .ok_or_else(|| "Use numeric endpoints or percentages".into())
+    };
+    let (name,mut action,description)=match fields.as_slice(){
+        ["animate",property,from,"to",to,"over",seconds]=>{
+            let period=seconds.strip_suffix('s').unwrap_or(seconds).parse::<f64>()
+                .map_err(|_|"Use seconds for the cycle duration")?;
+            (*property,json!({"action":"animate","wave":"sine","period":period,"range":[number(from)?,number(to)?]}),"Add a repeating sine wave")
+        }
+        ["range",property,from,"to",to]=>(*property,json!({"action":"range","range":[number(from)?,number(to)?]}),"Adjust the existing driver range"),
+        ["detach",property,"driver"]=>(*property,json!({"action":"detach"}),"Remove the complete driver tree and restore the static fallback"),
+        _=>return Err("Try “Selected block range Value 20% to 80%” or “Selected block animate Value 20% to 80% over 4s”".into())
+    };
+    let key = owner
+        .properties
+        .keys()
+        .find(|k| k.eq_ignore_ascii_case(name))
+        .ok_or("Choose an existing numeric property on the selected block")?;
+    action["op"] = json!("block");
+    action["ids"] = json!([doc.fixture]);
+    action["node"] = json!(owner.id);
+    action["behavior"] = json!(owner.behavior);
+    action["property"] = json!(key);
+    action["layer"] = json!(doc.layer + 1);
+    if let Some(driver) = owner.drivers.get(key) {
+        action["driver"] = json!(driver.id);
+        action["driverBehavior"] = json!(driver.behavior);
+    }
+    Ok(Plan {
+        actions: vec![action],
+        reply: format!(
+            "{description} for {key} on {} in {}.",
+            owner.behavior, doc.fixture
+        ),
     })
 }

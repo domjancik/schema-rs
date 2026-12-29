@@ -88,6 +88,21 @@ test('disabled Builder rejects entire mixed proposals, including before inspecti
   assert.equal(calls.length,1)
  }
 })
+test('selected inspection omits other stacks and teaches numeric driver edits',async()=>{
+ const context={...input.context,fixtures:[{id:'wash-1'},{id:'wash-2',layers:[{name:'private-layer'}]}]}
+ const action={op:'block',ids:['wash-1'],node:7,behavior:'Modify.Color.Dim',layer:1,action:'animate',
+   property:'Value',period:4,wave:'sine',range:[0.2,1]}
+ const trees=[{id:'wash-1',layer:1,nodes:[{id:7,behavior:action.behavior,numericTargets:['Value']}]},input.trees[1]]
+ const {calls,options}=provider({inspect:[{id:'wash-1',layer:1},{id:'wash-2',layer:2}],actions:[]},
+   {reply:'Animate the selected dimmer',actions:[action]})
+ assert.deepEqual((await plan({...input,trees,context},options)).actions,[action])
+ assert.match(calls[1].input,/outsideSelection/)
+ assert.match(calls[1].input,/numericTargets/)
+ for(const call of calls){
+   assert.doesNotMatch(call.input,/private-layer|hidden/)
+   assert.match(call.instructions,/driverBehavior/)
+ }
+})
 test('enabled and legacy clients retain scene planning',async()=>{
  for(const permissions of [{scene:true,builder:true},{scene:true}]){
   const context={permissions,objects:[{id:'entrance',kind:'door'}]}

@@ -11,7 +11,7 @@ pub(super) fn context(
     pending: bool,
 ) -> Value {
     fn blocks(node: &Node, route: Option<(&str, u64)>, out: &mut Vec<Value>) {
-        if out.len() >= 48 {
+        if out.len() >= 49 {
             return;
         }
         let props = node
@@ -26,10 +26,16 @@ pub(super) fn context(
                         .is_some_and(|a| a.len() <= 4 && a.iter().all(Value::is_number))
             })
             .collect::<BTreeMap<_, _>>();
+        let scalar = node
+            .properties
+            .keys()
+            .filter(|key| blocks::scalar(node, key))
+            .collect::<Vec<_>>();
         out.push(json!({"id":node.id,"behavior":node.behavior,"properties":props,"bypassed":node.bypassed,
+   "numericTargets":scalar,"ranges":node.driver_ranges,
    "driverOf":route,"driven":node.drivers.keys().collect::<Vec<_>>(),"inputs":node.children.iter().map(|n|n.id).collect::<Vec<_>>() }));
         for n in &node.children {
-            blocks(n, route, out)
+            blocks(n, None, out)
         }
         for (name, n) in &node.drivers {
             blocks(n, Some((name, node.id)), out)
@@ -38,17 +44,23 @@ pub(super) fn context(
     let mut fixtures = vec![];
     let mut trees = vec![];
     for f in &d.project.fixtures {
-        let layers = d.project.content.get(&f.id);
+        let layers = d
+            .project
+            .content
+            .get(&f.id)
+            .filter(|_| !scope.selected_only || scope.fixtures.contains(&f.id));
         let mut summary = vec![];
         if let Some(layers) = layers {
             for (i, stack) in layers.iter().take(3).enumerate() {
                 if let Some(stack) = stack {
                     let mut nodes = vec![];
                     blocks(&stack.root, None, &mut nodes);
+                    let truncated = nodes.len() > 48;
+                    nodes.truncate(48);
                     let bases = crate::base_colors::colors(&stack.root);
                     let colors=bases.iter().take(4).map(|n|json!({"node":n.id,"color":n.properties.get("Color").and_then(Value::as_str).filter(|s|crate::base_colors::rgb(s)),"driven":n.drivers.contains_key("Color")})).collect::<Vec<_>>();
                     summary.push(json!({"layer":i+1,"name":stack.name,"root":stack.root.behavior,"enabled":stack.enabled,"baseCount":bases.len(),"bases":colors}));
-                    trees.push(json!({"id":f.id,"layer":i+1,"nodes":nodes}));
+                    trees.push(json!({"id":f.id,"layer":i+1,"nodes":nodes,"truncated":truncated}));
                 }
             }
         }

@@ -1,4 +1,6 @@
 use super::*;
+#[path = "driver_tests.rs"]
+mod driver_tests;
 #[path = "precision_tests.rs"]
 mod precision_tests;
 

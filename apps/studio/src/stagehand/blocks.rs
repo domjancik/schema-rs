@@ -3,7 +3,7 @@ use crate::edit::Slot;
 
 // Never dispatch arbitrary UI strings. Operate on the candidate Doc so the
 // normal validation, preview and undo path covers every targeted lamp.
-fn assign(node: &mut Node, key: &str, value: &Value) -> Result<(), String> {
+fn check_value(node: &Node, key: &str, value: &Value) -> Result<(), String> {
     if node.drivers.contains_key(key) {
         return Err(format!("{key} is driven. Edit its driver instead."));
     }
@@ -31,8 +31,71 @@ fn assign(node: &mut Node, key: &str, value: &Value) -> Result<(), String> {
     if !allowed {
         return Err("Unsupported property type or value".into());
     }
-    node.properties.insert(key.to_owned(), value.clone());
     Ok(())
+}
+
+pub(super) fn scalar(n: &Node, key: &str) -> bool {
+    n.properties.get(key).is_some_and(Value::is_number)
+        && crate::drivers::eligible(n, key, &n.properties[key])
+        && crate::select_block::active(n, key)
+        && !n.behavior.starts_with("Light.")
+        && !n.behavior.starts_with("Script.")
+}
+
+fn driver(d: &mut Doc, v: &Value, action: &str) -> Result<(), String> {
+    let property = v["property"].as_str().ok_or("Choose a numeric property")?;
+    let owner = d.node().ok_or("Select a block")?;
+    if !scalar(owner, property) {
+        return Err(format!(
+            "{property} is not an available numeric driver target"
+        ));
+    }
+    if action == "animate" {
+        if owner.drivers.contains_key(property) {
+            return Err(format!(
+                "{property} already has a driver. Inspect it before editing."
+            ));
+        }
+        let period = v["period"]
+            .as_f64()
+            .filter(|p| (0.05..=3600.).contains(p))
+            .ok_or("Choose a period between 0.05 and 3600 seconds")?;
+        let shape = match v["wave"].as_str() {
+            Some("sine") => 2,
+            Some("triangle") => 1,
+            Some("sawtooth") => 0,
+            _ => return Err("Choose sine, triangle or sawtooth".into()),
+        };
+        let mut wave = scenic::new_node("Create.Value.LFO", 1)?;
+        wave.properties.insert("Period".into(), json!(period));
+        wave.properties.insert("Type".into(), json!(shape));
+        wave.properties.insert("Clock mode".into(), json!(0));
+        d.insert_driver(property, wave)?;
+    } else {
+        let current = owner
+            .drivers
+            .get(property)
+            .ok_or("Property has no driver")?;
+        if v["driver"] != current.id || v["driverBehavior"] != current.behavior {
+            return Err(format!("Driver on {property} changed. Inspect it again."));
+        }
+        if action == "detach" {
+            return d.detach_driver(property);
+        }
+    }
+    let range: [f64; 2] =
+        serde_json::from_value(v["range"].clone()).map_err(|_| "Choose two numeric endpoints")?;
+    if range.iter().any(|x| !x.is_finite() || x.abs() > 1e6) {
+        return Err("Driver endpoints exceed the allowed range".into());
+    }
+    let command = Command::SetDriverRange {
+        fixture: d.fixture.clone(),
+        layer: d.layer,
+        node: d.selection,
+        key: property.into(),
+        range,
+    };
+    schema_rs::engine::edit_parameter(&mut d.project, command)
 }
 fn ordinary(n: &Node, id: u64) -> bool {
     n.id == id || n.children.iter().any(|c| ordinary(c, id))
@@ -57,6 +120,7 @@ pub(super) fn apply(d: &mut Doc, v: &Value, ids: &[String]) -> Result<(), String
             return Err("Invalid lamp target".into());
         }
         d.switch(key.clone(), layer);
+        d.selection = id;
         if d.layer != layer {
             return Err("Layer unavailable".into());
         }
@@ -65,7 +129,7 @@ pub(super) fn apply(d: &mut Doc, v: &Value, ids: &[String]) -> Result<(), String
             .find(id)
             .filter(|n| v["behavior"] == n.behavior)
             .ok_or_else(|| format!("Block changed on {key}. Inspect it again."))?;
-        if !matches!(action, "set" | "bypass")
+        if !matches!(action, "set" | "bypass" | "animate" | "range" | "detach")
             && (!ordinary(root, id) || n.behavior.starts_with("Light."))
         {
             return Err("Edit driver or receiver routing in Studio.".into());
@@ -75,12 +139,10 @@ pub(super) fn apply(d: &mut Doc, v: &Value, ids: &[String]) -> Result<(), String
         match action {
             "set" => {
                 let prop = v["property"].as_str().ok_or("Choose a property")?;
-                assign(
-                    d.root_mut().unwrap().find_mut(id).unwrap(),
-                    prop,
-                    &v["value"],
-                )?;
+                check_value(n, prop, &v["value"])?;
+                d.write_parameter(prop, v["value"].clone())?;
             }
+            "animate" | "range" | "detach" => driver(d, v, action)?,
             "bypass" => {
                 d.root_mut().unwrap().find_mut(id).unwrap().bypassed =
                     v["value"].as_bool().ok_or("Choose on or off")?

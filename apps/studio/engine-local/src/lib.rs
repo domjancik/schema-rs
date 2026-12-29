@@ -158,7 +158,9 @@ pub mod engine {
     // pending fallback values. Use the same property and driver commands here.
     pub fn edit_parameter(project: &mut Project, command: Command) -> Result<()> {
         match command {
-            Command::SetDriver { .. } | Command::SetProperty { .. } => edit(project, command, 0),
+            Command::SetDriver { .. }
+            | Command::SetProperty { .. }
+            | Command::SetDriverRange { .. } => edit(project, command, 0),
             _ => Err("Expected a parameter command".into()),
         }
     }
