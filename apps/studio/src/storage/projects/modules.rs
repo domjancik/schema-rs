@@ -3,6 +3,41 @@
 use super::*;
 
 #[test]
+fn previous_editor_snapshots_migrate_resources_without_dropping_other_data() {
+    let mut s = Studio::new();
+    let mesh = include_bytes!("../../../Examples/Steps.glb");
+    let key = format!("schema.builder/{}.glb", digest(mesh));
+    let mut old = s.doc.engine_bundle().unwrap();
+    old.resources.insert(key.clone(), mesh.to_vec());
+    old.resources.insert("vendor/opaque".into(), vec![1, 2, 3]);
+    s.doc.extras = Some(serde_json::to_string(&old).unwrap());
+    s.edit("Rename", |d| {
+        d.project.name = "Moved".into();
+        Ok(())
+    })
+    .unwrap();
+    let folder = s
+        .snapshot_save()
+        .folder(new_id().unwrap(), Default::default())
+        .unwrap();
+    let restored = Save::from_folder(folder).unwrap();
+    let previous = &restored.undo[0].0;
+    assert!(Arc::ptr_eq(
+        &restored.doc.modules[&key],
+        &previous.modules[&key]
+    ));
+    assert_eq!(previous.engine_bundle().unwrap().resources, old.resources);
+    let new_folder = restored
+        .folder(new_id().unwrap(), Default::default())
+        .unwrap();
+    let again = Save::from_folder(new_folder).unwrap();
+    assert_eq!(
+        again.undo[0].0.engine_bundle().unwrap().resources,
+        old.resources
+    );
+}
+
+#[test]
 fn project_history_shares_bytes_even_when_an_import_is_undone_before_save() {
     let mut s = Studio::new();
     let bytes = vec![173u8; 512 * 1024];

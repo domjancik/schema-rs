@@ -216,6 +216,9 @@ test('project folders survive reload without numbered saves',{timeout:240000},as
     // Sample every rendered frame for the moving axis. Reduced inspection
     // samples every sixth frame and can repeatedly skip a phase on CPU GPUs.
     await page.goto(url+'?inspect=motion')
+    // Match the first actionable frame of the other reloads. On a cold GPU
+    // the first diagnostic can precede the first presented touch target.
+    await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').frame>=6,null,{timeout:45000})
     await tap('open:Projects')
     await wait('projects:3')
     const axisProject=(await state()).hits.find(h=>h.key.startsWith('projects:')&&h.label.includes('Axis test'))
