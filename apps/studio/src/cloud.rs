@@ -6,6 +6,7 @@ pub(crate) struct Cloud {
     linked: bool,
     write: bool,
     include_chat: bool,
+    chat_in_history: bool,
     snapshot: bool,
     versions: Vec<String>,
     message: String,
@@ -75,16 +76,18 @@ impl Studio {
             row(),
             "cloud:chat",
             if h.include_chat {
-                "Include chat  ·  Yes"
+                "Next save  ·  With chat"
             } else {
-                "Include chat  ·  No"
+                "Next save  ·  No chat"
             },
             h.include_chat,
         );
         c.btn(
             row(),
             "cloud:create",
-            if h.snapshot {
+            if h.linked && !h.include_chat && h.chat_in_history {
+                "Create copy without chat"
+            } else if h.snapshot {
                 "Restore as separate copy"
             } else if h.linked {
                 "Create separate copy"
@@ -95,21 +98,43 @@ impl Studio {
         );
         if h.write {
             c.btn(row(), "cloud:save", "Save new version", true);
-            c.btn(row(), "cloud:edit", "Copy edit link", false);
+            c.btn(
+                row(),
+                "cloud:edit",
+                if h.chat_in_history {
+                    "Copy edit link · includes chat"
+                } else {
+                    "Copy edit link"
+                },
+                false,
+            );
             c.btn(row(), "cloud:rotate", "Replace edit link", false);
         }
         if h.linked {
-            c.btn(row(), "cloud:view", "Copy view link", false);
+            c.btn(
+                row(),
+                "cloud:view",
+                if h.chat_in_history {
+                    "Copy view link · includes chat"
+                } else {
+                    "Copy view link"
+                },
+                false,
+            );
         }
         c.label(row(), "Anyone with the edit link can save.", 11., DIM);
         if h.linked {
             c.label(
                 row(),
-                "Links include history and any saved chats.",
+                if h.chat_in_history {
+                    "Older chats stay visible on this link."
+                } else {
+                    "Links include all saved versions."
+                },
                 11.,
                 DIM,
             );
-            c.label(row(), "For a fresh history, create a copy.", 11., DIM);
+            c.label(row(), "A copy starts a new history.", 11., DIM);
         }
         if h.pending {
             c.label(row(), "Working…", 12., MINT)
@@ -177,6 +202,7 @@ impl Studio {
                 b.project.scene.remove_extension("schema.stagehand", 1)?;
             }
             request["document"] = json!({"name":b.project.name,"bundle":b});
+            request["includeChat"] = json!(self.cloud.include_chat);
         }
         #[cfg(target_arch = "wasm32")]
         studioCloud(&request.to_string());
@@ -215,6 +241,10 @@ impl Studio {
             self.cloud.linked = r["linked"] == true;
             self.cloud.write = r["write"] == true;
             self.cloud.snapshot = r["snapshot"] == true;
+            self.cloud.chat_in_history = r["chatInHistory"] == true;
+            if r["saved"] == true || r.get("bundle").is_some() {
+                self.cloud.include_chat = false;
+            }
             self.cloud.versions = serde_json::from_value(r["versions"].clone()).unwrap_or_default();
             self.cloud.message = r["message"]
                 .as_str()

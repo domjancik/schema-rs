@@ -27,8 +27,9 @@
   }
   const emit = (message,extra={},source=active) => {
     result=JSON.stringify({message,linked:!!source,write:!!source?.token,
-      snapshot:!!source?.snapshot,versions:source?.history.map(({date})=>
-        new Date(date).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'medium'}))||[],...extra})
+      snapshot:!!source?.snapshot,chatInHistory:source?.history.some(v=>v.chat!==false)??false,
+      versions:source?.history.map(({date,chat})=>
+        new Date(date).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'medium'})+(chat?' · Chat':''))||[],...extra})
   }
   window.studioCloudTake=()=>{const value=result;result='';return value}
   let closeInvite=()=>{}
@@ -92,6 +93,8 @@
     }
     project.disabled=!active?.token
     tip.textContent=project.disabled?'To include editing, save a shared project first.':'Project editing is optional and can outlast AI access.'
+    if(!project.disabled && active.history.some(v=>v.chat!==false))
+      tip.textContent+=' Project links also share saved chat history.'
     unlimited.onchange=()=>{
       quota.disabled=unlimited.checked
       status.textContent=unlimited.checked?'Anyone with the link can spend without a draft limit until it expires.':''
@@ -170,7 +173,10 @@
         const {id,token,base}=active
         Object.assign(r,{id,token,base})
       }
-      if(r.document && active?.extensions)r.document.extensions=active.extensions
+      if(r.document && active?.extensions){
+        r.document.extensions={...active.extensions}
+        if(!r.includeChat)delete r.document.extensions['schema.stagehand']
+      }
       const res=await fetch('/api/projects',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify(r),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30000)})
       const reply=await res.json()
@@ -190,8 +196,9 @@
       } else {
         if(action!=='save')closeInvite()
         active={id:reply.id,token:action==='save'?active.token:reply.token,base:reply.rev,history,
-          extensions:active?.extensions}
-        emit(action==='save'?'Version saved':action==='rotate'?'Copy your new edit link':'Saved. Choose a link to copy.')
+          extensions:r.document?.extensions??active?.extensions}
+        emit(action==='save'?'Version saved':action==='rotate'?'Copy your new edit link':'Saved. Choose a link to copy.',
+          {saved:action==='create'||action==='save'})
       }
     }catch(e){if(base===epoch)emit(e instanceof SyntaxError?'Hosted sharing unavailable':e.message||'Could not share')}
   }

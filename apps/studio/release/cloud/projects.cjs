@@ -16,7 +16,12 @@ function check(ok) {
 function size(value,max) {
   if (Buffer.byteLength(JSON.stringify(value)) > max) fail(413,'Project too large for hosted sharing.')
 }
-function portable(document) {
+const chatKey='schema.stagehand'
+function hasChat(document) {
+  return [document.extensions,document.bundle.project.scene?.extensions]
+    .some(records=>object(records) && Object.hasOwn(records,chatKey))
+}
+function portable(document,includeChat) {
   check(object(document) && Object.keys(document).every(k=>['name','bundle','extensions'].includes(k)))
   check(typeof document.name==='string' && document.name.trim() && document.name.length<=128)
   check(document.extensions===undefined || object(document.extensions))
@@ -24,6 +29,13 @@ function portable(document) {
   const copy=structuredClone(document)
   const b=copy.bundle,p=b?.project,o=p?.output
   check(object(b) && object(p) && [1,2].includes(b.version) && [1,2].includes(p.version))
+  // Older clients sent the document alone. Keep their explicit contents intact.
+  check(includeChat===undefined || typeof includeChat==='boolean')
+  if(includeChat===false) {
+    if(copy.extensions)delete copy.extensions[chatKey]
+    if(object(p.scene?.extensions))delete p.scene.extensions[chatKey]
+    if(object(p.scene?.extension_versions))delete p.scene.extension_versions[chatKey]
+  }
   check(object(b.plugins) && object(b.plugins.packages) && object(b.assets) && object(b.resources))
   check(object(p.content) && Array.isArray(p.fixtures) && typeof p.name==='string')
   const ids=new Set()
@@ -100,7 +112,7 @@ function createHandler(blob) {
     const project=creating ? {hash:digest(token).toString('hex'),versions:[]} : row.data
     const writable=valid(token) && timingSafeEqual(digest(token),Buffer.from(project.hash,'hex'))
     const versions=project.versions
-    const history=()=>versions.map(({rev,date})=>({rev,date}))
+    const history=()=>versions.map(({rev,date,document})=>({rev,date,chat:hasChat(document)}))
     if(action==='open') {
       check(revision===undefined || valid(revision))
       const version=revision ? versions.find(x=>x.rev===revision) : versions[0]
@@ -113,7 +125,7 @@ function createHandler(blob) {
       token=uid()
       project.hash=digest(token).toString('hex')
     } else {
-      const data=portable(document)
+      const data=portable(document,req.body.includeChat)
       if(creating)await reserve()
       versions.unshift({rev:uid(),date:Date.now(),document:data})
       versions.splice(5)

@@ -1,7 +1,7 @@
 // Fresh Chrome context with service workers blocked. Real handler, disposable Blob store.
 const assert = require('node:assert/strict')
 const {createHandler} = require('./cloud/projects.cjs')
-module.exports = async function exerciseRecovery(page,base) {
+module.exports = async function exerciseRecovery(page,base,{privacy=false}={}) {
   const context=page.context(), files=new Map(), calls=[]
   class BlobNotFoundError extends Error {}
   class BlobPreconditionFailedError extends Error {}
@@ -38,6 +38,51 @@ module.exports = async function exerciseRecovery(page,base) {
   await page.goto(base+'?workspace=temple&inspect=motion')
   await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').scene?.triangles>500)
   await page.waitForTimeout(1000)
+  if(privacy){
+    await tap(page,'stagehand:example:1')
+    await tap(page,'stagehand:apply')
+    await tap(page,'open:Share')
+    await tap(page,'cloud:chat')
+    await tap(page,'cloud:create')
+    const first=calls[0]
+    assert.equal(first.body.includeChat,true)
+    const record=first.body.document.bundle.project.scene.extensions['schema.stagehand']
+    const prompt=record.messages.at(-1).prompt
+    assert(prompt.length>3)
+    const label=async key=>(await state(page)).hits.find(h=>h.key===key)?.label
+    assert.match(await label('cloud:view'),/includes chat/)
+    assert.match(await label('cloud:chat'),/No chat/)
+    await tap(page,'cloud:save')
+    assert.equal(calls[1].body.includeChat,false)
+    assert(!JSON.stringify(calls[1].body.document).includes(prompt))
+    assert.deepEqual(calls[1].data.history.map(v=>v.chat),[false,true])
+    assert.match(await label('cloud:edit'),/includes chat/)
+    assert.match(await label('cloud:create'),/without chat/)
+    await tap(page,'cloud:create')
+    const copy=calls[2]
+    assert.equal(copy.body.action,'create')
+    assert(!copy.body.token && !copy.body.id && !copy.body.includeChat)
+    assert.notEqual(copy.data.id,first.data.id)
+    assert.notEqual(copy.data.token,first.data.token)
+    assert.deepEqual(copy.data.history.map(v=>v.chat),[false])
+    assert.deepEqual(copy.body.document,calls[1].body.document)
+    assert.equal(await label('cloud:edit'),'Copy edit link')
+    const recipient=await context.newPage()
+    try {
+      await recipient.goto(base+'?inspect=motion#project='+copy.data.id+'&edit='+copy.data.token)
+      await tap(recipient,'builder:add:column')
+      assert.equal(await recipient.evaluate(()=>sessionStorage.getItem('temple.invite')),null)
+      assert(!JSON.stringify(calls[3].data).includes(prompt))
+      assert(!JSON.stringify(calls[3].data).includes('schema.stagehand'))
+      assert(!JSON.stringify(calls[3].data).includes(first.data.token))
+      await tap(recipient,'open:Share')
+      await tap(recipient,'cloud:save')
+      assert.equal(calls[4].code,200)
+      assert.equal(calls[4].body.id,copy.data.id)
+      assert.deepEqual(calls[4].data.history.map(v=>v.chat),[false,false])
+    } finally { await recipient.close() }
+    return
+  }
   await tap(page,'builder:add:door')
   const original=(await state(page)).scene.triangles
   await tap(page,'open:Share')

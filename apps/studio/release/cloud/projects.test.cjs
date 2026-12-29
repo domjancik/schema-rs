@@ -61,6 +61,38 @@ test('edit authority stays separate, portable resources and unknown contribution
   assert.equal((await api({action:'save',id,token,base:rev,document})).code,403)
   assert.equal((await api({action:'open',id,token:rotated.token})).data.writable,true)
 })
+test('new chat-free history excludes Stagehand records without changing older links or effect data',async()=>{
+  const api=setup(), document=sample()
+  const chat={version:1,messages:[{prompt:'private prompt',reply:'private reply'}]}
+  const effects={'wash':{radius:3}}
+  document.bundle.project.scene={
+    version:1,extensions:{'schema.stagehand':chat,'schema.effects':effects},
+    extension_versions:{'schema.stagehand':1,'schema.effects':1}
+  }
+  document.extensions['schema.stagehand']=chat
+  const first=(await api({action:'create',document,includeChat:true})).data
+  assert.deepEqual(first.history.map(h=>h.chat),[true])
+  assert(!JSON.stringify(first.history).includes('private'))
+  const {id,token,rev:base}=first
+  const saved=(await api({action:'save',document,id,token,base,includeChat:false})).data
+  assert.deepEqual(saved.history.map(h=>h.chat),[false,true])
+  const old=(await api({action:'open',id,revision:base})).data
+  assert.deepEqual(old.document.bundle.project.scene.extensions['schema.stagehand'],chat)
+  assert(!old.writable)
+  const copy=(await api({action:'create',document:old.document,includeChat:false})).data
+  assert.deepEqual(copy.history.map(h=>h.chat),[false])
+  assert.notEqual(copy.id,id)
+  assert.notEqual(copy.token,token)
+  assert.equal((await api({action:'open',id:copy.id,revision:base})).code,404)
+  for(const project of [copy.id,id]){
+    const opened=(await api({action:'open',id:project})).data
+    assert(!JSON.stringify(opened).includes('private'))
+    assert(!JSON.stringify(opened).includes('schema.stagehand'))
+    assert.deepEqual(opened.document.bundle.project.scene.extensions['schema.effects'],effects)
+    assert.deepEqual(opened.document.extensions.future,document.extensions.future)
+  }
+  assert.equal((await api({action:'create',document,includeChat:'no'})).code,400)
+})
 test('interrupted uploads preserve the head and a restored copy has separate access and history',async()=>{
   let drop=false
   const api=setup(()=>drop)
