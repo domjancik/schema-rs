@@ -74,3 +74,9 @@ Verified with a real Chrome device destroyed in an isolated page after placing a
 ## Independent Stage views
 
 [6bc9885](https://schema-temple-builder-1ro2yqkae-domjanciks-projects.vercel.app) separated camera settings, layers, ambient and render resolution. [ba7a83f](https://schema-temple-builder-m40q18te9-domjanciks-projects.vercel.app) adds **Scenery → Split off a clean view** and skips empty geometry draws. Both versions passed the shared-lamp test on the preview alias using Chrome on Windows. The second version passed 470 native tests with five ignored. See [Stage controls and test procedure](gpu.md#renderer-contract).
+
+## Temple edge snapping
+
+[40b7a95](https://schema-temple-builder-iqq5ghtzh-domjanciks-projects.vercel.app) keeps icon-only transform buttons in Stage and Builder. Hover for the name and shortcut. Choose **Builder → Snap → Edges** and drag a module from the kit or by its body. Parallel base edges on the same level can align within 20 cm. A mint dot marks contact. Handles stay axis-constrained. Snapping leaves rotation and parenting unchanged.
+
+The native suite passed 471 tests with five ignored. In Windows Chrome, `test-builder-edges.cjs` placed an off-grid column and snapped a door to each side on the shared preview. The exported centers were 1.20 m apart. Earlier [Linux verification](https://github.com/domjancik/schema-rs/actions/runs/52630972378) opened a Windows export in native Studio and offline Chrome and passed device-loss recovery.
