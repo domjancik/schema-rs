@@ -106,6 +106,9 @@ impl Studio {
                 false,
             );
             y += 30.;
+            if h.parent_for.is_none() {
+                y = self.repeat_panel(c, r, y);
+            }
             if let Target::Object(id) = target {
                 c.btn(
                     r.part(0., y, r.w, 26.),

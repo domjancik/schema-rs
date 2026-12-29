@@ -565,6 +565,9 @@ impl Studio {
                 );
             }
             y += 30.;
+            if self.hierarchy.parent_for.is_none() {
+                y = self.repeat_panel(c, r, y);
+            }
             if parent.is_some() || self.hierarchy.parent_for.is_some() {
                 let w = if parent.is_some() { half } else { r.w };
                 c.btn(

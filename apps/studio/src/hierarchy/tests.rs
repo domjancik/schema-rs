@@ -1,5 +1,53 @@
 use super::*;
 
+#[test]
+fn repeat_entrance_keeps_child_lights_and_has_one_undo() {
+    let mut s = Studio::new();
+    s.load_temple(true).unwrap();
+    s.action("builder:add:door");
+    let door = s.hierarchy.selected.clone().unwrap();
+    s.action("builder:pick:light:l");
+    s.action("builder:parent");
+    s.action(&format!("builder:pick:object:{door}"));
+    s.action(&format!("builder:pick:object:{door}"));
+    s.write("hierarchy:p:0", json!(3.)).unwrap();
+    s.write("hierarchy:p:2", json!(0.)).unwrap();
+    let before = s.doc.project.clone();
+    let n = s.undo.len();
+    s.action("hierarchy:repeat");
+    s.action("hierarchy:repeat:ring");
+    s.hierarchy_action("repeat:apply").unwrap();
+    let after = s.doc.project.clone();
+    assert_eq!(s.undo.len(), n + 1);
+    assert_eq!(after.fixtures.len(), before.fixtures.len() + 3);
+    for (i, f) in after.fixtures[before.fixtures.len()..].iter().enumerate() {
+        assert_eq!(f.output, crate::map_add::NO_OUTPUT);
+        let scene = &after.scene;
+        let lamp = scene.fixture_node(&f.id).unwrap();
+        let parent = scene.nodes[lamp].parent.as_ref().unwrap();
+        assert_ne!(parent, &door);
+        let [x, _, z] = scene.world(parent).unwrap().position;
+        let (u, v) = [(0., -3.), (-3., 0.), (0., 3.)][i];
+        assert!((x - u).abs() + (z - v).abs() < 1e-7);
+        assert_eq!(
+            scene.nodes[lamp].local,
+            before.scene.nodes[before.scene.fixture_node("l").unwrap()].local
+        );
+    }
+    let mut reopened = Studio::new();
+    reopened
+        .open_portable(&s.portable_copy(false).unwrap())
+        .unwrap();
+    assert_eq!(
+        reopened.doc.project.scene.nodes.len(),
+        after.scene.nodes.len()
+    );
+    s.action("undo");
+    assert_eq!(s.doc.project, before);
+    s.action("redo");
+    assert_eq!(s.doc.project, after);
+}
+
 fn core() -> Studio {
     let mut s = Studio::new();
     for key in ["schema.builder", "schema.stagehand", "schema.sharing"] {

@@ -41,15 +41,25 @@ pub(crate) fn duplicate(
     mirror: bool,
     host: &Host,
 ) -> Result<String, String> {
-    let order = branch(doc, root)?;
-    let mut nodes = BTreeMap::<String, String>::new();
-    let mut fixtures = BTreeMap::new();
     let mut pose = doc.project.scene.world(root)?;
     if mirror {
         pose = reflect(pose)
     } else {
         pose.position[0] += 1.2
     }
+    copy_at(doc, root, pose, mirror, host)
+}
+
+pub(super) fn copy_at(
+    doc: &mut Doc,
+    root: &str,
+    pose: Transform,
+    mirror: bool,
+    host: &Host,
+) -> Result<String, String> {
+    let order = branch(doc, root)?;
+    let mut nodes = BTreeMap::<String, String>::new();
+    let mut fixtures = BTreeMap::new();
     for source in &order {
         let mut node = doc.project.scene.nodes[source].clone();
         if source == root {

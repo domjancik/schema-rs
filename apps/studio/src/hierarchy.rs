@@ -3,10 +3,12 @@ use crate::*;
 use schema_rs::scene::Transform;
 pub(crate) mod branches;
 mod panel;
+mod repeat;
 #[cfg(test)]
 mod tests;
 #[derive(Default)]
 pub(crate) struct Hierarchy {
+    repeat: repeat::Repeat,
     pub selected: Option<String>,
     pub parent_for: Option<Target>,
     pub inherit_local: bool,
@@ -279,6 +281,7 @@ impl Studio {
         self.hierarchy_guard()?;
         let (op, arg) = x.split_once(':').unwrap_or((x, ""));
         match op {
+            "repeat" => self.repeat_action(arg)?,
             "keep" => self.hierarchy.inherit_local = !self.hierarchy.inherit_local,
             "copy" | "mirror" => {
                 let target = self.scene_target().ok_or("Select an object")?;
