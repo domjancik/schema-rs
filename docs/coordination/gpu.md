@@ -10,6 +10,10 @@ Rechecked the shared branch after the portable project update to `950ce15`. It c
 
 ## Renderer contract
 
+The mobile handoff shipped on the preview alias in `b71a4b690e55`. The [touch exercise](../../apps/studio/release/test-mobile-stage.cjs) uses a disposable Chromium context with touch, portrait 390 × 844 and landscape 844 × 390 at 2× device scale. Pass the loaded Temple page, a screenshot callback or undefined, and the base URL. It uses local Stagehand recipes only. This is browser emulation, with physical Android and iOS testing still open.
+
+Verified against the preview with an inline kit tap and undo, paged box placement, overlapping object drag, X handle, pinch, split resize, screen rotation, Stagehand preview and Apply, undo, inline layer switching and extension-free Stage. A desktop check also passed direct drag, undo and Move, Rotate and Stretch. The native Studio run passed 454 tests with three ignored. When overlapping geometry is picked, the outlined object takes precedence for body dragging inside its projected faces. Taps retain the frontmost target.
+
 Keep Stage::new, resize and paint signatures unchanged. Stage wiring should publish Builder geometry through Studio.scenery.model and increment scenery.generation for each geometry, texture or material change. Combine with viewer scenery upstream if both are visible. Camera and lighting changes need no generation bump.
 
 Use scenery::Model with world-space metres, Y up, CCW, position/normal/UV/RGBA vertices. Part.textures[0] holds the RGBA albedo index. For cutouts set factors[2][2] to the alpha cutoff (typically 0.5), factors[2][3] to 0, factors[3][2] to 1 for two-sided cards. Set factors[1][3] to 0 to receive light. Blended glass does not cast. Supply white vertex colors unless tinting.
