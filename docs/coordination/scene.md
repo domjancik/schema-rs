@@ -18,6 +18,8 @@ Preview `950ce151d741` passed the Chrome exercise on the public alias. The added
 
 ## Hierarchy
 
+Preview `52f5e7a38e18` passed the mixed branch browser exercise locally and on the shared alias. Chrome grouped a Temple element and lamp, reflected X from −3 m to +3 m, confirmed removal and undid it. Native Studio passed 446 tests with three ignored. Separate native cases checked the test signage provider, internal ID remapping, unpatched outputs, reflected door UVs, winding and Stagehand permissions. Nine hosted planner tests passed with deterministic responses. No hardware or live AI call was used.
+
 **Copy** duplicates the selected branch 1.2 metres along world X. **Mirror X** creates a reflected copy across the plane X = 0. Both commands preserve the root’s parent, allocate fresh scene and lamp IDs and leave new lamps unpatched. Mirroring reflects local mesh coordinates around the kit pivot, preserves texture coordinates and corrects triangle winding. Fixture frames retain positive scale. Virtual emitters must be managed through their effect.
 
 In **Widgets → Hierarchy**, **Delete object** keeps children in place. **Delete branch…** counts the descendants and fixtures for confirmation. The selection and revision must still match at confirmation. Stagehand exposes the same branch edits through `duplicateObject`, `mirrorObject` and `removeBranch`. Whole-branch removal with lamps requires Scene, Lights and Lighting.
