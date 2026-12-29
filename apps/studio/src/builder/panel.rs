@@ -287,6 +287,28 @@ impl Studio {
             false,
         );
         y += 30.;
+        if self.classic_report().is_some()
+            && project
+                .scene
+                .nodes
+                .iter()
+                .any(|(id, n)| n.data["classicOriginal"] == id.as_str())
+        {
+            let hidden = project.scene.nodes.iter().any(|(id, n)| {
+                n.data["classicOriginal"] == id.as_str() && n.data["hidden"] == true
+            });
+            c.btn(
+                r.part(0., y, r.w, 27.),
+                "builder:originals",
+                if hidden {
+                    "Show original Temple"
+                } else {
+                    "Hide original Temple"
+                },
+                false,
+            );
+            y += 31.;
+        }
         c.label(
             r.part(0., y, r.w, 19.),
             if phone::compact(self.size) {

@@ -138,6 +138,21 @@ fn check(stack: &Stack, link: &Link) -> Result<(), String> {
     }
     Ok(())
 }
+/// Classic named effects used the same generated graph. A matching ID alone
+/// must never let a stale recipe take ownership of an arbitrary driver.
+pub(super) fn classic_link(stack: &Stack, raw: &Value) -> bool {
+    let Ok(link) = serde_json::from_value::<Link>(raw.clone()) else {
+        return false;
+    };
+    if raw.as_object().is_none_or(|o| o.len() != 3)
+        || raw["cue"].as_object().is_none_or(|o| o.len() != 7)
+        || check(stack, &link).is_err()
+    {
+        return false;
+    }
+    let mut root = stack.root.clone();
+    root.id == link.root || branch_mut(&mut root, link.root).is_ok()
+}
 pub(super) fn edit(d: &mut Doc, v: &Value, ids: &[String]) -> Result<(), String> {
     let is_lamp = |id: &str| {
         d.project

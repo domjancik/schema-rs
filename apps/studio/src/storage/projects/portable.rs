@@ -90,7 +90,13 @@ impl Studio {
             .format
             .is_none()
         {
-            return self.write("bundle", serde_json::from_str(raw).map_err(err)?);
+            let value: Value = serde_json::from_str(raw).map_err(err)?;
+            if value.get("bundle").is_some()
+                || value["project"]["authoring"].get("templeParts").is_some()
+            {
+                return self.open_classic(value);
+            }
+            return self.write("bundle", value);
         }
         let (mut folder, repaired) = Folder::from_archive(
             raw,

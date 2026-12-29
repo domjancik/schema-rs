@@ -402,6 +402,21 @@ impl Studio {
                 }
             }
             "local" => self.hierarchy.local = !self.hierarchy.local,
+            "originals" if self.classic_report().is_some() => {
+                self.edit("Toggle imported Temple", |d| {
+                    let nodes = &mut d.project.scene.nodes;
+                    let show = nodes.iter().any(|(id, n)| {
+                        n.data["classicOriginal"] == id.as_str() && n.data["hidden"] == true
+                    });
+                    for (_, n) in nodes
+                        .iter_mut()
+                        .filter(|(id, n)| n.data["classicOriginal"] == id.as_str())
+                    {
+                        n.data["hidden"] = json!(!show);
+                    }
+                    Ok(())
+                })?
+            }
             "grid" => self.builder_set_grid_visible(!self.builder_grid_visible()),
             "snap" => {
                 self.builder.snap = match arg {

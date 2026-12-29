@@ -2,6 +2,8 @@
 //! document until Apply and never invoke transport or arbitrary UI actions.
 use crate::*;
 mod blocks;
+mod classic;
+pub(crate) use classic::import_classic;
 mod composer;
 mod cue;
 mod edits;

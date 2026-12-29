@@ -224,6 +224,23 @@ impl Studio {
         let [a, b] = halves(next!(36.));
         c.action(a, "export:portable", "save", "Save portable", MINT);
         c.action(b, "import:portable", "folder-open", "Open file", WHITE);
+        if let Some(report) = self.classic_report() {
+            c.caption(
+                next!(24.),
+                report["summary"].as_str().unwrap_or("Classic import"),
+                12.,
+                MINT,
+            );
+            if let Some(notes) = report["notes"].as_array() {
+                for note in notes.iter().take(6).filter_map(Value::as_str) {
+                    let area = next!(22.);
+                    c.caption(area, note, 11., DIM);
+                    if area.has(c.at) {
+                        c.port_hint = Some(note.to_owned());
+                    }
+                }
+            }
+        }
         let chat = self.projects.portable_chat;
         c.action(
             next!(31.),

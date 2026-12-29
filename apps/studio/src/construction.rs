@@ -4,6 +4,7 @@ use crate::{
     *,
 };
 use schema_rs::scene::{Node as Object, Transform};
+mod classic;
 type Vertex = [f32; 12];
 #[derive(Default)]
 pub(crate) struct Geometry {
