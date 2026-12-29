@@ -372,23 +372,7 @@ impl Studio {
             }
             let mut part = node.clone();
             if node.parent.is_some() {
-                part.local = tree.evaluated_world(id, |key| {
-                    self.rig
-                        .lights
-                        .iter()
-                        .find(|l| {
-                            l.id == key
-                                && l.captured
-                                && self.rig.revision >= self.scenery.capture_floor
-                        })
-                        .map(|l| {
-                            (
-                                Some(l.position.as_dvec3().to_array()),
-                                Some(l.turns.as_dvec3().to_array()),
-                            )
-                        })
-                        .unwrap_or_default()
-                })?;
+                part.local = self.stage_world(tree, id)?;
             }
             scene.insert(id.clone(), part);
         }
@@ -494,6 +478,57 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn unpatched_parent_drives_nested_mesh_handles_and_drag_in_one_live_frame() {
+        let mut s = Studio::new();
+        s.build_layout();
+        let spot = crate::builder::add_spot(&mut s.doc, [0., 3., 0.]).unwrap();
+        let project = &mut s.doc.project;
+        let parent = project.ensure_fixture_node(&spot).unwrap();
+        project.content.get_mut(&spot).unwrap()[0] = Some(operator::basic([3., 3., 0.]).unwrap());
+        let tree = &mut project.scene;
+        let group = tree.insert(Object::new("Pivot", "group", Transform::default()));
+        let id = tree.insert(Object::new("Caster", "box", Transform::default()));
+        tree.reparent(&group, Some(&parent), true).unwrap();
+        tree.reparent(&id, Some(&group), true).unwrap();
+        s.action(&format!("builder:pick:object:{id}"));
+        let mut m = Mixer::new(s.doc.playback_project());
+        s.rig = m.frame(None, 0.).clone();
+        s.rig.revision = s.serial.max(s.scenery.capture_floor);
+        let lamp = s.rig.lights.iter().find(|l| l.id == spot).unwrap();
+        assert!(!lamp.captured && lamp.driven_position);
+        assert_eq!(lamp.position, v(3., 3., 0.));
+        let before = s.doc.project.clone();
+        s.refresh_geometry().unwrap();
+        let world = s.construction.last[&id].local;
+        assert!(V::from_array(world.position.map(|v| v as f32)).distance(v(3., 0., 0.)) < 1e-5);
+        assert_eq!(s.stage_world(&before.scene, &id).unwrap(), world);
+        s.action("builder:focus");
+        assert!((s.camera.target.x - 3.).abs() < 1e-5);
+        let r = rect(0., 0., 800., 500.);
+        let q = r.center();
+        let end = q + p(90., -40.);
+        s.canvas.hit(r, "orbit", "Stage");
+        s.canvas.hit(r, format!("builder:drag:object:{id}"), "Box");
+        s.down(q, false);
+        s.motion(end);
+        let (_, local) = s.dragged_mesh().unwrap();
+        s.refresh_geometry().unwrap();
+        let pending = s.construction.last[&id].local;
+        assert_ne!(world.position, pending.position);
+        assert_eq!(s.doc.project, before);
+        s.up(end);
+        assert_eq!(s.doc.project.scene.nodes[&id].local, local);
+        assert_eq!(s.stage_world(&s.doc.project.scene, &id).unwrap(), pending);
+        s.action("undo");
+        assert_eq!(s.doc.project, before);
+        s.scenery.capture_floor = s.rig.revision + 1;
+        s.refresh_geometry().unwrap();
+        assert_eq!(
+            s.construction.last[&id].local,
+            before.scene.world(&id).unwrap()
+        );
+    }
     #[test]
     fn mirror_preserves_door_uvs_and_reverses_the_winding() {
         let kit = Kit::read(TEMPLE_GLB).unwrap();

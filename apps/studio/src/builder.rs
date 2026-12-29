@@ -437,7 +437,7 @@ impl Studio {
             },
             "focus" => {
                 let target = self.scene_target().ok_or("Select an object")?;
-                let pose = target.pose(&self.doc.project, false)?;
+                let pose = self.builder_world(&self.doc.project, &target)?;
                 let extent = target.extent(&self.doc.project) * f3(pose.scale);
                 self.camera.target = f3(pose.position) + V::Y * (extent.y * 0.5);
                 self.camera.pan = P::ZERO;

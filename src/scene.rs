@@ -76,6 +76,11 @@ impl Transform {
         }
         Ok(self)
     }
+    /// Express a world-space edit relative to this parent at the evaluated frame.
+    /// Fixture offsets inherit scale, but their optical calibration stays fixed.
+    pub fn child_local(self, world: Self, fixture: bool) -> Result<Self> {
+        self.convert(world, true, fixture)
+    }
     fn convert(self, mut child: Self, inverse: bool, fixture: bool) -> Result<Self> {
         self.checked()?;
         child.checked()?;
@@ -318,9 +323,7 @@ impl Scene {
         let node = self.node(id)?;
         match parent {
             None => world.checked(),
-            Some(key) => self
-                .world(key)?
-                .convert(world, true, node.fixture.is_some()),
+            Some(key) => self.world(key)?.child_local(world, node.fixture.is_some()),
         }
     }
     pub fn set_world(&mut self, id: &str, world: Transform) -> Result<()> {

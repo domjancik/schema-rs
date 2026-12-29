@@ -118,15 +118,37 @@ fn axis_direction(
         factor,
     ))
 }
-fn local_parent(p: &Project, t: &Target, local: bool) -> Option<Transform> {
-    if !local {
-        return None;
-    }
-    let node = p.scene.nodes.get(t.resolve(p)?)?;
-    p.scene.world(node.parent.as_deref()?).ok()
-}
-
 impl Studio {
+    pub(super) fn builder_world(&self, p: &Project, target: &Target) -> Result<Transform, String> {
+        match target.resolve(p) {
+            Some(id) => self.stage_world(&p.scene, id),
+            None => target.pose(p, false),
+        }
+    }
+    fn stage_parent(&self, p: &Project, t: &Target) -> Result<Option<Transform>, String> {
+        t.resolve(p)
+            .and_then(|id| p.scene.nodes[id].parent.as_deref())
+            .map(|parent| {
+                p.scene
+                    .evaluated_world(parent, |key| self.stage_channels(key))
+            })
+            .transpose()
+    }
+    // Pending geometry and the committed edit must use the same inverse.
+    fn drag_local(
+        &self,
+        target: &Target,
+        axis: &str,
+        pose: Transform,
+    ) -> Result<Transform, String> {
+        if axis != "drag" && self.hierarchy.local {
+            return Ok(pose);
+        }
+        match self.stage_parent(&self.doc.project, target)? {
+            Some(parent) => parent.child_local(pose, matches!(target, Target::Light(_))),
+            None => Ok(pose),
+        }
+    }
     fn floor_level(&self) -> f32 {
         self.floor_y() + 0.025
     }
@@ -151,7 +173,7 @@ impl Studio {
     pub(super) fn selected_top(&self) -> Result<f64, String> {
         let target = self.scene_target().ok_or("Select a module first")?;
         let project = &self.doc.project;
-        let pose = target.pose(project, false)?;
+        let pose = self.builder_world(project, &target)?;
         let ext = target.extent(project) * f3(pose.scale);
         let q = crate::capture::rotation(f3(pose.rotation));
         let offset = if matches!(target, Target::Light(_)) {
@@ -182,7 +204,11 @@ impl Studio {
             .scene
             .nodes
             .keys()
-            .filter_map(|k| project.scene.world(k).ok().map(|t| f3(t.position)))
+            .filter_map(|k| {
+                self.stage_world(&project.scene, k)
+                    .ok()
+                    .map(|t| f3(t.position))
+            })
             .collect::<Vec<_>>();
         used.extend(project.fixtures.iter().map(|f| f3(f.position)));
         // Alternating offsets keep successive taps visible around the view center.
@@ -206,7 +232,7 @@ impl Studio {
         q: P,
     ) -> Result<Transform, String> {
         let project = &self.doc.project;
-        let world = target.pose(project, false)?;
+        let world = self.builder_world(project, target)?;
         let mut t = world;
         if op == "drag" {
             let pos = f3(world.position);
@@ -234,7 +260,11 @@ impl Studio {
             .filter(|i| *i < 3)
             .ok_or("Choose an axis")?;
         let b = &self.builder;
-        let parent = local_parent(project, target, self.hierarchy.local);
+        let parent = if self.hierarchy.local {
+            self.stage_parent(project, target)?
+        } else {
+            None
+        };
         if self.hierarchy.local {
             t = target.pose(project, true)?
         }
@@ -285,14 +315,7 @@ impl Studio {
             .find(|h| h.pane == d.pane && h.key == "orbit" && h.r.has(d.start))?
             .r;
         let pose = self.drag_pose(axis, &target, d, d.cam, r, self.at).ok()?;
-        if (axis == "drag" || !self.hierarchy.local)
-            && self.doc.project.scene.nodes[id].parent.is_some()
-        {
-            let mut scene = self.doc.project.scene.clone();
-            scene.set_world(id, pose).ok()?;
-            return Some((id.clone(), scene.nodes[id].local));
-        }
-        Some((id.clone(), pose))
+        Some((id.clone(), self.drag_local(&target, axis, pose).ok()?))
     }
     fn release_builder_drag(&mut self, d: &Drag, q: P) -> Result<(), String> {
         let s = d.key.strip_prefix("builder:").ok_or("Unknown action")?;
@@ -341,9 +364,9 @@ impl Studio {
             return self.pick_target(t);
         }
         let pose = self.drag_pose(axis, &t, d, d.cam, r, q)?;
-        let local = op == "axis" && self.hierarchy.local;
+        let pose = self.drag_local(&t, axis, pose)?;
         self.edit("Transformed scene object", |doc| {
-            t.update(&mut doc.project, local, pose)
+            t.update(&mut doc.project, true, pose)
         })?;
         self.choose_target(t);
         Ok(())
@@ -369,7 +392,7 @@ impl Studio {
             if node.fixture.is_some() || node.data["hidden"] == true {
                 continue;
             }
-            let Ok(t) = project.scene.world(id) else {
+            let Ok(t) = self.stage_world(&project.scene, id) else {
                 continue;
             };
             let extent = dims(node);
@@ -405,14 +428,18 @@ impl Studio {
         }
         if gizmos
             && let Some(target) = selected
-            && let Ok(t) = target.pose(project, false)
+            && let Ok(t) = self.builder_world(project, &target)
             && let Some(a) = screen(cam, r, f3(t.position))
             && self.hierarchy.parent_for.is_none()
         {
             c.dot(a, 5.5, MINT);
             c.dot(a, 3.5, BG);
             let tool = self.builder.tool;
-            let parent = local_parent(project, &target, self.hierarchy.local);
+            let parent = if self.hierarchy.local {
+                self.stage_parent(project, &target).ok().flatten()
+            } else {
+                None
+            };
             for (i, tone) in [ROSE, MINT, BLUE].into_iter().enumerate() {
                 let Some((dir, _)) = axis_direction(cam, r, t, i, parent, tool) else {
                     continue;
@@ -534,7 +561,9 @@ impl Studio {
                 if let Some(n) = scene.nodes.get_mut(id) {
                     n.local = t;
                 }
-                let Ok(world) = scene.world(id) else { return };
+                let Ok(world) = self.stage_world(&scene, id) else {
+                    return;
+                };
                 t = world;
             }
             let (kind, angle) = match &target {

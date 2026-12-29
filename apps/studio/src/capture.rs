@@ -11,6 +11,12 @@ pub struct Light {
     pub id: String,
     pub position: V,
     pub turns: V,
+    // Only explicit bank channels override inherited transforms. The rest of
+    // position/turns may already include motion inherited from another fixture.
+    #[serde(default)]
+    pub driven_position: bool,
+    #[serde(default)]
+    pub driven_rotation: bool,
     pub captured: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub slots: Vec<u8>,
@@ -74,6 +80,8 @@ impl Light {
             id: f.id.clone(),
             position: V::from_array(x.result.position.unwrap_or(f.position).map(|a| a as f32)),
             turns: V::from_array(x.result.rotation.unwrap_or(f.rotation).map(|a| a as f32)),
+            driven_position: x.result.position.is_some(),
+            driven_rotation: x.result.rotation.is_some(),
             map: authored
                 .filter(|a| a.pixel_positions != f.pixel_positions)
                 .map(|_| f.pixel_positions.clone()),
@@ -175,6 +183,32 @@ impl Pose<'_> {
     }
 }
 impl Studio {
+    /// Resolve an object's setup handle in its live parent frame. Own stack
+    /// overrides move the rendered lamp independently of its setup handle.
+    pub(crate) fn stage_world(
+        &self,
+        tree: &schema_rs::scene::Scene,
+        id: &str,
+    ) -> Result<schema_rs::scene::Transform, String> {
+        let own = tree.nodes.get(id).and_then(|n| n.fixture.as_deref());
+        tree.evaluated_world(id, |key| {
+            if Some(key) == own {
+                return (None, None);
+            }
+            self.stage_channels(key)
+        })
+    }
+    pub(crate) fn stage_channels(&self, key: &str) -> (Option<[f64; 3]>, Option<[f64; 3]>) {
+        if self.rig.revision >= self.scenery.capture_floor
+            && let Some(l) = self.rig.lights.iter().find(|l| l.id == key)
+        {
+            return (
+                l.driven_position.then(|| l.position.as_dvec3().to_array()),
+                l.driven_rotation.then(|| l.turns.as_dvec3().to_array()),
+            );
+        }
+        (None, None)
+    }
     // Hold a complete frame during continuous edits, but never reuse captured
     // bytes across a different patch, model, pixel layout or restored session.
     pub fn check_capture_layout(&mut self, next: &Project) {
