@@ -44,11 +44,13 @@ if (link) {
   writeFileSync(join(site,'.vercel/project.json'), JSON.stringify({
     orgId:link.orgId, projectId:link.projectId, projectName:project
   }))
-  const args = ['deploy','--yes','--target','preview','--no-color',
+  const args = ['deploy','--yes','--environment','preview','--json','--no-color',
     '--meta','studioVersion='+info.version,'--meta','studioCommit='+commit]
-  const url = run(cli ? process.execPath : 'vercel',cli ? [cli,...args] : args,true,site)
-  if (!/^https:\/\/[a-z0-9-]+\.vercel\.app\/?$/.test(url)) throw Error('Check Vercel deployment result: '+url)
-  const record = {...info,project,url,deployedAt:new Date().toISOString()}
+  const result = JSON.parse(run(cli ? process.execPath : 'vercel',cli ? [cli,...args] : args,true,site))
+  const {url,id,environment,readyState} = result.deployment ?? result
+  if (readyState !== 'READY' || environment !== 'preview' || !/^https:\/\/[a-z0-9-]+\.vercel\.app\/?$/.test(url))
+    throw Error('Unexpected Vercel response. Check project deployments before retrying.')
+  const record = {...info,project,id,url,deployedAt:new Date().toISOString()}
   writeFileSync(join(dir,'deployment.json'),JSON.stringify(record,null,2)+'\n')
   console.log(url)
 }
