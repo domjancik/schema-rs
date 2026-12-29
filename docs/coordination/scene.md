@@ -4,6 +4,12 @@ The [integration plan](../studio-integration-plan.md) sets the target. This note
 
 ## Editing
 
+Open **Widgets → Hierarchy** in core Studio or choose **Group…** beside Builder’s hierarchy. Select a row to rename, move, rotate or set its parent. Use **+** to mark branches, then **Group** to create a shared pivot. Local and World control the displayed coordinates. Keep world is the default for parenting. Deleting a group keeps its children in place. With Builder off, Stage shows object pivots on the Helpers layer when Hierarchy is open.
+
+The shared selection and editing methods live in [hierarchy.rs](../../apps/studio/src/hierarchy.rs). The engine's `Scene::group` keeps selected descendants under their selected ancestors and uses one centroid pivot for the outer branches. It retains a common immediate parent when possible. On failure Studio discards the whole edit, including newly allocated fixture links.
+
+Preview `e9c7c53571b3` passed the [offline Chrome check](../../apps/studio/release/test-hierarchy.cjs) on the test alias after loading Studio with all providers disabled. [Native tests](../../apps/studio/src/hierarchy/tests.rs) used three instances to export Temple, edit a door and child lamp without providers and reopen with geometry, three images, stacks and extension JSON intact. This verifies the installed kit on one machine. The GLB is still compiled into Studio. Independent asset packaging, a second physical machine and opaque reference checks remain open.
+
 Work on a clone of the current Studio document. A scene node ID belongs to `Project.scene.nodes`. Its optional `fixture` string points to one real fixture ID. Keep references by ID across renames and list reordering. Call `Project::ensure_fixture_node` only when a fixture needs a scene node. An existing project can keep all fixtures unlinked.
 
 1. Create a node with `Node::new` and `Scene::insert`. Store the returned ID. The node kind identifies the provider's representation and `data` contains its JSON parameters.
