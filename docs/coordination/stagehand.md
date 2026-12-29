@@ -22,5 +22,9 @@ AI sends the prompt, up to eight recent turns, object and fixture summaries, and
 
 ## Verification
 
+The Inspector and Stagehand resolve one editable base color per targeted light. A missing, ambiguous, driven or mismatched source cancels the batch. The Inspector uses the existing color audition and commit flow. Stagehand discards proposals when their scope changes and checks the project again before applying. Preview requires local capture.
+
+The precision tests use 18 lights under two scene parents with Builder disabled. They compare the complete project across preview, apply, undo and bundle reopen. Lifecycle tests cover late responses and revoked permissions. Spatial tests cover removing muted sources and rejecting unsafe receiver changes.
+
 - `cargo test -p atelier --lib stagehand::tests` checks Temple lamp banks, undo and redo, scope boundaries, parents, effect cleanup and recipe previews.
 - `node --test apps/studio/release/cloud/access.test.cjs apps/studio/release/cloud/stagehand.test.cjs` checks quota concurrency, privacy, allowlisted actions, inspection and tint proposals. These tests use provider and storage doubles. Live API access and the deployed invite path require separate verification.

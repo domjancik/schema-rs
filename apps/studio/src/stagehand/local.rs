@@ -9,7 +9,17 @@ pub(super) fn plan(prompt: &str, doc: &Doc, scope: &Scope) -> Result<Plan, Strin
         .filter(|w| !w.is_empty())
         .collect::<Vec<_>>();
     let has = |keys: &[&str]| keys.iter().any(|k| words.contains(k));
-    let color = words
+    let is_base = has(&["base"]);
+    let destination = if is_base {
+        words
+            .iter()
+            .rposition(|s| matches!(*s, "to" | "into"))
+            .map(|i| &words[i + 1..])
+            .unwrap_or(&words)
+    } else {
+        &words
+    };
+    let color = destination
         .iter()
         .find(|s| {
             s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
@@ -35,10 +45,10 @@ pub(super) fn plan(prompt: &str, doc: &Doc, scope: &Scope) -> Result<Plan, Strin
                 ("white", "#ffffff"),
             ]
             .into_iter()
-            .find(|(name, _)| words.contains(name))
+            .find(|(name, _)| destination.contains(name))
             .map(|(_, value)| value)
         });
-    let ids = if has(&["selected", "selection", "this"]) {
+    let ids = if scope.selected_only || has(&["selected", "selection", "this"]) {
         json!("selected")
     } else {
         json!("all")
@@ -52,7 +62,40 @@ pub(super) fn plan(prompt: &str, doc: &Doc, scope: &Scope) -> Result<Plan, Strin
     {
         return Err(unsupported.into());
     }
-    let act = if has(&["add", "create", "place"])
+    let act = if is_base {
+        let color = color.ok_or("Choose a destination color for the base.")?;
+        let mut op = json!({"op":"color","ids":ids,"color":color});
+        if let Some(i) = words.iter().position(|s| matches!(*s, "to" | "into")) {
+            let sources = words[..i]
+                .iter()
+                .filter_map(|w| match *w {
+                    "red" => Some("#ff0000"),
+                    "green" => Some("#00ff00"),
+                    "blue" => Some("#0000ff"),
+                    "white" => Some("#ffffff"),
+                    "black" => Some("#000000"),
+                    "yellow" => Some("#ffff00"),
+                    "cyan" => Some("#00ffff"),
+                    "magenta" => Some("#ff00ff"),
+                    hex if crate::base_colors::rgb(hex) => Some(hex),
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            match sources.as_slice() {
+                [hex] => op["from"] = json!(hex),
+                [] => {}
+                _ => return Err("Specify one existing base color or choose a block.".into()),
+            }
+        }
+        if let Some(i) = words.iter().position(|s| *s == "layer") {
+            let layer = words
+                .get(i + 1)
+                .and_then(|n| n.parse::<usize>().ok())
+                .ok_or("Choose layer 1, 2 or 3")?;
+            op["layer"] = json!(layer);
+        }
+        op
+    } else if has(&["add", "create", "place"])
         && has(&[
             "column",
             "door",
@@ -61,7 +104,8 @@ pub(super) fn plan(prompt: &str, doc: &Doc, scope: &Scope) -> Result<Plan, Strin
             "box",
             "spotlight",
             "light",
-        ]) {
+        ])
+    {
         if has(&["spotlight", "light"]) {
             json!({"op":"addLight","position":[0,3,0]})
         } else if !scope.builder {
@@ -117,7 +161,7 @@ pub(super) fn plan(prompt: &str, doc: &Doc, scope: &Scope) -> Result<Plan, Strin
         json!({"op":if prior{"updateCue"}else{"cue"},"name":title,"ids":ids,"additive":true,
    "cue":{"effect":kind,"period":3.,"color":color.unwrap_or("#ff9841"),"second":"#5c51fc","level":0.85,"minimum":0.04,"spread":if kind=="chase"{1.}else{0.}}})
     } else if let Some(color) = color {
-        json!({"op":if has(&["base"]) { "color" } else { "tint" },"ids":ids,"color":color})
+        json!({"op":"tint","ids":ids,"color":color})
     } else {
         return Err(unsupported.into());
     };
@@ -128,7 +172,7 @@ pub(super) fn plan(prompt: &str, doc: &Doc, scope: &Scope) -> Result<Plan, Strin
             "Recolor layer one after mixing. Preserve the original stack, animated brightness and dimming."
         }
         Some("color") => {
-            "Change the base color on layer one. Existing drivers and other layers stay intact."
+            "Change one existing base color per light. Keep drivers and other layers intact."
         }
         Some("spatial") => "Use one virtual emitter with a growing radius and linked receivers.",
         Some("updateCue") => "Refine the existing animation.",

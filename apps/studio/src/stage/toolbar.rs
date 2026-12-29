@@ -276,11 +276,32 @@ impl Studio {
                     size,
                     size,
                 );
-                let show_name =
-                    !horizontal && index == 0 && tools && r.w >= 360. && (button.on || r.w >= 540.);
+                // Keep the three targets stationary when changing tools.
+                let show_name = !horizontal && index == 0 && tools && r.w >= 360.;
                 if show_name {
                     let area = rect(button_box.x, button_box.y, size + 83., size);
-                    c.fill(area, 5., if button.on { MINT } else { 0x14202e });
+                    let hot = area.has(c.at);
+                    c.fill(
+                        area,
+                        5.,
+                        if button.on {
+                            MINT
+                        } else if hot {
+                            HOVER
+                        } else {
+                            0x14202e
+                        },
+                    );
+                    if hot {
+                        c.port_hint = Some(if !can_scale && button.key == "builder:tool:s" {
+                            "Select a scene object to scale".into()
+                        } else {
+                            format!(
+                                "{}  ·  Scroll to switch  ·  Drag object to move",
+                                button.title
+                            )
+                        });
+                    }
                     let color = if button.on {
                         BG
                     } else if can_scale || button.key != "builder:tool:s" {
@@ -331,6 +352,12 @@ mod tests {
             );
             if w >= 390. {
                 assert!(added.iter().any(|b| b.key == "builder:tool:m"));
+            }
+            if w == 390. {
+                for tool in ["m", "r", "s"] {
+                    let key = format!("builder:tool:{tool}");
+                    assert!(added.iter().any(|b| b.key == key && b.r.w > 100.));
+                }
             }
             for (i, b) in added.iter().enumerate() {
                 assert!(b.r.end().y < r.end().y - 36.);

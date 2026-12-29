@@ -5,6 +5,8 @@ mod blocks;
 mod composer;
 mod cue;
 mod edits;
+#[cfg(test)]
+mod lifecycle_tests;
 mod local;
 mod managed;
 mod panel;
@@ -83,6 +85,36 @@ impl Default for Stagehand {
     }
 }
 impl Studio {
+    // The local evaluator also feeds remote viewers and output. Keep both
+    // unavailable until the whole proposal is committed or discarded.
+    pub(crate) fn stagehand_busy(&self) -> bool {
+        self.stagehand.pending.is_some() || self.stagehand.draft.is_some()
+    }
+    fn stagehand_validate_context(&mut self) -> Result<(), String> {
+        let current = self
+            .stagehand
+            .pending
+            .as_ref()
+            .map(|p| (p.revision, &p.scope))
+            .or_else(|| {
+                self.stagehand
+                    .draft
+                    .as_ref()
+                    .map(|d| (d.revision, &d.scope))
+            });
+        let Some((revision, scope)) = current else {
+            return Ok(());
+        };
+        let reason = if revision != self.serial {
+            "The project changed. Draft discarded."
+        } else if scope != &Scope::from_studio(self) {
+            "The selection or permissions changed. Draft discarded."
+        } else {
+            return Ok(());
+        };
+        self.stagehand_cancel();
+        Err(reason.into())
+    }
     pub(crate) fn stagehand_extensions_changed(&mut self) {
         if !self.extension_enabled(KEY) {
             // Republish the original if playback was showing a transient preview.
@@ -141,10 +173,14 @@ impl Studio {
             || self.live_armed()
             || self.output_state().busy()
             || self.doc.project.output.enabled
-            || self.node.signed_in()
+            || self.node.connected_or_connecting()
             || self.rig.remote_preview
         {
             return Err("Return to local capture, stop output and finish any active gesture before editing.".into());
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.sharing.busy() {
+            return Err("Stop remote sharing before previewing Stagehand changes.".into());
         }
         if self.desk.open && self.desk.locked {
             return Err("Unlock Perform to edit.".into());
@@ -256,6 +292,7 @@ impl Studio {
     }
     fn stagehand_request(&mut self, prompt: String) -> Result<(), String> {
         self.stagehand_check()?;
+        self.stagehand_validate_context()?;
         if self.stagehand.pending.is_some() {
             return Err("Wait for the current draft or cancel it.".into());
         }
@@ -263,13 +300,6 @@ impl Studio {
             return Err("Enter a request up to 2,000 characters.".into());
         }
         let scope = Scope::from_studio(self);
-        if let Some(draft) = &self.stagehand.draft
-            && (draft.revision != self.serial || draft.scope != scope)
-        {
-            return Err(
-                "The project or selection changed. Cancel this draft and start again.".into(),
-            );
-        }
         let base = self
             .stagehand
             .draft
@@ -301,14 +331,9 @@ impl Studio {
         if !self.extension_enabled(KEY) {
             return;
         }
-        if self
-            .stagehand
-            .draft
-            .as_ref()
-            .is_some_and(|d| d.revision != self.serial)
-        {
-            self.stagehand_cancel();
-            self.stagehand.error = "The project changed. Draft discarded.".into()
+        if let Err(reason) = self.stagehand_validate_context() {
+            self.stagehand.error = reason;
+            return;
         }
         let Some(p) = self.stagehand.pending.as_ref() else {
             return;
@@ -351,6 +376,36 @@ impl Studio {
             self.stagehand_cancel();
             return Ok(());
         }
+        // Scope controls must always work, including during an in-flight request.
+        // Drop the response channel immediately so restoring the same toggle
+        // later cannot revive a plan produced under an old grant.
+        if matches!(
+            key,
+            "lighting" | "emitters" | "lights" | "scene" | "all" | "selected"
+        ) {
+            if key == "scene" && !self.extension_enabled(BUILDER_ID) {
+                return Err(BUILDER_REQUIRED.into());
+            }
+            let st = &mut self.stagehand;
+            let (on, value, name) = match key {
+                "lighting" => (!st.lighting, &mut st.lighting, "Lighting"),
+                "emitters" => (!st.emitters, &mut st.emitters, "Emitters"),
+                "lights" => (!st.lights, &mut st.lights, "Lights"),
+                "scene" => (!st.scene, &mut st.scene, "Scene"),
+                _ => (key == "selected", &mut st.selected_only, "Selection"),
+            };
+            if *value != on {
+                *value = on;
+                if self.stagehand_busy() {
+                    self.stagehand_cancel();
+                    self.stagehand.error = format!(
+                        "{name} changed. Draft discarded. Send the request again to review it."
+                    );
+                }
+            }
+            return Ok(());
+        }
+        self.stagehand_validate_context()?;
         if self.stagehand.pending.is_some() {
             return Err("Wait for the current request or cancel it.".into());
         }
@@ -407,9 +462,6 @@ impl Studio {
         if matches!(key, "preview" | "original" | "apply") {
             self.stagehand_check()?;
             let draft = self.stagehand.draft.as_ref().ok_or("No active draft")?;
-            if self.serial != draft.revision || draft.scope != Scope::from_studio(self) {
-                return Err("Scope or project changed. Cancel this draft and start again.".into());
-            }
             if key != "apply" {
                 self.stagehand_render(key == "preview");
                 return Ok(());
@@ -443,22 +495,6 @@ impl Studio {
             self.folded.clear();
             return Ok(());
         }
-        if self.stagehand.draft.is_some() {
-            return Err("Apply or cancel the draft before changing its scope.".into());
-        }
-        if key == "scene" && !self.extension_enabled(BUILDER_ID) {
-            return Err(BUILDER_REQUIRED.into());
-        }
-        let st = &mut self.stagehand;
-        match key {
-            "lighting" => st.lighting = !st.lighting,
-            "emitters" => st.emitters = !st.emitters,
-            "lights" => st.lights = !st.lights,
-            "scene" => st.scene = !st.scene,
-            "all" => st.selected_only = false,
-            "selected" => st.selected_only = true,
-            _ => return Err("Unknown Stagehand action.".into()),
-        }
-        Ok(())
+        Err("Unknown Stagehand action.".into())
     }
 }

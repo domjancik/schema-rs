@@ -25,6 +25,7 @@ pub struct Drag {
     pub blocked: Option<String>,
 }
 pub struct Field {
+    pub(crate) base: Option<crate::base_colors::Batch>,
     pub color: Option<color_picker::Draft>,
     pub editor: crate::text_edit::Editor,
     pub key: String,
@@ -245,6 +246,7 @@ impl Studio {
         self.stagehand.composing = false;
         self.release_audition();
         self.field = Some(Field {
+            base: None,
             color: color_picker::Draft::new(key, &t, self.at),
             key: key.into(),
             name: name.into(),
@@ -638,6 +640,7 @@ impl Studio {
         let id = self.doc.selection;
         match op {
             "vectormap" => return self.edit_vector(x, None),
+            "basecolors" => return self.open_base_colors(),
             "extensions" => return self.manage_extensions(x),
             "native" => return self.extension_command(op, x),
             _ if self.has_extension_command(op) => return self.extension_command(op, x),
@@ -1890,7 +1893,12 @@ impl Studio {
                 };
                 let pin = f.color.as_ref().filter(|d| d.pinned).map(|d| d.anchor);
                 let applied = pin.and_then(|_| v.as_str().map(str::to_owned));
-                if let Err(e) = self.write(&f.key, v) {
+                let result = if let Some(batch) = &f.base {
+                    self.apply_base_colors(batch, v.as_str().unwrap_or_default())
+                } else {
+                    self.write(&f.key, v)
+                };
+                if let Err(e) = result {
                     self.say(e);
                     if !self.live_open() {
                         self.field = Some(f)

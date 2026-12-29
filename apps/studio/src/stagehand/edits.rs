@@ -373,31 +373,19 @@ fn tint(d: &mut Doc, v: &Value, targets: &[String]) -> Result<(), String> {
     Ok(())
 }
 fn base_color(d: &mut Doc, v: &Value, targets: &[String]) -> Result<(), String> {
-    fn find(n: &Node) -> Option<&Node> {
-        if matches!(n.behavior.as_str(), "Create.Color" | "Create.Color.Color") {
-            return Some(n);
+    let layer = match v.get("layer") {
+        None => 0,
+        Some(value) => {
+            value
+                .as_u64()
+                .filter(|l| (1..=3).contains(l))
+                .ok_or("Choose layer 1, 2 or 3")? as usize
+                - 1
         }
-        n.children.iter().find_map(find)
-    }
-    let layer = v["layer"].as_u64().unwrap_or(1);
-    if !(1..=3).contains(&layer) {
-        return Err("Choose layer 1, 2 or 3".into());
-    }
-    for id in targets {
-        let n = d
-            .project
-            .content
-            .get(id)
-            .and_then(|layers| layers.get(layer as usize - 1))
-            .and_then(Option::as_ref)
-            .and_then(|s| find(&s.root))
-            .ok_or_else(|| {
-                format!("{id} has no base color on layer {layer}. Try adding a solid effect.")
-            })?;
-        let op = json!({"layer":layer,"node":n.id,"behavior":n.behavior,"action":"set","property":"Color","value":v["color"]});
-        blocks::apply(d, &op, std::slice::from_ref(id))?;
-    }
-    Ok(())
+    };
+    let from = v.get("from").map(|_| req(v, "from")).transpose()?;
+    let pins = crate::base_colors::resolve(d, targets, layer, from)?;
+    crate::base_colors::write(d, &pins, req(v, "color")?)
 }
 
 pub(super) fn candidate(
@@ -412,7 +400,23 @@ pub(super) fn candidate(
         return Err("Disable output before previewing a draft.".into());
     }
     let mut d = original.clone();
-    d.project.scene.extension("schema.effects", 1)?;
+    if actions.iter().any(|a| {
+        matches!(
+            a["op"].as_str(),
+            Some(
+                "cue"
+                    | "removeCue"
+                    | "updateCue"
+                    | "copyStack"
+                    | "addLight"
+                    | "removeLight"
+                    | "duplicateObject"
+                    | "spatial"
+            )
+        )
+    }) {
+        d.project.scene.extension("schema.effects", 1)?;
+    }
     d.project.scene.extension(KEY, 1)?;
     let mut new = vec![];
     for a in actions {

@@ -16,6 +16,7 @@ pub fn headless() {
     println!("{tick}");
 }
 mod authoring;
+mod base_colors;
 mod bench;
 mod block;
 mod bridge;

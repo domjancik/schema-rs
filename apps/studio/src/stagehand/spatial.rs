@@ -21,6 +21,76 @@ pub(super) fn receives(n: &schema_rs::model::Node, id: &str) -> bool {
         || n.drivers.values().any(|x| receives(x, id))
 }
 
+fn plain(n: &Node) -> bool {
+    !n.bypassed
+        && n.instrument.is_none()
+        && n.effect_presets.is_empty()
+        && n.vector_ranges.is_empty()
+        && n.drivers.is_empty()
+        && n.driver_ranges.is_empty()
+}
+
+fn radius_driver(id: u64, ping: bool, duration: f64) -> Result<Node, String> {
+    serde_json::from_value(json!({
+        "id":id,"behavior":"Create.Value.Bezier",
+        "properties":{"Start":0.,"Control1":1./3.,"Control2":2./3.,"End":1.,
+          "Loop":true,"Ping Pong":ping,"Duration":duration}
+    }))
+    .map_err(|e| e.to_string())
+}
+
+// A group name and an emitter ID identify a path, but do not grant permission
+// to discard Studio-authored drivers or branches on that path.
+fn check_path(d: &Doc, id: &str) -> Result<(), String> {
+    let custom =
+        || format!("Custom emitter routing on {id}. Review its path and drivers in Studio first.");
+    let stack = d
+        .project
+        .content
+        .get(id)
+        .and_then(|ls| ls.first())
+        .and_then(Option::as_ref)
+        .ok_or_else(custom)?;
+    let root = &stack.root;
+    let [curve] = root.children.as_slice() else {
+        return Err(custom());
+    };
+    if root.behavior != "Light.Emitter"
+        || root.properties.get("Channel").and_then(Value::as_str) != Some(id)
+        || root.properties.len() != 6
+        || !["Type", "Color", "Intensity", "Falloff", "Range"]
+            .iter()
+            .all(|k| root.properties.contains_key(*k))
+        || root.bypassed
+        || root.instrument.is_some()
+        || !root.effect_presets.is_empty()
+        || !root.vector_ranges.is_empty()
+        || curve.behavior != "Create.Position.Bezier"
+        || !curve.children.is_empty()
+        || !plain(curve)
+        || curve.properties.len() != 7
+        || !["P0", "P1", "P2", "P3", "Loop", "Duration", "Ping Pong"]
+            .iter()
+            .all(|k| curve.properties.contains_key(*k))
+    {
+        return Err(custom());
+    }
+    if let Some(driver) = root.drivers.get("Range") {
+        let ping = curve.properties["Ping Pong"].as_bool().ok_or_else(custom)?;
+        let duration = curve.properties["Duration"].as_f64().ok_or_else(custom)?;
+        if root.drivers.len() != 1
+            || root.driver_ranges.len() != 1
+            || !root.driver_ranges.contains_key("Range")
+            || *driver != radius_driver(driver.id, ping, duration)?
+        {
+            return Err(custom());
+        }
+    } else if !root.drivers.is_empty() || !root.driver_ranges.is_empty() {
+        return Err(custom());
+    }
+    Ok(())
+}
+
 // Only unwrap the binary sums built by Stagehand. Custom Studio routing must
 // never be silently discarded or replaced with a dangling source reference.
 fn detach(n: &mut schema_rs::model::Node, id: &str) -> Result<bool, String> {
@@ -32,20 +102,15 @@ fn detach(n: &mut schema_rs::model::Node, id: &str) -> Result<bool, String> {
     }
     if n.behavior == "Light.Receiver"
         && n.properties.get("Fixture").and_then(Value::as_str) == Some(id)
+        && n.properties.get("Channel").and_then(Value::as_str) == Some(id)
+        && n.properties.get("Gain").and_then(Value::as_f64) == Some(1.)
+        && n.properties.len() == 3
         && n.children.is_empty()
-        && n.drivers.is_empty()
-        && n.instrument.is_none()
-        && !n.bypassed
+        && plain(n)
     {
         return Ok(true);
     }
-    if n.behavior != "Combine.Add"
-        || n.children.len() != 2
-        || !n.drivers.is_empty()
-        || !n.properties.is_empty()
-        || n.bypassed
-        || n.instrument.is_some()
-        || !n.effect_presets.is_empty()
+    if n.behavior != "Combine.Add" || n.children.len() != 2 || !plain(n) || !n.properties.is_empty()
     {
         return Err(format!(
             "Custom routing uses {id}. Disconnect it in Studio first."
@@ -91,12 +156,8 @@ pub(super) fn remove(d: &mut Doc, v: &Value) -> Result<(), String> {
             .ok_or("Unknown Stagehand source")?;
         let name = f.name.clone();
         let ls = d.project.content.get(&id).ok_or("Missing emitter")?;
-        if ls.iter().skip(1).any(Option::is_some)
-            || !ls.first().and_then(Option::as_ref).is_some_and(|s| {
-                s.root.behavior == "Light.Emitter"
-                    && s.root.properties.get("Channel").and_then(Value::as_str) == Some(&id)
-            })
-        {
+        check_path(d, &id)?;
+        if ls.iter().skip(1).any(Option::is_some) {
             return Err(format!("Check custom layers on {id} in Studio first."));
         }
         unlink(d, &id, &[])?;
@@ -153,6 +214,7 @@ pub(super) fn source(
     }
     let reuse = effect["source"].as_str().filter(|s| *s != "new");
     let key = if let Some(id) = reuse {
+        check_path(d, id)?;
         let f = d
             .project
             .fixtures
@@ -190,15 +252,6 @@ pub(super) fn source(
             .and_then(|ls| ls.first_mut())
             .and_then(Option::as_mut)
             .ok_or("Missing emitter")?;
-        if root.root.behavior != "Light.Emitter"
-            || !root
-                .root
-                .children
-                .first()
-                .is_some_and(|c| c.behavior == "Create.Position.Bezier")
-        {
-            return Err("Source path has been edited in Studio".into());
-        }
         let update = layers.into_iter().flatten().next().ok_or("Missing path")?;
         root.name = update.name;
         root.root.properties.extend(update.root.properties);
@@ -218,12 +271,7 @@ pub(super) fn source(
             .get("Range")
             .map(|n| n.id)
             .unwrap_or(root.max_id().checked_add(1).ok_or("No free driver ID")?);
-        let driver = serde_json::from_value(json!({
-            "id":id,"behavior":"Create.Value.Bezier",
-            "properties":{"Start":0.,"Control1":1./3.,"Control2":2./3.,"End":1.,
-              "Loop":true,"Ping Pong":p.ping,"Duration":p.duration}
-        }))
-        .map_err(|e| e.to_string())?;
+        let driver = radius_driver(id, p.ping, p.duration)?;
         root.drivers.insert("Range".into(), driver);
         root.driver_ranges.insert("Range".into(), [from, p.radius]);
     } else if root
@@ -262,4 +310,122 @@ pub(super) fn paths(d: &Doc) -> Vec<Value> {
         Some(json!({"id":f.id,"name":f.name,"ids":ids,"emitter":root.properties,"curve":curve.properties,
            "range":root.driver_ranges.get("Range")}))
     }).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bloom(source: &str, intensity: f64) -> Value {
+        json!({"op":"spatial","name":"Bloom","source":source,"ids":"all",
+            "color":"#ffd580","radiusFrom":0.1,"radius":9.,"duration":6.,"falloff":1.,
+            "points":[[0.,2.,0.],[0.,2.,0.],[0.,2.,0.],[0.,2.,0.]],
+            "intensity":intensity,"ping":true})
+    }
+
+    fn scope() -> Scope {
+        Scope::from_studio(&Studio::new())
+    }
+
+    #[test]
+    fn remove_five_muted_helpers_retarget_mute_and_restore_the_same_bloom() {
+        let original = Doc::new(seed());
+        let permissions = scope();
+        let mut setup = vec![bloom("new", 0.8)];
+        setup.extend((0..5).map(|_| bloom("new", 0.)));
+        let (six, _) = edits::candidate(&original, &setup, &permissions).unwrap();
+        let sources = paths(&six);
+        assert_eq!(sources.len(), 6);
+        let extras: Vec<_> = sources
+            .iter()
+            .filter(|v| v["emitter"]["Intensity"] == 0.)
+            .map(|v| v["id"].clone())
+            .collect();
+        assert_eq!(extras.len(), 5);
+        let remove = json!({"op":"removeSources","sources":extras});
+        let (one, _) = edits::candidate(&six, &[remove], &permissions).unwrap();
+        assert_eq!(paths(&one).len(), 1);
+        assert_eq!(
+            one.project.fixtures.len(),
+            original.project.fixtures.len() + 1
+        );
+        let survivor = &paths(&one)[0];
+        assert_eq!(survivor["id"], "motion-1");
+        assert_eq!(survivor["range"], json!([0.1, 9.]));
+        for id in extras {
+            let key = id.as_str().unwrap();
+            assert!(!one.project.content.contains_key(key));
+            assert!(
+                !one.project
+                    .content
+                    .values()
+                    .flatten()
+                    .flatten()
+                    .any(|s| receives(&s.root, key))
+            );
+        }
+        let keep = &original.project.fixtures[1].id;
+        let mut change = bloom("motion-1", 0.);
+        change["ids"] = json!([keep]);
+        let (muted, _) = edits::candidate(&one, &[change.clone()], &permissions).unwrap();
+        assert_eq!(paths(&muted)[0]["ids"], json!([keep]));
+        assert_eq!(paths(&muted)[0]["emitter"]["Intensity"], 0.);
+        for (id, stacks) in &original.project.content {
+            if id != keep {
+                assert_eq!(&muted.project.content[id], stacks);
+            }
+        }
+        change["intensity"] = json!(0.8);
+        let (restored, _) = edits::candidate(&muted, &[change], &permissions).unwrap();
+        assert_eq!(
+            restored.project.content["motion-1"],
+            one.project.content["motion-1"]
+        );
+        assert_eq!(restored.project.content[keep], one.project.content[keep]);
+        assert_eq!(paths(&restored).len(), 1);
+        assert!(!restored.project.output.enabled);
+    }
+
+    #[test]
+    fn custom_driver_and_receiver_edits_reject_the_entire_batch() {
+        let original = Doc::new(seed());
+        let permissions = scope();
+        let (two, _) = edits::candidate(
+            &original,
+            &[bloom("new", 0.8), bloom("new", 0.)],
+            &permissions,
+        )
+        .unwrap();
+        for driver in [true, false] {
+            let mut edited = two.clone();
+            if driver {
+                let emitter = &mut edited.project.content.get_mut("motion-2").unwrap()[0]
+                    .as_mut()
+                    .unwrap()
+                    .root;
+                emitter
+                    .drivers
+                    .get_mut("Range")
+                    .unwrap()
+                    .properties
+                    .insert("Control1".into(), json!(0.85));
+            } else {
+                let id = edited.project.fixtures[0].id.clone();
+                let root = &mut edited.project.content.get_mut(&id).unwrap()[0]
+                    .as_mut()
+                    .unwrap()
+                    .root;
+                root.children[1]
+                    .properties
+                    .insert("Gain".into(), json!(0.55));
+            }
+            let before = edited.project.clone();
+            let deletion = json!({"op":"removeSources","sources":["motion-1","motion-2"]});
+            assert!(edits::candidate(&edited, &[deletion], &permissions).is_err());
+            let mut change = bloom("motion-2", 0.5);
+            change["ids"] = json!([edited.project.fixtures[1].id]);
+            assert!(edits::candidate(&edited, &[change], &permissions).is_err());
+            assert_eq!(edited.project, before);
+        }
+    }
 }

@@ -45,7 +45,9 @@ pub(super) fn context(
                 if let Some(stack) = stack {
                     let mut nodes = vec![];
                     blocks(&stack.root, None, &mut nodes);
-                    summary.push(json!({"layer":i+1,"name":stack.name,"root":stack.root.behavior,"enabled":stack.enabled}));
+                    let bases = crate::base_colors::colors(&stack.root);
+                    let colors=bases.iter().take(4).map(|n|json!({"node":n.id,"color":n.properties.get("Color").and_then(Value::as_str).filter(|s|crate::base_colors::rgb(s)),"driven":n.drivers.contains_key("Color")})).collect::<Vec<_>>();
+                    summary.push(json!({"layer":i+1,"name":stack.name,"root":stack.root.behavior,"enabled":stack.enabled,"baseCount":bases.len(),"bases":colors}));
                     trees.push(json!({"id":f.id,"layer":i+1,"nodes":nodes}));
                 }
             }

@@ -1,0 +1,152 @@
+use super::*;
+
+fn selected_four() -> Studio {
+    let mut s = Studio::new();
+    s.group = s
+        .doc
+        .project
+        .fixtures
+        .iter()
+        .take(4)
+        .map(|f| f.id.clone())
+        .collect();
+    assert_eq!(s.group.len(), 4);
+    s.stagehand_action("selected").unwrap();
+    s
+}
+
+fn wait_for_plan(s: &mut Studio) -> std::sync::mpsc::Sender<Result<Plan, String>> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    s.stagehand.pending = Some(Pending {
+        scope: Scope::from_studio(s),
+        revision: s.serial,
+        prompt: "Refine the selected wash".into(),
+        rx,
+    });
+    tx
+}
+
+#[test]
+fn selection_rejects_an_escaping_action_and_revocation_ends_the_preview() {
+    let mut s = selected_four();
+    let before = s.doc.bundle().unwrap();
+    let outside = s.doc.project.fixtures[4].id.clone();
+    let depth = s.undo.len();
+    let scope = Scope::from_studio(&s);
+    let plan = Plan {
+        actions: vec![
+            json!({"op":"color", "ids":"selected", "color":"#0088ff"}),
+            json!({"op":"tint", "ids":[outside],"color":"#ff9955"}),
+        ],
+        reply: "A broader change".into(),
+    };
+    let error = s.stagehand_finish("Mixed".into(), scope, plan).unwrap_err();
+    assert!(error.contains(&outside) && error.contains("selection"));
+    assert!(!s.stagehand_busy());
+    assert_eq!(s.doc.bundle().unwrap(), before);
+    s.stagehand_submit("Wash the lights in blue").unwrap();
+    let changes = &s.stagehand_preview_doc().unwrap().project.content;
+    for (id, layers) in &s.doc.project.content {
+        assert_eq!(changes[id] != *layers, s.group.contains(id));
+    }
+    s.stagehand_action("lighting").unwrap();
+    assert!(!s.stagehand.lighting && !s.stagehand_busy());
+    assert!(s.stagehand.error.contains("Lighting"));
+    assert!(s.stagehand_action("apply").is_err());
+    assert_eq!(s.undo.len(), depth);
+    assert_eq!(s.doc.bundle().unwrap(), before);
+}
+
+#[test]
+fn late_plans_cannot_survive_scope_or_revision_changes() {
+    let mut s = selected_four();
+    let before = s.doc.project.clone();
+    let tx = wait_for_plan(&mut s);
+    s.stagehand_action("lighting").unwrap();
+    s.stagehand_action("lighting").unwrap();
+    assert!(tx.send(Err("late response".into())).is_err());
+    assert!(!s.stagehand_busy());
+    let tx = wait_for_plan(&mut s);
+    let group = s.group.clone();
+    s.group.clear();
+    s.stagehand_poll();
+    assert!(s.stagehand.error.contains("selection"));
+    s.group = group;
+    assert!(tx.send(Err("too late".into())).is_err());
+    let tx = wait_for_plan(&mut s);
+    s.publish(true);
+    assert!(
+        tx.send(Ok(Plan {
+            actions: vec![json!({"op":"color", "ids":"selected", "color":"#0088ff"})],
+            reply: "Stale".into(),
+        }))
+        .is_ok()
+    );
+    s.stagehand_poll();
+    assert!(!s.stagehand_busy());
+    assert!(s.stagehand.error.contains("project changed"));
+    assert_eq!(s.doc.project, before);
+    s.stagehand_submit("Wash the lights in blue").unwrap();
+    s.publish(true);
+    assert!(s.stagehand_action("apply").is_err());
+    assert!(!s.stagehand_busy());
+    assert_eq!(s.doc.project, before);
+}
+
+#[test]
+fn mixed_preview_refinement_and_compare_are_transient_until_one_apply() {
+    let mut s = Studio::new();
+    s.stagehand_action("scene").unwrap();
+    let before = s.doc.bundle().unwrap();
+    let original = s.doc.project.clone();
+    let fixture = s.doc.fixture.clone();
+    let selection = s.doc.selection;
+    let depth = s.undo.len();
+    for cancel in [true, false] {
+        let scope = Scope::from_studio(&s);
+        let plan = Plan {
+            actions: vec![
+                json!({"op":"place","kind":"box","position":[0,1,0]}),
+                json!({"op":"color","ids":"all","color":"#0055ff"}),
+            ],
+            reply: "Place the enclosure and edit the lamps.".into(),
+        };
+        s.stagehand_finish("Add box and color".into(), scope, plan)
+            .unwrap();
+        let first = s.stagehand_preview_doc().unwrap().project.clone();
+        assert_eq!(first.scene.nodes.len(), original.scene.nodes.len() + 1);
+        assert_ne!(first.content, original.content);
+        s.stagehand_submit("Set the base color to amber").unwrap();
+        let refined = s.stagehand_preview_doc().unwrap().project.clone();
+        assert_ne!(refined.content, first.content);
+        assert_eq!(refined.scene.nodes, first.scene.nodes);
+        s.stagehand_action("original").unwrap();
+        assert!(s.stagehand_preview_doc().is_none());
+        assert!(s.stagehand_busy());
+        assert_eq!(s.doc.bundle().unwrap(), before);
+        s.stagehand_action("preview").unwrap();
+        assert_eq!(s.stagehand_preview_doc().unwrap().project, refined);
+        assert_eq!(s.doc.bundle().unwrap(), before);
+        assert_eq!(s.undo.len(), depth);
+        assert!(!s.output_state().busy() && !s.doc.project.output.enabled);
+        if cancel {
+            s.stagehand_action("cancel").unwrap();
+            assert!(!s.stagehand_busy());
+            assert_eq!(s.doc.bundle().unwrap(), before);
+            assert_eq!(s.doc.fixture, fixture);
+            assert_eq!(s.doc.selection, selection);
+            assert_eq!(s.undo.len(), depth);
+        } else {
+            s.stagehand_action("apply").unwrap();
+            assert!(!s.stagehand_busy());
+            assert_eq!(s.doc.project.scene.nodes, refined.scene.nodes);
+            assert_eq!(s.doc.project.content, refined.content);
+            assert_eq!(s.undo.len(), depth + 1);
+            s.history_step(false);
+            assert_eq!(s.doc.project, original);
+            s.history_step(true);
+            assert_eq!(s.doc.project.content, refined.content);
+            assert_eq!(s.doc.project.scene.nodes, refined.scene.nodes);
+        }
+    }
+}

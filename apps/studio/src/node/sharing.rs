@@ -274,6 +274,9 @@ impl Sharing {
 
 impl Studio {
     pub(crate) fn share_action(&mut self, key: &str) -> Result<(), String> {
+        if key == "start" && self.stagehand_busy() {
+            return Err("Finish or cancel Stagehand before sharing the live session".into());
+        }
         if self.node.active {
             return Err("Disconnect from the other node before hosting".into());
         }
@@ -401,6 +404,27 @@ mod tests {
         ] {
             assert!(Pairing::new(invalid.parse().unwrap()).is_err());
         }
+    }
+
+    #[test]
+    fn stagehand_draft_keeps_the_desktop_worker_private_until_apply_or_cancel() {
+        let mut s = Studio::new();
+        s.sharing.settings = true;
+        s.stagehand_submit("Make all lights pulse blue").unwrap();
+        for view in ["preview", "original"] {
+            s.stagehand_action(view).unwrap();
+            assert!(s.share_action("start").unwrap_err().contains("Stagehand"));
+            assert!(!s.sharing.busy());
+        }
+        s.share_action("stop").unwrap();
+        s.stagehand_action("cancel").unwrap();
+        s.sharing.settings = true;
+        assert!(s.share_action("start").unwrap_err().contains("network"));
+        let (_tx, rx) = mpsc::channel();
+        s.sharing.pending = Some(rx);
+        assert!(s.stagehand_submit("Make all lights pulse blue").is_err());
+        s.share_action("stop").unwrap();
+        assert!(!s.sharing.busy());
     }
 
     #[test]

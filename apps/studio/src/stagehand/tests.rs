@@ -1,4 +1,6 @@
 use super::*;
+#[path = "precision_tests.rs"]
+mod precision_tests;
 
 #[test]
 fn stagehand_alone_preserves_kit_state_and_edits_lighting_and_fixtures() {
