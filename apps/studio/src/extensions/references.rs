@@ -2,6 +2,44 @@
 //! providers cannot approve a remap. Never try to infer links by searching JSON.
 use super::*;
 
+// Block IDs are local to a fixture and layer. Moving a branch within that
+// stack is fine, including between child and driver slots. Reusing its ID
+// for a different behavior is not a safe way to preserve an opaque link.
+fn lost_block(old: &Project, new: &Project) -> Option<String> {
+    fn index<'a>(node: &'a Node, out: &mut BTreeMap<u64, &'a str>) {
+        out.insert(node.id, &node.behavior);
+        for child in node.children.iter().chain(node.drivers.values()) {
+            index(child, out);
+        }
+    }
+    for (fixture, layers) in &old.content {
+        for (i, stack) in layers.iter().enumerate() {
+            let Some(stack) = stack else { continue };
+            let next = new
+                .content
+                .get(fixture)
+                .and_then(|v| v.get(i))
+                .and_then(Option::as_ref);
+            if next == Some(stack) {
+                continue;
+            }
+            let mut before = BTreeMap::new();
+            let mut after = BTreeMap::new();
+            index(&stack.root, &mut before);
+            if let Some(next) = next {
+                index(&next.root, &mut after)
+            }
+            if let Some((id, _)) = before
+                .iter()
+                .find(|(id, kind)| after.get(id) != Some(*kind))
+            {
+                return Some(format!("block {id} in {fixture} layer {}", i + 1));
+            }
+        }
+    }
+    None
+}
+
 pub(crate) struct Record {
     pub id: &'static str,
     pub version: u32,
@@ -56,7 +94,18 @@ impl Studio {
             .map(|f| f.id.as_str())
             .filter(|k| !remaining.contains(k))
             .collect();
+        let opaque = legacy
+            .and_then(|e| e.keys().next())
+            .or_else(|| self.doc.portable_files.keys().next())
+            .or_else(|| self.protected_records().first());
         let Some(target) = removed.first().copied().or(changed_node) else {
+            if let Some(name) = opaque
+                && let Some(block) = lost_block(old, new)
+            {
+                return Err(format!(
+                    "Cannot replace or remove {block} · {name} may reference it. Export a lighting-only copy to continue."
+                ));
+            }
             return Ok(());
         };
         let blocked = |name: &str| {
@@ -127,6 +176,98 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn opaque_links_protect_layer_local_blocks_and_drivers_but_allow_values() {
+        let mut s = Studio::new();
+        s.load_temple(true).unwrap();
+        *s.doc.project.scene.extension_mut("vendor.link", 2).unwrap() = json!({"block":1});
+        s.extensions_reset();
+        let (id, layer) = s
+            .doc
+            .project
+            .content
+            .iter()
+            .find_map(|(id, layers)| {
+                layers
+                    .iter()
+                    .position(Option::is_some)
+                    .map(|i| (id.clone(), i))
+            })
+            .unwrap();
+        let mut allowed = s.doc.clone();
+        let stack = allowed.project.content.get_mut(&id).unwrap()[layer]
+            .as_mut()
+            .unwrap();
+        stack.root.bypassed = !stack.root.bypassed;
+        s.guard_extension_links(&mut allowed).unwrap();
+        let history = s.undo.len();
+        let error = s
+            .edit("Remove stack", |d| {
+                d.project.content.get_mut(&id).unwrap()[layer] = None;
+                Ok(())
+            })
+            .unwrap_err();
+        assert!(error.contains("vendor.link v2") && error.contains("block"));
+        assert_eq!(s.undo.len(), history);
+        let mut next = s.doc.clone();
+        let stack = next.project.content.get_mut(&id).unwrap()[layer]
+            .as_mut()
+            .unwrap();
+        stack.root.behavior = "changed".into();
+        assert!(s.guard_extension_links(&mut next).is_err());
+        let mut old = s.doc.project.clone();
+        let root = &mut old.content.get_mut(&id).unwrap()[layer]
+            .as_mut()
+            .unwrap()
+            .root;
+        let mut driver = root.clone();
+        driver.id = 9999999;
+        driver.children.clear();
+        driver.drivers.clear();
+        root.drivers.insert("probe".into(), driver);
+        assert!(
+            lost_block(&old, &s.doc.project)
+                .unwrap()
+                .contains("9999999")
+        );
+    }
+    #[test]
+    fn unreadable_records_suspend_owner_and_survive_explicit_transfer() {
+        for (key, version, data) in [
+            ("schema.effects", 3, json!({"lamp":{}})),
+            ("schema.effects", 1, json!({"lamp":{"rain":{"root":42}}})),
+            (
+                "schema.stagehand",
+                1,
+                json!({"version":1,"messages":[{"prompt":"p","reply":"r","status":"ok","new":true}]}),
+            ),
+            ("schema.stagehand", 9, json!({"future":"private marker"})),
+        ] {
+            let mut s = Studio::new();
+            *s.doc.project.scene.extension_mut(key, version).unwrap() = data.clone();
+            s.extensions_reset();
+            assert!(!s.extension_enabled("schema.stagehand"));
+            assert!(s.extension_enabled("schema.builder"));
+            assert!(
+                s.protected_records()
+                    .iter()
+                    .any(|name| name.starts_with(key))
+            );
+            let mut t = Studio::new();
+            t.open_portable(&s.portable_project().unwrap()).unwrap();
+            if key == "schema.stagehand" {
+                assert!(t.doc.project.scene.extension(key, 1).unwrap().is_none());
+            }
+            s.projects.portable_chat = true;
+            t.open_portable(&s.portable_project().unwrap()).unwrap();
+            for doc in [&t.doc, &s.doc] {
+                assert_eq!(
+                    doc.project.scene.extension(key, version).unwrap(),
+                    Some(&data)
+                );
+            }
+        }
+    }
     #[test]
     fn declared_links_protect_only_the_named_object_even_without_the_panel() {
         let mut s = Studio::new();
@@ -204,7 +345,10 @@ mod tests {
             .project
             .scene
             .extension_mut("schema.effects", 1)
-            .unwrap() = json!({(id.clone()):{"pulse":{"root":42}}});
+            .unwrap() = json!({(id.clone()):{"pulse":{"root":42,"phase":0.,"cue":{
+            "effect":"pulse","color":"#ffffff","second":"#000000","period":3.,
+            "level":1.,"minimum":0.,"spread":0.
+        }}}});
         s.set_extension_enabled("schema.stagehand", false).unwrap();
         let mut unrelated = s.doc.clone();
         unrelated.project.fixtures.remove(1);

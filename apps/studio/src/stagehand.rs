@@ -20,28 +20,35 @@ use cue::Cue;
 use edits::Scope;
 const KEY: &str = "schema.stagehand";
 
+/// Omit the entire conversation partition from an outgoing copy even when
+/// the local reader cannot interpret its version. Never touch the source.
+pub(crate) fn omit_conversation(copy: &mut Project) {
+    copy.scene.extensions.remove(KEY);
+    copy.scene.extension_versions.remove(KEY);
+}
+
 pub(crate) const RECORDS: &[crate::extensions::Record] = &[
     crate::extensions::Record {
         id: KEY,
         version: 1,
         links: |data| {
-            (data["version"] == 1 && data["messages"].is_array())
-                .then_some(crate::extensions::Links::Independent)
+            (data.as_object()?.len() == 2
+                && data["version"] == 1
+                && Vec::<Turn>::deserialize(data.get("messages")?).is_ok())
+            .then_some(crate::extensions::Links::Independent)
         },
     },
     crate::extensions::Record {
         id: "schema.effects",
         version: 1,
-        links: |data| {
-            data.is_object()
-                .then_some(crate::extensions::Links::FixtureRows)
-        },
+        links: |data| managed::readable(data).then_some(crate::extensions::Links::FixtureRows),
     },
 ];
 const BUILDER_ID: &str = "schema.builder";
 const BUILDER_REQUIRED: &str = "Enable Builder to edit scene objects.";
 
 #[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Turn {
     prompt: String,
     reply: String,

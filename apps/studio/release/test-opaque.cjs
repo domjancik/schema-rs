@@ -42,4 +42,27 @@ module.exports=async function opaque(page){
   assert.ok(!lighting.project.scene.extensions)
   assert.equal(lighting.project.fixtures.length,original.project.fixtures.length)
   console.log('Opaque extension preserved and deletion refused. Lighting copy exported.')
+  // An unsupported conversation must never be decoded and overwritten.
+  // A shareable copy can omit it without changing the original project.
+  const privateText='future-private-message-384'
+  const chat={version:9,custom:[privateText]}
+  scene.extensions['schema.stagehand']=chat
+  scene.extension_versions['schema.stagehand']=9
+  const [future]=await Promise.all([page.waitForEvent('filechooser'),tap('import:portable')])
+  await future.setFiles({name:'future.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(original))})
+  await page.waitForFunction(()=>{
+    const s=JSON.parse(document.querySelector('#studio').dataset.state)
+    return s.notice==='Bundle loaded' && !s.hits.some(h=>h.key.startsWith('stagehand:'))
+  },null,{timeout:12000})
+  if(!(await state()).hits.some(h=>h.key==='export:portable'))await tap('open:Projects')
+  const detached=await download('export:portable')
+  const contains=(archive,value)=>archive.objects.some(([,b])=>Buffer.from(b,'base64').includes(value))
+  assert.ok(!contains(detached,privateText))
+  await tap('portablechat')
+  const complete=await download('export:portable')
+  const path='extensions/schema.stagehand/state.json'
+  const keyForChat=new Map(complete.files).get(path)
+  assert.deepEqual(JSON.parse(Buffer.from(new Map(complete.objects).get(keyForChat),'base64')),chat)
+  assert.ok(contains(complete,privateText))
+  console.log('Newer Stagehand record protected, excluded by default, and retained on opt-in.')
 }

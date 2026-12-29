@@ -199,7 +199,7 @@ impl Studio {
             let mut b = self.doc.engine_bundle()?;
             b.project.output.enabled = false;
             if !self.cloud.include_chat {
-                b.project.scene.remove_extension("schema.stagehand", 1)?;
+                crate::stagehand::omit_conversation(&mut b.project);
             }
             request["document"] = json!({"name":b.project.name,"bundle":b});
             request["includeChat"] = json!(self.cloud.include_chat);

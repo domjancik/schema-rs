@@ -224,6 +224,24 @@ impl Studio {
         let [a, b] = halves(next!(36.));
         c.action(a, "export:portable", "save", "Save portable", MINT);
         c.action(b, "import:portable", "folder-open", "Open file", WHITE);
+        if !self.protected_records().is_empty() {
+            c.caption(next!(24.), "Protected extension data", 12., GOLD);
+            for record in self.protected_records().iter().take(4) {
+                let row = next!(22.);
+                c.caption(row, record, 11., DIM);
+                if row.has(c.at) {
+                    c.port_hint = Some(format!(
+                        "{record} · Use a compatible editor to change linked objects or blocks"
+                    ));
+                }
+            }
+            c.caption(
+                next!(23.),
+                "Lighting edits available · linked items protected",
+                11.,
+                DIM,
+            );
+        }
         if let Some(report) = self.classic_report() {
             c.caption(
                 next!(24.),

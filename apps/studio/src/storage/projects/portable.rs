@@ -39,10 +39,7 @@ impl Studio {
         let mut bundle = self.doc.engine_bundle()?;
         include_stacks(&mut bundle, &self.library);
         if !self.projects.portable_chat {
-            bundle
-                .project
-                .scene
-                .remove_extension("schema.stagehand", 1)?;
+            crate::stagehand::omit_conversation(&mut bundle.project);
         }
         pack(&mut bundle, &self.doc)?;
         let id = if !self.projects.id.is_empty() {

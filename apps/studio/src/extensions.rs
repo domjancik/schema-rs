@@ -52,6 +52,7 @@ pub(crate) struct Host {
     modules: Vec<Extension>,
     errors: BTreeMap<&'static str, String>,
     incompatible: BTreeMap<&'static str, String>,
+    protected: Vec<String>,
     active: BTreeSet<&'static str>,
 }
 impl Default for Host {
@@ -65,6 +66,7 @@ impl Host {
             modules: modules.to_vec(),
             errors: BTreeMap::new(),
             incompatible: BTreeMap::new(),
+            protected: Vec::new(),
             active: BTreeSet::new(),
         };
         for m in modules {
@@ -432,12 +434,30 @@ impl Studio {
         self.stagehand_restore();
         self.reset_cloud();
     }
+    pub(crate) fn protected_records(&self) -> &[String] {
+        &self.providers.protected
+    }
     pub(crate) fn mount_extension_data(&mut self) {
         let host = &mut self.providers;
         host.incompatible.clear();
+        host.protected.clear();
+        let scene = &self.doc.project.scene;
         for m in &host.modules {
-            if let Err(msg) = self.doc.project.scene.extension(m.id, m.schema) {
+            if let Err(msg) = scene.extension(m.id, m.schema) {
                 host.incompatible.insert(m.id, msg);
+            }
+            // A module may own additional namespaces with independent schemas.
+            for record in m.records {
+                let issue = match scene.extension(record.id, record.version) {
+                    Err(msg) => Some(msg),
+                    Ok(Some(v)) if (record.links)(v).is_none() => {
+                        Some(format!("Unreadable {} data · preserved", record.id))
+                    }
+                    _ => None,
+                };
+                if let Some(msg) = issue {
+                    host.incompatible.entry(m.id).or_insert(msg);
+                }
             }
         }
         loop {
@@ -455,6 +475,20 @@ impl Studio {
             }
             if host.incompatible.len() == count {
                 break;
+            }
+        }
+        for id in scene.extensions.keys() {
+            let version = scene.extension_versions.get(id).copied().unwrap_or(1);
+            let owners = host
+                .modules
+                .iter()
+                .filter(|m| {
+                    m.records.iter().any(|r| r.id == id && r.version == version)
+                        && host.issue(m.id).is_none()
+                })
+                .count();
+            if owners != 1 {
+                host.protected.push(format!("{id} v{version}"));
             }
         }
         if !self.extension_enabled("schema.builder") {

@@ -13,6 +13,21 @@ struct Link {
 }
 type Links = BTreeMap<String, Link>;
 
+pub(super) fn readable(data: &Value) -> bool {
+    // A later writer may have added fields without incrementing the schema.
+    // Never decode and then replace a row if that would discard those fields.
+    data.as_object().is_some_and(|fixtures| {
+        fixtures.values().all(|rows| {
+            Links::deserialize(rows).is_ok_and(|links| {
+                links.keys().all(|k| {
+                    rows[k].as_object().is_some_and(|v| v.len() == 3)
+                        && rows[k]["cue"].as_object().is_some_and(|v| v.len() == 7)
+                })
+            })
+        })
+    })
+}
+
 fn links(d: &Doc, id: &str) -> Links {
     d.project
         .scene
