@@ -1,4 +1,6 @@
 //! Portable authored data and bounded resources. Imports never extract files or load native code.
+#[path = "bundle/playback.rs"]
+mod playback;
 use crate::{
     inputs::Inputs,
     model::{Project, Result},

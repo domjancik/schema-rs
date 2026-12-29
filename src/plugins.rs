@@ -115,6 +115,20 @@ pub fn valid_name(name: &str) -> bool {
 }
 impl Registry {
     pub fn resource_names(&self, project: &crate::model::Project) -> BTreeSet<String> {
+        self.stack_resources(
+            project
+                .content
+                .values()
+                .chain(std::iter::once(&project.director))
+                .flatten()
+                .flatten(),
+        )
+        .0
+    }
+    pub(crate) fn stack_resources<'a>(
+        &self,
+        stacks: impl Iterator<Item = &'a crate::model::Stack>,
+    ) -> (BTreeSet<String>, Result<()>) {
         fn visit(
             node: &Node,
             registry: &Registry,
@@ -122,11 +136,21 @@ impl Registry {
             params: &BTreeMap<String, Value>,
             names: &mut BTreeSet<String>,
             budget: &mut usize,
+            deployable: &mut Result<()>,
         ) {
             if *budget == 0 {
+                *deployable = Err("Playback dependency scan exceeded 16384 nodes per stack".into());
                 return;
             }
             *budget -= 1;
+            let key = node.behavior.as_str();
+            if key == crate::pixel_extension::KEY {
+                *deployable = Err("Playback requires an external pixel provider".into());
+            } else if (key.starts_with("Plugin.") && key != "Plugin.Input" || key == WLED_KEY)
+                && !registry.component(key).is_some_and(|c| c.enabled)
+            {
+                *deployable = Err(format!("Missing or disabled playback component: {key}"));
+            }
             let mut props = node.properties.clone();
             if let Some(values) = bindings.and_then(|b| b.get(&node.id)) {
                 for (key, name) in values {
@@ -141,7 +165,7 @@ impl Registry {
                 }
             }
             for child in node.children.iter().chain(node.drivers.values()) {
-                visit(child, registry, bindings, params, names, budget);
+                visit(child, registry, bindings, params, names, budget, deployable);
             }
             if let Some(component) = registry.component(&node.behavior).filter(|c| c.enabled) {
                 let mut parameters = registry.defaults(&node.behavior).unwrap_or_default();
@@ -153,17 +177,13 @@ impl Registry {
                     &parameters,
                     names,
                     budget,
+                    deployable,
                 );
             }
         }
         let mut names = BTreeSet::new();
-        for stack in project
-            .content
-            .values()
-            .chain(std::iter::once(&project.director))
-            .flatten()
-            .flatten()
-        {
+        let mut deployable = Ok(());
+        for stack in stacks {
             visit(
                 &stack.root,
                 self,
@@ -171,9 +191,10 @@ impl Registry {
                 &BTreeMap::new(),
                 &mut names,
                 &mut 16384,
+                &mut deployable,
             );
         }
-        names
+        (names, deployable)
     }
     pub fn component(&self, key: &str) -> Option<&Compiled> {
         self.compiled.get(key)

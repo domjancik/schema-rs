@@ -413,6 +413,11 @@ impl Studio {
             .entries
             .sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
     }
+    pub(crate) fn lighting_bundle(&self) -> Result<Value, String> {
+        let mut bundle = self.doc.engine_bundle()?;
+        include_stacks(&mut bundle, &self.library);
+        Ok(json!(bundle.into_playback()?))
+    }
     pub(crate) fn transfer_bundle(&self) -> Result<Value, String> {
         let mut bundle = self.doc.engine_bundle()?;
         include_stacks(&mut bundle, &self.library);

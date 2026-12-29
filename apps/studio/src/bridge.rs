@@ -407,6 +407,8 @@ impl Studio {
             serde_json::from_str(&instrument.encode()?).map_err(|e| e.to_string())?
         } else if k == "bundle" {
             self.transfer_bundle()?
+        } else if k == "lighting" {
+            self.lighting_bundle()?
         } else {
             self.read(k)
         };
@@ -421,6 +423,8 @@ impl Studio {
             format!("instrument-{}.json", crate::storage::new_id()?)
         } else if k == "script" {
             "stack.scenic".to_string()
+        } else if k == "lighting" {
+            format!("lighting-{}.bundle.json", crate::storage::new_id()?)
         } else {
             format!("{k}.json")
         };

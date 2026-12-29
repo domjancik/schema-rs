@@ -228,6 +228,19 @@ impl Studio {
             "Save + export bundle",
             MINT,
         );
+        c.action(
+            next!(39.).part(0., 0., w, 33.),
+            "export:lighting",
+            "save",
+            "Export lighting only",
+            WHITE,
+        );
+        c.caption(
+            next!(22.),
+            "Playback · no scenery or chat · output off",
+            11.,
+            DIM,
+        );
         self.revision_rows(c, next!(92.));
         if self.revisions.previous {
             c.action(

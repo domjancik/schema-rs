@@ -470,6 +470,41 @@ impl Studio {
 mod tests {
     use super::*;
     #[test]
+    fn temple_lighting_export_matches_headless_capture_and_preserves_editor() {
+        use schema_rs::runtime::EngineSession;
+        let mut s = Studio::new();
+        s.load_temple(true).unwrap();
+        s.stagehand_action("example:1").unwrap();
+        s.stagehand_action("apply").unwrap();
+        let before = s.doc.project.clone();
+        let history = s.undo.len();
+        let compact = s.lighting_bundle().unwrap();
+        assert_eq!(before, s.doc.project);
+        assert_eq!(history, s.undo.len());
+        assert!(!compact.to_string().contains("schema.stagehand"));
+        assert_eq!(compact["project"]["fixtures"].as_array().unwrap().len(), 15);
+        let mut a = EngineSession::new(seed()).unwrap();
+        let mut b = EngineSession::new(seed()).unwrap();
+        a.import_bundle(s.doc.engine_bundle().unwrap(), None)
+            .unwrap();
+        b.import_bundle(serde_json::from_value(compact).unwrap(), None)
+            .unwrap();
+        let mut samples = vec![];
+        for _ in 0..120 {
+            let left = a.advance(1. / 40.).unwrap();
+            let right = b.advance(1. / 40.).unwrap();
+            assert_eq!(left.snapshot.universes, right.snapshot.universes);
+            assert_eq!(right.snapshot.fixtures.len(), 15);
+            for (x, y) in left.snapshot.fixtures.iter().zip(&right.snapshot.fixtures) {
+                assert_eq!(x.fixture.id, y.fixture.id);
+                assert_eq!(x.fixture.position, y.fixture.position);
+                assert_eq!(x.fixture.rotation, y.fixture.rotation);
+            }
+            samples.push(right.snapshot.universes.clone());
+        }
+        assert!(samples.windows(2).any(|w| w[0] != w[1]));
+    }
+    #[test]
     fn temple_roundtrip_keeps_individual_bays_and_captured_lamps() {
         let mut studio = Studio::new();
         let doc = studio.temple_doc().unwrap();

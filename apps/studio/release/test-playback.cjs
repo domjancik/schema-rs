@@ -1,0 +1,32 @@
+// Run on a disposable Chrome profile, workspace=temple&inspect=motion.
+const assert=require('node:assert/strict')
+const fs=require('node:fs')
+module.exports=async function exportPair(page,directory){
+  const state=()=>page.evaluate(()=>JSON.parse(document.querySelector('#studio').dataset.state))
+  const tap=async key=>{
+    await page.waitForFunction(k=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key===k),key,{timeout:10000})
+    const {x,y,w,h}=(await state()).hits.find(h=>h.key===key).r
+    await page.mouse.click(x+w/2,y+h/2)
+    await page.waitForTimeout(600)
+  }
+  const download=async (key,name)=>{
+    const [file]=await Promise.all([page.waitForEvent('download',{timeout:15000}),tap(key)])
+    const path=require('node:path').join(directory,name+'.bundle.json')
+    await file.saveAs(path)
+    return JSON.parse(fs.readFileSync(path,'utf8'))
+  }
+  await tap('builder:add:door')
+  await tap('stagehand:example:1')
+  await tap('stagehand:apply')
+  const before=await state()
+  await tap('open:Projects')
+  const lighting=await download('export:lighting','lighting')
+  assert.equal((await state()).commands,before.commands)
+  const full=await download('saveexport','full')
+  assert(full.project.scene.extensions['schema.stagehand'])
+  assert(Object.keys(full.project.scene.nodes).length>Object.keys(lighting.project.scene.nodes).length)
+  assert(!lighting.project.scene.extensions)
+  assert(!lighting.project.output.enabled)
+  assert.deepEqual(lighting.project.content,full.project.content)
+  assert.equal(lighting.project.fixtures.length,15)
+}
