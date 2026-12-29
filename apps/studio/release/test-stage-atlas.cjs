@@ -135,3 +135,4 @@ module.exports = async function stageAtlas(browser, base, directory, {counts = [
     }
   }
 }
+module.exports.probe=probe

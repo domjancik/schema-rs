@@ -2,9 +2,44 @@ use crate::scenery::Model;
 use crate::*;
 use wgpu::{util::DeviceExt, *};
 
+// LayerMajor upload order. Average alpha as well as colour so distant
+// perforated surfaces sample a footprint instead of a single texel.
+fn mip_chain(image: &image::RgbaImage) -> (u32, Vec<u8>) {
+    let (mut w, mut h) = image.dimensions();
+    let levels = w.max(h).ilog2() + 1;
+    let mut bytes = Vec::with_capacity(image.len() * 4 / 3 + 64);
+    bytes.extend_from_slice(image.as_raw());
+    let mut previous = image;
+    let mut reduced;
+    for _ in 1..levels {
+        w = (w / 2).max(1);
+        h = (h / 2).max(1);
+        reduced = image::imageops::thumbnail(previous, w, h);
+        bytes.extend_from_slice(reduced.as_raw());
+        previous = &reduced;
+    }
+    (levels, bytes)
+}
+
+#[test]
+fn material_mips_keep_thin_and_odd_images_and_average_cutouts() {
+    let image = image::RgbaImage::from_fn(3, 8, |_, y| {
+        image::Rgba([10, 20, 30, if y % 2 == 0 { 255 } else { 0 }])
+    });
+    let (levels, bytes) = mip_chain(&image);
+    assert_eq!(levels, 4);
+    assert_eq!(bytes.len(), (24 + 4 + 2 + 1) * 4);
+    assert_eq!(&bytes[..96], image.as_raw());
+    for pixel in bytes[96..].chunks_exact(4) {
+        assert_eq!(&pixel[..3], &[10, 20, 30]);
+        assert!((127..=128).contains(&pixel[3]));
+    }
+}
+
 struct Uploaded {
     id: u64,
     images: Vec<Arc<image::RgbaImage>>,
+    views: Vec<TextureView>,
     parts: Vec<crate::scenery::Part>,
     vertices: Buffer,
     indices: Buffer,
@@ -258,7 +293,7 @@ impl Props {
         };
         let vertices = buf(bytemuck::cast_slice(&m.vertices), BufferUsages::VERTEX);
         let indices = buf(bytemuck::cast_slice(&m.indices), BufferUsages::INDEX);
-        let texture = |width, height, data: &[u8]| {
+        let texture = |width, height, levels, data: &[u8]| {
             device
                 .create_texture_with_data(
                     queue,
@@ -269,7 +304,7 @@ impl Props {
                             height,
                             depth_or_array_layers: 1,
                         },
-                        mip_level_count: 1,
+                        mip_level_count: levels,
                         sample_count: 1,
                         dimension: TextureDimension::D2,
                         format: TextureFormat::Rgba8Unorm,
@@ -281,11 +316,22 @@ impl Props {
                 )
                 .create_view(&Default::default())
         };
-        let white = texture(1, 1, &[255; 4]);
+        let white = texture(1, 1, 1, &[255; 4]);
         let images = m
             .images
             .iter()
-            .map(|x| texture(x.width(), x.height(), x.as_raw()))
+            .map(|x| {
+                if let Some(view) = self.cached.as_ref().and_then(|old| {
+                    old.images
+                        .iter()
+                        .position(|prev| Arc::ptr_eq(prev, x))
+                        .map(|i| &old.views[i])
+                }) {
+                    return view.clone();
+                }
+                let (levels, bytes) = mip_chain(x);
+                texture(x.width(), x.height(), levels, &bytes)
+            })
             .collect::<Vec<_>>();
         let batches = m
             .parts
@@ -302,6 +348,7 @@ impl Props {
                     address_mode_v: wrap(p.wrap[1]),
                     mag_filter: FilterMode::Linear,
                     min_filter: FilterMode::Linear,
+                    mipmap_filter: FilterMode::Linear,
                     ..Default::default()
                 });
                 let glass = p.factors[2][3] > 0.;
@@ -334,6 +381,7 @@ impl Props {
         Uploaded {
             id,
             images: m.images.clone(),
+            views: images,
             parts: m.parts.clone(),
             vertices,
             indices,

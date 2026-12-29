@@ -30,7 +30,8 @@ module.exports=async function offlineTransfer(page,base){
   await picker.setFiles({name:'windows.schema.json',mimeType:'application/json',buffer})
   await page.waitForFunction(()=>{
     const s=JSON.parse(document.querySelector('#studio').dataset.state)
-    return s.notice==='Bundle loaded' && s.scene.triangles===739 && s.scene.fixtures.some(f=>
+    // Temple mesh plus a new door, with three timber beams on each of four doors.
+    return s.notice==='Bundle loaded' && s.scene.triangles===883 && s.scene.fixtures.some(f=>
       f.id==='l' && f.pixels.some(([,rgb])=>rgb[2]>rgb[0]*1.4))
   })
   const lamp=(await state()).scene.fixtures.find(f=>f.id==='l')

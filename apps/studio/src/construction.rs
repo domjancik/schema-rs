@@ -179,6 +179,40 @@ fn push(model: &mut Model, m: Mat4, normal: Mat4, mut a: Vertex) {
     model.indices.push(model.vertices.len() as u32);
     model.vertices.push(a);
 }
+// Three timber beams share the door's pivot, including mirrored and parented doors.
+fn door_frame(out: &mut Model, size: V, m: Mat4) {
+    let span = size.x.max(size.z);
+    let along = if size.x > size.z { V::X } else { V::Z };
+    let normal = m.inverse().transpose();
+    let order = if m.determinant() < 0. {
+        [0, 2, 1, 0, 3, 2]
+    } else {
+        [0, 1, 2, 0, 2, 3]
+    };
+    for side in [-1., 0., 1.] {
+        let top = side == 0.;
+        let width = if top { span + 0.072 } else { 0.072 };
+        let height = if top { 0.085 } else { size.y };
+        let center = along * (side * span * 0.5) + V::Y * if top { size.y } else { size.y * 0.5 };
+        let half = (v(0.1, height, 0.1) + along * (width - 0.1)) * 0.5;
+        for (axis, u, w) in [(V::X, V::Y, V::Z), (V::Y, V::Z, V::X), (V::Z, V::X, V::Y)] {
+            for sign in [-1., 1.] {
+                let n = axis * sign;
+                let a = u * sign;
+                for i in order {
+                    let pt = center + half * (n + [-a - w, a - w, a + w, -a + w][i]);
+                    push(
+                        out,
+                        m,
+                        normal,
+                        [pt.x, pt.y, pt.z, n.x, n.y, n.z, 0., 0., 1., 1., 1., 1.],
+                    );
+                }
+            }
+        }
+    }
+}
+
 fn shape(out: &mut Model, obj: &Object, t: Transform) {
     let mirrored = obj.data["mirrorX"] == true;
     let m = mesh_matrix(obj, t);
@@ -343,6 +377,29 @@ fn render(
                 wrap: material.wrap,
             });
         }
+    }
+    let start = out.indices.len() as u32;
+    for &(piece, m) in &pieces {
+        if piece.faces.contains_key(&2) {
+            door_frame(
+                &mut out,
+                piece.size,
+                m * Mat4::from_translation(piece.pivot),
+            );
+        }
+    }
+    if out.indices.len() as u32 > start {
+        out.parts.push(Part {
+            range: start..out.indices.len() as u32,
+            factors: [
+                [0.503, 0.250, 0.095, 1.],
+                [0.; 4],
+                [0., 0.85, -1., 0.],
+                [0.; 4],
+            ],
+            textures: [None; 5],
+            wrap: [gltf::texture::WrappingMode::Repeat; 2],
+        });
     }
     if let Some(v) = viewer {
         let offset = out.vertices.len() as u32;
@@ -680,7 +737,7 @@ mod tests {
         assert_eq!(b.project.scene, doc.project.scene);
         let k = studio.construction.kit.as_ref().unwrap();
         let model = render(k, &b.project.scene.nodes, None).unwrap();
-        assert_eq!(model.indices.len(), k.source.indices.len());
+        assert_eq!(model.indices.len(), k.source.indices.len() + 3 * 3 * 36);
         assert_eq!(model.images.len(), 3);
         assert!(k.parts["column"].faces[&0].len() == 30);
     }

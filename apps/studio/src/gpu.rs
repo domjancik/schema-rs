@@ -223,6 +223,12 @@ impl Mesh {
             }
             let a = pose.point(0);
             let slot = props.slot(j);
+            // Cone shells are aiming guides. Projected light and shadows are
+            // evaluated separately, even in a clean monitor pane.
+            let guides = s.stage_layers.guides();
+            if !guides && slot.is_some() {
+                continue;
+            }
             let h = a.y - floor;
             if slot.is_none() && (h <= 0.055 || dir.y >= -0.015) {
                 continue;
@@ -254,15 +260,17 @@ impl Mesh {
                 };
                 let (l, u) = edge(k);
                 let (r, w) = edge(k + 1);
-                for (point, intensity) in [
-                    (a + l * 0.104, 0.23),
-                    (b + l * radius, 0.017),
-                    (b + r * radius, 0.017),
-                    (b + r * radius, 0.017),
-                    (a + r * 0.104, 0.23),
-                    (a + l * 0.104, 0.23),
-                ] {
-                    self.haze(props.active(), slot, point, c, intensity);
+                if guides {
+                    for (point, intensity) in [
+                        (a + l * 0.104, 0.23),
+                        (b + l * radius, 0.017),
+                        (b + r * radius, 0.017),
+                        (b + r * radius, 0.017),
+                        (a + r * 0.104, 0.23),
+                        (a + l * 0.104, 0.23),
+                    ] {
+                        self.haze(props.active(), slot, point, c, intensity);
+                    }
                 }
                 // The floor shader already accounts for projected fixtures.
                 if slot.is_none() && dist <= 24. {
