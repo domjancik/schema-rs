@@ -52,6 +52,12 @@ async function temple(page,base){
     return s.tick>5 && s.scene?.triangles>500 && s.hits?.some(h=>h.key==='builder:add:door')
   })
 }
+exercise('Studio explains an unavailable WebGPU adapter without a blank canvas',async(page,base)=>{
+  await page.addInitScript(()=>Object.defineProperty(navigator.gpu,'requestAdapter',{value:async()=>null}))
+  await page.goto(base+'?inspect=motion')
+  await page.waitForFunction(()=>document.querySelector('#loading')?.textContent.includes('No WebGPU adapter'))
+  assert.equal(await page.locator('#controls button').count(),0)
+})
 exercise('Editor providers mount independently without hosted services',require('./test-extensions.cjs'))
 exercise('Builder places and transforms meshes and Stagehand changes evaluated lamps',async(page,base)=>{
   await temple(page,base)

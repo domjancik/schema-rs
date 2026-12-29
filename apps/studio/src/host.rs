@@ -186,6 +186,18 @@ impl Gpu {
         }
     }
 }
+fn graphics_unavailable(message: &str) {
+    #[cfg(target_arch = "wasm32")]
+    if let Some(label) = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.get_element_by_id("loading"))
+    {
+        label.set_text_content(Some(message));
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    panic!("{message}");
+}
+
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen::prelude::wasm_bindgen(start))]
 #[allow(deprecated)]
 pub async fn start() {
@@ -260,20 +272,37 @@ pub async fn start() {
         options.backends = Backends::DX12;
     }
     let inst = Instance::new(&options);
-    let surface = inst.create_surface(win.clone()).unwrap();
-    let adapter = inst
+    let Ok(surface) = inst.create_surface(win.clone()) else {
+        return graphics_unavailable(
+            "Studio could not create a graphics surface. Try reopening Studio.",
+        );
+    };
+    let Ok(adapter) = inst
         .request_adapter(&RequestAdapterOptions {
             compatible_surface: Some(&surface),
             ..Default::default()
         })
         .await
-        .unwrap();
-    assert!(
-        adapter.limits().max_compute_workgroup_size_x >= 256,
-        "This display needs WebGPU compute. The capture runtime can run independently."
-    );
-    let (device, queue) = adapter.request_device(&Default::default()).await.unwrap();
-    let mut config = surface.get_default_config(&adapter, 1280, 800).unwrap();
+    else {
+        return graphics_unavailable(
+            "No WebGPU adapter is available. Enable hardware acceleration and restart the browser, or use another device.",
+        );
+    };
+    if adapter.limits().max_compute_workgroup_size_x < 256 {
+        return graphics_unavailable(
+            "Studio needs a graphics device with WebGPU compute support. The capture runtime can run independently.",
+        );
+    }
+    let Ok((device, queue)) = adapter.request_device(&Default::default()).await else {
+        return graphics_unavailable(
+            "Studio could not start the graphics device. Close other graphics applications and try again.",
+        );
+    };
+    let Some(mut config) = surface.get_default_config(&adapter, 1280, 800) else {
+        return graphics_unavailable(
+            "This display has no compatible graphics format. Try another display or device.",
+        );
+    };
     config.format = surface
         .get_capabilities(&adapter)
         .formats
@@ -318,6 +347,13 @@ pub async fn start() {
         }
     }
     s.init_extensions();
+    #[cfg(target_arch = "wasm32")]
+    if let Some(label) = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.get_element_by_id("loading"))
+    {
+        label.remove();
+    }
     let mut dirty = true;
     let mut reference: Option<reference::Reference> = None;
     let mut at = P::ZERO;

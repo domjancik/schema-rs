@@ -320,7 +320,7 @@ if(!isSecureContext){
  runtime.postMessage(compiled)
  window.app=await m.default({module_or_path:compiled})
  studio.focus()
- message.remove()
+ // WASM removes the loading notice when async graphics setup succeeds.
 }catch(e){
  message.textContent='Could not initialize WebGPU on this device.'
  console.error(e)
