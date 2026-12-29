@@ -66,3 +66,7 @@ Preview [92a266c](https://schema-temple-builder-gept6f02x-domjanciks-projects.ve
 If WebGPU reports a lost device while editing, download a local project before reloading. Open it via Projects → Open file. Conversation history requires a fresh opt-in. Pending drafts stay out of the file and recovery never updates the shared link. Recovery depends on the tab and WASM runtime staying alive.
 
 Verified with a real Chrome device destroyed in an isolated page after placing a column and applying a Stagehand wash. Both local and preview runs restored the edited geometry. The workspace suite checks project bytes, conversation inclusion, draft exclusion and a synthetic session token. Native tests passed with 467 successes and five ignored.
+
+## Selected block drivers
+
+[f2ad55b](https://schema-temple-builder-2f4w9ceh3-domjanciks-projects.vercel.app) adds driver attachment, range edits and removal to Stagehand. [Try the local sequence](stagehand.md#numeric-drivers). Chrome verified the applied four-second wave and the original Multiply tree after undo using exported projects from the preview alias. Hosted planning tests used a provider double. Production remains unchanged.

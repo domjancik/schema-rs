@@ -32,6 +32,7 @@ for(const entry of ['QR link','typed desktop address']) test('Phone pairing via 
    outbound.push(req.url())
    return route.abort()
  })
+ await require('./graphics-probe.cjs')(page)
  await page.goto(start)
  assert.equal(await page.evaluate(()=>document.referrer),'')
  await page.waitForFunction(()=>document.querySelector('#studio').dataset.state)

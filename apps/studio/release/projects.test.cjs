@@ -23,6 +23,7 @@ test('project folders survive reload without numbered saves',{timeout:240000},as
     const {r}=(await state()).hits.find(h=>h.key===key)
     await page.touchscreen.tap(r.x+r.w/2,r.y+r.h/2)
   }
+  await require('./graphics-probe.cjs')(page)
   await page.goto(url+'?inspect=1')
   try{
     await tap('open:Projects')

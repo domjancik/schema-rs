@@ -51,8 +51,12 @@ fn selected_inspection_and_driver_refinement_follow_studio_history() {
     let mut edit = json!({"action":"range","range":[0.2,0.7],"driver":driver.id,"driverBehavior":driver.behavior});
     propose(&mut s, edit.clone()).unwrap();
     let draft = s.stagehand_preview_doc().unwrap();
-    assert_eq!(draft.root().unwrap().drivers["Value"], *driver);
-    assert_eq!(draft.root().unwrap().driver_ranges["Value"], [0.2, 0.7]);
+    // Afterglow starts inside the dimmer driver. A range edit must leave
+    // that navigation intact. Inspect the full layer for the owner.
+    assert_eq!(draft.route, s.doc.route);
+    let parent = &draft.stack().unwrap().root;
+    assert_eq!(parent.drivers["Value"], *driver);
+    assert_eq!(parent.driver_ranges["Value"], [0.2, 0.7]);
     edit["action"] = json!("detach");
     edit["driver"] = json!(9999);
     assert!(propose(&mut s, edit.clone()).is_err());
@@ -72,6 +76,7 @@ fn selected_inspection_and_driver_refinement_follow_studio_history() {
     assert_eq!(changed.children, root.children);
     s.action("undo");
     assert_eq!(s.doc.project, original);
+    s.doc.switch(id, 0);
     s.doc.selection = root.id;
     s.stagehand_submit("Selected block detach Value driver")
         .unwrap();

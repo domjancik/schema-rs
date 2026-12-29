@@ -28,6 +28,7 @@ test('Studio is installable and can open its captured editor offline', { timeout
   t.after(() => context.close())
   const errors = []
   const page = await context.newPage()
+  await require('./graphics-probe.cjs')(page)
   page.on('pageerror', error => errors.push(error.message))
   const cdp = await context.newCDPSession(page)
   await cdp.send('Page.enable')

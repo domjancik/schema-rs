@@ -46,24 +46,30 @@ jobs:
           tar xzf "$RUNNER_TEMP/tool.tar.gz" -C "$RUNNER_TEMP" "$tool/wasm-bindgen"
           "$RUNNER_TEMP/$tool/wasm-bindgen" ../../target/wasm32-unknown-unknown/studio-release/atelier.wasm --target web --out-name studio --out-dir web
           node release/site.mjs preview "$GITHUB_SHA" "$RUNNER_TEMP/site"
-      - name: Exercise project persistence, offline launch, pairing and Inspector
+      - name: Prepare isolated browser tests
+        id: browser
         working-directory: apps/studio
         run: |
           npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/ui" playwright-core@1.57.0
-          export NODE_PATH="$RUNNER_TEMP/ui/node_modules"
-          node --test --test-concurrency=1 release/projects.test.cjs release/pwa.test.cjs release/pairing.test.cjs release/cloud/*.test.cjs
-          node --test --test-name-pattern=Inspector release/instrument-replica.test.cjs
-      - name: Exercise Builder and Stagehand in Chrome with software rendering
-        working-directory: apps/studio
-        run: |
           if ! compgen -G '/usr/share/vulkan/icd.d/lvp_icd*.json' > /dev/null; then
             sudo apt-get update
             sudo apt-get install -y mesa-vulkan-drivers
           fi
           drivers=(/usr/share/vulkan/icd.d/lvp_icd*.json)
           test -f "${drivers[0]}"
-          export VK_DRIVER_FILES="${drivers[0]}" VK_ICD_FILENAMES="${drivers[0]}"
-          export NODE_PATH="$RUNNER_TEMP/ui/node_modules" STUDIO_TEST_MESA=1
+          echo "VK_DRIVER_FILES=${drivers[0]}" >> "$GITHUB_ENV"
+          echo "VK_ICD_FILENAMES=${drivers[0]}" >> "$GITHUB_ENV"
+          echo "NODE_PATH=$RUNNER_TEMP/ui/node_modules" >> "$GITHUB_ENV"
+          echo "STUDIO_TEST_MESA=1" >> "$GITHUB_ENV"
+      - name: Exercise project persistence, offline launch, pairing and Inspector
+        working-directory: apps/studio
+        run: |
+          node --test --test-concurrency=1 release/projects.test.cjs release/pwa.test.cjs release/pairing.test.cjs release/cloud/*.test.cjs
+          node --test --test-name-pattern=Inspector release/instrument-replica.test.cjs
+      - name: Exercise Builder and Stagehand in Chrome with software rendering
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        working-directory: apps/studio
+        run: |
           export STUDIO_TEST_SITE="$RUNNER_TEMP/site"
           node --test release/workspace.test.cjs
   packages:

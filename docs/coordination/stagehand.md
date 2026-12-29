@@ -10,7 +10,19 @@ Stagehand runs inside Studio on native and WASM. The `schema.stagehand` panel in
 - Growing sphere uses one virtual emitter with an animated Range. Deletion unwraps generated receivers and checks references. Custom routing, unsupported block types and manual changes to generated branches can require direct Studio editing.
 - Applied edits save up to 100 conversation turns in `schema.stagehand`. Generated effect links use `schema.effects`. Both use scene extension schema 1. Review the Share panel's conversation option before distributing projects.
 
-## Hosting
+## Numeric drivers
+
+The [driver preview](https://schema-temple-builder-studio-preview.vercel.app/?workspace=build&extensions=stagehand) supports offline block edits. In Afterglow, return from the Value driver to its Dim color owner. Use Local recipes and send these prompts in order to try one draft.
+
+1. `Selected block detach Value driver` removes the existing driver tree from this one property and recovers its static fallback.
+2. `Selected block animate Value 20% to 80% over 4s` attaches a repeating sine wave on this free property.
+3. `Selected block range Value 25% to 75%` adjusts the endpoints without replacing the wave. Apply once and undo once to recover the original tree.
+
+Use the range command alone to preserve an existing animation. Local prompts accept one-word property keys and decimal or percentage endpoints. Selected block always addresses a single active block. The separate Selected scope also limits which detailed stacks the client sends. Fixture summaries, scene context, named effects and recent conversation may still describe other parts of the project.
+
+The hosted planner receives eligible numeric targets and explicit ranges during inspection. It can propose sine, sawtooth and triangle waves. Changing ranges and disconnecting drivers require the exact driver root ID and behavior. The Rust validator checks the target again on the candidate document. Routing, scripts and arbitrary command strings stay outside these operations.
+
+## Invite service
 
 Mount `apps/studio/release/cloud/access.cjs` with its sibling `stagehand.cjs` and private Vercel Blob. The existing invite rows use `invites/<token SHA-256>.bin`. The server requires `OPENAI_API_KEY` and configured `COMMANDER_ADMIN_CODE` in the environment. `STAGEHAND_MODEL` defaults to `gpt-6.3-astra`. Verify account access before a live test. The standalone Stagehand endpoint does not issue invites.
 
