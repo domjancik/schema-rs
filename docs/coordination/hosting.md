@@ -15,6 +15,12 @@ Preview 245efa6 passed the Chrome exercise in apps/studio/release/test-recovery.
 
 ## Service contract
 
+### Live preview handoff
+
+On `a42613fd113a`, the first run saved and read a project but timed out before confirming geometry. A second run waited for the interactive controls and passed on the public test alias with real storage. It saved a 739-triangle Temple with an added door, copied the edit and view links into test memory, and opened the editor in a separate browser context with no invite. Adding a column and saving gave 749 triangles. The original editor received HTTP 409 on a stale save and retained its local scene. After closing both editor contexts, a fresh reader opened the latest 749 triangles without a save action, a read-only snapshot opened 739, and a new editor could still save. This verifies read-after-write across independent sessions. It does not establish long-term retention.
+
+To repeat, call `require('./test-hosted.cjs')(browser,{createTestProject:true})` from the release directory using a disposable Chromium browser. Each run creates one retained sample on the preview service. Never print capabilities, save traces or use real project data. Use the disposable recovery tests by default.
+
 Preview `a42613fd113a` passed the following checks in Chrome with service workers blocked and a 1550 × 960 viewport. Tests used the deployed browser UI, the matching project handler and disposable storage. Live Blob durability and paid AI calls were outside this run.
 
 - `test-recovery.cjs(page, base, {privacy:true})` as an exported function saves with and without chat, checks history warnings, creates an independent copy and removes a simulated AI grant. A fresh browser context opens the new link and saves a column without AI access. Run again in a fresh context with default options to check recovery and the original project.
