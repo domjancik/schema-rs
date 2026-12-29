@@ -20,6 +20,9 @@ fn patch(file: &str, changes: &[(&str, &str)]) {
     fs::write(Path::new(&env::var_os("OUT_DIR").unwrap()).join(file), src).unwrap();
 }
 fn main() {
+    // Re-evaluate generated engine sources when a labeled preview changes
+    // revisions, even if a sibling checkout has already populated the cache.
+    println!("cargo:rerun-if-env-changed=SCHEMA_PREVIEW_REVISION");
     patch(
         "engine.rs",
         &[

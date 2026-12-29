@@ -226,7 +226,11 @@ impl Studio {
         let scene = &self.doc.project.scene;
         let matrix = self.camera.frame(r.size()).1;
         let point = |id: &str| {
-            let world = scene.world(id).ok()?.position.map(|x| x as f32);
+            let world = scene
+                .evaluated_world(id, |key| self.stage_channels(key))
+                .ok()?
+                .position
+                .map(|x| x as f32);
             project(matrix, V::from_array(world), r.size()).map(|q| q + r.at())
         };
         for (id, node) in &scene.nodes {

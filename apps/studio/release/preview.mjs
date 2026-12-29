@@ -23,6 +23,8 @@ function revision() {
   return run('git',['rev-parse','HEAD'],true)
 }
 const commit = revision()
+// Different worktrees can share a Cargo cache with older source timestamps.
+env.SCHEMA_PREVIEW_REVISION = commit
 const bindgen = process.env.WASM_BINDGEN || 'wasm-bindgen'
 if (run(bindgen,['--version'],true) !== 'wasm-bindgen 0.2.129') throw Error('Expected wasm-bindgen 0.2.129')
 run(process.execPath,['release/prepare.mjs'])
