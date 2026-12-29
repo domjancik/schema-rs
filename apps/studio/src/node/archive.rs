@@ -188,7 +188,7 @@ impl Connection {
         match route {
             History => {
                 a.history = data;
-                if a.page == "history" && self.access!=Access::Pair {
+                if a.page == "history" && self.access != Access::Pair {
                     self.manage_read(Startup);
                     return;
                 }

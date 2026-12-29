@@ -59,7 +59,7 @@ impl Studio {
                 .skip(first)
                 .take(visible)
             {
-                let name = select_block::result_title(k,&self.browser.filter.query);
+                let name = select_block::result_title(k, &self.browser.filter.query);
                 let a = viewport.part(12., index as f32 * 38. - offset, w, 38.);
                 let hovered = a.has(self.at) && viewport.has(self.at) && self.at.y < a.end().y;
                 if hovered {
@@ -77,7 +77,7 @@ impl Studio {
                 );
                 c.label(
                     a.part(38., 20., w - if w >= 190. { 130. } else { 99. }, 16.),
-                    select_block::subtitle(k,&self.browser.filter.query),
+                    select_block::subtitle(k, &self.browser.filter.query),
                     10.7,
                     DIM,
                 );
@@ -90,16 +90,40 @@ impl Studio {
                     }
                 }
                 c.hit(a, format!("add:{k}"), k);
-                self.browser.bookmark_button(c,a.part(w-58.,0.,29.,38.),k,"shelf");
-                if hovered && w>=190. && !self.touch_input && !self.nav.keyboard && self.drag.is_none() {
-                    let help=if w>=225. {a.part(w-89.,4.,28.,30.)} else {a.part(w-89.,18.,28.,20.)};
-                    c.fill(help,6.,HOVER);
-                    c.icon(help.at()+p(6.,(help.h-16.)*0.5),"help",16.,if help.has(c.at){MINT}else{DIM});
-                    c.hit(help,format!("guide:{k}"),format!("Help for {name}"));
+                self.browser
+                    .bookmark_button(c, a.part(w - 58., 0., 29., 38.), k, "shelf");
+                if hovered
+                    && w >= 190.
+                    && !self.touch_input
+                    && !self.nav.keyboard
+                    && self.drag.is_none()
+                {
+                    let help = if w >= 225. {
+                        a.part(w - 89., 4., 28., 30.)
+                    } else {
+                        a.part(w - 89., 18., 28., 20.)
+                    };
+                    c.fill(help, 6., HOVER);
+                    c.icon(
+                        help.at() + p(6., (help.h - 16.) * 0.5),
+                        "help",
+                        16.,
+                        if help.has(c.at) { MINT } else { DIM },
+                    );
+                    c.hit(help, format!("guide:{k}"), format!("Help for {name}"));
                 }
-                let more=a.part(w-29.,0.,29.,38.);
-                c.icon(more.at()+p(6.,10.),"ellipsis",17.,if more.has(c.at){MINT}else{DIM});
-                c.hit(more,format!("shelf:more:{k}"),format!("{name} · Project groups and help"));
+                let more = a.part(w - 29., 0., 29., 38.);
+                c.icon(
+                    more.at() + p(6., 10.),
+                    "ellipsis",
+                    17.,
+                    if more.has(c.at) { MINT } else { DIM },
+                );
+                c.hit(
+                    more,
+                    format!("shelf:more:{k}"),
+                    format!("{name} · Project groups and help"),
+                );
             }
             if count == 0 {
                 c.label(

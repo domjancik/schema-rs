@@ -2,7 +2,7 @@
 use crate::*;
 mod attach;
 mod typed;
-pub(crate) use typed::{descriptor, components, grouped, parent, script, suggested};
+pub(crate) use typed::{components, descriptor, grouped, parent, script, suggested};
 // Legacy Group.XYZ pins refer to a scalar fallback in the new vector.
 pub(crate) fn coordinate(n: &Node, k: &str) -> Option<usize> {
     if n.behavior != "Create.Position.Group.Bounds" || !k.starts_with("Coordinates.") {

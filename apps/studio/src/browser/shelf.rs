@@ -209,8 +209,8 @@ impl Studio {
         }
         rows.push(row(&format!("groups:0:{key}"), "Add to project group…"));
         if known {
-            if select_block::modes(key).is_some(){
-                rows.push((format!("presets:{key}"),"Insert by Mode…".into()));
+            if select_block::modes(key).is_some() {
+                rows.push((format!("presets:{key}"), "Insert by Mode…".into()));
             }
             rows.push((format!("guide:{key}"), "Block help".into()))
         }

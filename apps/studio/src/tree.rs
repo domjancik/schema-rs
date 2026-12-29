@@ -190,7 +190,7 @@ impl Tree<'_> {
                 live,
                 (!self.drag
                     && self.s.inline
-                    && crate::inline::fits_first(n,body)
+                    && crate::inline::fits_first(n, body)
                     && !(quick && self.s.quick.enabled))
                     .then_some(self.s),
                 quick.then_some(self.s.quick.enabled),
@@ -400,8 +400,8 @@ impl Studio {
     }
     pub fn tree(&mut self, c: &mut Canvas, r: Box2, pane: u32) {
         if self.layout.phone.handheld && phone::compact(self.size) {
-            self.stack_content(c,r,pane);
-            return
+            self.stack_content(c, r, pane);
+            return;
         }
         let r = self.layer_strip(c, r, pane);
         let mut top = r.part(0., 0., r.w, 37.);
@@ -481,11 +481,11 @@ impl Studio {
             "•••",
             false,
         );
-        self.stack_content(c,r.part(0.,37.,r.w,r.h-37.),pane)
+        self.stack_content(c, r.part(0., 37., r.w, r.h - 37.), pane)
     }
-    fn stack_content(&mut self,c:&mut Canvas,r:Box2,pane:u32){
-        let pitch=self.block_size();
-        let nested=!self.doc.route.is_empty();
+    fn stack_content(&mut self, c: &mut Canvas, r: Box2, pane: u32) {
+        let pitch = self.block_size();
+        let nested = !self.doc.route.is_empty();
         self.stack_area = r;
         c.clip(r);
         c.fill(r, 0., BG);
@@ -549,10 +549,12 @@ impl Studio {
                 h: rh,
                 targets: vec![],
                 drag: lift,
-                targets_only: hand.is_some() || self.drag.as_ref().is_some_and(|d| d.preview.is_some()),
+                targets_only: hand.is_some()
+                    || self.drag.as_ref().is_some_and(|d| d.preview.is_some()),
                 area: r,
             };
-            if let Some(pre) = hand.or_else(|| self.drag.as_ref().and_then(|d| d.preview.as_ref())) {
+            if let Some(pre) = hand.or_else(|| self.drag.as_ref().and_then(|d| d.preview.as_ref()))
+            {
                 t.paint(c, a, root, None, &mut motion);
                 let mut folded = self.folded.clone();
                 if hand.is_some() {
@@ -748,7 +750,11 @@ impl Studio {
                 } else if enabled && r.w - shift >= 495. {
                     "Drag a value   /   Click to type"
                 } else if r.w - shift < 515. {
-                    if crate::host::apple_keyboard() { "Cmd + wheel" } else { "Ctrl + wheel" }
+                    if crate::host::apple_keyboard() {
+                        "Cmd + wheel"
+                    } else {
+                        "Ctrl + wheel"
+                    }
                 } else {
                     "Click a connector   /   Drag to connect"
                 },

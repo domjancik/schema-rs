@@ -173,11 +173,18 @@ pub fn tree_step<K: Copy + Eq>(nodes: &[(K, Option<K>)], at: K, step: Step) -> O
     tree_step_from(nodes, at, step, None)
 }
 /// Restore the last visited input only when it still belongs to this owner.
-pub fn tree_step_from<K: Copy + Eq>(nodes:&[(K,Option<K>)],at:K,step:Step,last:Option<K>)->Option<K>{
+pub fn tree_step_from<K: Copy + Eq>(
+    nodes: &[(K, Option<K>)],
+    at: K,
+    step: Step,
+    last: Option<K>,
+) -> Option<K> {
     let parent = nodes.iter().find(|n| n.0 == at)?.1;
     match step {
         Step::Parent => parent,
-        Step::Child => last.filter(|id| nodes.contains(&(*id,Some(at)))).or_else(||nodes.iter().find(|n| n.1 == Some(at)).map(|n| n.0)),
+        Step::Child => last
+            .filter(|id| nodes.contains(&(*id, Some(at))))
+            .or_else(|| nodes.iter().find(|n| n.1 == Some(at)).map(|n| n.0)),
         Step::Previous | Step::Next => {
             // Parents precede their subtrees in visible Stack order. Popping
             // the path as each subtree ends keeps this linear, even for a
@@ -269,9 +276,18 @@ mod tests {
     }
     #[test]
     fn row_steps_cross_branches_and_skip_missing_depths() {
-        let t = [(0, None), (1, Some(0)), (2, Some(1)), (3, Some(2)),
-                 (4, Some(0)), (5, Some(0)), (6, Some(5)), (7, Some(5)), (8, Some(7))];
-        for (left, right) in [(1,4), (4,5), (2,6), (6,7), (3,8)] {
+        let t = [
+            (0, None),
+            (1, Some(0)),
+            (2, Some(1)),
+            (3, Some(2)),
+            (4, Some(0)),
+            (5, Some(0)),
+            (6, Some(5)),
+            (7, Some(5)),
+            (8, Some(7)),
+        ];
+        for (left, right) in [(1, 4), (4, 5), (2, 6), (6, 7), (3, 8)] {
             assert_eq!(tree_step(&t, left, Step::Next), Some(right));
             assert_eq!(tree_step(&t, right, Step::Previous), Some(left));
         }

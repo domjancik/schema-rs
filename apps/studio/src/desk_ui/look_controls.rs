@@ -130,12 +130,16 @@ impl Studio {
         }
         for (i, k) in book.controls.iter().enumerate() {
             let id = k.id;
-            let value = self.live_control(id).or_else(||k.value(&self.doc));
+            let value = self.live_control(id).or_else(|| k.value(&self.doc));
             let numeric = k.numeric();
             let multiple = k.links.len() > 1;
             let tone = if multiple { LILAC } else { MINT };
             let expanded = editable && desk.expand_control == Some(id);
-            let changed = if self.live_mode(){self.live_control(id).is_some()}else{k.changed(&self.doc)};
+            let changed = if self.live_mode() {
+                self.live_control(id).is_some()
+            } else {
+                k.changed(&self.doc)
+            };
             let link_w = if r.w > 410. { 120. } else { 67. };
             let tools = if editable {
                 if numeric { 72. + link_w } else { 70. }

@@ -242,7 +242,14 @@ pub fn catalog() -> &'static [Entry] {
             ),
             ("fit", "Fit Stack", "Stack", EDIT, "F", "center reset zoom"),
             ("home", "Fit scene", "Stage", ALL, "", "camera fit"),
-            ("tx:output:stop", "Stop local output", "Playback", ALL, "", "stop sending hardware Art-Net Open DMX"),
+            (
+                "tx:output:stop",
+                "Stop local output",
+                "Playback",
+                ALL,
+                "",
+                "stop sending hardware Art-Net Open DMX",
+            ),
             ("quick", "Quick edit", "Block", EDIT, "E", "parameters"),
             (
                 "exchange",
@@ -596,25 +603,54 @@ pub fn catalog() -> &'static [Entry] {
         ] {
             add(id, name, group, scope, keys, more);
         }
-        #[cfg(not(target_arch="wasm32"))]
-        add("share:settings","Remote access","Settings",EDIT,"","phone tablet share lan network host node pin qr");
+        #[cfg(not(target_arch = "wasm32"))]
+        add(
+            "share:settings",
+            "Remote access",
+            "Settings",
+            EDIT,
+            "",
+            "phone tablet share lan network host node pin qr",
+        );
         #[cfg(target_arch = "wasm32")]
         if !crate::host::studioInstalled() {
-            add("install", "Install Studio", "Settings", ALL, "", "pwa web app home screen desktop");
+            add(
+                "install",
+                "Install Studio",
+                "Settings",
+                ALL,
+                "",
+                "pwa web app home screen desktop",
+            );
         }
-        for (id,name,keys) in [
-            ("wheel","Precision wheel","W"),("hand","Handheld mode","Shift+H"),
-            ("driver","Enter driver or return to owner",""),
-            ("parent","Parent Block",""),("child","Child Block",""),
-            ("left","Previous Block in row",""),("right","Next Block in row",""),
-            ("prev-fixture","Previous fixture","Shift+J"),("next-fixture","Next fixture","Shift+K"),
-            ("prev-layer","Previous layer","Shift+U"),("next-layer","Next layer","Shift+O"),
-            ("prev","Previous parameter","Shift+,"),("next","Next parameter","Shift+."),
-            ("minus","Decrease parameter",""),("plus","Increase parameter",""),
-            ("exact","Enter precise value",""),("fine","Toggle fine adjustment",""),
-            ("close","Dismiss precision controls",""),
+        for (id, name, keys) in [
+            ("wheel", "Precision wheel", "W"),
+            ("hand", "Handheld mode", "Shift+H"),
+            ("driver", "Enter driver or return to owner", ""),
+            ("parent", "Parent Block", ""),
+            ("child", "Child Block", ""),
+            ("left", "Previous Block in row", ""),
+            ("right", "Next Block in row", ""),
+            ("prev-fixture", "Previous fixture", "Shift+J"),
+            ("next-fixture", "Next fixture", "Shift+K"),
+            ("prev-layer", "Previous layer", "Shift+U"),
+            ("next-layer", "Next layer", "Shift+O"),
+            ("prev", "Previous parameter", "Shift+,"),
+            ("next", "Next parameter", "Shift+."),
+            ("minus", "Decrease parameter", ""),
+            ("plus", "Increase parameter", ""),
+            ("exact", "Enter precise value", ""),
+            ("fine", "Toggle fine adjustment", ""),
+            ("close", "Dismiss precision controls", ""),
         ] {
-            add(&format!("dial:{id}"),name,"Navigation",EDIT,keys,"handheld wheel precision");
+            add(
+                &format!("dial:{id}"),
+                name,
+                "Navigation",
+                EDIT,
+                keys,
+                "handheld wheel precision",
+            );
         }
         for (i, name) in ["Patch", "Program", "Spatial", "Looks", "Perform"]
             .iter()

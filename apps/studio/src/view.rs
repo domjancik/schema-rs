@@ -61,7 +61,7 @@ impl Studio {
         if let Some(r) = self.link.poll() {
             self.ingest(r);
         }
-        #[cfg(not(target_arch="wasm32"))]
+        #[cfg(not(target_arch = "wasm32"))]
         self.sharing.poll(&self.doc, self.serial);
         self.sync_audition();
         self.sync_node();
@@ -334,13 +334,13 @@ impl Studio {
                     accent,
                 )
             }
-            if k == "Inspector" && h.w>265. {
-                let b=h.part(h.w-if mobile{112.}else{145.},2.,32.,35.);
-                c.dot(b.center(),10.,EDGE);
-                c.dot(b.center(),8.,BASE);
-                c.line(b.center()+p(0.,-8.),b.center()+p(0.,-4.),2.,MINT);
-                c.dot(b.center(),2.,MINT);
-                c.hit(b,"dial:wheel","Precision wheel");
+            if k == "Inspector" && h.w > 265. {
+                let b = h.part(h.w - if mobile { 112. } else { 145. }, 2., 32., 35.);
+                c.dot(b.center(), 10., EDGE);
+                c.dot(b.center(), 8., BASE);
+                c.line(b.center() + p(0., -8.), b.center() + p(0., -4.), 2., MINT);
+                c.dot(b.center(), 2., MINT);
+                c.hit(b, "dial:wheel", "Precision wheel");
             }
             if k == "Inspector" {
                 let width = if !mobile && h.w < 150. { 26. } else { 32. };
@@ -355,7 +355,16 @@ impl Studio {
             if k == "Output" && h.w >= 210. {
                 let state = self.output_state();
                 c.dot(h.at() + p(h.w - 110., 19.), 3., state.tone());
-                c.text(h.at() + p(h.w - 100., 12.), if state.busy() || state.failed {state.label()} else {"Capture"}, 12., state.tone())
+                c.text(
+                    h.at() + p(h.w - 100., 12.),
+                    if state.busy() || state.failed {
+                        state.label()
+                    } else {
+                        "Capture"
+                    },
+                    12.,
+                    state.tone(),
+                )
             }
             if mobile {
                 self.phone_header(&mut c, h, &k);
@@ -444,7 +453,7 @@ impl Studio {
         self.web();
         if !self.mode.is_empty() && current - self.start > self.seconds {
             let trace = json!({"name":self.mode,"elapsed":current-self.start,"intervals":self.metrics,"ticks":self.rig.tick,"late":self.rig.peak,"misses":self.rig.misses,"revision":self.serial,"commands":self.events,"fixtures":self.doc.project.fixtures.len(),"last_us":self.rig.us,"busy_us":self.rig.busy,"channels":self.rig.channels,"size":[size.x,size.y],"engine_revision":self.rig.revision,"stage":[self.stage.w,self.stage.h],"error":self.rig.message});
-            if self.mode=="instruments"{
+            if self.mode == "instruments" {
                 store("instrument-trace",Some(&json!({"values":self.rig.parameters,"undo":self.undo.len(),"phase":self.phase,"visible":self.canvas.hits.iter().any(|h|h.key.starts_with("instrument:control:"))}).to_string()));
             }
             store("trace", Some(&trace.to_string()));
@@ -578,7 +587,17 @@ impl Studio {
         let badge = rect(8., h - 25., 132., 24.);
         let output = self.output_state();
         let label = match status {
-            "Local" if output.busy() => if self.black {"Blackout"} else if output.frames==0 {"Starting…"} else if self.doc.project.output.transport.is_art_net() {"Live · Art-Net"} else {"Live · USB"},
+            "Local" if output.busy() => {
+                if self.black {
+                    "Blackout"
+                } else if output.frames == 0 {
+                    "Starting…"
+                } else if self.doc.project.output.transport.is_art_net() {
+                    "Live · Art-Net"
+                } else {
+                    "Live · USB"
+                }
+            }
             "Local" => "Local · Capture",
             "Connected" => "Node · Online",
             _ => status,
@@ -587,8 +606,20 @@ impl Studio {
         let pending = self.node.previewing() || self.node.has_changes();
         c.action(
             badge,
-            if output.busy() { "tx:output:details" } else if pending { "node:changes" } else { "open:Node" },
-            if output.busy() { "cable" } else if pending { "eye" } else { "workflow" },
+            if output.busy() {
+                "tx:output:details"
+            } else if pending {
+                "node:changes"
+            } else {
+                "open:Node"
+            },
+            if output.busy() {
+                "cable"
+            } else if pending {
+                "eye"
+            } else {
+                "workflow"
+            },
             label,
             if pending || output.busy() {
                 GOLD
@@ -622,15 +653,30 @@ impl Studio {
         } else {
             default_hint.as_str()
         };
-        let left = if output.busy() || !cfg!(target_arch="wasm32") && !self.node.devices_remote() && !pending {
-            self.output_footer(c,rect(145., h - 25., 132., 24.),&output);
+        let left = if output.busy()
+            || !cfg!(target_arch = "wasm32") && !self.node.devices_remote() && !pending
+        {
+            self.output_footer(c, rect(145., h - 25., 132., 24.), &output);
             if w >= 1120. {
-                let cfg=&self.doc.project.output;
-                let label=if output.busy() && output.rate>0. {format!("{:.1} fps", output.rate)}
-                    else if cfg.transport.is_art_net(){cfg.target.clone()}else{format!("USB · U{}",cfg.universe)};
-                c.action(rect(282.,h-25.,147.,24.),"tx:output:details","cable",&label,DIM);
+                let cfg = &self.doc.project.output;
+                let label = if output.busy() && output.rate > 0. {
+                    format!("{:.1} fps", output.rate)
+                } else if cfg.transport.is_art_net() {
+                    cfg.target.clone()
+                } else {
+                    format!("USB · U{}", cfg.universe)
+                };
+                c.action(
+                    rect(282., h - 25., 147., 24.),
+                    "tx:output:details",
+                    "cable",
+                    &label,
+                    DIM,
+                );
                 438.
-            } else {286.}
+            } else {
+                286.
+            }
         } else if temporary && w >= 700. && self.node.can_stop() {
             c.action(
                 rect(145., h - 25., 132., 24.),
@@ -643,18 +689,32 @@ impl Studio {
         } else {
             150.
         };
-        #[cfg(not(target_arch="wasm32"))]
-        let left=if self.sharing.busy() {
-            c.action(rect(left,h-25.,110.,24.),"share:settings","scan",if self.rig.remote_preview {"Preview"}else{"Sharing"},GOLD);
-            left+116.
-        }else{left};
+        #[cfg(not(target_arch = "wasm32"))]
+        let left = if self.sharing.busy() {
+            c.action(
+                rect(left, h - 25., 110., 24.),
+                "share:settings",
+                "scan",
+                if self.rig.remote_preview {
+                    "Preview"
+                } else {
+                    "Sharing"
+                },
+                GOLD,
+            );
+            left + 116.
+        } else {
+            left
+        };
         c.label(
             rect(left, h - 26., (w - 410. - left).max(0.), 26.),
             msg,
             12.,
             DIM,
         );
-        if w < left + 400. {return}
+        if w < left + 400. {
+            return;
+        }
         let display = rect(w - 393., h - 25., 80., 24.);
         c.action(
             display,
@@ -791,7 +851,7 @@ impl Studio {
             if prefix > 0. {
                 c.caption(hint, "Drag to orbit", 11., DIM);
             }
-            crate::touch::camera_hint(c, hint.part(prefix,0.,hint.w-prefix,hint.h));
+            crate::touch::camera_hint(c, hint.part(prefix, 0., hint.w - prefix, hint.h));
             return;
         }
         c.caption(
@@ -828,7 +888,7 @@ impl Studio {
         }
         if let Some(d) = self.drag.as_ref().filter(|d| d.moved) {
             if d.key.starts_with("instrument:parameter:") {
-                self.paint_assignment(c,d);
+                self.paint_assignment(c, d);
                 return;
             }
             if let Some(id) = d
@@ -982,9 +1042,16 @@ impl Studio {
             let step = ((self.size.y - 30.) / m.rows.len().max(1) as f32)
                 .min(36.)
                 .floor();
-            let width = if m.rows.iter().any(|(k,_)|k.starts_with("event:surface:")) {
-                m.rows.iter().map(|(_,t)| panel_kit::width(t,13.5)+72.).fold(246.,f32::max).min(400.).min(self.size.x-16.)
-            } else {246.};
+            let width = if m.rows.iter().any(|(k, _)| k.starts_with("event:surface:")) {
+                m.rows
+                    .iter()
+                    .map(|(_, t)| panel_kit::width(t, 13.5) + 72.)
+                    .fold(246., f32::max)
+                    .min(400.)
+                    .min(self.size.x - 16.)
+            } else {
+                246.
+            };
             let size = p(width, m.rows.len() as f32 * step + 14.);
             let mut a = m.pos.min(self.size - size - P::splat(8.)).max(P::splat(5.));
             if m.pos.y <= 59. && size.y + 66. <= self.size.y {

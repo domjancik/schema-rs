@@ -126,7 +126,10 @@ fn range_macro_across_layers_and_fixtures_is_atomic_and_survives_interrupted_fad
     s.desk.locked = true;
     s.look_action("release:1").unwrap();
     // Locked release removes only the live trim. The authored edit survives.
-    assert_eq!(s.doc.show.controls[0].links[0].value(&s.doc),Some(json!(0.4)));
+    assert_eq!(
+        s.doc.show.controls[0].links[0].value(&s.doc),
+        Some(json!(0.4))
+    );
     assert!(s.write_look("name:1", json!("No")).is_err());
     assert!(s.look_action("remove:1").is_err());
     s.desk.locked = false;

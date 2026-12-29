@@ -115,8 +115,8 @@ fn num(t: &str) -> u64 {
     t.parse().unwrap_or(0)
 }
 pub fn prop(n: &Node, k: &str) -> Value {
-    if let Some(i)=crate::drivers::coordinate(n,k) {
-        return prop(n,"Coordinates")[i].clone();
+    if let Some(i) = crate::drivers::coordinate(n, k) {
+        return prop(n, "Coordinates")[i].clone();
     }
     n.properties
         .get(k)
@@ -152,16 +152,22 @@ impl Studio {
     pub fn range(&self, k: &str, x: f64) -> [f64; 2] {
         if let Some((op, key)) = k.split_once(':') {
             match op {
-                "public" => if let Some(d) = self.public_descriptor(key) { return [d.min, d.max] },
-                "rgb" if key.starts_with("Hue:")=>return [0.,359.],
-                "rgb"=>return [0.,255.],
-                "choice"=>return [0.,self.choice_options(key).len().saturating_sub(1) as f64],
-                "component" if key.ends_with(":prop:Position")=>return [x.min(-12.),x.max(12.)],
-                "component" if key.ends_with(":prop:Rotation")=>return [x.min(-1.),x.max(1.)],
-                "min" | "max" if let Some(n) = self.doc.node() => return Self::range_domain(n, key),
+                "public" => {
+                    if let Some(d) = self.public_descriptor(key) {
+                        return [d.min, d.max];
+                    }
+                }
+                "rgb" if key.starts_with("Hue:") => return [0., 359.],
+                "rgb" => return [0., 255.],
+                "choice" => return [0., self.choice_options(key).len().saturating_sub(1) as f64],
+                "component" if key.ends_with(":prop:Position") => return [x.min(-12.), x.max(12.)],
+                "component" if key.ends_with(":prop:Rotation") => return [x.min(-1.), x.max(1.)],
+                "min" | "max" if let Some(n) = self.doc.node() => {
+                    return Self::range_domain(n, key);
+                }
                 "nodeparam" => return self.node.param_range(key, x),
                 "sample" => return self.nav.guide.host.range(key, x),
-                "pad" => return [0.,1.],
+                "pad" => return [0., 1.],
                 "nodegain" => return [0., 1.],
                 "look" => return self.look_range(key),
                 "tx" => return self.transport_range(key),
@@ -195,8 +201,11 @@ impl Studio {
             return [-3.142, 3.142];
         }
         if let Some(b) = self.binding(k) {
-            if let Some(bounds)=b.target(&self.doc).and_then(|n|select_block::bounds(n,&b.key,x)){
-                return bounds
+            if let Some(bounds) = b
+                .target(&self.doc)
+                .and_then(|n| select_block::bounds(n, &b.key, x))
+            {
+                return bounds;
             }
             return Self::property_range(&b.behavior, &format!("prop:{}", b.key), x);
         }
@@ -246,13 +255,17 @@ impl Studio {
         let (op, x) = k.split_once(':').unwrap_or((k, ""));
         let node = self.doc.node();
         match op {
-            "profile" | "publiccolor" | "publictext" | "publicjson" | "publicaxis" | "buttonvalue" | "buttoncolor" => json!(""),
+            "profile" | "publiccolor" | "publictext" | "publicjson" | "publicaxis"
+            | "buttonvalue" | "buttoncolor" => json!(""),
             "vector" => self.vector_value(x),
-            "public" => json!(self.public_descriptor(x).and_then(|d|d.value)),
-            "publiclabel" => json!(self.public_descriptor(x).map(|d|d.label)),
-            "choice" => node.map(|n|prop(n,x)).unwrap_or_default(),
-            "rgb" => json!(self.wheel_rgb(k,None).map(|(_,_,x)|x)),
-            "caseat" => json!(node.map(|n| select_block::read(n,num(x) as usize)).unwrap_or_default()),
+            "public" => json!(self.public_descriptor(x).and_then(|d| d.value)),
+            "publiclabel" => json!(self.public_descriptor(x).map(|d| d.label)),
+            "choice" => node.map(|n| prop(n, x)).unwrap_or_default(),
+            "rgb" => json!(self.wheel_rgb(k, None).map(|(_, _, x)| x)),
+            "caseat" => json!(
+                node.map(|n| select_block::read(n, num(x) as usize))
+                    .unwrap_or_default()
+            ),
             "guidequery" => json!(self.nav.guide.query),
             "shelf" | "paramname" => json!(""),
             "sample" => self.nav.guide.host.read(x),
@@ -334,25 +347,42 @@ impl Studio {
     pub fn write(&mut self, k: &str, v: Value) -> Result<(), String> {
         let (op, x) = k.split_once(':').unwrap_or((k, ""));
         match op {
-            "publiccolor" | "publictext" | "publicjson" | "publicaxis" => return self.write_typed(op,x,v.as_str().ok_or("Expected parameter text")?),
-            "buttonvalue" | "buttoncolor" => return self.button_input(x,v.as_str().ok_or("Expected a button value")?),
-            "profile" => return self.write_profile(x,v.as_str().ok_or("Expected profile text")?),
-            "vector" => return self.edit_vector(x,Some(v)),
-            "public" | "publiclabel" => return self.write_public(op,x,v),
+            "publiccolor" | "publictext" | "publicjson" | "publicaxis" => {
+                return self.write_typed(op, x, v.as_str().ok_or("Expected parameter text")?);
+            }
+            "buttonvalue" | "buttoncolor" => {
+                return self.button_input(x, v.as_str().ok_or("Expected a button value")?);
+            }
+            "profile" => return self.write_profile(x, v.as_str().ok_or("Expected profile text")?),
+            "vector" => return self.edit_vector(x, Some(v)),
+            "public" | "publiclabel" => return self.write_public(op, x, v),
             "choice" => {
-                let index=v.as_f64().filter(|i| i.fract()==0. && *i>=0. && *i<self.choice_options(x).len() as f64).ok_or("Choose an available option")? as usize;
-                if self.read(k).as_f64()==Some(index as f64) {return Ok(())}
-                return self.execute(&format!("option:{index}:prop:{x}"),None)
+                let index = v
+                    .as_f64()
+                    .filter(|i| {
+                        i.fract() == 0. && *i >= 0. && *i < self.choice_options(x).len() as f64
+                    })
+                    .ok_or("Choose an available option")? as usize;
+                if self.read(k).as_f64() == Some(index as f64) {
+                    return Ok(());
+                }
+                return self.execute(&format!("option:{index}:prop:{x}"), None);
             }
             "rgb" => {
-                let max=if x.starts_with("Hue:"){359.}else{255.};
-                let x=v.as_f64().filter(|x|(0.0..=max).contains(x)).ok_or("Channel out of range")?;
-                let (property,color,_)=self.wheel_rgb(k,Some(x)).ok_or("Choose a color first")?;
-                return self.write(&property,json!(color));
+                let max = if x.starts_with("Hue:") { 359. } else { 255. };
+                let x = v
+                    .as_f64()
+                    .filter(|x| (0.0..=max).contains(x))
+                    .ok_or("Channel out of range")?;
+                let (property, color, _) =
+                    self.wheel_rgb(k, Some(x)).ok_or("Choose a color first")?;
+                return self.write(&property, json!(color));
             }
-            "caseat" => return self.write_case(x.parse().map_err(|_|"Invalid input")?,v),
-            "paramname" => return self.change_parameter(v.as_str().ok_or("Enter a parameter name")?,true),
-            "shelf" => return self.name_group(x,v.as_str().ok_or("Enter a group name")?),
+            "caseat" => return self.write_case(x.parse().map_err(|_| "Invalid input")?, v),
+            "paramname" => {
+                return self.change_parameter(v.as_str().ok_or("Enter a parameter name")?, true);
+            }
+            "shelf" => return self.name_group(x, v.as_str().ok_or("Enter a group name")?),
             "fixture" if matches!(x, "address" | "universe") => {
                 let number = serde_json::from_value(v).map_err(|_| "Enter a whole number")?;
                 return self.edit_patch("Fixture address", |f| {
@@ -365,7 +395,7 @@ impl Studio {
             }
             "guidequery" => return self.guide_search(v.as_str().unwrap_or("")),
             "sample" => return self.nav.guide.host.write(x, v),
-            "pad" => return self.pad_write(x,v),
+            "pad" => return self.pad_write(x, v),
             "nodemark" => return self.node_name(v.as_str().unwrap_or("")),
             "nodeparam" => return self.node.queue_parameter(x, v),
             "nodegain" => return self.node.queue_gain(x, v.as_f64().ok_or("Enter a gain")?),
@@ -373,8 +403,8 @@ impl Studio {
             "look" => return self.write_look(x, v),
             "mapart" => return self.art_value(x, v),
             "mapuniverse" => return self.write_universe(v),
-            #[cfg(not(target_arch="wasm32"))]
-            "folder" => return self.folder_path(x,v.as_str().unwrap_or("")),
+            #[cfg(not(target_arch = "wasm32"))]
+            "folder" => return self.folder_path(x, v.as_str().unwrap_or("")),
             "tx" => return self.transport_write(x, v),
             "day" => return self.schedule_write(x, v),
             "dmx" => return self.models_write(x, v),
@@ -503,7 +533,7 @@ impl Studio {
         };
         self.edit(&change, |d| {
             match op {
-                "prop" if x.starts_with("param.") => d.write_parameter(x,v)?,
+                "prop" if x.starts_with("param.") => d.write_parameter(x, v)?,
                 "prop" => {
                     d.selected()
                         .ok_or("Select a Block")?
@@ -581,7 +611,9 @@ impl Studio {
         }
     }
     fn execute(&mut self, k: &str, source: Option<Launch>) -> Result<(), String> {
-        if let Some(action) = k.strip_prefix("binding:") { return self.binding_action(action); }
+        if let Some(action) = k.strip_prefix("binding:") {
+            return self.binding_action(action);
+        }
         if self.desk.open && self.desk.locked && matches!(k, "load" | "undo" | "redo") {
             return Err("Unlock Perform to change show structure".into());
         }
@@ -589,7 +621,7 @@ impl Studio {
         let i = num(x) as usize;
         let id = self.doc.selection;
         match op {
-            "vectormap" => return self.edit_vector(x,None),
+            "vectormap" => return self.edit_vector(x, None),
             "instrument" => return self.instrument_action(x),
             "dial" => return self.dial_action(x),
             "guide" => self.open_guide(x, source)?,
@@ -606,7 +638,7 @@ impl Studio {
             }
             "arrange" if x.is_empty() => self.arrange_menu()?,
             "arrange" => self.begin_arrange(x)?,
-            #[cfg(not(target_arch="wasm32"))]
+            #[cfg(not(target_arch = "wasm32"))]
             "share" => self.share_action(x)?,
             "node" => {
                 if let Err(e) = self.node_action(x) {
@@ -722,10 +754,21 @@ impl Studio {
             "shelf" => self.shelf_action(x)?,
             "pick" => self.picker_action(x)?,
             "categories" => self.categories(k),
-            "tagpage" => self.filter_page(if self.picker.is_some() { "pick:categories" } else { "categories" }, num(x) as usize),
+            "tagpage" => self.filter_page(
+                if self.picker.is_some() {
+                    "pick:categories"
+                } else {
+                    "categories"
+                },
+                num(x) as usize,
+            ),
             "category" | "tag" => {
                 let apply = |filter: &mut crate::browser::Filter| {
-                    if op == "tag" { filter.tag = x.into() } else { filter.category = x.into() }
+                    if op == "tag" {
+                        filter.tag = x.into()
+                    } else {
+                        filter.category = x.into()
+                    }
                 };
                 if let Some(m) = &mut self.picker {
                     apply(&mut m.filter);
@@ -775,7 +818,9 @@ impl Studio {
                 self.publish(false)
             }
             "debug" => {
-                if self.output_state().busy() {return Err("Stop output before using debug focus".into())}
+                if self.output_state().busy() {
+                    return Err("Stop output before using debug focus".into());
+                }
                 self.debug = !self.debug;
                 self.publish(false)
             }
@@ -795,22 +840,31 @@ impl Studio {
                 json!({"type":"channel_test","owner":"atelier","universe":0,"channels":{}}),
             ),
             "export" => self.export(x)?,
-            "package_menu"=>{
-                let mut seen=BTreeSet::new();
-                let rows=schema_rs::parameters::catalogue(&self.doc.project).into_iter()
-                    .filter(|d|seen.insert(d.reference.instance.clone())).map(|d|{
-                        let title=self.parameter_name(&d);
-                        (format!("export:instrument:{}",d.reference.instance),title)
-                    }).collect::<Vec<_>>();
-                if rows.is_empty(){return Err("Expose a root parameter before exporting".into())}
+            "package_menu" => {
+                let mut seen = BTreeSet::new();
+                let rows = schema_rs::parameters::catalogue(&self.doc.project)
+                    .into_iter()
+                    .filter(|d| seen.insert(d.reference.instance.clone()))
+                    .map(|d| {
+                        let title = self.parameter_name(&d);
+                        (format!("export:instrument:{}", d.reference.instance), title)
+                    })
+                    .collect::<Vec<_>>();
+                if rows.is_empty() {
+                    return Err("Expose a root parameter before exporting".into());
+                }
                 self.menu(rows)
             }
             "breathing_pair" | "firefly_pair" => {
-                let bundle = if op=="firefly_pair"{schema_rs::instrument_package::firefly_demo()?}else{schema_rs::instrument_package::breathing_demo()?};
+                let bundle = if op == "firefly_pair" {
+                    schema_rs::instrument_package::firefly_demo()?
+                } else {
+                    schema_rs::instrument_package::breathing_demo()?
+                };
                 self.write("bundle", json!(bundle))?;
-                self.tools.surface.open=true;
-                self.tools.surface.page=if op=="firefly_pair"{0}else{1};
-                self.show_from("Event input",source)
+                self.tools.surface.open = true;
+                self.tools.surface.page = if op == "firefly_pair" { 0 } else { 1 };
+                self.show_from("Event input", source)
             }
             "import" => self.import(x)?,
             "pin" => {
@@ -962,11 +1016,7 @@ impl Studio {
                 let (owner, prop) = x.split_once(':').ok_or("Missing driver property")?;
                 self.select_visible(num(owner));
                 self.publish(false);
-                if self
-                    .doc
-                    .node()
-                    .is_some_and(|n| drivers::grouped(n, prop))
-                {
+                if self.doc.node().is_some_and(|n| drivers::grouped(n, prop)) {
                     return self.drive_parameter(&format!("prop:{prop}"), None);
                 }
                 self.show_quick(true);
@@ -1011,7 +1061,8 @@ impl Studio {
                     0.,
                     size.x - crate::block::gutter(size.y, self.zoom),
                     size.y,
-                )) || (size.y<136. && self.doc.node().is_some_and(crate::inline::has_range)) {
+                )) || (size.y < 136. && self.doc.node().is_some_and(crate::inline::has_range))
+                {
                     self.inline = true;
                     let z = ((283. / pitch.x).max(1.55) / self.fit_scale).min(self.zoom_limit());
                     let origin = crate::tree::pivot(self.stack_area);
@@ -1261,38 +1312,50 @@ impl Studio {
             "driversfor" => self.driver_choices(x)?,
             "recipe" => self.use_recipe(x)?,
             "params" => self.script_parameters()?,
-            "paramcancel" => {},
-            "newparam" => self.begin("paramname","Parameter name · use it directly in Code",String::new()),
+            "paramcancel" => {}
+            "newparam" => self.begin(
+                "paramname",
+                "Parameter name · use it directly in Code",
+                String::new(),
+            ),
             "removeparam" => self.menu(vec![
-                (format!("deleteparam:{x}"),format!("Remove {} and its driver",x.trim_start_matches("param."))),
-                ("paramcancel".into(),"Cancel".into()),
+                (
+                    format!("deleteparam:{x}"),
+                    format!("Remove {} and its driver", x.trim_start_matches("param.")),
+                ),
+                ("paramcancel".into(), "Cancel".into()),
             ]),
-            "deleteparam" => self.change_parameter(x,false)?,
+            "deleteparam" => self.change_parameter(x, false)?,
             "drive" | "adddriver" => self.drive_parameter(&format!("prop:{x}"), None)?,
             "pindrive" => self.drive_parameter(&format!("bind:{x}"), None)?,
             "fielddrive" => {
                 self.drive_field()?;
                 self.release_audition();
             }
-            "mapvalue" => self.edit("Map selector input", |d|{
-                let n=d.selected().ok_or("Choose a Block")?;
-                let key=if x.is_empty() {"Value"} else {x};
-                if !select_block::raw(n,key) || !n.drivers.contains_key(key) {return Err("Choose a raw driver input".into())}
-                n.driver_ranges.insert(key.into(),[0.,1.]);
+            "mapvalue" => self.edit("Map selector input", |d| {
+                let n = d.selected().ok_or("Choose a Block")?;
+                let key = if x.is_empty() { "Value" } else { x };
+                if !select_block::raw(n, key) || !n.drivers.contains_key(key) {
+                    return Err("Choose a raw driver input".into());
+                }
+                n.driver_ranges.insert(key.into(), [0., 1.]);
                 Ok(())
             })?,
             "undrive" | "clear" => self.edit("Mapping changed", |d| {
                 if op == "undrive" {
                     return d.detach_driver(x);
                 }
-                d.selected().ok_or("Select a Block")?.driver_ranges.remove(x);
+                d.selected()
+                    .ok_or("Select a Block")?
+                    .driver_ranges
+                    .remove(x);
                 Ok(())
             })?,
             "slider" if operator::vertical_gain(k) => {
                 return self.execute(&format!("field:op:percent-{}", &x[3..]), source);
             }
             "caseat" => self.edit_case(i as usize)?,
-            "rangebar" => self.execute(&format!("field:min:{x}"),source)?,
+            "rangebar" => self.execute(&format!("field:min:{x}"), source)?,
             "field" | "slider" => {
                 let v = self.read(x);
                 if matches!(x, "groupnames" | "op:Group")
@@ -1358,11 +1421,16 @@ impl Studio {
                 self.begin(x, &label, text)
             }
             "switch" => self.write(x, json!(!self.read(x).as_bool().unwrap_or(false)))?,
-            "switchmode" => self.switch_mode(num(x),true)?,
+            "switchmode" => self.switch_mode(num(x), true)?,
             "option" => {
                 let (index, key) = x.split_once(':').ok_or("Missing option")?;
-                if key=="prop:Mode" && self.doc.node().is_some_and(|n|n.behavior==select_block::SWITCH){
-                    return self.switch_mode(num(index),false)
+                if key == "prop:Mode"
+                    && self
+                        .doc
+                        .node()
+                        .is_some_and(|n| n.behavior == select_block::SWITCH)
+                {
+                    return self.switch_mode(num(index), false);
                 }
                 self.write(key, json!(num(index)))?
             }
@@ -1407,16 +1475,26 @@ impl Studio {
                 }
             }
             "presets" => {
-                let modes=select_block::modes(x).ok_or("No modes")?;
-                self.menu(modes.iter().enumerate().map(|(i,label)|
-                    (format!("insertmode:{i}:{x}"),format!("{} · {}",title(x),label.as_str().unwrap_or_default()))).collect());
+                let modes = select_block::modes(x).ok_or("No modes")?;
+                self.menu(
+                    modes
+                        .iter()
+                        .enumerate()
+                        .map(|(i, label)| {
+                            (
+                                format!("insertmode:{i}:{x}"),
+                                format!("{} · {}", title(x), label.as_str().unwrap_or_default()),
+                            )
+                        })
+                        .collect(),
+                );
             }
             "add" | "wrap" | "insertmode" => {
                 let (key, preset) = if op == "insertmode" {
-                    let (mode,key)=x.split_once(':').ok_or("Choose a Mode")?;
-                    (key,Some(mode.parse().map_err(|_|"Unknown Mode")?))
+                    let (mode, key) = x.split_once(':').ok_or("Choose a Mode")?;
+                    (key, Some(mode.parse().map_err(|_| "Unknown Mode")?))
                 } else {
-                    (x,select_block::preset(x,&self.browser.filter.query))
+                    (x, select_block::preset(x, &self.browser.filter.query))
                 };
                 self.edit("Block inserted", |d| {
                     let n = scenic::new_node(key, d.fresh())?;
@@ -1426,7 +1504,7 @@ impl Studio {
                         wrap: op == "wrap",
                     };
                     d.insert(n, slot)?;
-                    select_block::apply(d,preset)
+                    select_block::apply(d, preset)
                 })?
             }
             "remove" | "cut" => {
@@ -1591,8 +1669,12 @@ impl Studio {
                     self.release_audition();
                 } else if let Some(key) = d.key.strip_prefix("slider:sample:") {
                     let _ = self.nav.guide.host.write(key, json!(d.value));
-                } else if !(d.key.starts_with("slider:public:") || d.key.starts_with("slider:pad:") ||
-                    self.live_mode() && (d.key.starts_with("slider:op:") || d.key.starts_with("slider:look:play:"))) {
+                } else if !(d.key.starts_with("slider:public:")
+                    || d.key.starts_with("slider:pad:")
+                    || self.live_mode()
+                        && (d.key.starts_with("slider:op:")
+                            || d.key.starts_with("slider:look:play:")))
+                {
                     self.publish(true)
                 }
             }
@@ -1607,12 +1689,16 @@ impl Studio {
     }
     pub fn key_event(&mut self, k: &str, ctrl: bool, shift: bool, alt: bool, repeat: bool) {
         if self.live_open() {
-            if k=="escape" {self.action("tx:output:cancel");}
-            else if k=="tab" || k.starts_with("arrow") {self.navigate_key(k,ctrl,alt,shift);}
-            else if !repeat && matches!(k,"enter"|"space")
-                && (self.focus.starts_with("tx:output:") || self.focus=="black")
-                && self.canvas.hits.iter().any(|h|h.key==self.focus) {
-                let key=self.focus.clone();
+            if k == "escape" {
+                self.action("tx:output:cancel");
+            } else if k == "tab" || k.starts_with("arrow") {
+                self.navigate_key(k, ctrl, alt, shift);
+            } else if !repeat
+                && matches!(k, "enter" | "space")
+                && (self.focus.starts_with("tx:output:") || self.focus == "black")
+                && self.canvas.hits.iter().any(|h| h.key == self.focus)
+            {
+                let key = self.focus.clone();
                 self.action(&key);
             }
             return;
@@ -1701,7 +1787,9 @@ impl Studio {
         }
         if k == "escape" {
             if self.popup.is_none() && self.field.is_none() && self.drag.is_none() {
-                if self.dial_key(k,ctrl,shift,alt){return}
+                if self.dial_key(k, ctrl, shift, alt) {
+                    return;
+                }
                 if self.maximized_panel().is_some()
                     && !self.image_move_mode()
                     && !self.quick.enabled
@@ -1793,7 +1881,9 @@ impl Studio {
         if self.drag.is_some() {
             return;
         }
-        if self.dial_key(k,ctrl,shift,alt) {return}
+        if self.dial_key(k, ctrl, shift, alt) {
+            return;
+        }
         if self.keyboard_extras(k, ctrl, shift, alt) {
             return;
         }
@@ -1852,7 +1942,9 @@ impl Studio {
     }
     pub(crate) fn down_hit(&mut self, q: P, right: bool, h: Hit) {
         if self.live_open() {
-            if !right && (h.key.starts_with("tx:output:") || h.key=="black") { self.action(&h.key); }
+            if !right && (h.key.starts_with("tx:output:") || h.key == "black") {
+                self.action(&h.key);
+            }
             return;
         }
         self.nav.keyboard = false;
@@ -1909,11 +2001,17 @@ impl Studio {
             return;
         }
         if self.field.is_some() {
-            if matches!(h.key.as_str(),"tx:output:stop"|"black"|"op:black") {
+            if matches!(h.key.as_str(), "tx:output:stop" | "black" | "op:black") {
                 self.action(&h.key);
                 return;
             }
-            if h.key.starts_with("fixturepick:") && self.field.as_ref().and_then(|f| f.color.as_ref()).is_some_and(|d|d.pinned) {
+            if h.key.starts_with("fixturepick:")
+                && self
+                    .field
+                    .as_ref()
+                    .and_then(|f| f.color.as_ref())
+                    .is_some_and(|d| d.pinned)
+            {
                 self.pinned_fixture(&h.key);
                 return;
             }
@@ -1981,15 +2079,24 @@ impl Studio {
         } else {
             key
         };
-        if right && let Some(target)=key.strip_prefix("slider:").or_else(||key.strip_prefix("field:").filter(|k|k.starts_with("prop:")))
-            && self.open_wheel(target) {
-            return
+        if right
+            && let Some(target) = key.strip_prefix("slider:").or_else(|| {
+                key.strip_prefix("field:")
+                    .filter(|k| k.starts_with("prop:"))
+            })
+            && self.open_wheel(target)
+        {
+            return;
         }
-        let turning=key=="dial:turn";
-        let key=if turning{
-            let Some(target)=self.dial_target() else{return};
+        let turning = key == "dial:turn";
+        let key = if turning {
+            let Some(target) = self.dial_target() else {
+                return;
+            };
             format!("slider:{target}")
-        }else{key};
+        } else {
+            key
+        };
         if right && key.starts_with("pane:") {
             self.action(&key);
             return;
@@ -2031,8 +2138,11 @@ impl Studio {
             .strip_prefix("slider:")
             .and_then(|k| self.read(k).as_f64())
             .unwrap_or(0.);
-        if let Some(id)=key.strip_prefix("flash:"){
-            if let Err(e)=self.press_flash(id){self.say(e);return}
+        if let Some(id) = key.strip_prefix("flash:") {
+            if let Err(e) = self.press_flash(id) {
+                self.say(e);
+                return;
+            }
         }
         let bounds = self.range(key.strip_prefix("slider:").unwrap_or(""), value);
         let layer_source = key
@@ -2043,12 +2153,18 @@ impl Studio {
                 fixture: self.doc.fixture.clone(),
                 index: num(j) as usize,
             });
-        let encoder=if turning {
-            let Some(dial)=self.start_turn(&key[7..],value,bounds,h.r,q) else{return};
+        let encoder = if turning {
+            let Some(dial) = self.start_turn(&key[7..], value, bounds, h.r, q) else {
+                return;
+            };
             Some(dial)
-        } else {None};
+        } else {
+            None
+        };
         if crate::surface::is_gesture(&key) {
-            if right { return }
+            if right {
+                return;
+            }
             if let Err(e) = self.start_instrument(&key, h.r, q) {
                 self.say(e);
                 return;
@@ -2061,7 +2177,9 @@ impl Studio {
             pane: h.pane,
             layer_source,
             range_track,
-            range_endpoint: key.strip_prefix("slider:").is_some_and(|k| self.range_endpoint(k)),
+            range_endpoint: key
+                .strip_prefix("slider:")
+                .is_some_and(|k| self.range_endpoint(k)),
             bounds,
             key,
             start: q,
@@ -2138,8 +2256,14 @@ impl Studio {
             }
         }
         self.at = q;
-        if self.drag.as_ref().is_some_and(|d| crate::surface::is_gesture(&d.key)) {
-            if let Some(d) = &mut self.drag && d.key.starts_with("instrument:parameter:") {
+        if self
+            .drag
+            .as_ref()
+            .is_some_and(|d| crate::surface::is_gesture(&d.key))
+        {
+            if let Some(d) = &mut self.drag
+                && d.key.starts_with("instrument:parameter:")
+            {
                 d.moved |= (q - d.start).length() >= 4.;
             }
             self.move_instrument(q);
@@ -2214,13 +2338,13 @@ impl Studio {
             "slider" => {
                 let [lo, hi] = d.bounds;
                 let range = hi - lo;
-                d.change = if let Some(encoder)=&mut d.encoder {
-                    encoder.update(handheld::relative(d.r,q))
+                d.change = if let Some(encoder) = &mut d.encoder {
+                    encoder.update(handheld::relative(d.r, q))
                 } else if d.logarithmic {
                     let delta = (delta.x - delta.y) as f64 / d.r.w.max(80.) as f64;
                     (d.value * (hi / lo).powf(delta)).clamp(lo, hi)
                 } else if d.range_track {
-                    (d.value + delta.x as f64 / (d.r.w - 16.).max(1.) as f64 * range).clamp(lo,hi)
+                    (d.value + delta.x as f64 / (d.r.w - 16.).max(1.) as f64 * range).clamp(lo, hi)
                 } else if operator::vertical_gain(&d.key) {
                     // Keep the grab offset on the cap. Elsewhere, dragging the rail seeks directly.
                     let bottom = d.r.end().y - operator::GRIP;
@@ -2238,8 +2362,12 @@ impl Studio {
                 };
                 // Match the displayed precision before both live preview and commit.
                 // Keep exact stops and leave typed values alone on a zero-delta drag.
-                if d.encoder.is_none() && d.change != d.value && d.change > lo && d.change < hi
-                    && range >= 0.001 && d.range_endpoint
+                if d.encoder.is_none()
+                    && d.change != d.value
+                    && d.change > lo
+                    && d.change < hi
+                    && range >= 0.001
+                    && d.range_endpoint
                 {
                     d.change = block::snap_number(d.change).clamp(lo, hi);
                 }
@@ -2248,7 +2376,9 @@ impl Studio {
                     let val = d.change;
                     self.stream = self.time;
                     if let Some(id) = key.strip_prefix("public:") {
-                        if let Err(e)=self.play_public(id,val as f64,false){ self.say(e) }
+                        if let Err(e) = self.play_public(id, val as f64, false) {
+                            self.say(e)
+                        }
                         return;
                     } else if key.starts_with("choice:") {
                         return;
@@ -2346,13 +2476,18 @@ impl Studio {
         }
     }
     pub fn up(&mut self, q: P) {
-        if self.release_flash(){self.drag=None;return}
+        if self.release_flash() {
+            self.drag = None;
+            return;
+        }
         self.motion(q);
         self.stop_color_drag();
         self.text_drag = None;
         let Some(d) = self.drag.take() else { return };
         if crate::surface::is_gesture(&d.key) {
-            if let Err(e) = self.release_instrument(&d, q) { self.say(e); }
+            if let Err(e) = self.release_instrument(&d, q) {
+                self.say(e);
+            }
             return;
         }
         let (op, x) = d.key.split_once(':').unwrap_or((&d.key, ""));
@@ -2366,8 +2501,15 @@ impl Studio {
         }
         if d.encoder.is_some() {
             // The drum is for swipes. Exact entry has its own target above it.
-            if !d.moved { return }
-            if d.change==d.value {if !x.starts_with("choice:"){self.publish(true)}return}
+            if !d.moved {
+                return;
+            }
+            if d.change == d.value {
+                if !x.starts_with("choice:") {
+                    self.publish(true)
+                }
+                return;
+            }
         }
         if !d.moved {
             if op == "map"
@@ -2463,8 +2605,10 @@ impl Studio {
                     .place(id as u32, t, rect(pos.x, pos.y, wh.x, wh.y))
             }
             "slider" => {
-                if let Some(id)=x.strip_prefix("public:") {
-                    if let Err(e)=self.play_public(id,d.change as f64,true){self.say(e)}
+                if let Some(id) = x.strip_prefix("public:") {
+                    if let Err(e) = self.play_public(id, d.change as f64, true) {
+                        self.say(e)
+                    }
                 } else if let Err(e) = self.write(x, json!(d.change)) {
                     if !x.starts_with("sample:") {
                         self.publish(true);
@@ -2481,7 +2625,9 @@ impl Studio {
                     } else {
                         "Connected"
                     };
-                    let preset = (op=="add").then(||select_block::preset(x,&self.browser.filter.query)).flatten();
+                    let preset = (op == "add")
+                        .then(|| select_block::preset(x, &self.browser.filter.query))
+                        .flatten();
                     let result = self.edit(label, |doc| {
                         t.apply_drag(
                             doc,
@@ -2491,7 +2637,7 @@ impl Studio {
                             one,
                             d.layer_source.as_ref(),
                         )?;
-                        select_block::apply(doc,preset)
+                        select_block::apply(doc, preset)
                     });
                     if let Err(e) = result {
                         self.say(e)

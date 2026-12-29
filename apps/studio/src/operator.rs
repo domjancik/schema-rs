@@ -1052,7 +1052,10 @@ mod show_tests {
         s.key("enter", false);
         assert_eq!(s.undo.len(), depth + 1);
         for id in s.targets() {
-            assert_eq!(channel(&stack(&s.doc, &id).unwrap().root, "Color"), "#ff8000");
+            assert_eq!(
+                channel(&stack(&s.doc, &id).unwrap().root, "Color"),
+                "#ff8000"
+            );
         }
         s.action("undo");
         assert_eq!(s.doc.authored().unwrap(), original);
@@ -1061,7 +1064,9 @@ mod show_tests {
         s.field.as_mut().unwrap().text = "rgb(5, 15, 25)".into();
         s.key("enter", false);
         wait_playback(&mut s, |s| {
-            s.targets().iter().all(|id| s.live_value(id, "Color") == Some(json!("#050f19")))
+            s.targets()
+                .iter()
+                .all(|id| s.live_value(id, "Color") == Some(json!("#050f19")))
         });
         s.desk_action("cleartrim:Color").unwrap();
         wait_playback(&mut s, |s| s.live_fields().is_none());
@@ -1087,7 +1092,9 @@ mod show_tests {
         s.press_flash("0").unwrap();
         wait_playback(&mut s, |s| s.live_fields().is_some());
         s.desk_action("jump:0").unwrap();
-        wait_playback(&mut s, |s| s.playing_index() == Some(0) && s.live_fields().is_none());
+        wait_playback(&mut s, |s| {
+            s.playing_index() == Some(0) && s.live_fields().is_none()
+        });
         assert!(!s.release_flash());
         assert_eq!((s.serial, s.undo.len()), before);
     }
@@ -1132,21 +1139,28 @@ mod show_tests {
         s.desk_action("capture").unwrap();
         s.desk_action("tab:4").unwrap();
         s.desk_action("go").unwrap();
-        wait_playback(&mut s, |s| s.playing_index()==Some(0) && s.rig.channels[0]>0);
-        let show=s.doc.show.clone();
-        s.name_group("new:Create.Color","Live").unwrap();
-        for step in [None,Some(false),Some(true)] {
-            if let Some(redo)=step { s.history_step(redo) }
-            wait_playback(&mut s, |s| s.rig.revision==s.serial);
-            assert_eq!(s.playing_index(),Some(0));
-            assert!(s.rig.channels[0]>0);
-            assert_eq!(s.doc.show,show);
-            assert_eq!(s.doc.palette().is_some(),step!=Some(false));
+        wait_playback(&mut s, |s| {
+            s.playing_index() == Some(0) && s.rig.channels[0] > 0
+        });
+        let show = s.doc.show.clone();
+        s.name_group("new:Create.Color", "Live").unwrap();
+        for step in [None, Some(false), Some(true)] {
+            if let Some(redo) = step {
+                s.history_step(redo)
+            }
+            wait_playback(&mut s, |s| s.rig.revision == s.serial);
+            assert_eq!(s.playing_index(), Some(0));
+            assert!(s.rig.channels[0] > 0);
+            assert_eq!(s.doc.show, show);
+            assert_eq!(s.doc.palette().is_some(), step != Some(false));
         }
         s.desk_action("stopshow").unwrap();
         wait_playback(&mut s, |s| s.rig.performance["show"]["active"] == false);
         s.desk_action("capture").unwrap();
-        assert_eq!(s.doc.bundle().unwrap()["project"]["authoring"]["palette"]["groups"][0]["name"],"Live");
+        assert_eq!(
+            s.doc.bundle().unwrap()["project"]["authoring"]["palette"]["groups"][0]["name"],
+            "Live"
+        );
     }
     #[test]
     fn preview_color_on_running_show_is_temporary_and_repatch_keeps_playback() {

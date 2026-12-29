@@ -286,12 +286,18 @@ impl Studio {
         }
         let output = self.output_state();
         let mut footer = w - 20.;
-        if output.busy() || !cfg!(target_arch="wasm32") && !self.node.devices_remote() {
-            self.output_footer(c,rect(w - 148.,h - 31.,138.,30.),&output);
+        if output.busy() || !cfg!(target_arch = "wasm32") && !self.node.devices_remote() {
+            self.output_footer(c, rect(w - 148., h - 31., 138., 30.), &output);
             footer -= 146.;
-            if w>660. {
-                c.action(rect(w-259.,h-31.,105.,30.),"tx:output:details","cable","Routing",DIM);
-                footer-=111.;
+            if w > 660. {
+                c.action(
+                    rect(w - 259., h - 31., 105., 30.),
+                    "tx:output:details",
+                    "cable",
+                    "Routing",
+                    DIM,
+                );
+                footer -= 111.;
             }
         }
         if self.paused {
@@ -304,24 +310,50 @@ impl Studio {
             );
             return;
         }
-        c.dot(p(18., h - 16.), 4., if self.black { ROSE } else { output.tone() });
-        let live_label = format!("{}  ·  {}  ·  {} frames sent",output.label(),if self.doc.project.output.transport.is_art_net(){"Art-Net"}else{"Open DMX"},output.frames);
+        c.dot(
+            p(18., h - 16.),
+            4.,
+            if self.black { ROSE } else { output.tone() },
+        );
+        let live_label = format!(
+            "{}  ·  {}  ·  {} frames sent",
+            output.label(),
+            if self.doc.project.output.transport.is_art_net() {
+                "Art-Net"
+            } else {
+                "Open DMX"
+            },
+            output.frames
+        );
         c.caption(
             rect(31., h - 32., footer - 22., 30.),
             if self.toast > 0. {
                 &self.info
             } else if output.busy() {
-                if self.black {"BLACKOUT  ·  Local output"} else {&live_label}
+                if self.black {
+                    "BLACKOUT  ·  Local output"
+                } else {
+                    &live_label
+                }
             } else if !output.note.is_empty() {
                 &output.note
             } else if self.black {
                 "BLACKOUT   /   Capture muted"
             } else {
-                if cfg!(target_arch="wasm32") { "Capture only  ·  Use desktop for standalone output" }
-                else { "Local capture  ·  Output off" }
+                if cfg!(target_arch = "wasm32") {
+                    "Capture only  ·  Use desktop for standalone output"
+                } else {
+                    "Local capture  ·  Output off"
+                }
             },
             12.,
-            if output.busy() || output.failed {output.tone()} else if self.toast > 0. { MINT } else { DIM },
+            if output.busy() || output.failed {
+                output.tone()
+            } else if self.toast > 0. {
+                MINT
+            } else {
+                DIM
+            },
         );
     }
     fn paint_controls(&self, c: &mut Canvas, r: Box2) -> f32 {
@@ -1536,12 +1568,7 @@ impl Studio {
             }
         }
         if tab == 0 {
-            c.section(
-                take!(25.),
-                "save",
-                "Session",
-                "Local project",
-            );
+            c.section(take!(25.), "save", "Session", "Local project");
             c.action(
                 take!(38.),
                 "saveexport",
@@ -1557,7 +1584,13 @@ impl Studio {
                 DIM,
             );
             if self.revisions.previous {
-                c.action(take!(32.),"op:recover","rotate-ccw","Recover previous save",DIM);
+                c.action(
+                    take!(32.),
+                    "op:recover",
+                    "rotate-ccw",
+                    "Recover previous save",
+                    DIM,
+                );
             }
         }
         y

@@ -381,8 +381,20 @@ impl Studio {
             "Open Breathing pair demo",
             MINT,
         );
-        c.action(next!(36.).part(0.,0.,w,30.),"firefly_pair","sliders-horizontal","Open Firefly Colony pair",MINT);
-        c.action(next!(36.).part(0.,0.,w,30.),"package_menu","download","Export edited instrument…",WHITE);
+        c.action(
+            next!(36.).part(0., 0., w, 30.),
+            "firefly_pair",
+            "sliders-horizontal",
+            "Open Firefly Colony pair",
+            MINT,
+        );
+        c.action(
+            next!(36.).part(0., 0., w, 30.),
+            "package_menu",
+            "download",
+            "Export edited instrument…",
+            WHITE,
+        );
         let import = next!(36.);
         c.action(
             import.part(0., 0., w, 30.),

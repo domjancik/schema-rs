@@ -68,7 +68,11 @@ impl Studio {
         } else {
             MINT
         };
-        let mut right = if key.starts_with("public:") { r.w - 33. } else { r.w };
+        let mut right = if key.starts_with("public:") {
+            r.w - 33.
+        } else {
+            r.w
+        };
         if self.doc.fixture != DIR
             && let Some(n) = self.doc.node()
         {
@@ -531,8 +535,18 @@ impl Studio {
                         "Input cases"
                     };
                     let mut section = next(29.);
-                    let source = if n.behavior == select_block::SELECT { "Thresholds" } else { "Cases" };
-                    if self.instrument_button(c, section.part(section.w - 27., 0., 27., section.h), n, source, false) {
+                    let source = if n.behavior == select_block::SELECT {
+                        "Thresholds"
+                    } else {
+                        "Cases"
+                    };
+                    if self.instrument_button(
+                        c,
+                        section.part(section.w - 27., 0., 27., section.h),
+                        n,
+                        source,
+                        false,
+                    ) {
                         section.w -= 29.;
                     }
                     c.section(section, "sliders-horizontal", label, "");

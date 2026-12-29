@@ -148,8 +148,12 @@ impl Studio {
                 _ => "paddles",
             };
         }
-        if key=="dial:wheel"{return "sliders-horizontal"}
-        if key=="dial:hand"{return "locate"}
+        if key == "dial:wheel" {
+            return "sliders-horizontal";
+        }
+        if key == "dial:hand" {
+            return "locate";
+        }
         if let Some(action) = key.strip_prefix("shelf:") {
             return match action.split(':').next().unwrap_or("") {
                 "star" | "favorites" => "bookmark",
@@ -159,7 +163,9 @@ impl Studio {
                 "delete" | "exclude" | "confirm" | "clear" | "forget" => "trash",
                 "new" | "include" => "plus",
                 "manage" | "rename" => "pencil",
-                "favup" | "blockup" | "groupup" | "favdown" | "blockdown" | "groupdown" => "grip-vertical",
+                "favup" | "blockup" | "groupup" | "favdown" | "blockdown" | "groupdown" => {
+                    "grip-vertical"
+                }
                 _ => "layers",
             };
         }
@@ -269,7 +275,8 @@ impl Studio {
         let name = key.strip_prefix("open:");
         let choice = key.strip_prefix("option:").and_then(|s| s.split_once(':'));
         let selected = if let Some(id) = key.strip_prefix("event:surface:profile:select:") {
-            schema_rs::bindings::active_profile(self.doc.source.as_deref()).is_ok_and(|p| p.id == id)
+            schema_rs::bindings::active_profile(self.doc.source.as_deref())
+                .is_ok_and(|p| p.id == id)
         } else if let Some(x) = key.strip_prefix("display:") {
             if let Some(q) = x.strip_prefix('q') {
                 q.parse::<usize>().ok() == Some(self.display.quality)
@@ -305,7 +312,10 @@ impl Studio {
             "mapvalue" => Some(BLUE),
             "newparam" | "adddriver" => Some(MINT),
             "drive" | "driversfor" => {
-                let attached = self.doc.node().is_some_and(|n| n.drivers.contains_key(target));
+                let attached = self
+                    .doc
+                    .node()
+                    .is_some_and(|n| n.drivers.contains_key(target));
                 Some(if attached { LILAC } else { MINT })
             }
             _ => None,
@@ -315,8 +325,10 @@ impl Studio {
         } else if action == "recipe" {
             LILAC
         } else if key.starts_with("droplayer:")
-            || key == "event:surface:profile:confirm" || key.starts_with("event:surface:profile:delete:")
-            || key=="event:surface:replica:unbind" || key.starts_with("instrument:remove:")
+            || key == "event:surface:profile:confirm"
+            || key.starts_with("event:surface:profile:delete:")
+            || key == "event:surface:replica:unbind"
+            || key.starts_with("instrument:remove:")
             || key.starts_with("emptylayer:")
             || matches!(key, "remove" | "remove:one" | "art:clear")
         {
@@ -353,7 +365,11 @@ impl Studio {
             c.icon(q.at() + p(gutter, (q.h - side) * 0.5), icon, side, color);
         }
         let start = if icon.is_some() { start } else { gutter };
-        let label = if key=="open:Event input" { "Instruments & input" } else {title};
+        let label = if key == "open:Event input" {
+            "Instruments & input"
+        } else {
+            title
+        };
         let text_size = if narrow {
             12.5
         } else if mobile {
@@ -473,7 +489,9 @@ mod tests {
         }
         s.categories("categories");
         for (key, _) in &s.popup.as_ref().unwrap().rows {
-            let Some(group) = key.strip_prefix("category:") else { continue };
+            let Some(group) = key.strip_prefix("category:") else {
+                continue;
+            };
             if !group.is_empty() {
                 assert_ne!(category(group), "grid-3x3", "{group}");
             }

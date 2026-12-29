@@ -1,8 +1,8 @@
 //! Host- and engine-independent primitives. Can be built directly with rustc.
-#[path = "precision.rs"]
-pub mod precision;
 #[path = "interaction.rs"]
 pub mod interaction;
+#[path = "precision.rs"]
+pub mod precision;
 #[path = "workspace.rs"]
 pub mod workspace;
 use std::collections::BTreeMap;

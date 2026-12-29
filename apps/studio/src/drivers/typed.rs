@@ -191,7 +191,7 @@ impl Studio {
         self.node
             .recipe_order(n, key, id)
             .ok_or("Recipe unavailable on this node")?;
-        let root = schema_rs::recipes::instantiate_promoted(id,&storage::new_id()?)?;
+        let root = schema_rs::recipes::instantiate_promoted(id, &storage::new_id()?)?;
         let name = recipe["title"].as_str().unwrap_or("Driver");
         self.edit(&format!("{name} · {key}"), |d| {
             d.insert_driver(key, root).map(|_| ())

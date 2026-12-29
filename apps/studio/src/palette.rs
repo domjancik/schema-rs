@@ -102,7 +102,9 @@ impl Studio {
                     .triggers(e)
                     .iter()
                     .map(|t| match t {
-                        Trigger::Key(k) if crate::host::apple_keyboard() => format!("{} {k}", t.label()),
+                        Trigger::Key(k) if crate::host::apple_keyboard() => {
+                            format!("{} {k}", t.label())
+                        }
                         _ => t.label(),
                     })
                     .collect::<Vec<_>>()

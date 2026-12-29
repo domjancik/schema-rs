@@ -224,7 +224,7 @@ impl Pin {
             .and_then(|s| s.root.find_mut(self.id))
             .filter(|n| n.behavior == self.behavior && select_block::active(n, &self.key))
             .ok_or("Binding unavailable")?;
-        let (key,value)=drivers::property_write(n,&self.key,v);
+        let (key, value) = drivers::property_write(n, &self.key, v);
         n.properties.insert(key, value);
         Ok(())
     }

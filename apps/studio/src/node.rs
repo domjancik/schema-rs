@@ -95,7 +95,7 @@ pub(crate) struct Connection {
     scanned: bool,
     host_output: Option<bool>,
     // Ephemeral, per pairing. Only share compatible recipe IDs and the node's order.
-    catalog: Option<BTreeMap<String,Value>>,
+    catalog: Option<BTreeMap<String, Value>>,
     recipes: BTreeSet<String>,
     cooldown: f64,
     http: http::Http,
@@ -492,31 +492,52 @@ impl Connection {
         }
         if kind == Request::Catalog {
             // Older hosts may omit these optional endpoints. Preserve the session.
-            self.catalog = (code==200).then(||serde_json::from_str::<Vec<Value>>(text).ok()).flatten()
-                .map(|rows| rows.into_iter().filter_map(|mut row| {
-                    let key=row["key"].as_str()?.to_owned();
-                    let mut targets = row.get_mut("driver_targets")?.take();
-                    if row["parameter_prefix"] == "param." && row["parameter_target"].is_object() {
-                        targets.as_object_mut()?.insert("param.".into(), row["parameter_target"].take());
-                    }
-                    Some((key, targets))
-                }).collect());
-            self.start(if self.catalog.is_some() {Request::Recipes} else {Request::Output},String::new());
+            self.catalog = (code == 200)
+                .then(|| serde_json::from_str::<Vec<Value>>(text).ok())
+                .flatten()
+                .map(|rows| {
+                    rows.into_iter()
+                        .filter_map(|mut row| {
+                            let key = row["key"].as_str()?.to_owned();
+                            let mut targets = row.get_mut("driver_targets")?.take();
+                            if row["parameter_prefix"] == "param."
+                                && row["parameter_target"].is_object()
+                            {
+                                targets
+                                    .as_object_mut()?
+                                    .insert("param.".into(), row["parameter_target"].take());
+                            }
+                            Some((key, targets))
+                        })
+                        .collect()
+                });
+            self.start(
+                if self.catalog.is_some() {
+                    Request::Recipes
+                } else {
+                    Request::Output
+                },
+                String::new(),
+            );
             return;
         }
         if kind == Request::Recipes {
             self.recipes.clear();
-            if code==200 && let Ok(data)=serde_json::from_str::<Value>(text) && data["version"]==1
-                && let Some(list)=data["recipes"].as_array() {
+            if code == 200
+                && let Ok(data) = serde_json::from_str::<Value>(text)
+                && data["version"] == 1
+                && let Some(list) = data["recipes"].as_array()
+            {
                 for item in list {
-                    if let Some(id)=item["id"].as_str()
-                        && let Ok(root)=schema_rs::recipes::instantiate(id)
-                        && item["root"]==json!(root) {
+                    if let Some(id) = item["id"].as_str()
+                        && let Ok(root) = schema_rs::recipes::instantiate(id)
+                        && item["root"] == json!(root)
+                    {
                         self.recipes.insert(id.to_owned());
                     }
                 }
             }
-            self.start(Request::Output,String::new());
+            self.start(Request::Output, String::new());
             return;
         }
         if let Request::Manage(route, write) = kind {
@@ -675,12 +696,25 @@ impl Connection {
             }
         }
     }
-    pub(crate) fn recipe_order(&self,n:&Node,key:&str,id:&str)->Option<usize> {
-        if self.access!=Access::Pair || !self.editing() {return Some(0)}
-        if !self.recipes.contains(id){return None}
-        let targets=self.catalog.as_ref()?.get(&n.behavior)?;
-        let key = if schema_rs::recipes::parameter(&n.behavior, key) { "param." } else { key };
-        targets.get(key)?.get("suggestions")?.as_array()?.iter().position(|v| v == id)
+    pub(crate) fn recipe_order(&self, n: &Node, key: &str, id: &str) -> Option<usize> {
+        if self.access != Access::Pair || !self.editing() {
+            return Some(0);
+        }
+        if !self.recipes.contains(id) {
+            return None;
+        }
+        let targets = self.catalog.as_ref()?.get(&n.behavior)?;
+        let key = if schema_rs::recipes::parameter(&n.behavior, key) {
+            "param."
+        } else {
+            key
+        };
+        targets
+            .get(key)?
+            .get("suggestions")?
+            .as_array()?
+            .iter()
+            .position(|v| v == id)
     }
     fn editing(&self) -> bool {
         self.writable() && self.checkout.is_some() && self.following.is_none()

@@ -2,7 +2,8 @@
 mod access;
 #[cfg(test)]
 mod tests;
-#[cfg(test)] mod tier_tests;
+#[cfg(test)]
+mod tier_tests;
 pub fn headless() {
     let link = Link::new();
     let mut tick = 0;
@@ -14,84 +15,84 @@ pub fn headless() {
     }
     println!("{tick}");
 }
-#[cfg(feature = "dev-reload")]
-pub mod dev_reload;
+mod authoring;
 mod bench;
 mod block;
+mod bridge;
 mod browser;
-mod select_block;
-mod commands;
-mod command_ui;
+mod capture;
 mod color_input;
 mod color_picker;
-mod palette;
-mod capture;
-mod scenery;
-mod scenery_gpu;
-mod stage;
-mod bridge;
+mod command_ui;
+mod commands;
+mod desk_ui;
+#[cfg(feature = "dev-reload")]
+pub mod dev_reload;
 mod display;
 mod drawing;
-mod drops;
 mod drivers;
+mod drops;
 mod edit;
-mod authoring;
+mod embedded;
 mod engine;
 mod fixture_views;
 mod geometry;
 mod gpu;
+mod guide;
+mod handheld;
+mod help;
 mod host;
 mod ink;
 mod inline;
-mod help;
 mod input;
-mod text_edit;
-mod layers;
-mod layout;
-pub mod ui_core;
-mod navigation;
-mod guide;
-mod embedded;
-mod keyboard;
-mod handheld;
-#[cfg(test)]
-mod interaction_tests;
-mod smart;
-mod node;
-mod selection;
-mod menu;
-mod operator;
-mod desk_ui;
-mod motion;
-mod panels;
-mod pane_menu;
-mod panel_kit;
-mod readout;
-mod rig_panels;
-mod repatch;
-mod map_add;
-mod map_selection;
-mod map_art;
-mod monitors;
-mod transport;
-mod schedule;
-mod scroll;
-mod models;
-mod tools_panel;
-mod pixel;
-mod session_panels;
 mod inspector;
 mod instruments;
-mod picker;
+#[cfg(test)]
+mod interaction_tests;
+mod keyboard;
+mod layers;
+mod layout;
+mod map_add;
+mod map_art;
+mod map_selection;
+mod menu;
+mod models;
+mod monitors;
+mod motion;
+mod navigation;
+mod node;
+mod operator;
+mod palette;
+mod pane_menu;
+mod panel_kit;
+mod panels;
 mod phone;
+mod picker;
+mod pixel;
 mod ports;
 mod quick;
+mod readout;
 mod reference;
 mod references;
-mod storage;
+mod repatch;
+mod rig_panels;
+mod scenery;
+mod scenery_gpu;
+mod schedule;
+mod scroll;
+mod select_block;
+mod selection;
+mod session_panels;
 mod signals;
+mod smart;
+mod stage;
+mod storage;
+mod text_edit;
+mod tools_panel;
 mod touch;
+mod transport;
 mod tree;
+pub mod ui_core;
 mod view;
 use drawing::*;
 use edit::*;
@@ -103,8 +104,8 @@ use input::*;
 use layout::*;
 use schema_rs::{
     engine::Command,
-    runtime::EngineSession,
     model::{DebugFocus, Node, Project, Stack},
+    runtime::EngineSession,
     scenic,
 };
 use serde::{Deserialize, Serialize};
@@ -165,5 +166,5 @@ fn short(s: &str, max: usize) -> String {
 fn col(x: &str) -> u32 {
     u32::from_str_radix(x.trim_start_matches('#').get(..6).unwrap_or(""), 16).unwrap_or(MINT)
 }
-mod surface;
 mod controller_bindings;
+mod surface;

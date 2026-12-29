@@ -93,7 +93,13 @@ impl Studio {
                         DIM,
                     );
                 }
-                c.action(column(actions, 0, columns), "open:Map", "locate", "Map", WHITE);
+                c.action(
+                    column(actions, 0, columns),
+                    "open:Map",
+                    "locate",
+                    "Map",
+                    WHITE,
+                );
                 c.action(
                     column(actions, 1, columns),
                     "open:Fixture setup",
@@ -251,7 +257,13 @@ impl Studio {
                 }
                 if f.setup_channel.is_some() {
                     field!("setup_channel", "Legacy channel offset");
-                    c.action(next!(32.), "usepatchoffset", "link", "Use patch address", BLUE);
+                    c.action(
+                        next!(32.),
+                        "usepatchoffset",
+                        "link",
+                        "Use patch address",
+                        BLUE,
+                    );
                 }
                 c.section(next!(28.), "lamp-ceiling", "Fixture", "");
                 self.value_row(

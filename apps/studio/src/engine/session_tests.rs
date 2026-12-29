@@ -14,15 +14,21 @@ fn value_to_color_reports_and_lights_every_pixel() {
     p.content.get_mut(&id).unwrap()[0].as_mut().unwrap().root = root;
     let mut mix = Mixer::new(p);
     let job = Job {
-        watch: Some(DebugFocus { fixture: id, layer: 0, node: 1 }),
+        watch: Some(DebugFocus {
+            fixture: id,
+            layer: 0,
+            node: 1,
+        }),
         ..Default::default()
     };
     let read = mix.frame(Some(job), 0.);
     assert_eq!(read.message, "");
     let signal = &read.outputs["0/1"];
     assert_eq!(signal.value, Some(0.4));
-    assert!(matches!(&signal.extra[0], crate::signals::Signal::Colors(3, colors)
-        if colors == &[0x666666; 3]));
+    assert!(
+        matches!(&signal.extra[0], crate::signals::Signal::Colors(3, colors)
+        if colors == &[0x666666; 3])
+    );
     assert_eq!(&read.channels[start..start + 9], &[102; 9]);
 }
 

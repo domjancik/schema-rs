@@ -76,7 +76,9 @@ impl Surface {
                 Self::None
             };
         }
-        if s.canvas.find(q).is_some_and(|h|h.key.starts_with("dial:")) {return Self::None}
+        if s.canvas.find(q).is_some_and(|h| h.key.starts_with("dial:")) {
+            return Self::None;
+        }
         if s.quick.bounds.is_some_and(|r| r.has(q)) {
             return Self::List(TargetList::Quick);
         }
@@ -95,7 +97,12 @@ impl Surface {
             if !pane.has(q) {
                 continue;
             }
-            let body = crate::phone::body(s.size, pane, s.layout.kind(id).unwrap_or(""), s.layout.phone.handheld);
+            let body = crate::phone::body(
+                s.size,
+                pane,
+                s.layout.kind(id).unwrap_or(""),
+                s.layout.phone.handheld,
+            );
             if !body.has(q) {
                 return Self::None;
             }
@@ -243,28 +250,38 @@ impl Contacts {
         }
         *self = Self::default();
     }
-    fn tab_hold(s:&Studio,h:&Hit)->Option<&'static str>{
-        if !phone::compact(s.size) || h.pane!=0 || s.desk.open || s.field.is_some() ||
-            s.popup.is_some() || s.selector.is_some() || s.picker.is_some() || s.palette.is_some() ||
-            h.r.y < s.size.y-phone::nav(s.size)-1. {return None}
+    fn tab_hold(s: &Studio, h: &Hit) -> Option<&'static str> {
+        if !phone::compact(s.size)
+            || h.pane != 0
+            || s.desk.open
+            || s.field.is_some()
+            || s.popup.is_some()
+            || s.selector.is_some()
+            || s.picker.is_some()
+            || s.palette.is_some()
+            || h.r.y < s.size.y - phone::nav(s.size) - 1.
+        {
+            return None;
+        }
         match h.key.as_str() {
-            "open:Stack"=>Some("dial:hand"),
-            "open:Inspector"=>Some("dial:wheel"),
-            _=>None
+            "open:Stack" => Some("dial:hand"),
+            "open:Inspector" => Some("dial:wheel"),
+            _ => None,
         }
     }
-    pub fn waiting_for_tab(&self,s:&Studio)->bool {
+    pub fn waiting_for_tab(&self, s: &Studio) -> bool {
         !self.braking && matches!(&self.mode, Mode::Pending(hit) if Self::tab_hold(s,hit).is_some())
     }
     pub fn animate(&mut self, s: &mut Studio, time: f64) {
         // Consume the original contact before the layout changes under it.
-        if !self.braking && time-self.began >= 0.5
-            && let Mode::Pending(hit)=&self.mode
-            && let Some(action)=Self::tab_hold(s,hit)
-            && s.canvas.find(self.origin).is_some_and(|h|h.key==hit.key)
+        if !self.braking
+            && time - self.began >= 0.5
+            && let Mode::Pending(hit) = &self.mode
+            && let Some(action) = Self::tab_hold(s, hit)
+            && s.canvas.find(self.origin).is_some_and(|h| h.key == hit.key)
         {
-            self.mode=Mode::Suppressed;
-            self.last_tap=None;
+            self.mode = Mode::Suppressed;
+            self.last_tap = None;
             s.action(action);
         }
         let Some((id, v, last)) = self.coast.take() else {
@@ -321,11 +338,15 @@ impl Contacts {
             };
         }
         let held = time - self.began > 0.32;
-        let slider = key.starts_with("slider:") || key.contains(":slider:") || key.contains("rangebar:")
-            || key.starts_with("field:min:") || key.starts_with("field:max:");
+        let slider = key.starts_with("slider:")
+            || key.contains(":slider:")
+            || key.contains("rangebar:")
+            || key.starts_with("field:min:")
+            || key.starts_with("field:max:");
         let fixed =
             key.starts_with("pane:") || key.starts_with("bar:") || key.starts_with("resize:");
-        let direct = fixed || key=="dial:turn"
+        let direct = fixed
+            || key == "dial:turn"
             || key.starts_with("cube:")
             || key.starts_with("gizmo:")
             || key.starts_with("stacklayer:")
@@ -452,16 +473,20 @@ impl Contacts {
         // Only a stationary release reaches tap. Moving after a hold still picks up the Block.
         let held = time - self.began >= 0.5;
         // A release between frames still counts if it reached the threshold.
-        if held && let Some(action)=Self::tab_hold(s,&hit){
+        if held && let Some(action) = Self::tab_hold(s, &hit) {
             s.action(action);
             return;
         }
         if held && let Some(key) = hit.key.strip_prefix("add:") {
             hit.key = format!("guide:{key}");
         }
-        let context = held && (hit.key.starts_with("block:") || hit.key.starts_with("slider:")
-            || hit.key.contains(":slider:") || hit.key.starts_with("field:min:")
-            || hit.key.starts_with("field:max:") || hit.key.starts_with("field:prop:"));
+        let context = held
+            && (hit.key.starts_with("block:")
+                || hit.key.starts_with("slider:")
+                || hit.key.contains(":slider:")
+                || hit.key.starts_with("field:min:")
+                || hit.key.starts_with("field:max:")
+                || hit.key.starts_with("field:prop:"));
         s.down_hit(p, context, hit);
         if s.drag.is_some() || s.text_drag.is_some() {
             s.up(p)
@@ -512,9 +537,11 @@ impl Contacts {
                         self.last_tap = None;
                     }
                     if let Some(target) = hit
-                        .filter(|h| h.key.starts_with("flash:")
-                            || crate::surface::is_gesture(&h.key)
-                            || color_picker::is_drag(&h.key))
+                        .filter(|h| {
+                            h.key.starts_with("flash:")
+                                || crate::surface::is_gesture(&h.key)
+                                || color_picker::is_drag(&h.key)
+                        })
                         .cloned()
                     {
                         s.down_hit(pos, false, target);
@@ -596,30 +623,36 @@ mod tests {
     }
     #[test]
     fn driven_carets_cross_and_cancel_without_changing_fallback() {
-        let (mut s, mut c)=fixture();
+        let (mut s, mut c) = fixture();
         s.action("driverhome");
         s.frame(s.size);
-        let track=s.canvas.hits.iter().find(|h|h.key=="rangebar:Value").unwrap().r;
-        let point=|x:f32,dy:f32|p(track.x+8.+x*(track.w-16.),track.center().y+dy);
-        let original=s.doc.node().unwrap().properties.clone();
-        c.contact(&mut s,1,Started,point(0.91,6.),0.);
-        c.contact(&mut s,1,Moved,point(0.3,6.),0.1);
+        let track = s
+            .canvas
+            .hits
+            .iter()
+            .find(|h| h.key == "rangebar:Value")
+            .unwrap()
+            .r;
+        let point = |x: f32, dy: f32| p(track.x + 8. + x * (track.w - 16.), track.center().y + dy);
+        let original = s.doc.node().unwrap().properties.clone();
+        c.contact(&mut s, 1, Started, point(0.91, 6.), 0.);
+        c.contact(&mut s, 1, Moved, point(0.3, 6.), 0.1);
         c.reset(&mut s);
-        assert_eq!(s.doc.node().unwrap().driver_ranges["Value"],[0.04,0.91]);
+        assert_eq!(s.doc.node().unwrap().driver_ranges["Value"], [0.04, 0.91]);
         assert!(s.undo.is_empty());
-        c.contact(&mut s,2,Started,point(0.04,-6.),1.);
-        c.contact(&mut s,2,Moved,point(0.98,-6.),1.1);
-        c.contact(&mut s,2,Ended,point(0.98,-6.),1.2);
-        let n=s.doc.node().unwrap();
-        assert_eq!(n.driver_ranges["Value"][0],0.98);
-        assert_eq!(n.driver_ranges["Value"][1],0.91);
-        assert_eq!(n.properties,original);
-        assert_eq!(s.undo.len(),1);
+        c.contact(&mut s, 2, Started, point(0.04, -6.), 1.);
+        c.contact(&mut s, 2, Moved, point(0.98, -6.), 1.1);
+        c.contact(&mut s, 2, Ended, point(0.98, -6.), 1.2);
+        let n = s.doc.node().unwrap();
+        assert_eq!(n.driver_ranges["Value"][0], 0.98);
+        assert_eq!(n.driver_ranges["Value"][1], 0.91);
+        assert_eq!(n.properties, original);
+        assert_eq!(s.undo.len(), 1);
         s.history_step(false);
-        s.write("max:Value",json!(0.04)).unwrap();
-        let n=s.doc.node().unwrap();
-        assert_eq!(s.nearest_caret(n,"Value",track,point(0.04,-6.)),"min");
-        assert_eq!(s.nearest_caret(n,"Value",track,point(0.04,6.)),"max");
+        s.write("max:Value", json!(0.04)).unwrap();
+        let n = s.doc.node().unwrap();
+        assert_eq!(s.nearest_caret(n, "Value", track, point(0.04, -6.)), "min");
+        assert_eq!(s.nearest_caret(n, "Value", track, point(0.04, 6.)), "max");
     }
     #[test]
     fn one_finger_camera_uses_press_anchor_and_locks_direction() {

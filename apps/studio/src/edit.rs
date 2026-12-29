@@ -264,7 +264,7 @@ pub struct Target {
 }
 pub struct Studio {
     pub(crate) dial: handheld::Deck,
-    #[cfg(not(target_arch="wasm32"))]
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) sharing: crate::node::sharing::Sharing,
     pub(crate) node: crate::node::Connection,
     pub(crate) nav: crate::navigation::Navigation,
@@ -379,7 +379,7 @@ impl Studio {
         doc.route.push((1, "Value".into()));
         doc.selection = 3;
         let mut s = Self {
-            #[cfg(not(target_arch="wasm32"))]
+            #[cfg(not(target_arch = "wasm32"))]
             sharing: Default::default(),
             node: Default::default(),
             display: crate::display::Display::load(),
@@ -571,7 +571,9 @@ impl Studio {
         what: &str,
         intent: Option<Command>,
     ) -> Result<(), String> {
-        if self.desk.open && self.desk.locked {return Err("Unlock Perform to edit the draft".into())}
+        if self.desk.open && self.desk.locked {
+            return Err("Unlock Perform to edit the draft".into());
+        }
         if let Err(e) = next.validate() {
             if !self.preview && what == "Updated DMX footprint" {
                 self.review_patch(&next, what, false)?;
@@ -582,7 +584,7 @@ impl Studio {
             self.node.leave_project();
         }
         if crate::transport::replaces_project(what) {
-            #[cfg(not(target_arch="wasm32"))]
+            #[cfg(not(target_arch = "wasm32"))]
             self.sharing.close(&self.link);
             self.stop_output("Project changed");
         }
@@ -608,7 +610,8 @@ impl Studio {
             });
             return Ok(());
         }
-        let replace_identity=crate::transport::replaces_project(what) && what != "Checkpoint restored";
+        let replace_identity =
+            crate::transport::replaces_project(what) && what != "Checkpoint restored";
         if self.doc.project == next.project
             && self.doc.extras == next.extras
             && self.doc.led == next.led
@@ -616,7 +619,9 @@ impl Studio {
             && self.doc.source == next.source
         {
             // A new document can be byte-identical to the one being closed.
-            if replace_identity { self.switch_project(&next); }
+            if replace_identity {
+                self.switch_project(&next);
+            }
             self.doc = next;
             self.publish_edit(true, intent);
             return Ok(());
@@ -647,7 +652,7 @@ impl Studio {
     }
     pub fn history_step(&mut self, redo: bool) {
         self.cancel_instrument();
-        self.tools.surface.learn=None;
+        self.tools.surface.learn = None;
         self.desk.confirm = None;
         let patch = if (self.output_state().busy() || self.live_armed())
             && let Some((d, t)) = self.steps(redo, 1).pop()
@@ -673,7 +678,7 @@ impl Studio {
         if let Some((mut d, t)) = change {
             self.queue_patch(patch);
             if crate::transport::replaces_project(&t) {
-                #[cfg(not(target_arch="wasm32"))]
+                #[cfg(not(target_arch = "wasm32"))]
                 self.sharing.close(&self.link);
                 self.stop_output("Project changed");
                 if t != "Checkpoint restored" {
@@ -694,7 +699,7 @@ impl Studio {
             }
             let layer_change = d.layer_change.take();
             self.pixel.sync_drafts(&self.doc, &d);
-            self.track_blocks(&d,&t,!redo);
+            self.track_blocks(&d, &t, !redo);
             self.doc = d;
             self.refresh_sources();
             // A restored document may reuse IDs for a different patch.
@@ -723,7 +728,7 @@ impl Studio {
             return;
         }
         let sz = self.size.min(if k == "Event input" {
-            p(824.,690.)
+            p(824., 690.)
         } else if k == "Pixel map" {
             p(474., 686.)
         } else if k == "Block guide" {
@@ -748,12 +753,25 @@ impl Studio {
                 (k == "Pixel map" && self.stage.w > 0.).then_some(self.stage),
             )
         {
-            let bounds = if k=="Event input" && self.tools.surface.open && sz.x>=710. && bounds.w<700. {
-                // Mapping needs both source and target visible. Keep the nearest
-                // edge anchored, even if this overlaps the launch panel.
-                let x=if bounds.center().x>source.point.x { bounds.end().x-sz.x } else {bounds.x};
-                rect(x.clamp(10.,self.size.x-sz.x-10.),bounds.y,sz.x,bounds.h)
-            } else {bounds};
+            let bounds =
+                if k == "Event input" && self.tools.surface.open && sz.x >= 710. && bounds.w < 700.
+                {
+                    // Mapping needs both source and target visible. Keep the nearest
+                    // edge anchored, even if this overlaps the launch panel.
+                    let x = if bounds.center().x > source.point.x {
+                        bounds.end().x - sz.x
+                    } else {
+                        bounds.x
+                    };
+                    rect(
+                        x.clamp(10., self.size.x - sz.x - 10.),
+                        bounds.y,
+                        sz.x,
+                        bounds.h,
+                    )
+                } else {
+                    bounds
+                };
             self.layout.add(k, bounds);
             return;
         }

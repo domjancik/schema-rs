@@ -1,11 +1,11 @@
 use crate::*;
 pub(crate) mod changes;
-#[cfg(not(target_arch="wasm32"))]
+mod controller;
+mod instrument;
+#[cfg(not(target_arch = "wasm32"))]
 mod remote;
 #[cfg(test)]
 mod session_tests;
-mod instrument;
-mod controller;
 use std::collections::VecDeque;
 
 // Plot measured values at engine-time positions. Skipped presentation frames
@@ -55,10 +55,14 @@ impl Studio {
                 next.project = project;
                 next.repair();
                 if r.local_edit {
-                    if let Err(err)=self.record_edit(&next,"Played instrument") {self.say(err)}
+                    if let Err(err) = self.record_edit(&next, "Played instrument") {
+                        self.say(err)
+                    }
                 } else if r.remote_edit {
-                    if let Err(err)=self.record_edit(&next,"Remote controller") {
-                        self.say(format!("Remote edit received · local undo unavailable · {err}"));
+                    if let Err(err) = self.record_edit(&next, "Remote controller") {
+                        self.say(format!(
+                            "Remote edit received · local undo unavailable · {err}"
+                        ));
                     } else {
                         self.say("Remote edit received");
                     }
@@ -78,8 +82,8 @@ impl Studio {
                 .map(|i| i as usize);
         }
         // Only bridge the gap between GO and the first worker acknowledgement.
-        if r.performance["show"]["active"]==true || r.performance["show"]["error"].is_string(){
-            self.desk.play_requested=false;
+        if r.performance["show"]["active"] == true || r.performance["show"]["error"].is_string() {
+            self.desk.play_requested = false;
         }
         self.rig = r;
         self.instrument_heartbeat();
@@ -88,7 +92,7 @@ impl Studio {
 }
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Readout {
-    #[serde(default,skip_serializing_if="String::is_empty")]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub color_error: String,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub registry: BTreeMap<String, Vec<String>>,
@@ -100,7 +104,7 @@ pub struct Readout {
     pub remote_edit: bool,
     #[serde(default)]
     pub local_edit: bool,
-    #[serde(default,skip_serializing_if="Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub parameters: Vec<schema_rs::parameters::Descriptor>,
     #[serde(default)]
     pub remote_preview: bool,
@@ -170,15 +174,15 @@ impl Job {
 }
 pub struct Mixer {
     stroke: Option<instrument::Stroke>,
-    controller:controller::Controller,
+    controller: controller::Controller,
     has_parameters: bool,
     color_preview: Option<crate::color_picker::preview::Preview>,
     preview_targets: Vec<schema_rs::performance::ParameterTarget>,
     preview_show: bool,
-    #[cfg(not(target_arch="wasm32"))]
+    #[cfg(not(target_arch = "wasm32"))]
     output: Option<Arc<crate::transport::sender::Bus>>,
     extras: Option<String>,
-    #[cfg(not(target_arch="wasm32"))]
+    #[cfg(not(target_arch = "wasm32"))]
     remote: Option<schema_rs::remote::Server>,
     session: EngineSession,
     live: Project,
@@ -248,11 +252,11 @@ pub fn seed() -> Project {
 impl Mixer {
     pub fn new(mut doc: Project) -> Self {
         doc.output.enabled = false;
-        let has_parameters=!schema_rs::parameters::catalogue(&doc).is_empty();
+        let has_parameters = !schema_rs::parameters::catalogue(&doc).is_empty();
         Self {
-            #[cfg(not(target_arch="wasm32"))]
+            #[cfg(not(target_arch = "wasm32"))]
             output: None,
-            #[cfg(not(target_arch="wasm32"))]
+            #[cfg(not(target_arch = "wasm32"))]
             remote: None,
             extras: None,
             session: EngineSession::new(doc.clone()).unwrap(),
@@ -266,7 +270,9 @@ impl Mixer {
             watch: None,
             read: Readout::default(),
             last_bin: None,
-            stroke: None,has_parameters,controller:Default::default(),
+            stroke: None,
+            has_parameters,
+            controller: Default::default(),
         }
     }
     fn command(&mut self, command: Command) -> Result<(), String> {
@@ -294,8 +300,10 @@ impl Mixer {
             }
             self.revision = revision;
             self.extras = extras;
-            #[cfg(not(target_arch="wasm32"))]
-            if let Some(host)=&mut self.remote {host.revoke();}
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Some(host) = &mut self.remote {
+                host.revoke();
+            }
             self.session = session;
             self.pending_base = None;
             self.read.resolved = None;
@@ -308,8 +316,11 @@ impl Mixer {
             // A routing transaction updates both the authored and performing
             // graphs between evaluations. Ordinary edits still use commands.
             let layout_changed = self.live.fixtures != doc.fixtures
-                || self.live.dmx_models != doc.dmx_models || self.live.output != doc.output;
-            if layout_changed && let Ok(plan) = schema_rs::output_patch::plan_repatch(&self.live, &doc) {
+                || self.live.dmx_models != doc.dmx_models
+                || self.live.output != doc.output;
+            if layout_changed
+                && let Ok(plan) = schema_rs::output_patch::plan_repatch(&self.live, &doc)
+            {
                 self.revision = self.session.apply_repatch(plan, self.revision)?;
             } else if let Some(cmd) = changes::plan(&self.live, &doc) {
                 self.command(cmd)?;
@@ -358,15 +369,15 @@ impl Mixer {
         pending
     }
     pub fn change(&mut self, job: Job) -> Result<(), String> {
-        #[cfg(not(target_arch="wasm32"))]
+        #[cfg(not(target_arch = "wasm32"))]
         if self.remote.is_none() && self.read.remote_edit && job.project.is_some() {
-            self.read.remote_edit=false;
-            self.read.resolved=None;
-            self.pending_base=None;
+            self.read.remote_edit = false;
+            self.read.resolved = None;
+            self.pending_base = None;
         }
         if job.ack == self.read.sync {
-            self.read.local_edit=false;
-            self.read.remote_edit=false;
+            self.read.local_edit = false;
+            self.read.remote_edit = false;
             self.pending_base = None;
             self.read.resolved = None;
         }
@@ -381,13 +392,17 @@ impl Mixer {
         // A controller committed after the latest UI frame. Never let an
         // older full-project projection silently undo the remote edit.
         if (self.read.remote_edit || self.read.local_edit) && job.project.is_some() {
-            self.read.resolved=Some(self.live.clone());
+            self.read.resolved = Some(self.live.clone());
         } else if let Some(doc) = job.project {
             self.cancel_stroke();
-            self.controller.before_project(&mut self.session, &self.live, &doc)?;
-            self.has_parameters=!schema_rs::parameters::catalogue(&doc).is_empty();
-            if let Some(intent) = job.intent.filter(|_| doc.fixtures == self.live.fixtures
-                && doc.output == self.live.output && doc.dmx_models == self.live.dmx_models) {
+            self.controller
+                .before_project(&mut self.session, &self.live, &doc)?;
+            self.has_parameters = !schema_rs::parameters::catalogue(&doc).is_empty();
+            if let Some(intent) = job.intent.filter(|_| {
+                doc.fixtures == self.live.fixtures
+                    && doc.output == self.live.output
+                    && doc.dmx_models == self.live.dmx_models
+            }) {
                 // Only the live session owns runtime state. Compare its result
                 // to the optimistic edit, especially across an adoption race.
                 if doc.authoring != self.live.authoring {
@@ -406,13 +421,25 @@ impl Mixer {
                 self.submit(doc, job.extras)?;
             }
         }
-        if !self.read.remote_edit && let Some((b, v)) = job.scrub {
-            let (key,value) = if b.behavior=="Create.Position.Group.Bounds" && b.key.starts_with("Coordinates.") {
-                let n=self.live.content.get(&b.fixture).or_else(||(b.fixture==DIR).then_some(&self.live.director))
-                    .and_then(|layers|layers.get(b.layer)).and_then(Option::as_ref)
-                    .and_then(|s|s.root.find(b.id)).ok_or("Coordinate source unavailable")?;
-                drivers::property_write(n,&b.key,json!(v))
-            } else { (b.key,json!(v)) };
+        if !self.read.remote_edit
+            && let Some((b, v)) = job.scrub
+        {
+            let (key, value) = if b.behavior == "Create.Position.Group.Bounds"
+                && b.key.starts_with("Coordinates.")
+            {
+                let n = self
+                    .live
+                    .content
+                    .get(&b.fixture)
+                    .or_else(|| (b.fixture == DIR).then_some(&self.live.director))
+                    .and_then(|layers| layers.get(b.layer))
+                    .and_then(Option::as_ref)
+                    .and_then(|s| s.root.find(b.id))
+                    .ok_or("Coordinate source unavailable")?;
+                drivers::property_write(n, &b.key, json!(v))
+            } else {
+                (b.key, json!(v))
+            };
             self.command(Command::SetProperty {
                 fixture: b.fixture.clone(),
                 layer: b.layer,
@@ -434,25 +461,31 @@ impl Mixer {
             }
         }
         for mut control in job.performance {
-            if control["action"]=="surface-button"{ self.surface_button(&control)?; continue }
-            if control["action"]=="replica"{
-                if let Err(e)=self.controller_sample(&control){ self.controller.cancel(&mut self.session);return Err(e) }
-                continue
+            if control["action"] == "surface-button" {
+                self.surface_button(&control)?;
+                continue;
             }
-            if control["action"]=="instrument" {
-                if let Err(err)=self.play_stroke(&control) {
-                    self.cancel_stroke();
-                    return Err(err)
+            if control["action"] == "replica" {
+                if let Err(e) = self.controller_sample(&control) {
+                    self.controller.cancel(&mut self.session);
+                    return Err(e);
                 }
                 continue;
             }
-            if control["action"]=="audition" {
+            if control["action"] == "instrument" {
+                if let Err(err) = self.play_stroke(&control) {
+                    self.cancel_stroke();
+                    return Err(err);
+                }
+                continue;
+            }
+            if control["action"] == "audition" {
                 self.update_audition(control);
                 continue;
             }
-            if control["action"]=="trim"{
+            if control["action"] == "trim" {
                 self.session.adjust_live(control)?;
-                self.read.performance=self.session.performance(None)?;
+                self.read.performance = self.session.performance(None)?;
                 continue;
             }
             // Resolve releases in queue order. An adjacent fader update may
@@ -518,9 +551,11 @@ impl Mixer {
         if let Some(j) = job {
             self.read.message = self.change(j).err().unwrap_or_default()
         }
-        #[cfg(not(target_arch="wasm32"))]
+        #[cfg(not(target_arch = "wasm32"))]
         self.pump_remote();
-        if let Err(err)=self.session.service_banks(){self.read.message=err;}
+        if let Err(err) = self.session.service_banks() {
+            self.read.message = err;
+        }
         self.bind_audition();
         let e = &mut self.session;
         let r = &mut self.read;
@@ -548,41 +583,57 @@ impl Mixer {
         }
         // The engine accepts elapsed deltas up to 250 ms. Combine overdue
         // deadlines into one evaluation instead of replaying a queue of frames.
-        let dt=steps.clamp(1,15) as f64/60.;
+        let dt = steps.clamp(1, 15) as f64 / 60.;
         let frame = match e.advance(dt) {
             Ok(p) => p,
             Err(err) => {
-                #[cfg(not(target_arch="wasm32"))]
-                if let Some(bus)=&self.output {bus.stop("Evaluation failed");}
+                #[cfg(not(target_arch = "wasm32"))]
+                if let Some(bus) = &self.output {
+                    bus.stop("Evaluation failed");
+                }
                 r.message = err;
                 return r;
             }
         };
-        #[cfg(not(target_arch="wasm32"))]
-        let preview=self.remote.as_mut().and_then(|server|server.preview_snapshot(e,dt));
-        #[cfg(not(target_arch="wasm32"))]
+        #[cfg(not(target_arch = "wasm32"))]
+        let preview = self
+            .remote
+            .as_mut()
+            .and_then(|server| server.preview_snapshot(e, dt));
+        #[cfg(not(target_arch = "wasm32"))]
         {
-            r.remote_preview=preview.is_some();
-            if let Some(bus)=&self.output {
-                bus.publish(r.revision,&frame.project,preview.as_ref().unwrap_or(&frame.snapshot),&r.message);
+            r.remote_preview = preview.is_some();
+            if let Some(bus) = &self.output {
+                bus.publish(
+                    r.revision,
+                    &frame.project,
+                    preview.as_ref().unwrap_or(&frame.snapshot),
+                    &r.message,
+                );
             }
         }
-        #[cfg(not(target_arch="wasm32"))]
-        let shared=self.remote.is_some();
-        #[cfg(target_arch="wasm32")]
-        let shared=false;
+        #[cfg(not(target_arch = "wasm32"))]
+        let shared = self.remote.is_some();
+        #[cfg(target_arch = "wasm32")]
+        let shared = false;
         if shared || !r.performance.is_null() {
             r.performance = e.performance(None).unwrap_or_default();
-            if !e.trims().is_empty(){r.performance["live"]=json!(e.trims())}
+            if !e.trims().is_empty() {
+                r.performance["live"] = json!(e.trims())
+            }
         }
         if refresh_registry || r.tick % 60 == 0 {
             r.registry = frame.reference_names();
         }
-        if self.has_parameters || shared || self.stroke.is_some(){r.parameters=e.parameter_catalogue()}else{r.parameters.clear()}
+        if self.has_parameters || shared || self.stroke.is_some() {
+            r.parameters = e.parameter_catalogue()
+        } else {
+            r.parameters.clear()
+        }
         let snap = frame.snapshot;
         let status = frame.dimming_clock;
-        if self.revision != snap.revision && self.live==frame.project && r.resolved.is_none() {
-            r.remote_edit=false;
+        if self.revision != snap.revision && self.live == frame.project && r.resolved.is_none() {
+            r.remote_edit = false;
         }
         if self.revision != snap.revision && self.live != frame.project {
             if self.pending_base.is_none() {
@@ -593,7 +644,7 @@ impl Mixer {
         }
         self.revision = snap.revision;
         self.live = frame.project;
-        #[cfg(not(target_arch="wasm32"))]
+        #[cfg(not(target_arch = "wasm32"))]
         let snap = preview.unwrap_or(snap);
         r.clock = format!(
             "{:02}:{:02}    •    {:.0}%   {}",
@@ -663,11 +714,21 @@ impl Mixer {
                 );
             }
         }
-        if self.watch.as_ref().is_some_and(|w| w.fixture==DIR) {
-            r.source=DIR.into();
-            r.outputs=snap.director_nodes.iter().map(|(k,b)|(k.clone(),crate::signals::Output::capture(b))).collect();
+        if self.watch.as_ref().is_some_and(|w| w.fixture == DIR) {
+            r.source = DIR.into();
+            r.outputs = snap
+                .director_nodes
+                .iter()
+                .map(|(k, b)| (k.clone(), crate::signals::Output::capture(b)))
+                .collect();
         } else if self.views.contains(DIR) {
-            r.extra_outputs.insert(DIR.into(),snap.director_nodes.iter().map(|(k,b)|(k.clone(),crate::signals::Output::capture(b))).collect());
+            r.extra_outputs.insert(
+                DIR.into(),
+                snap.director_nodes
+                    .iter()
+                    .map(|(k, b)| (k.clone(), crate::signals::Output::capture(b)))
+                    .collect(),
+            );
         }
         // Read engine-resolved properties only for the active and pinned traces.
         crate::drivers::capture(e, &self.live, &r.source, &mut r.outputs);
@@ -705,15 +766,21 @@ impl Link {
         use std::sync::mpsc::*;
         use std::time::{Duration, Instant};
         let (tx, rx) = channel::<Job>();
-        let (grants, grant_requests)=channel();
-        let mut issued=[None,None];
+        let (grants, grant_requests) = channel();
+        let mut issued = [None, None];
         let (host, inbound) = channel::<Option<crate::node::sharing::Start>>();
         let port = crate::transport::sender::Port::default();
         let latest = Arc::new(std::sync::Mutex::new(None::<Readout>));
         #[cfg(feature = "dev-reload")]
         if crate::dev_reload::client() {
             crate::dev_reload::connect(rx, latest.clone());
-            return Self {tx,latest,port,host,grants};
+            return Self {
+                tx,
+                latest,
+                port,
+                host,
+                grants,
+            };
         }
         let out = latest.clone();
         let bus = port.bus.clone();
@@ -730,7 +797,7 @@ impl Link {
                     Err(TryRecvError::Empty) => None,
                 };
                 mix.host_requests(&inbound);
-                mix.grant_requests(&grant_requests,&mut issued);
+                mix.grant_requests(&grant_requests, &mut issued);
                 let late = due.elapsed().as_secs_f64();
                 let steps = (late * 60.).floor() as u32 + 1;
                 due += period * steps;
@@ -749,7 +816,13 @@ impl Link {
                 *slot = Some(data)
             }
         });
-        Self {tx,latest,port,host,grants}
+        Self {
+            tx,
+            latest,
+            port,
+            host,
+            grants,
+        }
     }
     pub fn send(&self, j: Job) {
         let _ = self.tx.send(j.for_evaluation());
@@ -822,14 +895,27 @@ mod cadence_tests {
     #[test]
     fn driven_values_are_from_the_engine_for_active_and_pinned_stacks() {
         let mut m = Mixer::new(seed());
-        let mut job=Job { watch: Some(DebugFocus{fixture:"fixture-1".into(),layer:0,node:1}), ..Default::default() };
+        let mut job = Job {
+            watch: Some(DebugFocus {
+                fixture: "fixture-1".into(),
+                layer: 0,
+                node: 1,
+            }),
+            ..Default::default()
+        };
         job.views.insert("fixture-2".into());
-        m.frame(Some(job),0.);
+        m.frame(Some(job), 0.);
         for _ in 0..4 {
-            m.frame(None,0.);
-            for (fixture,out) in [("fixture-1",&m.read.outputs),("fixture-2",&m.read.extra_outputs["fixture-2"])] {
-                let actual=&out["0/1"].driven["Value"];
-                assert_eq!(Some(actual),m.session.driven_property(fixture,0,1,"Value"));
+            m.frame(None, 0.);
+            for (fixture, out) in [
+                ("fixture-1", &m.read.outputs),
+                ("fixture-2", &m.read.extra_outputs["fixture-2"]),
+            ] {
+                let actual = &out["0/1"].driven["Value"];
+                assert_eq!(
+                    Some(actual),
+                    m.session.driven_property(fixture, 0, 1, "Value")
+                );
                 assert!(actual.as_f64().is_some());
             }
         }

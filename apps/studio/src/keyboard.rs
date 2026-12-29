@@ -156,7 +156,7 @@ impl Studio {
             .min_by_key(|(i, _)| *i != self.nav.focus)
             .map(|a| a.0)
     }
-    pub(crate) fn stack_order(&self)->Vec<(u64,Option<u64>)>{
+    pub(crate) fn stack_order(&self) -> Vec<(u64, Option<u64>)> {
         let mut all = Vec::new();
         fn walk(
             n: &Node,
