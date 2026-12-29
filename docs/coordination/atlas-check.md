@@ -51,3 +51,11 @@ Windows, Chrome 159.0.8154.113 headless, NVIDIA Lovelace, 1550 × 960 window and
 | 57 | Patched | 9.9 / 11.2 | 9.95 / 10.8 | 11.9 / 71.2 |
 
 This is a desktop correctness baseline. Still measure lower-power hardware, resident GPU memory, end-to-end capture latency and sustained animated shadows separately. Heap samples vary with garbage collection.
+
+## Animated caster check
+
+The [parent test](../../apps/studio/release/test-stage-parent.cjs) drives an unpatched spotlight with a looping Bézier path and places a box beneath it in the hierarchy. It samples the mesh generation, projected pick bounds and edit count 24 times at 100 ms intervals. On `663b3eb` the mesh and pick bounds never moved. On `1fbf882` and `46f45e9` both moved without adding edits.
+
+In Chrome on the same desktop, an extra probe summed byte lengths passed to WebGPU writeTexture across the whole app between Stage uniform writes after three warmups. On `1fbf882` the run included 1,762 MiB over 136 submissions with a mean interval of 18.15 ms. On `46f45e9` it included 5.70 MiB over 211 submissions at 11.69 ms. These are single short runs, not GPU memory usage or display frame rates. The committed test checks the stable invariant that the initial Stage material uploads are observed and none repeat during motion.
+
+The renderer checks immutable image identity, material bindings, draw ranges and mesh buffer sizes before reuse. It rewrites geometry and invalidates the shadow cache when a caster moves. The native test also replaces an image with a distinct allocation of the same dimensions to check resource invalidation.

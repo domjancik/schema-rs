@@ -13,6 +13,8 @@ The Temple Builder site has two entry points in the integrated deployment. The r
 
 ## Deployment contract
 
+The preview assembler passes the clean commit as `SCHEMA_PREVIEW_REVISION` to Cargo. The Studio engine adapter watches this value to invalidate generated code when worktrees share a target directory. This avoids packaging a stale adapter when source timestamps predate a build from another checkout.
+
 Build from a clean revision. The preview assembler stages only Studio's public allowlist and the project and Stagehand services. Check the revision and artifact hash in `version.json`. Move only the test alias until a separate production release is requested. Every candidate needs an actual browser test. A successful API response cannot establish that the reopened project rendered.
 
 For the Temple site keep the same verified Studio artifact. Add the classic builder from the isolated capture-only release package under its separate HTML entry point. Include the existing classic Studio files under `/studio`, the cloud handler, its cue schema and policy module. Never copy a linked worktree wholesale. Deploy with the production environment and skip alias assignment until ready. Verify the project ID and candidate status before promotion. Restore the prior production deployment by its immutable URL if either editor fails. The pre-integration rollback deployment is `schema-temple-builder-8yo4yzqpw-domjanciks-projects.vercel.app`.

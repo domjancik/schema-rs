@@ -53,6 +53,14 @@ Work on a clone of the current Studio document. A scene node ID belongs to `Proj
 
 The engine resolves inherited fixture poses in its transient snapshot after evaluating all fixture banks. This keeps bank ordering independent of scene parenting and avoids writing samples to history or adding physical channels. It does not rerun already evaluated spatial stacks or rewrite encoded output.
 
+### Evaluated parents in Studio
+
+An animated fixture can parent a group or a mesh even with **No output**. The readout marks which world channels the stack explicitly supplies. Studio uses these channels from the current capture layout to resolve ancestors. A fixture's own setup handle remains editable at its authored position within that frame. Its beam follows the evaluated stack. Turning off light output does not freeze geometry.
+
+The mesh, pick faces, active outline, gizmo axes, focus and top placement use the live parent frame. A world-space drag converts the edited pose back into local coordinates with the same parent inverse for preview and release. Numeric setup fields remain authored coordinates. Playback samples never become undo steps.
+
+Run the native test `unpatched_parent_drives_nested_mesh_handles_and_drag_in_one_live_frame` to cover a spotlight, group and box, drag, undo and stale capture fallback. For Chrome, call [testParent](../../apps/studio/release/test-stage-parent.cjs) with a fresh Playwright page, the preview base URL and the directory from [Stage shadow checks](atlas-check.md). It adds an animated position stack to a copy in memory and checks both geometry generation and pick bounds.
+
 ## Saving and reopening
 
 - Ordinary JSON bundles store `project.scene`. Empty legacy projects omit it. A folder lists optional scene and extension entries in `schema.json`, with `config/scene.json` for the graph and `extensions/<namespace>/state.json` for each provider.
