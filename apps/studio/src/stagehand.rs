@@ -260,7 +260,7 @@ impl Studio {
                 .as_ref()
                 .map(|d| &d.doc)
                 .unwrap_or(&self.doc);
-            let (mut doc, _) = edits::candidate(base, &plan.actions, &scope)?;
+            let (mut doc, _) = edits::candidate_with(base, &plan.actions, &scope, &self.providers)?;
             self.guard_extension_links(&mut doc)?;
             let impact = edits::audit(&self.doc.project, &doc.project, &scope)?;
             if impact.is_empty() {

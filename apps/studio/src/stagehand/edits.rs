@@ -143,7 +143,12 @@ fn lift(v: &Value, w: Transform) -> Result<Transform, String> {
         scale,
     })
 }
-fn scene_edit(d: &mut Doc, v: &Value, scope: &Scope) -> Result<(), String> {
+fn scene_edit(
+    d: &mut Doc,
+    v: &Value,
+    scope: &Scope,
+    host: &crate::extensions::Host,
+) -> Result<(), String> {
     scope.allow("Scene")?;
     let op = req(v, "op")?;
     let mut action = v.clone();
@@ -216,10 +221,20 @@ fn scene_edit(d: &mut Doc, v: &Value, scope: &Scope) -> Result<(), String> {
     if op == "removeObject" {
         return sc.remove(&id);
     }
-    let id = if op == "duplicateObject" {
+    if op == "removeBranch" {
+        if crate::hierarchy::branches::branch(d, &id)?
+            .iter()
+            .any(|k| d.project.scene.nodes[k].fixture.is_some())
+        {
+            scope.allow("Lights")?;
+            scope.allow("Lighting")?;
+        }
+        return crate::hierarchy::branches::remove_branch(d, &id);
+    }
+    let id = if matches!(op, "duplicateObject" | "mirrorObject") {
         scope.creation()?;
         let count = d.project.fixtures.len();
-        let root = crate::builder::duplicate(d, &id)?;
+        let root = crate::hierarchy::branches::duplicate(d, &id, op == "mirrorObject", host)?;
         if count != d.project.fixtures.len() {
             scope.allow("Lighting")?;
         }
@@ -388,10 +403,19 @@ fn base_color(d: &mut Doc, v: &Value, targets: &[String]) -> Result<(), String> 
     crate::base_colors::write(d, &pins, req(v, "color")?)
 }
 
+#[cfg(test)]
 pub(super) fn candidate(
     original: &Doc,
     actions: &[Value],
     scope: &Scope,
+) -> Result<(Doc, Vec<String>), String> {
+    candidate_with(original, actions, scope, &Default::default())
+}
+pub(super) fn candidate_with(
+    original: &Doc,
+    actions: &[Value],
+    scope: &Scope,
+    host: &crate::extensions::Host,
 ) -> Result<(Doc, Vec<String>), String> {
     if !(1..=64).contains(&actions.len()) {
         return Err("A draft needs 1–64 actions.".into());
@@ -411,6 +435,8 @@ pub(super) fn candidate(
                     | "addLight"
                     | "removeLight"
                     | "duplicateObject"
+                    | "mirrorObject"
+                    | "removeBranch"
                     | "spatial"
             )
         )
@@ -422,9 +448,8 @@ pub(super) fn candidate(
     for a in actions {
         let before = d.project.clone();
         match req(a, "op")? {
-            "place" | "object" | "parent" | "removeObject" | "duplicateObject" => {
-                scene_edit(&mut d, a, scope)?
-            }
+            "place" | "object" | "parent" | "removeObject" | "duplicateObject" | "mirrorObject"
+            | "removeBranch" => scene_edit(&mut d, a, scope, host)?,
             "addLight" | "light" | "removeLight" => fixture(&mut d, a, scope, &mut new)?,
             "removeSources" => {
                 scope.allow("Emitters")?;

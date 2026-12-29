@@ -98,6 +98,14 @@ impl Studio {
                 );
                 y += 30.;
             }
+            c.btn(r.part(0., y, half, 26.), "hierarchy:copy", "Copy", false);
+            c.btn(
+                r.part(half + 4., y, half, 26.),
+                "hierarchy:mirror",
+                "Mirror X",
+                false,
+            );
+            y += 30.;
             if let Target::Object(id) = target {
                 c.btn(
                     r.part(0., y, r.w, 26.),
@@ -106,6 +114,20 @@ impl Studio {
                     false,
                 );
                 y += 30.;
+                if project
+                    .scene
+                    .nodes
+                    .values()
+                    .any(|n| n.parent.as_ref() == Some(id))
+                {
+                    c.btn(
+                        r.part(0., y, r.w, 26.),
+                        format!("hierarchy:remove-branch:{id}"),
+                        "Delete branch…",
+                        false,
+                    );
+                    y += 30.;
+                }
             }
         }
         if h.parent_for.is_some() {

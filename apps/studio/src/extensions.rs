@@ -1,6 +1,8 @@
 //! Registered, trusted editor modules. These functions are shared by native and WASM.
 use crate::*;
+mod objects;
 mod references;
+use objects::ObjectRule;
 pub(crate) use references::{Links, Record};
 pub const BUILDER: &str = "Builder";
 pub const STAGEHAND: &str = "Stagehand";
@@ -11,6 +13,7 @@ struct Extension {
     api: (u16, u16),
     schema: u32,
     records: &'static [Record],
+    objects: &'static [ObjectRule],
     requires: &'static [&'static str],
     id: &'static str,
     title: &'static str,
@@ -27,6 +30,7 @@ const BASE: Extension = Extension {
     api: (1, 1),
     schema: 1,
     records: &[],
+    objects: &[],
     requires: &[],
     panel: |_, _, _, _| 0.,
     execute: |_, _| Err("No command handler registered".into()),
@@ -108,6 +112,26 @@ impl Host {
 const MODULES: &[Extension] = &[
     Extension {
         id: "schema.builder",
+        objects: &[ObjectRule {
+            kinds: &[
+                "temple-original",
+                "column",
+                "short",
+                "tall",
+                "door",
+                "panel",
+                "corner",
+                "lintel",
+                "canopy",
+                "box",
+                "open-box",
+                "dome",
+                "shell",
+            ],
+            node_fields: &[],
+            fixture_fields: &[],
+            reflect_mesh: true,
+        }],
         records: &[Record {
             id: "schema.builder",
             version: 1,

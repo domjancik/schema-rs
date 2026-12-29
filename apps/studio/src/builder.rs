@@ -4,8 +4,6 @@ use crate::hierarchy::Target;
 use crate::*;
 use schema_rs::model::{Fixture, FixtureModel};
 use schema_rs::scene::{Node as SceneNode, Transform};
-mod copies;
-pub(crate) use copies::duplicate;
 mod panel;
 pub(crate) use panel::transform_icon;
 mod stage;
@@ -400,18 +398,7 @@ impl Studio {
                 self.builder_write("level", json!(level))?;
             }
             "keep" | "parent" | "unparent" => self.hierarchy_action(x)?,
-            "copy" => {
-                let target = self.scene_target().ok_or("Select an object")?;
-                let mut d = self.doc.clone();
-                let source = target.ensure(&mut d.project)?;
-                let root = duplicate(&mut d, &source)?;
-                let next = match d.project.scene.nodes[&root].fixture.clone() {
-                    Some(f) => Target::Light(f),
-                    None => Target::Object(root),
-                };
-                self.commit(d, "Copied scene object")?;
-                self.choose_target(next);
-            }
+            "copy" | "mirror" => self.hierarchy_action(x)?,
             "delete" => match self.scene_target().ok_or("Select an object")? {
                 target if !arg.is_empty() && target.key() != arg => {
                     return Err("Selection changed · choose the object again".into());

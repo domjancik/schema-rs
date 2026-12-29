@@ -260,23 +260,18 @@ pub(super) fn duplicate(d: &mut Doc, from: &str, to: &str) -> Result<(), String>
     store(d, to, rows)
 }
 pub(super) fn delete(d: &mut Doc, id: &str) -> Result<(), String> {
-    let mut lamps = d
+    let lamp = d
         .project
         .fixtures
         .iter()
-        .filter(|f| !f.pixel_positions.is_empty());
-    let lamp = lamps.clone().find(|f| f.id == id).ok_or("Unknown lamp")?;
-    let other = lamps
-        .find(|f| f.id != id)
-        .ok_or("Keep at least one spotlight")?
-        .id
-        .clone();
+        .find(|f| f.id == id)
+        .ok_or("Unknown lamp")?;
     let used = d
         .project
         .content
         .iter()
         .filter(|(key, _)| key.as_str() != id)
-        .flat_map(|(_, ls)| ls.iter())
+        .flat_map(|(_, layers)| layers.iter())
         .chain(d.project.director.iter())
         .flatten()
         .any(|s| spatial::references(&s.root, id, &lamp.name));
@@ -285,22 +280,8 @@ pub(super) fn delete(d: &mut Doc, id: &str) -> Result<(), String> {
             "Another stack uses {id}. Disconnect it in Studio first."
         ));
     }
-    d.project.fixtures.retain(|f| f.id != id);
-    d.project.content.remove(id);
-    d.show.original.remove(id);
-    d.show.keep.remove(id);
-    d.show.managed.remove(id);
-    d.show.manual.remove(id);
-    d.show.gains.remove(id);
-    operator::controls::Control::without(&mut d.show.controls, id);
-    for cue in &mut d.show.cues {
-        operator::controls::Control::without(&mut cue.controls, id);
-        cue.items.remove(id);
-    }
-    d.led.remove(id);
+    crate::references::check_branch_removal(d, &BTreeSet::from([id.to_owned()]))?;
+    crate::hierarchy::branches::remove_lamp(d, id)?;
     clear(d, id);
-    if d.fixture == id {
-        d.switch(other, 0)
-    }
     Ok(())
 }

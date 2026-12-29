@@ -224,7 +224,8 @@ fn copying_a_door_also_copies_and_reparents_its_spotlight() {
         .reparent(&node, Some(&door), true)
         .unwrap();
     set_angle(&mut doc, &Target::Light(light.clone()), 62.).unwrap();
-    let copy = duplicate(&mut doc, &door).unwrap();
+    let copy =
+        crate::hierarchy::branches::duplicate(&mut doc, &door, false, &Default::default()).unwrap();
     doc.validate().unwrap();
     let scene = &doc.project.scene;
     assert_eq!(scene.nodes[&node].parent.as_deref(), Some(door.as_str()));

@@ -81,7 +81,7 @@ test('without Builder both planning passes exclude geometry and retain fixture i
 })
 test('disabled Builder rejects entire mixed proposals, including before inspection',async()=>{
  const context={permissions:{lighting:true,builder:false,scene:true}}
- for(const op of ['place','object','removeObject','duplicateObject','parent']){
+ for(const op of ['place','object','removeObject','duplicateObject','mirrorObject','removeBranch','parent']){
   const actions=[{op:'tint',color:'#0077ff',ids:'all'},{op}]
   const {calls,options}=provider({actions,reply:'Change scene',...(op==='place'?{inspect:[{id:'wash-1',layer:1}]}:{})})
   await assert.rejects(plan({...input,context},options),/Builder is disabled/)

@@ -291,7 +291,22 @@ fn builder_pose_parent_and_copy_respect_permissions() {
         copied.project.fixtures.len(),
         grouped.project.fixtures.len() + 1
     );
+    let mirror = json!({"op":"mirrorObject","id":root});
+    let remove = json!({"op":"removeBranch","id":root});
+    let (reflected, _) = edits::candidate(&grouped, std::slice::from_ref(&mirror), &scope).unwrap();
+    assert_eq!(
+        reflected.project.fixtures.last().unwrap().output,
+        crate::map_add::NO_OUTPUT
+    );
+    let (trimmed, _) = edits::candidate(&grouped, std::slice::from_ref(&remove), &scope).unwrap();
+    assert!(!trimmed.project.scene.nodes.contains_key(&root));
+    assert!(!trimmed.project.fixtures.iter().any(|f| f.id == spot.id));
+    scope.lighting = false;
+    assert!(edits::candidate(&grouped, std::slice::from_ref(&remove), &scope).is_err());
+    scope.lighting = true;
     scope.lights = false;
+    assert!(edits::candidate(&grouped, &[mirror], &scope).is_err());
+    assert!(edits::candidate(&grouped, &[remove], &scope).is_err());
     assert!(edits::candidate(&grouped, &[copy], &scope).is_err());
     assert!(edits::candidate(&grouped, &[json!({"op":"removeObject","id":root})], &scope).is_err());
 }

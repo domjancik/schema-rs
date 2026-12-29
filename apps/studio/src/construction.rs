@@ -131,11 +131,16 @@ fn push(model: &mut Model, m: Mat4, normal: Mat4, mut a: Vertex) {
     model.vertices.push(a);
 }
 fn shape(out: &mut Model, obj: &Object, t: Transform) {
-    let m = mat(t);
+    let mirrored = obj.data["mirrorX"] == true;
+    let m = mesh_matrix(obj, t);
     let normal = m.inverse().transpose();
     let mut quad = |q: [V; 4], width: f32, height: f32| {
         let n = (q[1] - q[0]).cross(q[3] - q[0]).normalize_or_zero();
-        for i in [0, 1, 2, 0, 2, 3] {
+        for i in if mirrored {
+            [0, 2, 1, 0, 3, 2]
+        } else {
+            [0, 1, 2, 0, 2, 3]
+        } {
             let u = if i == 1 || i == 2 { width } else { 0. };
             let w = if i < 2 { height } else { 0. };
             let pt = q[i];
@@ -209,6 +214,13 @@ fn shape(out: &mut Model, obj: &Object, t: Transform) {
         }
     }
 }
+fn mesh_matrix(node: &Object, world: Transform) -> Mat4 {
+    let mut matrix = mat(world);
+    if node.data["mirrorX"] == true {
+        matrix.x_axis = -matrix.x_axis;
+    }
+    matrix
+}
 fn render(
     kit: &Kit,
     nodes: &BTreeMap<String, Object>,
@@ -248,7 +260,10 @@ fn render(
             kit.parts.get(node.kind.as_str())
         };
         if let Some(p) = p {
-            pieces.push((p, mat(world) * Mat4::from_translation(-p.pivot)))
+            pieces.push((
+                p,
+                mesh_matrix(node, world) * Mat4::from_translation(-p.pivot),
+            ))
         }
     }
     for (i, material) in kit.source.parts.iter().enumerate() {
@@ -256,8 +271,11 @@ fn render(
         for &(piece, m) in &pieces {
             if let Some(idx) = piece.faces.get(&i) {
                 let normal = m.inverse().transpose();
-                for &k in idx {
-                    push(&mut out, m, normal, kit.source.vertices[k as usize])
+                let reversed = m.determinant() < 0.;
+                for tri in idx.chunks_exact(3) {
+                    for i in if reversed { [0, 2, 1] } else { [0, 1, 2] } {
+                        push(&mut out, m, normal, kit.source.vertices[tri[i] as usize])
+                    }
                 }
             }
         }
@@ -476,6 +494,44 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn mirror_preserves_door_uvs_and_reverses_the_winding() {
+        let kit = Kit::read(TEMPLE_GLB).unwrap();
+        let mut d = Doc::new(seed());
+        let id = d.project.scene.insert(Object::new(
+            "Door",
+            "door",
+            Transform {
+                position: [2., 1., 3.],
+                rotation: [0.15, 0.12, 0.09],
+                ..Default::default()
+            },
+        ));
+        let mirror =
+            crate::hierarchy::branches::duplicate(&mut d, &id, true, &Default::default()).unwrap();
+        let mesh = |key: &str| {
+            render(
+                &kit,
+                &BTreeMap::from([(key.to_string(), d.project.scene.nodes[key].clone())]),
+                None,
+                vec![],
+            )
+            .unwrap()
+        };
+        let a = mesh(&id);
+        let b = mesh(&mirror);
+        assert_eq!(a.vertices.len(), 6);
+        assert_eq!(a.vertices.len(), b.vertices.len());
+        for (face, flipped) in a.vertices.chunks_exact(3).zip(b.vertices.chunks_exact(3)) {
+            for (point, i) in face.iter().zip([0, 2, 1]) {
+                for k in 0..6 {
+                    let expected = if k % 3 == 0 { -point[k] } else { point[k] };
+                    assert!((flipped[i][k] - expected).abs() < 1e-5)
+                }
+                assert_eq!(point[6..], flipped[i][6..]);
+            }
+        }
+    }
     #[test]
     fn temple_lighting_export_matches_headless_capture_and_preserves_editor() {
         use schema_rs::runtime::EngineSession;

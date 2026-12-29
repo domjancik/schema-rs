@@ -21,6 +21,10 @@ pub(crate) enum Links {
 
 impl Studio {
     pub(crate) fn guard_extension_links(&self, next: &mut Doc) -> Result<(), String> {
+        self.guard_records(next)?;
+        self.providers.check_object_links(&self.doc, next)
+    }
+    fn guard_records(&self, next: &mut Doc) -> Result<(), String> {
         let old = &self.doc.project;
         let new = &mut next.project;
         let original = &old.scene;

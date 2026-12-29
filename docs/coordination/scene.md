@@ -18,6 +18,12 @@ Preview `950ce151d741` passed the Chrome exercise on the public alias. The added
 
 ## Hierarchy
 
+**Copy** duplicates the selected branch 1.2 metres along world X. **Mirror X** creates a reflected copy across the plane X = 0. Both commands preserve the root’s parent, allocate fresh scene and lamp IDs and leave new lamps unpatched. Mirroring reflects local mesh coordinates around the kit pivot, preserves texture coordinates and corrects triangle winding. Fixture frames retain positive scale. Virtual emitters must be managed through their effect.
+
+In **Widgets → Hierarchy**, **Delete object** keeps children in place. **Delete branch…** counts the descendants and fixtures for confirmation. The selection and revision must still match at confirmation. Stagehand exposes the same branch edits through `duplicateObject`, `mirrorObject` and `removeBranch`. Whole-branch removal with lamps requires Scene, Lights and Lighting.
+
+Registered [object rules](../../apps/studio/src/extensions/objects.rs) describe which top-level fields of node data hold node and fixture IDs. Declared internal links are rewritten after all IDs are allocated. Declared links outside the branch block copying. Typed stack links to external fixtures stay connected. Removal checks incoming fixture and spatial links across live stacks, Director and stored cues. See the [mixed-provider tests](../../apps/studio/src/extensions/objects/tests.rs) and [browser exercise](../../apps/studio/release/test-branches.cjs).
+
 ### Deletion and extension references
 
 Preview `a25fb5a4e3d0` passed the opaque record check on the shared preview URL in Chrome. The full copy retained the simulated vendor payload and version 5, and the reduced export kept 15 fixtures. The native Studio run passed 443 tests with three ignored, including mixed Stagehand rejection, an unrelated Notes provider and cross-project attachment history.

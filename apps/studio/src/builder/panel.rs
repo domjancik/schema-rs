@@ -568,6 +568,14 @@ impl Studio {
         );
         y += 25.;
         if self.hierarchy.parent_for.is_none() && r.w >= 190. {
+            if selected.is_some() && r.w >= 260. {
+                let mirror = r.part(r.w - 164., y - 25., 77., 23.);
+                c.btn(mirror, "hierarchy:mirror", "Mirror X", false);
+                if mirror.has(c.at) {
+                    c.port_hint =
+                        Some("Mirror a copy across X = 0 · copied lights are unpatched".into())
+                }
+            }
             c.btn(
                 r.part(r.w - 83., y - 25., 83., 23.),
                 "open:Hierarchy",

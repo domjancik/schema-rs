@@ -1,6 +1,7 @@
 //! Core scene selection and transforms, independent of geometry providers.
 use crate::*;
 use schema_rs::scene::Transform;
+pub(crate) mod branches;
 mod panel;
 #[cfg(test)]
 mod tests;
@@ -279,6 +280,57 @@ impl Studio {
         let (op, arg) = x.split_once(':').unwrap_or((x, ""));
         match op {
             "keep" => self.hierarchy.inherit_local = !self.hierarchy.inherit_local,
+            "copy" | "mirror" => {
+                let target = self.scene_target().ok_or("Select an object")?;
+                let mut d = self.doc.clone();
+                let source = target.ensure(&mut d.project)?;
+                let mirror = op == "mirror";
+                let root = branches::duplicate(&mut d, &source, mirror, &self.providers)?;
+                let next = match d.project.scene.nodes[&root].fixture.clone() {
+                    Some(id) => Target::Light(id),
+                    None => Target::Object(root),
+                };
+                self.commit(
+                    d,
+                    if mirror {
+                        "Mirrored branch across X = 0"
+                    } else {
+                        "Copied scene object"
+                    },
+                )?;
+                self.choose_target(next);
+            }
+            "remove-branch" | "confirm-branch" => {
+                let Some(Target::Object(root)) = self.scene_target() else {
+                    return Err("Select a branch".into());
+                };
+                if op == "remove-branch" {
+                    if arg != root {
+                        return Err("Selection changed".into());
+                    }
+                    let ids = branches::branch(&self.doc, &root)?;
+                    let lamps = ids
+                        .iter()
+                        .filter(|id| self.doc.project.scene.nodes[*id].fixture.is_some())
+                        .count();
+                    self.menu(vec![
+                        (
+                            format!("hierarchy:confirm-branch:{}:{root}", self.serial),
+                            format!("Delete {} objects and {lamps} fixtures", ids.len() - lamps),
+                        ),
+                        ("paramcancel".into(), "Cancel".into()),
+                    ]);
+                } else {
+                    if arg != format!("{}:{root}", self.serial) {
+                        return Err("Branch changed · review again".into());
+                    }
+                    self.edit("Removed scene branch", |d| {
+                        branches::remove_branch(d, &root)
+                    })?;
+                    self.hierarchy.marked.clear();
+                    self.hierarchy.parent_for = None;
+                }
+            }
             "parent" => {
                 self.hierarchy.parent_for = if self.hierarchy.parent_for.is_none() {
                     self.scene_target()
