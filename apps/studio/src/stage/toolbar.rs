@@ -276,55 +276,7 @@ impl Studio {
                     size,
                     size,
                 );
-                // Keep the three targets stationary when changing tools.
-                let show_name = !horizontal && index == 0 && tools && r.w >= 360.;
-                if show_name {
-                    let area = rect(button_box.x, button_box.y, size + 83., size);
-                    let hot = area.has(c.at);
-                    c.fill(
-                        area,
-                        5.,
-                        if button.on {
-                            MINT
-                        } else if hot {
-                            HOVER
-                        } else {
-                            0x14202e
-                        },
-                    );
-                    if hot {
-                        c.port_hint = Some(if !can_scale && button.key == "builder:tool:s" {
-                            "Select a scene object to scale".into()
-                        } else {
-                            format!(
-                                "{}  ·  Scroll to switch  ·  Drag object to move",
-                                button.title
-                            )
-                        });
-                    }
-                    let color = if button.on {
-                        BG
-                    } else if can_scale || button.key != "builder:tool:s" {
-                        WHITE
-                    } else {
-                        MUTED
-                    };
-                    crate::builder::transform_icon(
-                        c,
-                        button_box.center(),
-                        button.key.trim_start_matches("builder:tool:"),
-                        color,
-                    );
-                    c.caption(
-                        area.part(size + 2., 0., 80., size),
-                        button.title,
-                        11.5,
-                        color,
-                    );
-                    c.hit(area, button.key, button.title);
-                } else {
-                    button.paint(c, button_box, can_scale);
-                }
+                button.paint(c, button_box, can_scale);
                 offset += size;
             }
         }
@@ -353,10 +305,12 @@ mod tests {
             if w >= 390. {
                 assert!(added.iter().any(|b| b.key == "builder:tool:m"));
             }
-            if w == 390. {
+            if w >= 390. {
                 for tool in ["m", "r", "s"] {
                     let key = format!("builder:tool:{tool}");
-                    assert!(added.iter().any(|b| b.key == key && b.r.w > 100.));
+                    let button = added.iter().find(|b| b.key == key).unwrap();
+                    assert_eq!(button.r.w, button.r.h);
+                    assert!(button.r.w <= 36.);
                 }
             }
             for (i, b) in added.iter().enumerate() {
