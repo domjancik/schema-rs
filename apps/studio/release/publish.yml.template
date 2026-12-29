@@ -10,7 +10,10 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
-    if: github.repository == 'domjancik/schema-studio'
+    defaults:
+      run:
+        working-directory: apps/studio
+        shell: bash
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     outputs:
@@ -39,14 +42,14 @@ jobs:
         if: steps.gate.outputs.publish == 'yes'
         shell: bash
         run: |
-          node release/engine.mjs
+          node release/prepare.mjs
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target wasm32-unknown-unknown
-          cargo build --locked --release --lib --target wasm32-unknown-unknown
+          cargo build --locked --profile studio-release --lib --target wasm32-unknown-unknown
           tool=wasm-bindgen-0.2.129-x86_64-unknown-linux-musl
           curl -fsSL --retry 3 "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.129/$tool.tar.gz" -o "$RUNNER_TEMP/tool.tar.gz"
           echo "82d12bb940e2d4e72e0d5605387fc1b8ca179044e012b620f0ce4e7440e8320e  $RUNNER_TEMP/tool.tar.gz" | sha256sum --check
           tar xzf "$RUNNER_TEMP/tool.tar.gz" -C "$RUNNER_TEMP" "$tool/wasm-bindgen"
-          "$RUNNER_TEMP/$tool/wasm-bindgen" target/wasm32-unknown-unknown/release/atelier.wasm --target web --out-name studio --out-dir web
+          "$RUNNER_TEMP/$tool/wasm-bindgen" ../../target/wasm32-unknown-unknown/studio-release/atelier.wasm --target web --out-name studio --out-dir web
           node release/site.mjs "$CHANNEL" "$GITHUB_SHA" "$RUNNER_TEMP/site"
       - name: Retain the tested static files
         if: steps.gate.outputs.publish == 'yes'

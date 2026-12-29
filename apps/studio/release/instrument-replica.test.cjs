@@ -9,7 +9,7 @@ const {chromium} = require('playwright-core')
 const serve = require('../serve.cjs')
 const web = path.resolve(process.env.STUDIO_REPLICA_WEB || path.join(__dirname, '../web'))
 const fixture = process.env.STUDIO_REPLICA_PROJECT ||
-  path.join(__dirname, '../headless/examples/instruments/breathing-speed.json')
+  path.join(__dirname, '../../../examples/instruments/breathing-speed.json')
 const K1 = 'instrument:control:K1'
 const K2 = 'instrument:control:K2'
 const controls = 'event:surface:replica:'

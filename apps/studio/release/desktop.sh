@@ -8,11 +8,11 @@ esac
 mkdir dist
 mkdir Schema-Studio
 bin="Schema-Studio/Schema-Studio$suffix"
-cp "target/release/atelier$suffix" "$bin"
+cp "${CARGO_TARGET_DIR:-../../target}/studio-release/atelier$suffix" "$bin"
 chmod +x "$bin"
 cp README.md assets/*-license.txt Schema-Studio/
 printf 'Schéma Studio %s\nCommit %s\nPlatform %s\nEngine %s\n' "$GITHUB_REF_NAME" "$GITHUB_SHA" "$PLATFORM" \
-  "$(node -p "require('./engine.lock.json').revision")" > Schema-Studio/BUILD.txt
+  "$GITHUB_SHA" > Schema-Studio/BUILD.txt
 if [[ "$PLATFORM" == macos-arm64 ]]; then
   codesign --force --sign - "$bin"
   codesign --verify "$bin"

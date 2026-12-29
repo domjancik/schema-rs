@@ -5,8 +5,6 @@ edition="2024"
 publish=false
 [features]
 dev-reload=[]
-[workspace]
-exclude=["headless","engine-local"]
 [lib]
 crate-type=["cdylib","rlib"]
 [[bin]]
@@ -16,7 +14,7 @@ path="src/main.rs"
 name="capture_node"
 path="Examples/capture_node.rs"
 [dependencies]
-schema-rs={path="engine-local",default-features=false}
+schema-rs={package="schema-studio-adapter",path="engine-local",default-features=false}
 serde={version="1",features=["derive"]}
 serde_json="1"
 glam={version="0.30",features=["serde"]}
@@ -33,7 +31,7 @@ ttf-parser={version="0.25"}
 rustybuzz={version="0.20"}
 unicode-segmentation="=1.14.0"
 [target.'cfg(target_arch="wasm32")'.dependencies]
-schema-rs={path="engine-local",default-features=false,features=["browser"]}
+schema-rs={package="schema-studio-adapter",path="engine-local",default-features=false,features=["browser"]}
 wasm-bindgen="=0.2.129"
 wasm-bindgen-futures="0.4"
 console_error_panic_hook="0.1"
@@ -44,15 +42,8 @@ accesskit_windows={version="=0.34.0"}
 windows-sys={version="=0.52.0",features=["Win32_Foundation","Win32_UI_Controls_Dialogs","Win32_UI_WindowsAndMessaging","Win32_System_DataExchange","Win32_System_Memory"]}
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-schema-rs = {path="engine-local",default-features=false,features=["remote"]}
+schema-rs = {package="schema-studio-adapter",path="engine-local",default-features=false,features=["remote"]}
 qrcode = {version = "0.14", default-features = false}
 if-addrs = "0.14"
 getrandom = "0.4"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
-[profile.release]
-debug=0
-strip=true
-opt-level=2
-incremental=false
-codegen-units=16
-

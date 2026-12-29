@@ -143,25 +143,25 @@ Thresholds and cases follow input positions in evaluation order. Blank entries u
 
 ## Build
 
-Use Node.js 22 or newer, Rust 1.96.0 and wasm-bindgen-cli 0.2.129. Run these commands from the checkout.
+Use Node.js 22 or newer, Rust 1.96.0 and wasm-bindgen-cli 0.2.129. Run these commands from `apps/studio`.
 
 ```sh
-node release/engine.mjs
+node release/prepare.mjs
 rustup toolchain install 1.96.0 --profile minimal --target wasm32-unknown-unknown
-cargo +1.96.0 build --locked --release --lib --target wasm32-unknown-unknown
+cargo +1.96.0 build --locked --profile studio-release --lib --target wasm32-unknown-unknown
 cargo +1.96.0 install wasm-bindgen-cli --version 0.2.129 --locked
-wasm-bindgen target/wasm32-unknown-unknown/release/atelier.wasm --target web --out-name studio --out-dir web
+wasm-bindgen ../../target/wasm32-unknown-unknown/studio-release/atelier.wasm --target web --out-name studio --out-dir web
 node serve.cjs
 ```
 
 Open http://127.0.0.1:8751 in a browser with WebGPU. The loopback server and release packager generate the service worker from the same file list. To check installation, offline launch and update behavior, run `node --test release/pwa.test.cjs` with Chrome and `playwright-core` available. The test uses a disposable browser profile.
 
-To build and test on Windows with the MSVC build tools installed, run these commands after the engine fetch.
+To build and test on Windows with the MSVC build tools installed, run these commands from `apps/studio`.
 
 ```powershell
-cargo +1.96.0 test --locked --release --lib
-cargo +1.96.0 build --locked --release --bin atelier
-Copy-Item target/release/atelier.exe Schema-Studio.exe
+cargo +1.96.0 test --locked --profile studio-release --lib
+cargo +1.96.0 build --locked --profile studio-release --bin atelier
+Copy-Item ../../target/studio-release/atelier.exe Schema-Studio.exe
 .\Schema-Studio.exe
 ```
 
@@ -226,20 +226,10 @@ Select a device to set its serial in the local draft. **Refresh devices** keeps 
 
 ## Engine
 
-Develop Studio in this repository against [schema-rs main](https://github.com/domjancik/schema-rs/tree/main). For an engine extension under review, use a short-lived branch targeting main and switch back after merge.
-
-| Command | Effect |
-| --- | --- |
-| `node release/engine.mjs` | Reproduce the checked-in engine revision and verify the source hashes. |
-| `node release/engine.mjs check` | Test current engine main in an isolated directory without changing the lock or the working engine. |
-| `node release/engine.mjs update` | Run the checks and update the working dependency and lock on success. |
-
-Both development commands accept a branch name after the command. Use the Rust toolchain and WebAssembly target listed above. Each check resolves the branch once and runs Studio's native unit tests, desktop check and WebAssembly check against that commit. Review and commit [engine.lock.json](engine.lock.json) with the corresponding Studio changes. CI and release builds use the recorded commit. License notices for bundled dependencies are in assets.
-
-Studio uses the engine’s `EngineSession` and `scenic::catalog()`. The `engine-local` adapter still applies guarded changes for live controls and map images at build time. The downloaded `headless/` directory is a dependency cache. Make engine changes upstream.
+Studio consumes the workspace engine source and root Cargo.lock. The temporary `schema-studio-adapter` package retains guarded edits for live controls, history, output routing and map images. See the [integration plan](../../docs/studio-integration-plan.md) for retirement criteria.
 
 New fixtures derive their channel offset from the patch address. Existing explicit offsets remain in effect until you choose **Fixture setup → Use patch address**.
 
 ## Releases
 
-Pushes to main build [Preview](https://schema-preview.domj.net). Only a pushed release tag of the form v1.2.3 on a commit reachable from main publishes [Stable](https://schema-studio.domj.net). Prerelease tags are ignored. Each site publishes version.json with its channel, source commit, engine revision and WebAssembly digest. Generated site files are separate from the repository.
+The original Studio repository still handles publication. This workspace only verifies builds. The inactive templates under `release/` require separate environment and release review before activation. In the original repository, pushes to main build [Preview](https://schema-preview.domj.net). Only a pushed release tag of the form v1.2.3 on a commit reachable from main publishes [Stable](https://schema-studio.domj.net). Prerelease tags are ignored. Each site publishes version.json with its channel, source commit, engine revision and WebAssembly digest. Generated site files are separate from the repository.

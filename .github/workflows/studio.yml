@@ -1,0 +1,43 @@
+name: Studio workspace
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      RUSTUP_TOOLCHAIN: 1.96.0
+      CARGO_BUILD_JOBS: 2
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target wasm32-unknown-unknown
+      - name: Check the engine dependency boundary
+        run: |
+          cargo tree --locked -p schema-rs --no-default-features -e normal --prefix none > "$RUNNER_TEMP/core.txt"
+          if grep -E '^(atelier|schema-studio-adapter|wgpu|winit) ' "$RUNNER_TEMP/core.txt"; then
+            echo "Headless engine depends on Studio or graphics packages"
+            exit 1
+          fi
+      - name: Test Studio and run capture from an empty directory
+        run: |
+          cargo test --locked -p atelier --lib
+          cargo build --locked -p atelier --bin atelier
+          cd "$(mktemp -d)"
+          tick=$("$GITHUB_WORKSPACE/target/debug/atelier" --headless | tail -n 1)
+          [[ "$tick" =~ ^[1-9][0-9]*$ ]]
+      - name: Build Studio for the browser and verify the site
+        working-directory: apps/studio
+        run: |
+          node release/prepare.mjs
+          cargo build --locked --lib --target wasm32-unknown-unknown
+          tool=wasm-bindgen-0.2.129-x86_64-unknown-linux-musl
+          curl -fsSL --retry 3 "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.129/$tool.tar.gz" -o "$RUNNER_TEMP/tool.tar.gz"
+          echo "82d12bb940e2d4e72e0d5605387fc1b8ca179044e012b620f0ce4e7440e8320e  $RUNNER_TEMP/tool.tar.gz" | sha256sum --check
+          tar xzf "$RUNNER_TEMP/tool.tar.gz" -C "$RUNNER_TEMP" "$tool/wasm-bindgen"
+          "$RUNNER_TEMP/$tool/wasm-bindgen" ../../target/wasm32-unknown-unknown/debug/atelier.wasm --target web --out-name studio --out-dir web
+          node release/site.mjs preview "$GITHUB_SHA" "$RUNNER_TEMP/site"

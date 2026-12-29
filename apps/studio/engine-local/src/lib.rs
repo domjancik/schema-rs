@@ -1,14 +1,14 @@
 //! Studio integration with the upstream engine and native output drivers.
 #[cfg(not(target_arch = "wasm32"))]
-#[path = "../../headless/src/artnet.rs"]
+#[path = "../../../../src/artnet.rs"]
 pub mod artnet;
-#[path = "../../headless/src/bundle.rs"]
+#[path = "../../../../src/bundle.rs"]
 pub mod bundle;
-#[path = "../../headless/src/project_folder.rs"]
+#[path = "../../../../src/project_folder.rs"]
 pub mod project_folder;
 #[cfg(any(windows, target_os = "macos"))]
 #[allow(dead_code, unused_imports)]
-#[path = "../../headless/src"]
+#[path = "../../../../src"]
 mod usb_host {
     pub mod open_dmx;
 }
@@ -16,15 +16,15 @@ mod usb_host {
 pub use usb_host::open_dmx::devices as open_dmx_devices;
 #[cfg(any(windows, target_os = "macos"))]
 pub use usb_host::open_dmx::Sender as OpenDmxSender;
-#[path = "../../headless/src/clock.rs"]
+#[path = "../../../../src/clock.rs"]
 mod clock;
-#[path = "../../headless/src/dimming_clock.rs"]
+#[path = "../../../../src/dimming_clock.rs"]
 pub mod dimming_clock;
-#[path = "../../headless/src/dmx_test.rs"]
+#[path = "../../../../src/dmx_test.rs"]
 pub mod dmx_test;
-#[path = "../../headless/src/history.rs"]
+#[path = "../../../../src/history.rs"]
 pub mod history;
-#[path = "../../headless/src/inputs.rs"]
+#[path = "../../../../src/inputs.rs"]
 pub mod inputs;
 
 // Expose session names to the UI without copying asset data or internal handles.
@@ -58,63 +58,73 @@ impl runtime::Published {
         names
     }
 }
-#[path = "../../headless/src/inspection.rs"]
+#[path = "../../../../src/inspection.rs"]
 pub mod inspection;
-#[path = "../../headless/src/instrument_package.rs"]
+#[path = "../../../../src/instrument_package.rs"]
 pub mod instrument_package;
-#[path = "../../headless/src/library.rs"]
+#[path = "../../../../src/library.rs"]
 pub mod library;
-#[path = "../../headless/src/lighting.rs"]
+#[path = "../../../../src/lighting.rs"]
 pub mod lighting;
-#[path = "../../headless/src/logs.rs"]
+pub mod live;
+#[path = "../../../../src/logs.rs"]
 pub mod logs;
 pub mod map_images;
-pub mod live;
-#[path = "../../headless/src/migrations.rs"]
+#[path = "../../../../src/migrations.rs"]
 pub mod migrations;
 pub mod model {
     include!(concat!(env!("OUT_DIR"), "/model.rs"));
 }
-#[path = "../../headless/src/motion.rs"]
-mod motion;
-#[path = "../../headless/src/native/mod.rs"]
-mod native;
-#[path = "../../headless/src/output_design.rs"]
-pub mod output_design;
-#[path = "../../headless/src/performance.rs"]
-pub mod performance;
-#[path = "../../headless/src/parameters.rs"]
-pub mod parameters;
-#[path = "../../headless/src/pixel_extension.rs"]
-pub mod pixel_extension;
-#[path = "../../headless/src/plugins.rs"]
-pub mod plugins;
-#[path = "../../headless/src/position_takeover.rs"]
-pub mod position_takeover;
-#[path = "../../headless/src/show.rs"]
-pub mod show;
-#[path = "../../headless/src/recipes.rs"]
-pub mod recipes;
-#[path = "../../headless/src/usage.rs"]
-pub mod usage;
-#[path = "../../headless/src/wire.rs"]
-pub mod wire;
-#[cfg(feature="remote")]
-#[path="../../headless/src/installation_preview.rs"]
+#[cfg(feature = "remote")]
+#[path = "../../../../src/installation_preview.rs"]
 mod installation_preview;
-#[cfg(feature="remote")]
-#[path="../../headless/src/remote.rs"]
+#[path = "../../../../src/motion.rs"]
+mod motion;
+#[path = "../../../../src/native/mod.rs"]
+mod native;
+#[path = "../../../../src/output_design.rs"]
+pub mod output_design;
+#[path = "../../../../src/parameters.rs"]
+pub mod parameters;
+#[path = "../../../../src/performance.rs"]
+pub mod performance;
+#[path = "../../../../src/pixel_extension.rs"]
+pub mod pixel_extension;
+#[path = "../../../../src/plugins.rs"]
+pub mod plugins;
+#[path = "../../../../src/position_takeover.rs"]
+pub mod position_takeover;
+#[path = "../../../../src/recipes.rs"]
+pub mod recipes;
+#[cfg(feature = "remote")]
+#[path = "../../../../src/remote.rs"]
 pub mod remote;
+#[path = "../../../../src/show.rs"]
+pub mod show;
+#[path = "../../../../src/usage.rs"]
+pub mod usage;
+#[path = "../../../../src/wire.rs"]
+pub mod wire;
 pub mod runtime {
     include!(concat!(env!("OUT_DIR"), "/runtime.rs"));
     impl EngineSession {
-        pub fn studio_revision(&self) -> u64 { self.engine.revision() }
-        pub fn driven_property(&self, fixture:&str, layer:usize, node:u64, key:&str) -> Option<&serde_json::Value> {
+        pub fn studio_revision(&self) -> u64 {
+            self.engine.revision()
+        }
+        pub fn driven_property(
+            &self,
+            fixture: &str,
+            layer: usize,
+            node: u64,
+            key: &str,
+        ) -> Option<&serde_json::Value> {
             self.engine.driven_property(fixture, layer, node, key)
         }
-        pub fn trims(&self) -> &crate::live::Trims { &self.engine.trims }
+        pub fn trims(&self) -> &crate::live::Trims {
+            &self.engine.trims
+        }
         pub fn adjust_live(&mut self, request: serde_json::Value) -> Result<()> {
-            crate::live::adjust(&mut self.engine.trims,request)
+            crate::live::adjust(&mut self.engine.trims, request)
         }
         // The playback worker is a projection. Its edits never create a second undo stack.
         pub fn playback_edit(&mut self, command: Command, expected: u64) -> Result<u64> {
@@ -129,11 +139,11 @@ pub mod runtime {
         }
     }
 }
-#[path = "../../headless/src/scenic.rs"]
+#[path = "../../../../src/scenic.rs"]
 pub mod scenic;
-#[path = "../../headless/src/session.rs"]
+#[path = "../../../../src/session.rs"]
 pub mod session;
-#[path = "../../headless/src/spatial/mod.rs"]
+#[path = "../../../../src/spatial/mod.rs"]
 pub mod spatial;
 pub mod storage_formats {
     include!(concat!(env!("OUT_DIR"), "/storage_formats.rs"));
@@ -168,7 +178,9 @@ pub mod engine {
                 let prepared = crate::scenic::with_plugins(self.plugins(), || {
                     Self::prepare_internal(
                         self.project.clone(),
-                        Command::ReplaceProject { project: Box::new(project) },
+                        Command::ReplaceProject {
+                            project: Box::new(project),
+                        },
                     )
                 })?;
                 self.install(prepared)?;
@@ -178,7 +190,7 @@ pub mod engine {
     }
 }
 
-#[path = "../../headless/src/output_patch.rs"]
+#[path = "../../../../src/output_patch.rs"]
 mod upstream_patch;
 pub mod output_patch {
     use crate::model::{Fixture, Project, Result};
@@ -198,7 +210,7 @@ pub mod output_patch {
         Ok(Vec::new())
     }
 }
-#[path = "../../headless/src/surface.rs"]
-pub mod surface;
-#[path = "../../headless/src/bindings/mod.rs"]
+#[path = "../../../../src/bindings/mod.rs"]
 pub mod bindings;
+#[path = "../../../../src/surface.rs"]
+pub mod surface;

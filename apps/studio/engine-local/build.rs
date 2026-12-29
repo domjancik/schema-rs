@@ -1,7 +1,7 @@
-//! Guarded changes to the pinned engine in OUT_DIR only. Keep the source export pristine.
+//! Guarded changes to the workspace engine in OUT_DIR only. Keep the source export pristine.
 use std::{env, fs, path::Path};
 fn patch(file: &str, changes: &[(&str, &str)]) {
-    let path = format!("../headless/src/{file}");
+    let path = format!("../../../src/{file}");
     println!("cargo:rerun-if-changed={path}");
     let mut src = fs::read_to_string(path).unwrap().replacen("//!", "//", 1);
     for &(needle, replacement) in changes {
@@ -20,7 +20,6 @@ fn patch(file: &str, changes: &[(&str, &str)]) {
     fs::write(Path::new(&env::var_os("OUT_DIR").unwrap()).join(file), src).unwrap();
 }
 fn main() {
-    println!("cargo:rerun-if-env-changed=STUDIO_CANDIDATE");
     patch(
         "engine.rs",
         &[

@@ -7,7 +7,10 @@ permissions:
   contents: read
 jobs:
   desktop:
-    if: github.repository == 'domjancik/schema-studio'
+    defaults:
+      run:
+        working-directory: apps/studio
+        shell: bash
     strategy:
       fail-fast: false
       matrix:
@@ -26,9 +29,6 @@ jobs:
     env:
       RUSTUP_TOOLCHAIN: 1.96.0
       PLATFORM: ${{ matrix.platform }}
-    defaults:
-      run:
-        shell: bash
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -43,16 +43,16 @@ jobs:
             [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
             git merge-base --is-ancestor HEAD origin/main
           fi
-          node release/engine.mjs
+          node release/prepare.mjs
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           rustc -vV | grep -Fx 'host: ${{ matrix.host }}'
-          cargo build --locked --release --bin atelier
+          cargo build --locked --profile studio-release --bin atelier
       - name: Package and smoke-test the portable app
         run: bash release/desktop.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: studio-desktop-${{ matrix.platform }}
-          path: dist/*
+          path: apps/studio/dist/*
           if-no-files-found: error
           retention-days: 14
   release:
