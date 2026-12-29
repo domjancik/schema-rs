@@ -37,10 +37,13 @@ module.exports=async function projectKit(page,base){
   try{
     const p=await ctx.newPage()
     await p.goto(base+'?workspace=build&inspect=motion')
+    await p.waitForFunction(()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').scene?.fixtures?.length>0)
+    await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))))
     await tap(p,'builder:add:box')
+    await p.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).scene.triangles===12)
     await ctx.setOffline(true)
     const primitive=(await state(p)).scene.triangles
-    assert.ok(primitive>0)
+    assert.equal(primitive,12)
     await tap(p,'builder:add:column')
     assert.match((await state(p)).notice,/Temple kit/)
     assert.equal((await state(p)).scene.triangles,primitive)
