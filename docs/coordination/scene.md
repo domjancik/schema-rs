@@ -6,6 +6,12 @@ The [integration plan](../studio-integration-plan.md) sets the target. This note
 
 Drag the body of an object to move it on the ground plane. Switch the handles with **W** for Move, **E** for Rotate and **R** for Stretch on boxes or Scale on other meshes. Alt + wheel over Stage cycles the available tools. The Drag to move switch leaves the handles active when body dragging is off.
 
+### Repeat an assembly
+
+Select the root in Builder or Hierarchy and choose **Repeat…**. X, Y and Z make a row along a world axis. Choose positive or negative direction and adjust centre spacing in 0.1 m increments. **Ring** rotates the entire assembly around the vertical axis through the stage centre. Move the original off that axis first. Total includes the original (2–64). Use **Add copies** to commit. One Undo removes the set.
+
+Each copy is independently editable. It retains the root’s parent, duplicates descendants with fresh IDs and remaps references within the copy. Fixture copies start unpatched. An unsupported virtual source, invalid parent transform or fixture limit cancels the whole edit. The repeat settings are editor state. Only the resulting objects are saved.
+
 ## Portable projects
 
 **Projects → Save portable** writes a versioned `.schema.json` file. **Open file** accepts these files and existing JSON bundles. The portable file includes the engine project folder, saved stacks, scene, extension data and any required Temple GLB with its textures. The chat toggle defaults to off. Machine output targets and Studio undo history stay local. Treat opaque extension files as data you share with the recipient. The archive allows 24 MiB expanded and 32 MiB encoded, subject to the bundle resource limit of 8 MiB.

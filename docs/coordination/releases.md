@@ -80,3 +80,7 @@ Verified with a real Chrome device destroyed in an isolated page after placing a
 [40b7a95](https://schema-temple-builder-iqq5ghtzh-domjanciks-projects.vercel.app) keeps icon-only transform buttons in Stage and Builder. Hover for the name and shortcut. Choose **Builder → Snap → Edges** and drag a module from the kit or by its body. Parallel base edges on the same level can align within 20 cm. A mint dot marks contact. Handles stay axis-constrained. Snapping leaves rotation and parenting unchanged.
 
 The native suite passed 471 tests with five ignored. In Windows Chrome, `test-builder-edges.cjs` placed an off-grid column and snapped a door to each side on the shared preview. The exported centers were 1.20 m apart. Earlier [Linux verification](https://github.com/domjancik/schema-rs/actions/runs/52630972378) opened a Windows export in native Studio and offline Chrome and passed device-loss recovery.
+
+## Rows and rings
+
+[c05e56c](https://schema-temple-builder-eabuaqtkj-domjanciks-projects.vercel.app) adds [Repeat](scene.md#repeat-an-assembly) to Builder and Hierarchy. All 472 active Windows native tests passed, including a four-door ring with child lights, portable reopen, undo and redo. Five tests were ignored. Chrome on the public preview placed a four-column ring, undid the ring and exported five columns 1.3 m apart along negative Z. All three Builder exercises in workspace.test.cjs passed locally on NVIDIA hardware.

@@ -77,6 +77,8 @@ exercise('Studio explains an unavailable WebGPU adapter without a blank canvas',
   assert.equal(await page.locator('#controls button').count(),0)
 })
 exercise('Editor providers mount independently without hosted services',require('./test-extensions.cjs'))
+exercise('Builder aligns both sides of an off-grid column',require('./test-builder-edges.cjs'))
+exercise('Builder repeats a ring, undoes and saves a reversed row',require('./test-repeat.cjs'))
 exercise('Builder places and transforms meshes and Stagehand changes evaluated lamps',async(page,base)=>{
   await temple(page,base)
   await require('./test-tools.cjs')(page)
