@@ -4,6 +4,7 @@ use schema_rs::project_folder::{self, Folder};
 use std::path::{Path, PathBuf};
 
 const EDITOR: &str = "editor.json";
+mod attachments;
 mod portable;
 
 // The current graph, Show, images, LED data and resources live only in the bundle.
@@ -11,6 +12,8 @@ mod portable;
 #[derive(Serialize, Deserialize, Default)]
 #[serde(default)]
 struct Editor {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    attachments: Option<attachments::History>,
     fixture: String,
     layer: usize,
     selection: u64,
@@ -79,6 +82,7 @@ impl Save {
         // An external editor can change the current images. Pool history separately.
         self.images(false, false)?;
         let editor = Editor {
+            attachments: attachments::History::capture(&self),
             fixture: self.doc.fixture,
             layer: self.doc.layer,
             selection: self.doc.selection,
@@ -142,6 +146,9 @@ impl Save {
             redo: editor.redo,
             history: editor.history,
         };
+        if let Some(attachments) = editor.attachments {
+            attachments.restore(&mut save)?;
+        }
         save.images(true, false)?;
         save.validate()?;
         Ok(save)

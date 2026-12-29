@@ -18,6 +18,12 @@ Preview `950ce151d741` passed the Chrome exercise on the public alias. The added
 
 ## Hierarchy
 
+### Deletion and extension references
+
+Studio checks removed or relinked scene IDs and removed fixture IDs before preview and commit. Registered modules declare versioned record readers in [the extension host](../../apps/studio/src/extensions.rs). Readers classify records as independent, per-fixture rows, or required fixture and scene references. The reader is pure and can inspect links with its panel off. Removing an owned row requires its provider to be enabled. Missing or ambiguous readers, newer versions and opaque project files block identity removal. Independent transforms and color edits remain available. **Projects → Export lighting only** creates a separate reduced document for lighting work.
+
+Undo, redo and checkpoints retain extra Studio files by reference. Project folders store older file sets once in editor history. Portable exports omit this history. The [opaque record check](../../apps/studio/release/test-opaque.cjs) imports a simulated unavailable provider, tests a blocked deletion and checks both full and reduced exports. This guard covers scene and fixture identities. It does not yet cover arbitrary graph block IDs or remap all third-party links on duplication.
+
 Open **Widgets → Hierarchy** in core Studio or choose **Group…** beside Builder’s hierarchy. Select a row to rename, move, rotate or set its parent. Use **+** to mark branches, then **Group** to create a shared pivot. Local and World control the displayed coordinates. Keep world is the default for parenting. Deleting a group keeps its children in place. With Builder off, Stage shows object pivots on the Helpers layer when Hierarchy is open.
 
 The shared selection and editing methods live in [hierarchy.rs](../../apps/studio/src/hierarchy.rs). The engine's `Scene::group` keeps selected descendants under their selected ancestors and uses one centroid pivot for the outer branches. It retains a common immediate parent when possible. On failure Studio discards the whole edit, including newly allocated fixture links.

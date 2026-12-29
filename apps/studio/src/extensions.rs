@@ -1,5 +1,7 @@
 //! Registered, trusted editor modules. These functions are shared by native and WASM.
 use crate::*;
+mod references;
+pub(crate) use references::{Links, Record};
 pub const BUILDER: &str = "Builder";
 pub const STAGEHAND: &str = "Stagehand";
 pub const SHARE: &str = "Share";
@@ -8,6 +10,7 @@ struct Extension {
     version: &'static str,
     api: (u16, u16),
     schema: u32,
+    records: &'static [Record],
     requires: &'static [&'static str],
     id: &'static str,
     title: &'static str,
@@ -23,6 +26,7 @@ const BASE: Extension = Extension {
     version: env!("CARGO_PKG_VERSION"),
     api: (1, 1),
     schema: 1,
+    records: &[],
     requires: &[],
     panel: |_, _, _, _| 0.,
     execute: |_, _| Err("No command handler registered".into()),
@@ -104,6 +108,16 @@ impl Host {
 const MODULES: &[Extension] = &[
     Extension {
         id: "schema.builder",
+        records: &[Record {
+            id: "schema.builder",
+            version: 1,
+            links: |v| {
+                let obj = v.as_object()?;
+                obj.iter()
+                    .all(|(k, x)| k == "floor" && x.is_number())
+                    .then_some(Links::Independent)
+            },
+        }],
         title: BUILDER,
         command: "builder",
         panel: Studio::builder_panel,
@@ -115,6 +129,7 @@ const MODULES: &[Extension] = &[
     },
     Extension {
         id: "schema.stagehand",
+        records: crate::stagehand::RECORDS,
         title: STAGEHAND,
         command: "stagehand",
         panel: Studio::stagehand_panel,

@@ -146,7 +146,8 @@ fn path_ok(path: &str) -> bool {
                     && stem.as_bytes()[3].is_ascii_digit())
         })
 }
-fn validate_paths(files: &Files) -> Result<()> {
+/// Check a proposed folder inventory, including paths supplied by editor history.
+pub fn validate_paths(files: &Files) -> Result<()> {
     let mut names = BTreeSet::new();
     if files.len() > 8192 || files.values().map(Vec::len).sum::<usize>() > MAX_BYTES {
         return Err("Project file budget exceeded".into());

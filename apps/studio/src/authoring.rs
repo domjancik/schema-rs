@@ -16,6 +16,10 @@ pub(crate) struct Cursor {
     pub subject: String,
     pub project_name: String,
     extras: Option<String>,
+    #[serde(skip)]
+    portable_files: Arc<schema_rs::project_folder::Files>,
+    #[serde(skip)]
+    temple_pack: Option<Arc<[u8]>>,
 }
 impl Cursor {
     pub fn of(d: &Doc) -> Self {
@@ -26,6 +30,8 @@ impl Cursor {
             route: d.route.clone(),
             layer_change: d.layer_change.clone(),
             extras: d.extras.clone(),
+            portable_files: d.portable_files.clone(),
+            temple_pack: d.temple_pack.clone(),
             project_name: d.project.name.clone(),
             subject: d
                 .fixture_index()
@@ -41,6 +47,8 @@ impl Cursor {
         d.route = self.route.clone();
         d.layer_change = self.layer_change.clone();
         d.extras = self.extras.clone();
+        d.portable_files = self.portable_files.clone();
+        d.temple_pack = self.temple_pack.clone();
         d.repair();
         d
     }

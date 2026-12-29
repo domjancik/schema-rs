@@ -1,5 +1,29 @@
 use super::*;
 
+#[test]
+fn unavailable_provider_refuses_mixed_deletion_before_preview() {
+    let mut s = Studio::new();
+    s.action("builder:add:box");
+    let id = s.hierarchy.selected.clone().unwrap();
+    *s.doc.project.scene.extension_mut("vendor.rig", 1).unwrap() = json!({"anchor":id});
+    s.stagehand_action("scene").unwrap();
+    let scope = Scope::from_studio(&s);
+    let before = s.doc.project.clone();
+    let depth = s.undo.len();
+    let plan = Plan {
+        actions: vec![
+            json!({"op":"color","ids":"all","color":"#0055ff"}),
+            json!({"op":"removeObject","id":id}),
+        ],
+        reply: "Remove box and recolor.".into(),
+    };
+    let error = s.stagehand_finish("Mixed".into(), scope, plan).unwrap_err();
+    assert!(error.contains("vendor.rig"), "{error}");
+    assert!(!s.stagehand_busy());
+    assert_eq!(s.doc.project, before);
+    assert_eq!(s.undo.len(), depth);
+}
+
 fn selected_four() -> Studio {
     let mut s = Studio::new();
     s.group = s

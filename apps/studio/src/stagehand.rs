@@ -17,6 +17,25 @@ mod tests;
 use cue::Cue;
 use edits::Scope;
 const KEY: &str = "schema.stagehand";
+
+pub(crate) const RECORDS: &[crate::extensions::Record] = &[
+    crate::extensions::Record {
+        id: KEY,
+        version: 1,
+        links: |data| {
+            (data["version"] == 1 && data["messages"].is_array())
+                .then_some(crate::extensions::Links::Independent)
+        },
+    },
+    crate::extensions::Record {
+        id: "schema.effects",
+        version: 1,
+        links: |data| {
+            data.is_object()
+                .then_some(crate::extensions::Links::FixtureRows)
+        },
+    },
+];
 const BUILDER_ID: &str = "schema.builder";
 const BUILDER_REQUIRED: &str = "Enable Builder to edit scene objects.";
 
@@ -241,7 +260,8 @@ impl Studio {
                 .as_ref()
                 .map(|d| &d.doc)
                 .unwrap_or(&self.doc);
-            let (doc, _) = edits::candidate(base, &plan.actions, &scope)?;
+            let (mut doc, _) = edits::candidate(base, &plan.actions, &scope)?;
+            self.guard_extension_links(&mut doc)?;
             let impact = edits::audit(&self.doc.project, &doc.project, &scope)?;
             if impact.is_empty() {
                 return Err(

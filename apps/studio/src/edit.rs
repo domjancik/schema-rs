@@ -626,6 +626,7 @@ impl Studio {
             next.project.project_scene()?;
         } else {
             next.reconcile_pose(&self.doc)?;
+            self.guard_extension_links(&mut next)?;
         }
         if let Err(e) = next.validate() {
             if !self.preview && what == "Updated DMX footprint" {
@@ -670,6 +671,8 @@ impl Studio {
             && self.doc.led == next.led
             && self.doc.show == next.show
             && self.doc.source == next.source
+            && (Arc::ptr_eq(&self.doc.portable_files, &next.portable_files)
+                || self.doc.portable_files == next.portable_files)
         {
             // A new document can be byte-identical to the one being closed.
             if replace_identity {
