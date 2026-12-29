@@ -6,6 +6,8 @@ pub(crate) struct Cloud {
     linked: bool,
     write: bool,
     include_chat: bool,
+    snapshot: bool,
+    versions: Vec<String>,
     message: String,
     revision: u64,
 }
@@ -57,7 +59,9 @@ impl Studio {
         let h = &self.cloud;
         c.label(
             row(),
-            if h.write {
+            if h.snapshot {
+                "Saved snapshot · read only"
+            } else if h.write {
                 "Editing a shared project"
             } else if h.linked {
                 "Viewing a shared project"
@@ -80,7 +84,9 @@ impl Studio {
         c.btn(
             row(),
             "cloud:create",
-            if h.linked {
+            if h.snapshot {
+                "Restore as separate copy"
+            } else if h.linked {
                 "Create separate copy"
             } else {
                 "Create shared project"
@@ -96,16 +102,36 @@ impl Studio {
             c.btn(row(), "cloud:view", "Copy view link", false);
         }
         c.label(row(), "Anyone with the edit link can save.", 11., DIM);
-        c.label(row(), "Previous versions remain available.", 11., DIM);
-        if self.extension_enabled("schema.stagehand") {
-            c.label(row(), "Stagehand access", 14., WHITE);
-            c.btn(row(), "cloud:invite", "Create AI invite…", false);
-            c.label(row(), "Admin only · 7 days · billed to host", 11., DIM);
+        if h.linked {
+            c.label(
+                row(),
+                "Links include history and any saved chats.",
+                11.,
+                DIM,
+            );
+            c.label(row(), "For a fresh history, create a copy.", 11., DIM);
         }
         if h.pending {
             c.label(row(), "Working…", 12., MINT)
         } else {
             c.label(row(), &h.message, 12., MINT)
+        }
+        if !h.versions.is_empty() {
+            c.label(row(), "Saved versions · open in new tab", 13., WHITE);
+            for (i, date) in h.versions.iter().enumerate() {
+                let prefix = if i == 0 { "Latest" } else { "Open" };
+                c.btn(
+                    row(),
+                    &format!("cloud:version:{i}"),
+                    &format!("{prefix} · {date}"),
+                    false,
+                );
+            }
+        }
+        if self.extension_enabled("schema.stagehand") {
+            c.label(row(), "Stagehand access", 14., WHITE);
+            c.btn(row(), "cloud:invite", "Create AI invite…", false);
+            c.label(row(), "Admin only · 7 days · billed to host", 11., DIM);
         }
         y
     }
@@ -129,6 +155,14 @@ impl Studio {
             return Ok(());
         }
         let mut request = json!({"action":op});
+        if let Some(index) = op.strip_prefix("version:") {
+            let index = index
+                .parse::<usize>()
+                .ok()
+                .filter(|&i| i < self.cloud.versions.len())
+                .ok_or("Version unavailable")?;
+            request = json!({"action":"version","index":index});
+        }
         if op == "create" || op == "save" {
             self.sync_view();
             let mut b = self.doc.engine_bundle()?;
@@ -174,6 +208,8 @@ impl Studio {
             }
             self.cloud.linked = r["linked"] == true;
             self.cloud.write = r["write"] == true;
+            self.cloud.snapshot = r["snapshot"] == true;
+            self.cloud.versions = serde_json::from_value(r["versions"].clone()).unwrap_or_default();
             self.cloud.message = r["message"]
                 .as_str()
                 .unwrap_or("Sharing unavailable")

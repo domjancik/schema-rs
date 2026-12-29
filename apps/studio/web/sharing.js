@@ -8,23 +8,27 @@
     else history.replaceState(null,'',location.pathname+location.search)
   })
   const opening = fragment.get('project')
-  const editor = fragment.get('edit')
-  if (fragment.has('invite')) {
+  const snapshot = fragment.get('revision')
+  const editor = snapshot === null ? fragment.get('edit') : null
+  if (fragment.has('invite') && snapshot === null) {
     const invite = fragment.get('invite')
     if (/^[A-Za-z0-9_-]{32}$/.test(invite)) sessionStorage.setItem('temple.invite',invite)
   }
   if (opening || fragment.has('invite') || editor)
     history.replaceState(null,'',location.pathname+location.search)
   let active, pending, result='', epoch=0
-  const link = edit => {
+  const link = (edit,revision=active.snapshot) => {
     const url = new URL('/',location.origin)
     const hash = new URLSearchParams({project:active.id})
+    if (revision) hash.set('revision',revision)
     if (edit) hash.set('edit',active.token)
     url.hash=hash.toString()
     return url.href
   }
-  const emit = (message,extra={}) => {
-    result=JSON.stringify({message,linked:!!active,write:!!active?.token,...extra})
+  const emit = (message,extra={},source=active) => {
+    result=JSON.stringify({message,linked:!!source,write:!!source?.token,
+      snapshot:!!source?.snapshot,versions:source?.history.map(({date})=>
+        new Date(date).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'medium'}))||[],...extra})
   }
   window.studioCloudTake=()=>{const value=result;result='';return value}
   let closeInvite=()=>{}
@@ -135,7 +139,7 @@
   }
   window.studioCloudStart=()=>{
     if(!opening) return false
-    window.studioCloud(JSON.stringify({action:'open',id:opening,token:editor||undefined}))
+    window.studioCloud(JSON.stringify({action:'open',id:opening,token:editor||undefined,revision:snapshot??undefined}))
     return true
   }
   window.studioCloud=async raw=>{
@@ -145,6 +149,13 @@
     if(action==='accept'){active=pending;pending=null;return}
     const base=epoch
     try{
+      if(action==='version'){
+        const item=active?.history[r.index]
+        if(!item)throw Error('Version unavailable')
+        window.open(link(false,item.rev),'_blank','noopener,noreferrer')
+        emit('Allow pop-ups to open a new tab.')
+        return
+      }
       if(action==='edit'||action==='view'){
         if (!active || action==='edit'&&!active.token) throw Error('Create a shared project first')
         await navigator.clipboard.writeText(link(action==='edit'))
@@ -154,23 +165,32 @@
       if(action==='rotate'&&!confirm('Replace the edit link? Previous editors will lose write access.')){
         emit('Kept current edit link');return
       }
-      if(action==='save'||action==='rotate') Object.assign(r,active)
+      if(action==='save'||action==='rotate'){
+        if(!active?.token)throw Error('Create a separate copy first')
+        const {id,token,base}=active
+        Object.assign(r,{id,token,base})
+      }
+      if(r.document && active?.extensions)r.document.extensions=active.extensions
       const res=await fetch('/api/projects',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify(r),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30000)})
       const reply=await res.json()
       if(base!==epoch)return
-      if(action==='open' && res.status===404 && location.hostname==='schema-temple-builder.vercel.app'){
+      if(action==='open' && r.revision===undefined && res.status===404 && location.hostname==='schema-temple-builder.vercel.app'){
         // Original Temple links use the same fragment but a separate store.
         location.replace('/classic.html#'+fragment.toString())
         return
       }
       if(!res.ok||!reply.rev)throw Error(reply.error||'Version not saved')
+      const history=reply.history||[]
       if(action==='open'){
-        pending={id:r.id,token:reply.writable?r.token:undefined,base:reply.rev}
-        emit(reply.writable?'Opened for editing':'Opened a view copy',
-          {bundle:reply.document.bundle,linked:true,write:reply.writable})
+        pending={id:r.id,token:reply.writable&&!r.revision?r.token:undefined,base:reply.rev,
+          snapshot:r.revision,history,extensions:reply.document.extensions}
+        emit(r.revision?'Snapshot · Share to save a copy':reply.writable?'Opened for editing':'Opened a view copy',
+          {bundle:reply.document.bundle},pending)
       } else {
-        active={id:reply.id,token:reply.token||active?.token,base:reply.rev}
+        if(action!=='save')closeInvite()
+        active={id:reply.id,token:action==='save'?active.token:reply.token,base:reply.rev,history,
+          extensions:active?.extensions}
         emit(action==='save'?'Version saved':action==='rotate'?'Copy your new edit link':'Saved. Choose a link to copy.')
       }
     }catch(e){if(base===epoch)emit(e instanceof SyntaxError?'Hosted sharing unavailable':e.message||'Could not share')}

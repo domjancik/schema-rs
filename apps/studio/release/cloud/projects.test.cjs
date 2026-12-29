@@ -1,7 +1,7 @@
 const {test} = require('node:test')
 const assert = require('node:assert/strict')
 const {createHandler} = require('./projects.cjs')
-function setup() {
+function setup(interrupt=()=>false) {
   const objects = new Map()
   class BlobNotFoundError extends Error {}
   class BlobPreconditionFailedError extends Error {}
@@ -18,6 +18,7 @@ function setup() {
       return {blob:{etag:"transport-encoding"},stream: new Response(objects.get(key).bytes).body}
     },
     async put(key, bytes, options) {
+      if(interrupt(key))throw new Error('Connection interrupted')
       assert.ok(key.startsWith('studio/projects/v1/'))
       assert.equal(options.access, 'private')
       assert.equal(options.addRandomSuffix, false)
@@ -59,6 +60,31 @@ test('edit authority stays separate, portable resources and unknown contribution
   assert.notEqual(rotated.token,token)
   assert.equal((await api({action:'save',id,token,base:rev,document})).code,403)
   assert.equal((await api({action:'open',id,token:rotated.token})).data.writable,true)
+})
+test('interrupted uploads preserve the head and a restored copy has separate access and history',async()=>{
+  let drop=false
+  const api=setup(()=>drop)
+  const original=sample()
+  const {id,token,rev}= (await api({action:'create',document:original})).data
+  const newer=sample()
+  newer.name='New edit'
+  const save={action:'save',id,token,base:rev,document:newer}
+  drop=true
+  assert.equal((await api(save)).code,500)
+  drop=false
+  const intact=(await api({action:'open',id})).data
+  assert.equal(intact.rev,rev)
+  assert.equal(intact.document.name,original.name)
+  const head=(await api(save)).data
+  const prior=(await api({action:'open',id,revision:rev})).data
+  const copy=(await api({action:'create',document:prior.document})).data
+  assert.notEqual(copy.id,id)
+  assert.notEqual(copy.token,token)
+  assert.equal(copy.history.length,1)
+  assert.equal((await api({action:'save',id:copy.id,token,base:copy.rev,document:newer})).code,403)
+  assert.equal((await api({action:'save',id,token:copy.token,base:head.rev,document:original})).code,403)
+  assert.equal((await api({action:'open',id})).data.rev,head.rev)
+  assert.deepEqual((await api({action:'open',id:copy.id})).data.document,intact.document)
 })
 test('concurrent writers, stale edits and version retention',async()=>{
   const api=setup(),document=sample()
