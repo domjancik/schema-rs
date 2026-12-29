@@ -670,7 +670,9 @@ mod tests {
         };
         let a = mesh(&id);
         let b = mesh(&mirror);
-        assert_eq!(a.vertices.len(), 6);
+        assert_eq!(a.parts[0].range, 0..6);
+        assert_eq!(a.parts[1].range, 6..114);
+        assert_eq!(a.vertices.len(), 6 + 3 * 36);
         assert_eq!(a.vertices.len(), b.vertices.len());
         for (face, flipped) in a.vertices.chunks_exact(3).zip(b.vertices.chunks_exact(3)) {
             for (point, i) in face.iter().zip([0, 2, 1]) {
