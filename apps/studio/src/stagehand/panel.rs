@@ -116,13 +116,15 @@ impl Studio {
                 12.,
                 if available { MINT } else { GOLD },
             );
-            c.action(
-                line.part(line.w - 72., 0., 72., line.h),
-                "open:Share",
-                "",
-                "Share",
-                WHITE,
-            );
+            if cfg!(target_arch = "wasm32") {
+                c.action(
+                    line.part(line.w - 72., 0., 72., line.h),
+                    "cloud:invite",
+                    "",
+                    "Invite…",
+                    WHITE,
+                );
+            }
             rows.note(
                 c,
                 if available {

@@ -27,7 +27,111 @@
     result=JSON.stringify({message,linked:!!active,write:!!active?.token,...extra})
   }
   window.studioCloudTake=()=>{const value=result;result='';return value}
-  window.studioCloudReset=()=>{active=null;result='';epoch++}
+  let closeInvite=()=>{}
+  window.studioCloudReset=()=>{closeInvite();active=null;result='';epoch++}
+  // Keep administrator credentials and bearer links out of the Rust document,
+  // inspection data, command history and rendered scene. This panel is non-modal.
+  function invitePanel() {
+    if(document.querySelector('#aiInvite'))return
+    const panel=document.createElement('aside')
+    panel.id='aiInvite'
+    panel.setAttribute('aria-label','Stagehand invites')
+    panel.innerHTML=`
+    <style>
+    #aiInvite{position:fixed;z-index:999;top:74px;right:16px;width:min(350px,calc(100vw - 32px));max-height:calc(100dvh - 92px);overflow:auto;padding:17px;box-sizing:border-box;border:1px solid #42556a;border-radius:10px;background:#141d2b;color:#eff4ff;box-shadow:0 12px 42px #0009;font:13px/1.45 system-ui;user-select:text}
+    #aiInvite form,#aiInvite label{display:grid;gap:7px}
+    #aiInvite form{gap:13px;margin:0}
+    #aiInvite header,#aiInvite .option{display:flex;align-items:center;gap:9px}
+    #aiInvite header{justify-content:space-between;font-size:15px}
+    #aiInvite small{color:#afbed0;font-size:12px}
+    #aiInvite input:not([type=checkbox]),#aiInvite button{box-sizing:border-box;width:100%;background:#0b131f;border:1px solid #39495d;border-radius:6px;color:inherit;padding:9px;font:inherit}
+    #aiInvite input{accent-color:#77dec6;min-width:0}
+    #aiInvite button{cursor:pointer;background:#26334a;font-weight:600}
+    #aiInvite button[type=submit]{background:#77dec6;color:#0a1720}
+    #aiInvite header button{padding:3px 8px;width:auto}
+    #aiInvite :disabled{opacity:.55;cursor:default}
+    #aiInvite output{color:#ffd397}
+    #aiInvite [hidden]{display:none}
+    </style>
+    <form autocomplete="off" method="post">
+    <header><strong>Stagehand · AI invite</strong><button type="button" aria-label="Close invite panel">×</button></header>
+    <small>Each link lasts seven days. AI requests are billed to the host. Share the link privately.</small>
+    <label>Administrator code<input type="password" name="code" autocomplete="off" maxlength="512" required></label>
+    <label>Draft requests<input name="quota" type="number" min="1" step="1" value="50" required></label>
+    <label class="option"><input name="unlimited" type="checkbox">Unlimited drafts</label>
+    <label class="option"><input name="project" type="checkbox">Include project editing access</label>
+    <small data-tip></small>
+    <button type="submit">Create invite link</button>
+    <output aria-live="polite"></output>
+    <input name="link" aria-label="AI invite link" readonly hidden>
+    <button type="button" data-copy hidden>Copy invite link</button>
+    </form>`
+    document.body.append(panel)
+    const form=panel.querySelector('form')
+    const {code,quota,unlimited,project,link}=form.elements
+    const status=form.querySelector('output'), submit=form.querySelector('[type=submit]')
+    const copy=form.querySelector('[data-copy]'),tip=form.querySelector('[data-tip]')
+    const controller=new AbortController()
+    closeInvite=()=>{
+      controller.abort()
+      code.value=link.value=''
+      panel.remove()
+      closeInvite=()=>{}
+    }
+    panel.querySelector('header button').onclick=closeInvite
+    for(const type of ['keydown','keyup','keypress','paste','copy','cut','pointerdown','wheel']){
+      panel.addEventListener(type,e=>{
+        e.stopPropagation()
+        if(type==='keydown'&&e.key==='Escape')closeInvite()
+      })
+    }
+    project.disabled=!active?.token
+    tip.textContent=project.disabled?'To include editing, save a shared project first.':'Project editing is optional and can outlast AI access.'
+    unlimited.onchange=()=>{
+      quota.disabled=unlimited.checked
+      status.textContent=unlimited.checked?'Anyone with the link can spend without a draft limit until it expires.':''
+    }
+    if(location.hostname==='schema-temple-builder-studio-preview.vercel.app'){
+      status.textContent='AI invites are available on the main Temple Builder site.'
+      for(const input of form.elements)if(input!==panel.querySelector('header button'))input.disabled=true
+      return
+    }
+    code.focus()
+    form.onsubmit=async e=>{
+      e.preventDefault()
+      if(submit.disabled)return
+      const limit=unlimited.checked?'unlimited':quota.valueAsNumber
+      if(limit!=='unlimited'&&(!Number.isSafeInteger(limit)||limit<1))return
+      const url=new URL(project.checked&&active?.token?window.location.origin+'/#'+new URLSearchParams({project:active.id,edit:active.token}):window.location.origin+'/')
+      const fragment=new URLSearchParams(url.hash.slice(1))
+      const body=JSON.stringify({action:'invite',code:code.value,limit})
+      code.value=''
+      submit.disabled=true
+      copy.hidden=link.hidden=true
+      status.textContent='Creating invite…'
+      try{
+        const response=await fetch('/api/cloud',{method:'POST',headers:{'Content-Type':'application/json'},body,signal:controller.signal,cache:'no-store',redirect:'error'})
+        const data=await response.json()
+        if(!response.ok||!/^[-_a-zA-Z0-9]{32}$/.test(data.invite||'')){
+          status.textContent=data.error||'Could not issue invite.'
+          return
+        }
+        fragment.set('invite',data.invite)
+        url.hash=fragment.toString()
+        link.value=url.href
+        copy.hidden=link.hidden=false
+        for(const input of [quota,unlimited,project])input.disabled=true
+        submit.hidden=code.parentElement.hidden=true
+        status.textContent=(limit==='unlimited'?'Unlimited drafts':limit+' drafts')+' · 7 days · '+(fragment.has('edit')?'Includes editing':'AI only')
+      }catch{status.textContent='Invite service unavailable.'}
+      finally{submit.disabled=false}
+    }
+    copy.onclick=async()=>{
+      link.select()
+      try{await navigator.clipboard.writeText(link.value);status.textContent='Invite copied.'}
+      catch{status.textContent='Copy the selected link.'}
+    }
+  }
   window.studioCloudStart=()=>{
     if(!opening) return false
     window.studioCloud(JSON.stringify({action:'open',id:opening,token:editor||undefined}))
@@ -36,6 +140,7 @@
   window.studioCloud=async raw=>{
     const r=JSON.parse(raw)
     const {action}=r
+    if(action==='invite'){invitePanel();return}
     if(action==='accept'){active=pending;pending=null;return}
     const base=epoch
     try{

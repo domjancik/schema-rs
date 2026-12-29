@@ -88,6 +88,9 @@ impl Studio {
         }
         c.label(row(), "Anyone with the edit link can save.", 11., DIM);
         c.label(row(), "Previous versions remain available.", 11., DIM);
+        c.label(row(), "Stagehand access", 14., WHITE);
+        c.btn(row(), "cloud:invite", "Create AI invite…", false);
+        c.label(row(), "Admin only · 7 days · billed to host", 11., DIM);
         if h.pending {
             c.label(row(), "Working…", 12., MINT)
         } else {
@@ -105,6 +108,11 @@ impl Studio {
         }
         if !cfg!(target_arch = "wasm32") {
             return Err("Use the browser to share online".into());
+        }
+        if op == "invite" {
+            #[cfg(target_arch = "wasm32")]
+            studioCloud("{\"action\":\"invite\"}");
+            return Ok(());
         }
         let mut request = json!({"action":op});
         if op == "create" || op == "save" {
