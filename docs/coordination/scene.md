@@ -12,7 +12,7 @@ Choose **+ GLB** in Builder and pick a static, self-contained GLB. In native bui
 
 Builder places the file’s default scene as a single object with a bottom-centre pivot. Use metres and Y up. Mesh transforms, material textures and alpha masks use the same GLB reader as Stage. Cameras, embedded lights and animation are not imported as Schéma controls. Add Schéma lights as children. Use **Project** to drag another instance. Each placement has its own transform and can be mirrored or parented.
 
-The object type is `glb`. Its `data.resource` references `schema.builder/<digest>.glb` in the engine bundle. Instances share the source bytes and decoded textures. Removing the last object does not purge the embedded file. Review the source file before sharing. The total resource budget is 8 MiB including the Temple kit. Hosted sharing also limits the serialized document to 2,000,000 bytes, which includes the JSON representation of embedded resources. Use **Projects → Save portable** for larger transfers.
+The object type is `glb`. Its `data.resource` references `schema.builder/<digest>.glb` in the engine bundle. Instances share the source bytes and decoded textures. Removing the last object does not purge the embedded file. Review the source file before sharing. The total resource budget is 8 MiB including the Temple kit. On the integration preview, [hosted sharing](hosting.md#large-project-resources) transfers resource sets above 256 KiB separately from the 2,000,000-byte document. Use **Projects → Save portable** for an offline handoff.
 
 ### Reuse project assemblies
 

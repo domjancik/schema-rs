@@ -92,3 +92,7 @@ The native suite passed 471 tests with five ignored. In Windows Chrome, `test-bu
 ## Embedded GLB modules
 
 [14569a2](https://schema-temple-builder-7e60gktke-domjanciks-projects.vercel.app) adds [GLB import](scene.md#import-a-glb-module). All 474 active Windows native tests passed with five ignored. Chrome on the shared alias imported Steps.glb, dragged a second instance, checked the exported source bytes and reopened both instances offline (384 triangles). The five Builder workspace tests passed on Windows Chrome. Running `test-recovery.cjs` with `{glb:true}` on loopback preserved the imported resource through edit-link reopen, save and version recovery as an independent copy. This used the project handler with disposable storage. No live Blob write or non-Windows native file picker was tested.
+
+## Large shared projects
+
+[3e88872](https://schema-temple-builder-ln1ulpywn-domjanciks-projects.vercel.app) adds [multipart resource sharing](hosting.md#large-project-resources). Windows native passed 475 tests with five ignored, including an 8 MiB codec round trip and truncated-input rejection. Nine Node project-handler tests passed. Chrome on the public preview used the real handler with disposable storage to transfer a 2,101,324-byte padded GLB, reopen with edit authority, save a second revision and open the first revision read-only. The existing small GLB recovery test also passed. Live endpoints rejected an unknown project ID for upload, download and save. No multipart data was written to live Blob storage.

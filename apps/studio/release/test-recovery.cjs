@@ -1,13 +1,14 @@
 // Fresh Chrome context with service workers blocked. Real handler, disposable Blob store.
 const assert = require('node:assert/strict')
 const {createHandler} = require('./cloud/projects.cjs')
-module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=false}={}) {
+module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=false,large=false}={}) {
   const context=page.context(), files=new Map(), calls=[]
   class BlobNotFoundError extends Error {}
   class BlobPreconditionFailedError extends Error {}
   let serial=0
   const serve=createHandler({
     BlobNotFoundError,BlobPreconditionFailedError,
+    async del(keys){for(const key of keys)files.delete(key)},
     async head(key){
       if(!files.has(key))throw new BlobNotFoundError()
       return {etag:files.get(key).etag}
@@ -35,6 +36,45 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
     const {x,y,w,h}=(await state(p)).hits.find(hit=>hit.key===key).r
     await p.mouse.click(x+w/2,y+h/2)
     await p.waitForTimeout(650)
+  }
+  if(large){
+    await page.goto(base+'?workspace=build&inspect=motion')
+    const steps=require('node:fs').readFileSync(require('node:path').join(__dirname,'../Examples/Steps.glb'))
+    // Pad the embedded binary chunk to span two requests without changing geometry.
+    const buffer=Buffer.concat([steps,Buffer.alloc(2*1024*1024,173)])
+    buffer.writeUInt32LE(buffer.length,8)
+    const bin=20+steps.readUInt32LE(12)
+    assert.equal(steps.readUInt32LE(bin+4),0x004e4942)
+    buffer.writeUInt32LE(steps.readUInt32LE(bin)+buffer.length-steps.length,bin)
+    const [picker]=await Promise.all([page.waitForEvent('filechooser'),tap(page,'builder:import')])
+    await picker.setFiles({name:'Large.glb',mimeType:'model/gltf-binary',buffer})
+    const ready=()=>page.waitForFunction(()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').scene?.triangles===192)
+    await ready()
+    await tap(page,'open:Share')
+    await tap(page,'cloud:create')
+    const wait=async n=>{for(let i=0;i<120&&calls.length<n;i++)await page.waitForTimeout(250);assert.equal(calls.length,n)}
+    await wait(4)
+    assert.deepEqual(calls.map(c=>[c.body.action,c.code]),[['create',200],['upload',200],['upload',200],['publish',200]])
+    const initial=calls[0].data
+    const link=base+'?inspect=motion#project='+initial.id
+    await page.goto('about:blank')
+    await page.goto(link+'&edit='+initial.token)
+    await ready()
+    await wait(7)
+    assert(buffer.equals(Buffer.concat(calls.slice(5,7).map(c=>Buffer.from(c.data.data,'base64')))))
+    await tap(page,'open:Share')
+    await tap(page,'cloud:save')
+    await wait(11)
+    assert.equal(calls[10].code,200)
+    assert.equal(calls[10].data.history.length,2)
+    await page.goto('about:blank')
+    await page.goto(link+'&revision='+calls[3].data.rev)
+    await ready()
+    await tap(page,'open:Share')
+    assert(!(await state(page)).hits.some(h=>h.key==='cloud:save'))
+    assert(calls.slice(11).every(c=>!c.body.token))
+    console.log('Two-part project, edit save and read-only history verified',buffer.length)
+    return
   }
   await page.goto(base+'?workspace=temple&inspect=motion')
   await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').scene?.triangles>500)
