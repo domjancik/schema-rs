@@ -309,31 +309,7 @@ impl Studio {
             );
             y += 31.;
         }
-        c.label(
-            r.part(0., y, r.w, 19.),
-            if phone::compact(self.size) {
-                "Tap to place · hold to drag onto Stage"
-            } else {
-                "Drag onto Stage or tap to place"
-            },
-            11.5,
-            DIM,
-        );
-        y += 22.;
-        let columns = (((r.w + 4.) / 66.).floor() as usize).clamp(2, 7);
-        let pitch = (r.w + 4.) / columns as f32;
-        for (i, (kind, label)) in KIT.iter().enumerate() {
-            let a = r.part(
-                (i % columns) as f32 * pitch,
-                y + (i / columns) as f32 * 49.,
-                pitch - 4.,
-                45.,
-            );
-            if a.intersects(r) {
-                self.builder_tile(c, a, kind, label)
-            }
-        }
-        y += KIT.len().div_ceil(columns) as f32 * 49. + 4.;
+        y = self.library_panel(c, r, y);
         let half = (r.w - 4.) * 0.5;
         c.btn(
             r.part(0., y, half, 26.),

@@ -4,6 +4,7 @@ use crate::hierarchy::Target;
 use crate::*;
 use schema_rs::model::{Fixture, FixtureModel};
 use schema_rs::scene::{Node as SceneNode, Transform};
+mod library;
 mod panel;
 pub(crate) use panel::transform_icon;
 mod stage;
@@ -199,6 +200,7 @@ impl Snap {
 }
 #[derive(Default)]
 pub(crate) struct Builder {
+    library: library::Library,
     tool: Tool,
     snap: Snap,
     handles_only: bool,
@@ -321,6 +323,9 @@ impl Studio {
         }
     }
     pub(crate) fn builder_read(&self, x: &str) -> Value {
+        if x == "search" {
+            return json!(self.builder.library.query);
+        }
         if x == "level" {
             return json!(self.builder.elevation);
         }
@@ -333,6 +338,17 @@ impl Studio {
         self.hierarchy_read(x)
     }
     pub(crate) fn builder_write(&mut self, x: &str, value: Value) -> Result<(), String> {
+        if x == "search" {
+            self.builder.library.query = value
+                .as_str()
+                .unwrap_or_default()
+                .trim()
+                .chars()
+                .take(96)
+                .collect();
+            self.builder.library.page = 0;
+            return Ok(());
+        }
         if x == "level" {
             self.builder.elevation = value
                 .as_f64()
@@ -351,7 +367,22 @@ impl Studio {
     }
     fn insert_at(&mut self, kind: &str, position: [f64; 3]) -> Result<(), String> {
         let mut d = self.doc.clone();
-        let target = add_object(&mut d, kind, position)?;
+        let target = if let Some(id) = kind.strip_prefix("reuse:") {
+            self.library_source(id)
+                .ok_or("Choose an available project object")?;
+            let mut pose = d.project.scene.world(id)?;
+            pose.position = position;
+            Target::Object(crate::hierarchy::branches::place_branch(
+                &mut d,
+                id,
+                pose,
+                false,
+                true,
+                &self.providers,
+            )?)
+        } else {
+            add_object(&mut d, kind, position)?
+        };
         self.commit(
             d,
             if kind == "fixture" {
@@ -380,6 +411,7 @@ impl Studio {
         }
         let (op, arg) = x.split_once(':').unwrap_or((x, ""));
         match op {
+            "library" => self.builder.library.action(arg),
             "add" => {
                 let pos = self.default_position(arg);
                 self.insert_at(arg, pos)?;

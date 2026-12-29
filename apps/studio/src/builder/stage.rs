@@ -196,12 +196,9 @@ impl Studio {
     fn drop_position(&self, kind: &str, r: Box2, q: P) -> Option<[f64; 3]> {
         let point = ground(self.camera, r, q, self.build_plane())?;
         let position = self.placement(kind, point);
-        let pose = Transform {
-            position,
-            ..Default::default()
-        };
+        let (kind, pose, extent) = self.library_pose(kind, position)?;
         Some(
-            self.edge_contact(kind, pose, size(kind), None)
+            self.edge_contact(kind, pose, extent, None)
                 .map_or(position, |c| c.position),
         )
     }
@@ -543,21 +540,10 @@ impl Studio {
                 );
                 return;
             };
-            (
-                Transform {
-                    position: pos,
-                    rotation: if arg == "fixture" {
-                        [0.25, 0., 0.]
-                    } else {
-                        [0.; 3]
-                    },
-                    ..Default::default()
-                },
-                size(arg),
-                "Place",
-                arg,
-                35.,
-            )
+            let Some((kind, pose, extent)) = self.library_pose(arg, pos) else {
+                return;
+            };
+            (pose, extent, "Place", kind, 35.)
         } else if matches!(op, "drag" | "axis") && d.pane == c.pane {
             let (axis, key) = if op == "drag" {
                 ("drag", arg)

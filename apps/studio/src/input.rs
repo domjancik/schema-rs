@@ -1442,6 +1442,7 @@ impl Studio {
                     _ if x.starts_with("publiclabel:") => "Parameter name",
                     _ if x.starts_with("rgb:") => x.split(':').nth(1).unwrap_or("Channel"),
                     "guidequery" => "Find Block help",
+                    "builder:search" => "Find modules by name or type",
                     _ if x.starts_with("sample:") => {
                         x.rsplit(':').next().unwrap_or("Example parameter")
                     }

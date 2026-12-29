@@ -57,12 +57,26 @@ pub(super) fn copy_at(
     mirror: bool,
     host: &Host,
 ) -> Result<String, String> {
+    place_branch(doc, root, pose, mirror, false, host)
+}
+
+pub(crate) fn place_branch(
+    doc: &mut Doc,
+    root: &str,
+    pose: Transform,
+    mirror: bool,
+    detach: bool,
+    host: &Host,
+) -> Result<String, String> {
     let order = branch(doc, root)?;
     let mut nodes = BTreeMap::<String, String>::new();
     let mut fixtures = BTreeMap::new();
     for source in &order {
         let mut node = doc.project.scene.nodes[source].clone();
         if source == root {
+            if detach {
+                node.parent = None;
+            }
             node.name = format!("{} {}", node.name, if mirror { "mirror" } else { "copy" });
         } else {
             node.parent = Some(nodes[node.parent.as_ref().ok_or("Missing parent")?].clone());

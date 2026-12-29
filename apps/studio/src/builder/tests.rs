@@ -1,6 +1,48 @@
 use super::*;
 
 #[test]
+fn library_reuses_a_parented_door_with_independent_children() {
+    let mut s = Studio::new();
+    s.load_temple(true).unwrap();
+    s.action("builder:add:group");
+    let group = s.hierarchy.selected.clone().unwrap();
+    s.action("builder:add:door");
+    let door = s.hierarchy.selected.clone().unwrap();
+    s.action("builder:parent");
+    s.action(&format!("builder:pick:object:{group}"));
+    s.action("builder:pick:light:l");
+    s.action("builder:parent");
+    s.action(&format!("builder:pick:object:{door}"));
+    s.action(&format!("builder:pick:object:{group}"));
+    s.builder_write("r:1", json!(90.)).unwrap();
+    let before = s.doc.project.clone();
+    let n = s.undo.len();
+    s.write("builder:search", json!("ENTRANCE")).unwrap();
+    assert!(s.builder.library.matches("door", "Main"));
+    assert!(!s.builder.library.matches("column", "Short"));
+    let key = format!("reuse:{door}");
+    let expected = s.library_pose(&key, [3., 0., 2.]).unwrap().1;
+    s.insert_at(&key, [3., 0., 2.]).unwrap();
+    assert_eq!(s.undo.len(), n + 1);
+    let p = &s.doc.project;
+    let root = s.hierarchy.selected.as_ref().unwrap();
+    assert_ne!(root, &door);
+    assert!(p.scene.nodes[root].parent.is_none());
+    assert_eq!(p.scene.world(root).unwrap(), expected);
+    assert_eq!(p.scene.nodes[&door].parent.as_deref(), Some(group.as_str()));
+    let f = p.fixtures.last().unwrap();
+    assert_eq!(f.output, crate::map_add::NO_OUTPUT);
+    assert_eq!(
+        p.scene.nodes[p.scene.fixture_node(&f.id).unwrap()]
+            .parent
+            .as_ref(),
+        Some(root)
+    );
+    s.action("undo");
+    assert_eq!(s.doc.project, before);
+}
+
+#[test]
 fn mobile_kit_drag_uses_the_visible_stage_and_one_undo() {
     use winit::event::TouchPhase::*;
     for size in [p(360., 640.), p(844., 390.), p(320., 568.)] {
