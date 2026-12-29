@@ -1046,6 +1046,7 @@ impl Studio {
                 self.trace_mode = !self.trace_mode;
                 self.spp = 0
             }
+            "scene" if x == "monitor" => self.split_monitor()?,
             "scene" | "cube" => self.stage_action(x),
             "home" => self.fit_scene(),
             "blockshape" => {

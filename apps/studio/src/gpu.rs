@@ -472,8 +472,10 @@ impl Stage {
             if ground > 0 {
                 self.props.paint_floor(&mut pass, ground);
             }
-            pass.set_pipeline(&self.solid);
-            pass.draw(ground..n, 0..1);
+            if ground < n {
+                pass.set_pipeline(&self.solid);
+                pass.draw(ground..n, 0..1);
+            }
             self.props.paint(&mut pass);
             pass.set_vertex_buffer(0, self.vertices.slice(..));
             if n < self.mesh.data.len() as u32 {

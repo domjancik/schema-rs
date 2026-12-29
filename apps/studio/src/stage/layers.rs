@@ -42,6 +42,28 @@ impl Default for StageView {
     }
 }
 impl Studio {
+    pub(crate) fn can_split_monitor(&self) -> bool {
+        !self.desk.open
+            && !self.trace_mode
+            && !crate::phone::compact(self.size)
+            && self.layout.kind(self.selection_ui.camera) == Some("Stage")
+    }
+    pub(crate) fn split_monitor(&mut self) -> Result<(), String> {
+        if !self.can_split_monitor() {
+            return Err("Open a desktop Stage in live preview first".into());
+        }
+        let mut view = self.stage_view();
+        view.layers.clean = true;
+        let source = self.selection_ui.camera;
+        let side = if self.stage.w >= self.stage.h { 1 } else { 3 };
+        let next = self
+            .layout
+            .split_registered_widget(source, side, "Stage", &[])?;
+        self.nav.windows.keep(source);
+        self.selection_ui.cameras.insert(next, view);
+        self.say("Clean view added · Shift+H over that view restores controls");
+        Ok(())
+    }
     pub(crate) fn stage_view(&self) -> StageView {
         StageView {
             camera: self.camera,
@@ -244,6 +266,27 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn split_monitor_copies_the_camera_without_replacing_the_editor() {
+        let mut s = Studio::new();
+        s.load_temple(true).unwrap();
+        let size = p(1640., 900.);
+        s.frame(size);
+        let original = s.doc.project.clone();
+        s.camera.yaw += 0.45;
+        s.stage_action("day");
+        let camera = s.camera;
+        let id = s.layout.next;
+        s.action("scene:monitor");
+        s.frame(size);
+        assert_eq!(s.layout.kind(id), Some("Stage"));
+        assert!(!s.stage_layers.clean);
+        assert_eq!(s.mirrors.len(), 1);
+        let view = s.mirrors[0].1;
+        assert!(view.layers.clean && view.camera == camera);
+        assert_eq!(view.ambient, 1.);
+        assert_eq!(s.doc.project, original);
+    }
     #[test]
     fn clean_monitor_and_editing_stage_keep_independent_views() {
         let mut s = Studio::new();

@@ -269,6 +269,9 @@ impl Studio {
                 if self.scenery.model.is_some() {
                     rows.push(("scene:clear".into(), "Clear scenery".into()));
                 }
+                if self.can_split_monitor() {
+                    rows.push(("scene:monitor".into(), "Split off a clean view".into()));
+                }
                 rows.extend(
                     [
                         ("scene:fit", "Fit scene"),
