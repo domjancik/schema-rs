@@ -18,13 +18,14 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false}={}) {
       files.set(key,{bytes,etag:String(++serial)})
     }
   })
-  await context.route('**/api/projects', async route=>{
+  const projectRoute=async route=>{
     const body=route.request().postDataJSON()
     const res={code:200,setHeader(){},status(n){this.code=n;return this},json(data){this.data=data}}
     await serve({method:'POST',headers:{host:'test.local',origin:'https://test.local','content-type':'application/json'},body},res)
     calls.push({body,...res})
     await route.fulfill({status:res.code,json:res.data})
-  })
+  }
+  await context.route('**/api/projects', projectRoute)
   await context.addInitScript(()=>{
     if(location.hash.includes('revision='))history.replaceState(null,'','/?inspect=motion'+location.hash)
   })
@@ -39,12 +40,15 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false}={}) {
   await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').scene?.triangles>500)
   await page.waitForTimeout(1000)
   if(privacy){
+    const testInvite='disposable'.padEnd(32,'0')
+    await page.evaluate(value=>sessionStorage.setItem('temple.invite',value),testInvite)
     await tap(page,'stagehand:example:1')
     await tap(page,'stagehand:apply')
     await tap(page,'open:Share')
     await tap(page,'cloud:chat')
     await tap(page,'cloud:create')
     const first=calls[0]
+    assert(!JSON.stringify(first.body).includes(testInvite))
     assert.equal(first.body.includeChat,true)
     const record=first.body.document.bundle.project.scene.extensions['schema.stagehand']
     const prompt=record.messages.at(-1).prompt
@@ -60,6 +64,7 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false}={}) {
     assert.match(await label('cloud:create'),/without chat/)
     await tap(page,'cloud:create')
     const copy=calls[2]
+    assert(!JSON.stringify(copy.body).includes(testInvite))
     assert.equal(copy.body.action,'create')
     assert(!copy.body.token && !copy.body.id && !copy.body.includeChat)
     assert.notEqual(copy.data.id,first.data.id)
@@ -67,20 +72,29 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false}={}) {
     assert.deepEqual(copy.data.history.map(v=>v.chat),[false])
     assert.deepEqual(copy.body.document,calls[1].body.document)
     assert.equal(await label('cloud:edit'),'Copy edit link')
-    const recipient=await context.newPage()
+    // Removing AI access must leave the project link and its permissions intact.
+    await page.evaluate(()=>sessionStorage.removeItem('temple.invite'))
+    await tap(page,'cloud:save')
+    assert.equal(calls[3].code,200)
+    assert.equal(calls[3].body.id,copy.data.id)
+    // Simulate a different user with no cookies, local project or AI invite.
+    const clean=await context.browser().newContext({serviceWorkers:'block',viewport:page.viewportSize()})
+    await clean.route('**/api/projects',projectRoute)
+    const recipient=await clean.newPage()
     try {
       await recipient.goto(base+'?inspect=motion#project='+copy.data.id+'&edit='+copy.data.token)
       await tap(recipient,'builder:add:column')
       assert.equal(await recipient.evaluate(()=>sessionStorage.getItem('temple.invite')),null)
-      assert(!JSON.stringify(calls[3].data).includes(prompt))
-      assert(!JSON.stringify(calls[3].data).includes('schema.stagehand'))
-      assert(!JSON.stringify(calls[3].data).includes(first.data.token))
+      assert.equal(calls[4].body.action,'open')
+      assert(!JSON.stringify(calls[4].data).includes(prompt))
+      assert(!JSON.stringify(calls[4].data).includes('schema.stagehand'))
+      assert(!JSON.stringify(calls[4].data).includes(first.data.token))
       await tap(recipient,'open:Share')
       await tap(recipient,'cloud:save')
-      assert.equal(calls[4].code,200)
-      assert.equal(calls[4].body.id,copy.data.id)
-      assert.deepEqual(calls[4].data.history.map(v=>v.chat),[false,false])
-    } finally { await recipient.close() }
+      assert.equal(calls[5].code,200)
+      assert.equal(calls[5].body.id,copy.data.id)
+      assert.deepEqual(calls[5].data.history.map(v=>v.chat),[false,false,false])
+    } finally { await clean.close() }
     return
   }
   await tap(page,'builder:add:door')
