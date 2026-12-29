@@ -1,7 +1,7 @@
 // Studio creates the real grants and passes secrets only through stdin.
 import assert from 'node:assert/strict'
 import {phone} from './instrument-scoped-browser.mjs'
-import {instrument} from '../web/instrument-sdk.mjs'
+import {instrument} from '../../../examples/instrument/sdk.mjs'
 const bytes=[]
 for await(const b of process.stdin)bytes.push(b)
 const {url,origin,tokens,surface}=JSON.parse(Buffer.concat(bytes))

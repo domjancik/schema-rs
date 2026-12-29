@@ -1,7 +1,7 @@
 import {phone} from './instrument-scoped-browser.mjs'
 // Started by the Windows host integration test. Ephemeral grants arrive via
 // stdin, never process arguments, environment, URLs, screenshots or logs.
-import {instrument} from '../web/instrument-sdk.mjs'
+import {instrument} from '../../../examples/instrument/sdk.mjs'
 import assert from 'node:assert/strict'
 const input = []
 for await (const chunk of process.stdin) input.push(chunk)

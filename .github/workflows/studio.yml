@@ -25,6 +25,7 @@ jobs:
           fi
       - name: Test Studio and run capture from an empty directory
         run: |
+          node apps/studio/release/prepare.mjs
           cargo test --locked -p atelier --lib
           cargo build --locked -p atelier --bin atelier
           cd "$(mktemp -d)"
@@ -35,7 +36,6 @@ jobs:
         env:
           SCHEMA_PREVIEW: 1
         run: |
-          node release/prepare.mjs
           cargo build --locked --lib --target wasm32-unknown-unknown
           tool=wasm-bindgen-0.2.129-x86_64-unknown-linux-musl
           curl -fsSL --retry 3 "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.129/$tool.tar.gz" -o "$RUNNER_TEMP/tool.tar.gz"
