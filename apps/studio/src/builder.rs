@@ -276,10 +276,15 @@ pub(crate) struct Builder {
     local: bool,
     snap: Snap,
     hide_grid: bool,
+    handles_only: bool,
+    wheel_delta: f32,
     elevation: f64,
     inherit_local: bool,
 }
 impl Builder {
+    pub(crate) fn direct(&self) -> bool {
+        !self.handles_only
+    }
     pub(crate) fn clear_selection(&mut self) {
         self.selected = None;
         self.parent_for = None;
@@ -328,6 +333,34 @@ impl Studio {
     }
     pub fn builder_can_scale(&self) -> bool {
         matches!(self.builder_target(), Some(Target::Object(_)))
+    }
+    pub(crate) fn builder_is_box(&self) -> bool {
+        self.builder
+            .selected
+            .as_ref()
+            .and_then(|id| self.doc.project.scene.nodes.get(id))
+            .is_some_and(|n| matches!(n.kind.as_str(), "box" | "open-box"))
+    }
+    pub(crate) fn builder_cycle(&mut self, delta: f32) {
+        if self.drag.is_some() || delta == 0. {
+            return;
+        }
+        let b = &mut self.builder;
+        if b.wheel_delta.signum() != delta.signum() {
+            b.wheel_delta = 0.;
+        }
+        b.wheel_delta += delta;
+        if b.wheel_delta.abs() < 32. {
+            return;
+        }
+        let scale = self.builder_can_scale();
+        let next = match (self.builder.tool, delta < 0.) {
+            (Tool::Move, true) | (Tool::Scale, false) => "tool:r",
+            (Tool::Rotate, true) | (Tool::Move, false) if scale => "tool:s",
+            (Tool::Move, false) => "tool:r",
+            _ => "tool:m",
+        };
+        self.builder_action(next)
     }
     pub(crate) fn builder_grid_visible(&self) -> bool {
         !self.builder.hide_grid
@@ -509,7 +542,9 @@ impl Studio {
                 }
             }
             "drag" | "pick" => self.pick_target(Target::parse(arg)?)?,
+            "direct" => self.builder.handles_only = !self.builder.handles_only,
             "tool" => {
+                self.builder.wheel_delta = 0.;
                 self.builder.tool = match arg {
                     "r" => Tool::Rotate,
                     "s" if self.builder_can_scale() => Tool::Scale,

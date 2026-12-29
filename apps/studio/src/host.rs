@@ -589,10 +589,11 @@ pub async fn start() {
                     MouseScrollDelta::LineDelta(x, y) => p(x, y) * 38.,
                     MouseScrollDelta::PixelDelta(v) => p(v.x as f32, v.y as f32) / gpu.scale,
                 };
-                s.wheel(
+                s.wheel_modified(
                     at,
                     amount,
                     mods.control_key() || (apple_keyboard() && mods.super_key()),
+                    mods.alt_key(),
                 );
             }
             WindowEvent::PinchGesture { delta, .. } if !contacts.active() => {

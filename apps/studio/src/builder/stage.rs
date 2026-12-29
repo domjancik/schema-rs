@@ -263,6 +263,37 @@ impl Studio {
         }
         Ok(t)
     }
+    // Render the pending pose without writing the project or recording intermediate edits.
+    pub(crate) fn dragged_mesh(&self) -> Option<(String, Transform)> {
+        let d = self.drag.as_ref().filter(|d| d.moved)?;
+        if self.builder.parent_for.is_some() || self.stagehand_preview_doc().is_some() {
+            return None;
+        }
+        let (axis, key) = if let Some(key) = d.key.strip_prefix("builder:drag:") {
+            ("drag", key)
+        } else {
+            d.key.strip_prefix("builder:axis:")?.split_once(':')?
+        };
+        let target = Target::parse(key).ok()?;
+        let Target::Object(id) = &target else {
+            return None;
+        };
+        let r = self
+            .canvas
+            .hits
+            .iter()
+            .find(|h| h.pane == d.pane && h.key == "orbit" && h.r.has(d.start))?
+            .r;
+        let pose = self.drag_pose(axis, &target, d, d.cam, r, self.at).ok()?;
+        if (axis == "drag" || !self.builder.local)
+            && self.doc.project.scene.nodes[id].parent.is_some()
+        {
+            let mut scene = self.doc.project.scene.clone();
+            scene.set_world(id, pose).ok()?;
+            return Some((id.clone(), scene.nodes[id].local));
+        }
+        Some((id.clone(), pose))
+    }
     fn release_builder_drag(&mut self, d: &Drag, q: P) -> Result<(), String> {
         let s = d.key.strip_prefix("builder:").ok_or("Unknown action")?;
         let (op, arg) = s.split_once(':').unwrap_or((s, ""));
@@ -309,7 +340,7 @@ impl Studio {
         if self.builder.parent_for.is_some() {
             return self.pick_target(t);
         }
-        let pose = self.drag_pose(axis, &t, d, self.camera, r, q)?;
+        let pose = self.drag_pose(axis, &t, d, d.cam, r, q)?;
         let local = op == "axis" && self.builder.local;
         self.edit("Transformed scene object", |doc| {
             t.update(&mut doc.project, local, pose)
@@ -412,11 +443,29 @@ impl Studio {
                     12.,
                     tone,
                 );
-                c.hit(
-                    rect(b.x - 14., b.y - 14., 28., 28.),
-                    format!("builder:axis:{i}:{}", target.key()),
-                    format!("{} {}", tool.label(), ["X", "Y", "Z"][i]),
-                );
+                let key = format!("builder:axis:{i}:{}", target.key());
+                let name = if tool == Tool::Scale && self.builder_is_box() {
+                    "Stretch"
+                } else {
+                    tool.label()
+                };
+                let label = format!("{} {}", name, ["X", "Y", "Z"][i]);
+                c.hit(rect(b.x - 14., b.y - 14., 28., 28.), &key, &label);
+                // Leave the pivot available for an unconstrained move.
+                let (start, end) = (a + axis * 14., b);
+                let normal = (end - start).normalize().perp() * 6.;
+                let lo = start.min(end) - normal.abs();
+                let hi = start.max(end) + normal.abs();
+                let index = c.hits.len();
+                c.hit(rect(lo.x, lo.y, hi.x - lo.x, hi.y - lo.y), key, label);
+                if let Some(hit) = c.hits.get_mut(index) {
+                    hit.quad = Some(Box::new([
+                        start - normal,
+                        start + normal,
+                        end + normal,
+                        end - normal,
+                    ]));
+                }
             }
         }
         if guides
@@ -497,6 +546,8 @@ impl Studio {
                 target.extent(project),
                 if op == "drag" {
                     "Move"
+                } else if self.builder.tool == Tool::Scale && matches!(kind, "box" | "open-box") {
+                    "Stretch"
                 } else {
                     self.builder.tool.label()
                 },
@@ -518,7 +569,7 @@ impl Studio {
         );
         let values = match label {
             "Rotate" => pose.rotation.map(|n| n * 360.),
-            "Scale" => pose.scale,
+            "Scale" | "Stretch" => pose.scale,
             _ => pose.position,
         };
         let note = format!(
@@ -529,7 +580,7 @@ impl Studio {
             } else {
                 match label {
                     "Rotate" => "15°",
-                    "Scale" => "0.1×",
+                    "Scale" | "Stretch" => "0.1×",
                     _ => self.builder.snap.label(),
                 }
             },

@@ -23,6 +23,8 @@ The Stagehand panel keeps the editor in place while composing. Enter submits, Sh
 
 ## Stage shortcuts
 
+Drag an object to move it in any gizmo mode. Turn off **Drag to move** to orbit over objects while keeping the handles active. Right-drag pans. Choose the gizmo with the labeled buttons, W/E/R, the wheel over a tool, or Alt+wheel over Stage. Plain wheel over the scene zooms. Drag a colored stem or its end to constrain the edit to one axis. Rotate follows the tangent. For Box and Open box, Stretch adjusts one dimension along the object's local axes. Mesh preview stays transient until release, which commits one undoable change.
+
 Use Shift+H to hide or restore overlays. Escape also restores a clean view. With the Stage or Builder focused, W moves, E rotates, and R scales eligible objects. Alt+1 through Alt+6 toggle the grid, lamp markers, helpers, labels, guides and gizmos respectively. The small Stage uses a layers menu when the entire strip cannot fit. Delete or Backspace on a selected object operates on that object. Deleting the last object does not target the underlying lamp.
 
 ## Lighting

@@ -167,7 +167,23 @@ impl Studio {
         crate::scroll::advance(self.scroll.entry(id).or_default(), dy, limit)
     }
     pub fn wheel(&mut self, q: P, delta: P, ctrl: bool) {
+        self.wheel_modified(q, delta, ctrl, false)
+    }
+    pub fn wheel_modified(&mut self, q: P, delta: P, ctrl: bool, alt: bool) {
         if self.drag.is_some() || delta == P::ZERO || self.scroll_text(q, delta.y) {
+            return;
+        }
+        if !ctrl
+            && self.builder_object_selected()
+            && !self.stage_layers.clean
+            && self.popup.is_none()
+            && (self
+                .canvas
+                .find(q)
+                .is_some_and(|h| h.key.starts_with("builder:tool:"))
+                || (alt && matches!(Surface::at(self, q), Surface::Stage(..))))
+        {
+            self.builder_cycle(delta.y);
             return;
         }
         self.view_gesture(q);

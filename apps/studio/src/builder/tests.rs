@@ -1,6 +1,82 @@
 use super::*;
 
 #[test]
+fn gizmo_stems_apply_the_active_axis_tool() {
+    let mut s = Studio::new();
+    s.build_layout();
+    s.action("builder:add:box");
+    let id = s.builder.selected.clone().unwrap();
+    let r = rect(0., 0., 900., 700.);
+    for tool in ["m", "r", "s"] {
+        s.action(&format!("builder:tool:{tool}"));
+        let mut c = Canvas::default();
+        c.hit(r, "orbit", "Stage");
+        s.builder_overlay(&mut c, r);
+        let key = format!("builder:axis:0:object:{id}");
+        let tip = c.hits.iter().find(|h| h.key == key).unwrap().r.center();
+        let start = s.doc.project.scene.world(&id).unwrap();
+        let origin = project(s.camera.frame(r.size()).1, f3(start.position), r.size()).unwrap();
+        let stem = origin.lerp(tip, 0.55);
+        assert_eq!(c.find(stem).unwrap().key, key);
+        let axis = (tip - origin).normalize();
+        let end = stem
+            + if tool == "r" {
+                p(-axis.y, axis.x)
+            } else {
+                axis
+            } * 70.;
+        s.canvas = c;
+        s.down(stem, false);
+        s.motion(end);
+        s.up(end);
+        let result = s.doc.project.scene.world(&id).unwrap();
+        assert_eq!(result.position != start.position, tool == "m");
+        assert_eq!(result.rotation != start.rotation, tool == "r");
+        assert_eq!(result.scale != start.scale, tool == "s");
+    }
+}
+
+#[test]
+fn direct_drag_previews_then_commits_one_selected_transform() {
+    let mut s = Studio::new();
+    s.build_layout();
+    s.action("builder:add:open-box");
+    assert!(s.builder_is_box());
+    let id = s.builder.selected.clone().unwrap();
+    let r = rect(0., 0., 800., 500.);
+    let q = r.center();
+    let end = q + p(90., -40.);
+    s.canvas.hit(r, "orbit", "Stage");
+    s.canvas.hit(r, format!("builder:drag:object:{id}"), "Box");
+    let before = s.doc.project.clone();
+    for tool in ["m", "r", "s"] {
+        assert_eq!(s.builder_transform_tool(), tool);
+        s.down(q, false);
+        s.motion(end);
+        let (_, pose) = s.dragged_mesh().unwrap();
+        let old = before.scene.world(&id).unwrap();
+        assert_ne!(pose.position, old.position);
+        assert_eq!(pose.rotation, old.rotation);
+        assert_eq!(pose.scale, old.scale);
+        assert_eq!(s.doc.project, before);
+        s.up(end);
+        assert_eq!(s.doc.project.scene.world(&id).unwrap(), pose);
+        s.action("undo");
+        assert_eq!(s.doc.project, before);
+        s.action(&format!("builder:pick:object:{id}"));
+        s.action(&format!("builder:tool:{tool}"));
+        s.builder_cycle(-38.);
+    }
+    assert_eq!(s.builder_transform_tool(), "m");
+    s.action("builder:direct");
+    s.down(q, false);
+    s.motion(end);
+    assert!(s.dragged_mesh().is_none());
+    s.up(end);
+    assert_eq!(s.doc.project, before);
+}
+
+#[test]
 fn transform_buttons_share_tool_state_and_shortcut_hints_with_stage() {
     let mut s = Studio::new();
     s.build_layout();

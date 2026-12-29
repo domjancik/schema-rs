@@ -1,5 +1,29 @@
 use super::*;
 
+#[test]
+fn direct_drag_is_independent_of_box_stretch_and_object_scale() {
+    let mut studio = Studio::new();
+    studio.build_layout();
+    assert!(studio.builder.direct());
+    for (kind, name) in [
+        ("box", "Stretch"),
+        ("open-box", "Stretch"),
+        ("door", "Scale"),
+    ] {
+        studio.builder_action(&format!("add:{kind}"));
+        studio.action("builder:tool:s");
+        let mut c = Canvas::default();
+        studio.builder_panel(&mut c, rect(0., 0., 225., 1200.), 0.);
+        let hit = |key: &str| c.hits.iter().find(|h| h.key == key).unwrap();
+        assert!(hit("builder:tool:s").label.starts_with(name));
+        let toggle = hit("builder:direct");
+        let before = studio.builder.direct();
+        studio.action(&toggle.key);
+        assert_ne!(studio.builder.direct(), before);
+        assert_eq!(studio.builder_transform_tool(), "s");
+    }
+}
+
 const AXES: [u32; 3] = [ROSE, MINT, BLUE];
 fn tile(c: &mut Canvas, r: Box2, kind: &str, label: &str, on: bool) {
     let hover = r.has(c.at);
@@ -169,7 +193,51 @@ pub(crate) fn transform_icon(c: &mut Canvas, center: P, tool: &str, tone: u32) {
     }
 }
 
-fn tool_row(c: &mut Canvas, r: Box2, selected: Tool, light: bool) {
+fn direct_row(c: &mut Canvas, r: Box2, direct: bool) {
+    let a = r.part(0., 0., r.w.min(110.), r.h);
+    if a.has(c.at) {
+        c.fill(a, 5., HOVER);
+        c.port_hint =
+            Some("Dragging the object moves it · The gizmo uses the selected tool".into());
+    }
+    let track = a.part(4., 6., 26., 14.);
+    c.fill(track, 7., if direct { MINT } else { MUTED });
+    c.dot(
+        track.center() + p(if direct { 6. } else { -6. }, 0.),
+        5.,
+        BG,
+    );
+    c.caption(
+        a.part(36., 0., a.w - 36., a.h),
+        "Drag to move",
+        11.5,
+        if direct { WHITE } else { DIM },
+    );
+    c.hit(
+        a,
+        "builder:direct",
+        if direct {
+            "Direct drag on"
+        } else {
+            "Direct drag off"
+        },
+    );
+    let space = r.w - a.w - 3.;
+    if space >= 74. {
+        let hint = if space >= 130. {
+            "Alt + wheel · Gizmo"
+        } else {
+            "Gizmo · Alt+wheel"
+        };
+        let area = r.part(r.w - space, 0., space, r.h);
+        c.right(area, hint, 11., DIM);
+        if area.has(c.at) {
+            c.port_hint = Some("Alt + wheel on Stage · Cycle transform tools".into());
+        }
+    }
+}
+
+fn tool_row(c: &mut Canvas, r: Box2, selected: Tool, light: bool, is_box: bool) {
     let tools = if light {
         &[Tool::Move, Tool::Rotate][..]
     } else {
@@ -185,12 +253,17 @@ fn tool_row(c: &mut Canvas, r: Box2, selected: Tool, light: bool) {
         };
         let on = *t == selected;
         let hot = a.has(c.at);
-        let tone = if on { MINT } else { WHITE };
+        let label = if is_box && *t == Tool::Scale {
+            "Stretch"
+        } else {
+            t.label()
+        };
+        let tone = if on { BG } else { WHITE };
         c.outline(
             a,
             5.,
             if on {
-                0x20403e
+                MINT
             } else if hot {
                 HOVER
             } else {
@@ -198,7 +271,7 @@ fn tool_row(c: &mut Canvas, r: Box2, selected: Tool, light: bool) {
             },
             if on { MINT } else { EDGE },
         );
-        let width = crate::panel_kit::width(t.label(), 11.5);
+        let width = crate::panel_kit::width(label, 11.5);
         let stacked = a.h > 36.;
         let keycap = a.w >= 47.;
         let inline_width = if stacked { 0. } else { width + 6. };
@@ -226,8 +299,8 @@ fn tool_row(c: &mut Canvas, r: Box2, selected: Tool, light: bool) {
         } else {
             rect(x + 14., a.y, width + 2., a.h)
         };
-        c.caption(name, t.label(), 11.5, tone);
-        let hint = format!("{}  ·  {}", t.label(), shortcut);
+        c.caption(name, label, 11.5, tone);
+        let hint = format!("{label}  ·  {shortcut}");
         if hot {
             c.port_hint = Some(hint.clone());
         }
@@ -415,7 +488,9 @@ impl Studio {
         if r.part(0., y, r.w, 26.).has(c.at) {
             c.port_hint = Some("Build level  ·  ±15 cm  ·  Top aligns to the selection".into());
         }
-        y += 36.;
+        y += 30.;
+        direct_row(c, r.part(0., y, r.w, 26.), b.direct());
+        y += 30.;
         let selected = self.builder_target();
         if let Some(target) = &selected
             && let Ok(pose) = target.pose(project, b.local)
@@ -442,7 +517,8 @@ impl Studio {
             } else {
                 43.
             };
-            tool_row(c, r.part(0., y, r.w, tool_height), b.tool, light);
+            let is_box = self.builder_is_box();
+            tool_row(c, r.part(0., y, r.w, tool_height), b.tool, light, is_box);
             y += tool_height + 5.;
             row(c, r.part(0., y, r.w, 26.), "Pos m", "p", pose.position);
             y += 30.;
@@ -468,7 +544,13 @@ impl Studio {
                     false,
                 );
             } else {
-                row(c, r.part(0., y, r.w, 26.), "Scale", "s", pose.scale);
+                row(
+                    c,
+                    r.part(0., y, r.w, 26.),
+                    if is_box { "Stretch" } else { "Scale" },
+                    "s",
+                    pose.scale,
+                );
             }
             y += 33.;
             let parent = target

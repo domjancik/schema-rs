@@ -309,12 +309,18 @@ impl Studio {
             cache.viewer = None;
         }
         let doc = self.stagehand_preview_doc().unwrap_or(&self.doc);
+        let preview = self.dragged_mesh().map(|(id, pose)| {
+            let mut tree = doc.project.scene.clone();
+            if let Some(node) = tree.nodes.get_mut(&id) {
+                node.local = pose;
+            }
+            tree
+        });
+        let tree = preview.as_ref().unwrap_or(&doc.project.scene);
         // Most frames only change lighting. Avoid cloning the whole scene tree
         // and its material metadata just to rediscover static scenery.
         if !changed {
-            let meshes = doc
-                .project
-                .scene
+            let meshes = tree
                 .nodes
                 .iter()
                 .filter(|(_, n)| n.fixture.is_none() && n.kind != "group");
@@ -330,13 +336,13 @@ impl Studio {
         // Only mesh poses invalidate the shadow atlas. Fixture motion without
         // mesh descendants needs to invalidate just its own projection.
         let mut scene = BTreeMap::new();
-        for (id, node) in &doc.project.scene.nodes {
+        for (id, node) in &tree.nodes {
             if node.fixture.is_some() || node.kind == "group" {
                 continue;
             }
             let mut part = node.clone();
             if node.parent.is_some() {
-                part.local = doc.project.scene.evaluated_world(id, |key| {
+                part.local = tree.evaluated_world(id, |key| {
                     self.rig
                         .lights
                         .iter()

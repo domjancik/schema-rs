@@ -189,7 +189,15 @@ impl Studio {
         let transforms = [
             Button::new("builder:tool:m", "Move  ·  W", tool == "m"),
             Button::new("builder:tool:r", "Rotate  ·  E", tool == "r"),
-            Button::new("builder:tool:s", "Scale  ·  R", tool == "s"),
+            Button::new(
+                "builder:tool:s",
+                if self.builder_is_box() {
+                    "Stretch  ·  R"
+                } else {
+                    "Scale  ·  R"
+                },
+                tool == "s",
+            ),
         ];
         let switches = [
             Button::new("scene:grid", "Grid  ·  Alt+1", grid_visible),
@@ -268,7 +276,34 @@ impl Studio {
                     size,
                     size,
                 );
-                button.paint(c, button_box, can_scale);
+                let show_name =
+                    !horizontal && index == 0 && tools && r.w >= 360. && (button.on || r.w >= 540.);
+                if show_name {
+                    let area = rect(button_box.x, button_box.y, size + 83., size);
+                    c.fill(area, 5., if button.on { MINT } else { 0x14202e });
+                    let color = if button.on {
+                        BG
+                    } else if can_scale || button.key != "builder:tool:s" {
+                        WHITE
+                    } else {
+                        MUTED
+                    };
+                    crate::builder::transform_icon(
+                        c,
+                        button_box.center(),
+                        button.key.trim_start_matches("builder:tool:"),
+                        color,
+                    );
+                    c.caption(
+                        area.part(size + 2., 0., 80., size),
+                        button.title,
+                        11.5,
+                        color,
+                    );
+                    c.hit(area, button.key, button.title);
+                } else {
+                    button.paint(c, button_box, can_scale);
+                }
                 offset += size;
             }
         }

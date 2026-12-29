@@ -2178,7 +2178,7 @@ impl Studio {
         }
         let key = if right && matches!(key.as_str(), "map" | "mapsweep") {
             "map_pan".into()
-        } else if right && key == "orbit" {
+        } else if right && (key == "orbit" || key.starts_with("builder:drag:")) {
             "camera_pan".into()
         } else {
             key
@@ -2334,6 +2334,9 @@ impl Studio {
             }
             d.snapped_at = self.time;
             d.moved = true;
+            if d.key.starts_with("builder:drag:") && !self.builder.direct() {
+                d.key = "orbit".into();
+            }
         }
         let (op, x) = d.key.split_once(':').unwrap_or((&d.key, ""));
         let i = num(x);
