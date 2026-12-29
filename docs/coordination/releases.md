@@ -70,3 +70,7 @@ Verified with a real Chrome device destroyed in an isolated page after placing a
 ## Selected block drivers
 
 [f2ad55b](https://schema-temple-builder-2f4w9ceh3-domjanciks-projects.vercel.app) adds driver attachment, range edits and removal to Stagehand. [Try the local sequence](stagehand.md#numeric-drivers). Chrome verified the applied four-second wave and the original Multiply tree after undo using exported projects from the preview alias. Hosted planning tests used a provider double. Production remains unchanged.
+
+## Independent Stage views
+
+[6bc9885](https://schema-temple-builder-1ro2yqkae-domjanciks-projects.vercel.app) separated camera settings, layers, ambient and render resolution. [ba7a83f](https://schema-temple-builder-m40q18te9-domjanciks-projects.vercel.app) adds **Scenery → Split off a clean view** and skips empty geometry draws. Both versions passed the shared-lamp test on the preview alias using Chrome on Windows. The second version passed 470 native tests with five ignored. See [Stage controls and test procedure](gpu.md#renderer-contract).

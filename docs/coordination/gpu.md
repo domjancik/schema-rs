@@ -10,6 +10,10 @@ Rechecked the shared branch after the portable project update to `950ce15`. It c
 
 ## Renderer contract
 
+Each desktop Stage has its own camera, fit state, ambient lighting, setup handles, layers, clean view and resolution. **Scenery → Split off a clean view** copies the active camera into an adjacent pane. Use Shift+H over that pane to restore controls or hover the upper right corner and click the eye. In **Scenery → This view’s resolution**, choose display quality, full resolution or Economy. Economy caps the render scale at 50% per axis while the display can still lower it under load. These choices are session-local. Selection, tools, snapping, project, evaluated light values and undo remain shared.
+
+The [two-view exercise](../../apps/studio/release/test-stage-views.cjs) takes a fresh 1550 × 960 Chrome page running `?workspace=temple&inspect=motion`. It splits the Stage, reopens its controls, changes the second view's grid, ambient and resolution, then moves one new unpatched fixture from perspective and top views. Verify only X changes on each drag and both panels retain the same selected ID.
+
 The mobile handoff shipped on the preview alias in `b71a4b690e55`. The [touch exercise](../../apps/studio/release/test-mobile-stage.cjs) uses a disposable Chromium context with touch, portrait 390 × 844 and landscape 844 × 390 at 2× device scale. Pass the loaded Temple page, a screenshot callback or undefined, and the base URL. It uses local Stagehand recipes only. This is browser emulation, with physical Android and iOS testing still open.
 
 Verified against the preview with an inline kit tap and undo, paged box placement, overlapping object drag, X handle, pinch, split resize, screen rotation, Stagehand preview and Apply, undo, inline layer switching and extension-free Stage. A desktop check also passed direct drag, undo and Move, Rotate and Stretch. The native Studio run passed 454 tests with three ignored. When overlapping geometry is picked, the outlined object takes precedence for body dragging inside its projected faces. Taps retain the frontmost target.
