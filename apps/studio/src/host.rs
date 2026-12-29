@@ -420,6 +420,7 @@ pub async fn start() {
                     && !((crate::phone::compact(size) || s.display.touch && s.touch_input)
                         && (s.field.is_some()
                             || s.browser.editing
+                            || s.stagehand.composing
                             || s.selector.is_some()
                             || s.picker.is_some()
                             || s.palette.as_ref().is_some_and(|m| m.typing)))

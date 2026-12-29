@@ -26,18 +26,7 @@ const MODULES: &[Extension] = &[
         title: STAGEHAND,
         command: "stagehand",
         panel: Studio::stagehand_panel,
-        execute: |s, x| {
-            if x == "prompt" {
-                s.begin(
-                    "stagehand:prompt",
-                    "Message Stagehand",
-                    s.stagehand.prompt.clone(),
-                );
-                Ok(())
-            } else {
-                s.stagehand_action(x)
-            }
-        },
+        execute: Studio::stagehand_action,
     },
     Extension {
         id: "schema.sharing",

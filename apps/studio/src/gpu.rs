@@ -2,7 +2,7 @@ use crate::*;
 use wgpu::*;
 type Vertex = [f32; 8];
 // Fixture geometry, haze and projection must share the same optical axis.
-fn beam_axis(rotation: glam::Quat, angle: Option<f32>) -> (V, f32) {
+pub(crate) fn beam_axis(rotation: glam::Quat, angle: Option<f32>) -> (V, f32) {
     match angle {
         Some(degrees) if degrees.is_finite() => (
             rotation * V::Z,
@@ -98,19 +98,38 @@ impl Mesh {
                 center - x + z,
                 v(0.061, 0.083, 0.122),
             );
-            for n in -36..=36 {
+            let grid = s.builder_grid();
+            let (scale, y, show) = grid.unwrap_or((scale, floor, s.ambient > 0.));
+            let count = if grid.is_some() {
+                (18. / scale).ceil().clamp(36., 120.) as i32
+            } else {
+                36
+            };
+            let origin = v(
+                (target.x / scale).round() * scale,
+                y + 0.009,
+                (target.z / scale).round() * scale,
+            );
+            let x = V::X * scale * count as f32;
+            let z = V::Z * scale * count as f32;
+            for n in -count..=count {
+                if !show {
+                    break;
+                }
                 let shift = n as f32 * scale;
-                let t = center + V::Y * scale * 0.002;
+                let t = origin;
                 let a = t + V::Z * shift;
                 let b = t + V::X * shift;
                 let line = |d: f32| {
                     if d.abs() < scale * 0.01 {
-                        v(0.17, 0.28, 0.31)
+                        v(0.13, 0.45, 0.42)
+                    } else if grid.is_some() && (d / 1.2 - (d / 1.2).round()).abs() < 0.005 {
+                        v(0.16, 0.23, 0.31)
                     } else {
                         v(0.111, 0.15, 0.205)
                     }
                 };
-                let w = scale * 0.0065;
+                let w = (s.camera.distance * 0.00048).clamp(scale * 0.003, scale * 0.035);
                 self.face(
                     a - x - V::Z * w,
                     a + x - V::Z * w,
@@ -128,7 +147,7 @@ impl Mesh {
             }
         }
         if !props.active() {
-            for vertex in &mut self.data {
+            for vertex in self.data.iter_mut().take(6) {
                 for channel in &mut vertex[4..7] {
                     *channel *= s.ambient.sqrt();
                 }

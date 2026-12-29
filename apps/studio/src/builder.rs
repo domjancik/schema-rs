@@ -241,13 +241,41 @@ impl Tool {
         }
     }
 }
+#[derive(Default, Copy, Clone, PartialEq, Eq)]
+enum Snap {
+    #[default]
+    Bay,
+    Half,
+    Fine,
+    Free,
+}
+impl Snap {
+    fn step(self) -> f64 {
+        match self {
+            Self::Bay => 0.60,
+            Self::Half => 0.30,
+            Self::Fine => 0.15,
+            Self::Free => 0.,
+        }
+    }
+    fn label(self) -> &'static str {
+        match self {
+            Self::Bay => "60 cm",
+            Self::Half => "30 cm",
+            Self::Fine => "15 cm",
+            Self::Free => "Free",
+        }
+    }
+}
 #[derive(Default)]
 pub(crate) struct Builder {
     pub(crate) selected: Option<String>,
     parent_for: Option<Target>,
     tool: Tool,
     local: bool,
-    snap: bool,
+    snap: Snap,
+    hide_grid: bool,
+    elevation: f64,
     inherit_local: bool,
 }
 impl Builder {
@@ -343,6 +371,9 @@ impl Studio {
         Ok(())
     }
     pub(crate) fn builder_read(&self, x: &str) -> Value {
+        if x == "level" {
+            return json!(self.builder.elevation);
+        }
         let Some(t) = self.builder_target() else {
             return Value::Null;
         };
@@ -369,6 +400,13 @@ impl Studio {
         }
     }
     pub(crate) fn builder_write(&mut self, x: &str, value: Value) -> Result<(), String> {
+        if x == "level" {
+            self.builder.elevation = value
+                .as_f64()
+                .filter(|n| n.abs() <= 10000.)
+                .ok_or("Enter a build height in metres")?;
+            return Ok(());
+        }
         if self.stagehand_preview_doc().is_some() {
             return Err("Apply or cancel the Stagehand preview before editing".into());
         }
@@ -416,9 +454,9 @@ impl Studio {
             target.update(&mut d.project, local, t)
         })
     }
-    fn insert_at(&mut self, kind: &str, position: V) -> Result<(), String> {
+    fn insert_at(&mut self, kind: &str, position: [f64; 3]) -> Result<(), String> {
         let mut d = self.doc.clone();
-        let target = add_object(&mut d, kind, d3(position))?;
+        let target = add_object(&mut d, kind, position)?;
         self.commit(
             d,
             if kind == "fixture" {
@@ -463,7 +501,27 @@ impl Studio {
                 }
             }
             "local" => self.builder.local = !self.builder.local,
-            "snap" => self.builder.snap = !self.builder.snap,
+            "grid" => self.builder.hide_grid = !self.builder.hide_grid,
+            "snap" => {
+                self.builder.snap = match arg {
+                    "60" => Snap::Bay,
+                    "30" => Snap::Half,
+                    "15" => Snap::Fine,
+                    "free" => Snap::Free,
+                    _ if self.builder.snap == Snap::Free => Snap::Bay,
+                    _ => Snap::Free,
+                }
+            }
+            "plane" => {
+                let level = match arg {
+                    "up" => self.builder.elevation + 0.15,
+                    "down" => self.builder.elevation - 0.15,
+                    "floor" => 0.,
+                    "top" => self.selected_top()?,
+                    _ => return Err("Choose a build level".into()),
+                };
+                self.builder_write("level", json!(level))?;
+            }
             "keep" => self.builder.inherit_local = !self.builder.inherit_local,
             "parent" => {
                 self.builder.parent_for = if self.builder.parent_for.is_none() {

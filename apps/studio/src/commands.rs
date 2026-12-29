@@ -819,6 +819,7 @@ impl Studio {
             || self.picker.is_some()
             || self.popup.is_some()
             || self.browser.editing
+            || self.stagehand.composing
         {
             return;
         }

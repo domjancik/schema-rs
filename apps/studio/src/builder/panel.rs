@@ -256,9 +256,9 @@ impl Studio {
         let half = (r.w - 4.) * 0.5;
         c.btn(
             r.part(0., y, half, 26.),
-            "builder:snap",
-            if b.snap { "Grid 0.1 m" } else { "Free drag" },
-            b.snap,
+            "builder:grid",
+            if b.hide_grid { "Grid off" } else { "Grid on" },
+            !b.hide_grid,
         );
         c.btn(
             r.part(half + 4., y, half, 26.),
@@ -266,6 +266,80 @@ impl Studio {
             if b.local { "Local axes" } else { "World axes" },
             b.local,
         );
+        y += 30.;
+        let prefix = if r.w >= 248. { 40. } else { 0. };
+        if prefix > 0. {
+            c.label(r.part(0., y, prefix, 26.), "Snap", 11.5, DIM);
+        }
+        let pitch = (r.w - prefix + 4.) / 4.;
+        for (i, (key, snap)) in [
+            ("60", Snap::Bay),
+            ("30", Snap::Half),
+            ("15", Snap::Fine),
+            ("free", Snap::Free),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let cell = r.part(prefix + i as f32 * pitch, y, pitch - 4., 26.);
+            let text = if pitch < 52. && snap != Snap::Free {
+                key
+            } else {
+                snap.label()
+            };
+            c.btn(cell, &format!("builder:snap:{key}"), text, b.snap == snap);
+            if cell.has(c.at) {
+                c.port_hint = Some(format!("Grid snap  ·  {}", snap.label()));
+            }
+        }
+        y += 30.;
+        let pitch = (r.w * 0.105).clamp(19., 30.);
+        let wrap = r.w < 210.;
+        let end_w = if wrap {
+            (r.w - 3.) * 0.5
+        } else {
+            (r.w * 0.21).min(57.)
+        };
+        let reserve = if wrap { 0. } else { 2. * end_w + 6. };
+        let field = r.part(pitch + 3., y, r.w - 2. * pitch - reserve - 6., 26.);
+        c.btn(r.part(0., y, pitch, 26.), "builder:plane:down", "−", false);
+        c.outline(field, 4., if field.has(c.at) { HOVER } else { BG }, EDGE);
+        let prefix = if field.w > 89. { "Level " } else { "" };
+        c.label(
+            field.part(4., 0., field.w - 6., 26.),
+            &format!("{prefix}{} m", number(b.elevation)),
+            11.5,
+            WHITE,
+        );
+        c.hit(
+            field,
+            "field:builder:level",
+            "Build height above floor (metres)",
+        );
+        c.btn(
+            r.part(field.end().x - r.x + 3., y, pitch, 26.),
+            "builder:plane:up",
+            "+",
+            false,
+        );
+        if wrap {
+            y += 30.;
+        }
+        c.btn(
+            r.part(r.w - 2. * end_w - 3., y, end_w, 26.),
+            "builder:plane:floor",
+            "Floor",
+            b.elevation.abs() < 1e-6,
+        );
+        c.btn(
+            r.part(r.w - end_w, y, end_w, 26.),
+            "builder:plane:top",
+            "Top",
+            false,
+        );
+        if r.part(0., y, r.w, 26.).has(c.at) {
+            c.port_hint = Some("Build level  ·  ±15 cm  ·  Top aligns to the selection".into());
+        }
         y += 36.;
         let selected = self.builder_target();
         if let Some(target) = &selected

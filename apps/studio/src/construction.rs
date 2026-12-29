@@ -309,6 +309,24 @@ impl Studio {
             cache.viewer = None;
         }
         let doc = self.stagehand_preview_doc().unwrap_or(&self.doc);
+        // Most frames only change lighting. Avoid cloning the whole scene tree
+        // and its material metadata just to rediscover static scenery.
+        if !changed {
+            let meshes = doc
+                .project
+                .scene
+                .nodes
+                .iter()
+                .filter(|(_, n)| n.fixture.is_none() && n.kind != "group");
+            let mut count = 0;
+            let stable = meshes.into_iter().all(|(key, node)| {
+                count += 1;
+                node.parent.is_none() && self.construction.last.get(key) == Some(node)
+            });
+            if stable && count == self.construction.last.len() {
+                return Ok(());
+            }
+        }
         // Only mesh poses invalidate the shadow atlas. Fixture motion without
         // mesh descendants needs to invalidate just its own projection.
         let mut scene = BTreeMap::new();

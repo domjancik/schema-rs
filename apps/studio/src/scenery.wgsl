@@ -53,7 +53,8 @@ struct Out { @builtin(position) pos:vec4f, @location(0) world:vec3f, @location(1
   let diffuse=base.rgb*(.22+.14*n.y+.55*max(0.,dot(n,l)))*(1.-.42*mr.x);
   var rgb = base.rgb;
   if (mat.emission.w == 0.) {
-    let reflected = base.rgb * illumination(i.world,n) * (1. - 0.42 * mr.x);
+    let transmission=select(0.,.18,mat.surface.z>=0. && mat.extra.z>0.);
+    let reflected = base.rgb * illumination(i.world,n,transmission) * (1. - 0.42 * mr.x);
     let sky = (diffuse+spec*mix(vec3f(.04),base.rgb,mr.x))*cam.counts.y;
     return vec4f(exposed((sky+reflected)*ao+em),select(1.,base.a,mat.surface.w>0.));
   }

@@ -242,6 +242,7 @@ impl Studio {
         self.menu(rows.map(|(k, t)| (k.to_string(), t.to_string())).collect())
     }
     pub fn begin(&mut self, key: &str, name: &str, t: String) {
+        self.stagehand.composing = false;
         self.release_audition();
         self.field = Some(Field {
             color: color_picker::Draft::new(key, &t, self.at),
@@ -1652,6 +1653,7 @@ impl Studio {
         Ok(())
     }
     pub fn cancel(&mut self) {
+        self.stagehand.composing = false;
         self.release_audition();
         if self.nav.arrange.is_some() {
             self.arrange_key("escape", false)
@@ -1768,6 +1770,10 @@ impl Studio {
                 let action = std::mem::take(&mut self.focus);
                 self.invoke(&action);
             }
+            return;
+        }
+        if self.stagehand.composing && self.field.is_none() && self.picker.is_none() {
+            self.stagehand_key(k, ctrl, shift);
             return;
         }
         if self.field.is_none()
@@ -1976,6 +1982,9 @@ impl Studio {
         }
         if !right && self.text_pointer(q, true) {
             return;
+        }
+        if h.key != "stagehand:prompt" {
+            self.stagehand.composing = false;
         }
         if self.selector.is_some() {
             if h.key.starts_with("ref:") {

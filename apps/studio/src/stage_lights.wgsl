@@ -21,15 +21,9 @@ struct Camera {
 fn visibility(ndc: vec3f, tile: vec4f) -> f32 {
     let local = ndc.xy * vec2f(0.5, -0.5) + vec2f(0.5);
     let half_texel = vec2f(tile.w * 0.5);
-    // Four bilinear comparison taps with a sub-texel footprint. Keep every tap
-    // in this lamp's tile even at the rim of a wide cone.
-    var total = 0.;
-    for (var k = 0u; k < 4u; k++) {
-        let offset = (vec2f(f32(k&1u), f32(k>>1u)) - .5) * tile.w * .85;
-        let uv = tile.xy + clamp(local * tile.z + offset, half_texel, vec2f(tile.z) - half_texel);
-        total += textureSampleCompareLevel(atlas, comparison, uv, ndc.z - .000055);
-    }
-    return total * .25;
+    // A single hardware comparison filter averages four depth tests.
+    let uv = tile.xy + clamp(local * tile.z, half_texel, vec2f(tile.z) - half_texel);
+    return textureSampleCompareLevel(atlas, comparison, uv, ndc.z - .00018);
 }
 
 // Compress peak luminance without clipping individual channels at the beam centre.
@@ -38,7 +32,7 @@ fn exposed(linear: vec3f) -> vec3f {
     return pow(max(vec3f(0.),linear / (1. + peak)),vec3f(1./2.2));
 }
 
-fn illumination(world: vec3f, n: vec3f) -> vec3f {
+fn illumination(world: vec3f, n: vec3f, transmission:f32) -> vec3f {
     var rgb = vec3f(0.);
     for (var j = 0u; j < u32(cam.counts.x); j++) {
         let clip = cam.spots[j].vp * vec4f(world,1.);
@@ -46,12 +40,13 @@ fn illumination(world: vec3f, n: vec3f) -> vec3f {
             continue;
         }
         let delta = cam.spots[j].origin.xyz - world;
-        let incidence = dot(n,delta);
+        let cosine = dot(n,delta);
+        let incidence = max(cosine,-cosine*transmission);
         if (incidence <= 0.) { continue; }
         let ndc = clip.xyz / clip.w;
         let d2 = max(dot(delta,delta), 0.00001);
         let radial = dot(ndc.xy,ndc.xy);
-        let falloff = 11. * (1. - smoothstep(.32,1.,radial)) / ((1. + d2) * (1. + radial));
+        let falloff = 64. * (1. - smoothstep(.32,1.,radial)) / ((1. + d2) * (1. + radial));
         let lit = visibility(ndc,cam.spots[j].tile);
         rgb += cam.spots[j].rgb.xyz * (lit * falloff * incidence * inverseSqrt(d2));
     }
@@ -67,8 +62,8 @@ struct GroundOut {
     return GroundOut(cam.vp * xyz, xyz.xyz, color);
 }
 @fragment fn ground_light(i: GroundOut) -> @location(0) vec4f {
-    let incident = illumination(i.world,vec3f(0.,1.,0.));
-    let sky = pow(i.color.xyz,vec3f(2.2)) * cam.counts.y;
+    let incident = illumination(i.world,vec3f(0.,1.,0.),0.);
+    let sky = pow(i.color.xyz,vec3f(2.2)) * select(cam.counts.y,1.,i.color.x>.1);
     return vec4f(exposed(sky + incident * vec3f(.38,.36,.34)),1.);
 }
 

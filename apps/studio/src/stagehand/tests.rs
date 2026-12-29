@@ -1,4 +1,51 @@
 use super::*;
+#[test]
+fn inline_chat_keeps_the_stage_open_and_reuses_messages() {
+    let mut s = Studio::new();
+    s.build_layout();
+    let size = p(1440., 900.);
+    s.frame(size);
+    let area = s
+        .canvas
+        .hits
+        .iter()
+        .find(|h| h.key == "stagehand:prompt")
+        .unwrap()
+        .r;
+    let at = area.at() + p(14., 10.);
+    s.down(at, false);
+    s.up(at);
+    s.frame(size);
+    assert!(s.field.is_none());
+    assert!(s.stagehand.composing);
+    assert!(s.canvas.hits.iter().any(|h| h.key == "orbit"));
+    let edit = s.canvas.text_area.as_ref().unwrap().r;
+    assert!(area.has(edit.at() + p(1., 1.)));
+    s.commit_text("Make all lights pulse amber");
+    s.key_event("arrowleft", true, true, false, false);
+    s.commit_text("blue");
+    assert_eq!(s.stagehand.prompt, "Make all lights pulse blue");
+    s.key_event("enter", false, true, false, false);
+    assert!(s.stagehand.prompt.ends_with('\n'));
+    s.key("z", true);
+    assert_eq!(s.stagehand.prompt, "Make all lights pulse blue");
+    s.key("escape", false);
+    assert!(!s.stagehand.composing);
+    assert!(s.stagehand.draft.is_none());
+    s.action("stagehand:prompt");
+    s.key("enter", false);
+    assert!(s.stagehand_preview_doc().is_some());
+    assert!(s.stagehand.prompt.is_empty());
+    s.action("stagehand:reuse:0");
+    assert_eq!(s.stagehand.prompt, "Make all lights pulse blue");
+    s.key("a", true);
+    s.commit_text("slower");
+    s.action("stagehand:send");
+    assert_eq!(s.stagehand.transcript.len(), 2);
+    assert!(s.field.is_none());
+    assert!(!s.stagehand.composing);
+}
+
 fn permissions() -> Scope {
     Scope {
         lighting: true,

@@ -1,4 +1,5 @@
 use super::*;
+mod guide;
 
 pub(super) fn ground(cam: Camera, r: Box2, q: P, height: f32) -> Option<V> {
     if r.w < 1. || r.h < 1. {
@@ -77,16 +78,14 @@ fn pick_box(c: &mut Canvas, corners: &[Option<P>; 8], key: &str, label: &str) {
 fn snapped(x: f64, active: bool, step: f64) -> f64 {
     if active { (x / step).round() * step } else { x }
 }
-fn on_grid(pos: V, snap: bool) -> V {
-    if snap {
-        v(
-            (pos.x * 10.).round() * 0.1,
-            pos.y,
-            (pos.z * 10.).round() * 0.1,
-        )
-    } else {
-        pos
+fn on_grid(pos: V, snap: Snap) -> [f64; 3] {
+    let mut result = d3(pos);
+    if snap != Snap::Free {
+        for i in [0, 2] {
+            result[i] = snapped(result[i], true, snap.step());
+        }
     }
+    result
 }
 fn axis_direction(
     cam: Camera,
@@ -131,20 +130,49 @@ impl Studio {
     fn floor_level(&self) -> f32 {
         self.floor_y() + 0.025
     }
-    fn drop_height(&self, kind: &str) -> f32 {
-        self.floor_level()
-            + match kind {
-                "fixture" => 2.5,
-                "lintel" | "canopy" => 2.4,
-                _ => 0.,
-            }
+    fn build_plane(&self) -> f32 {
+        self.floor_level() + self.builder.elevation as f32
     }
-    pub(super) fn default_position(&self, kind: &str) -> V {
+    pub(crate) fn builder_grid(&self) -> Option<(f32, f32, bool)> {
+        self.building().then(|| {
+            let b = &self.builder;
+            let step = if b.snap == Snap::Free {
+                0.6
+            } else {
+                b.snap.step() as f32
+            };
+            (step, self.build_plane(), !b.hide_grid)
+        })
+    }
+    pub(super) fn selected_top(&self) -> Result<f64, String> {
+        let target = self.builder_target().ok_or("Select a module first")?;
+        let project = &self.doc.project;
+        let pose = target.pose(project, false)?;
+        let ext = target.extent(project) * f3(pose.scale);
+        let q = crate::capture::rotation(f3(pose.rotation));
+        let offset = if matches!(target, Target::Light(_)) {
+            0.
+        } else {
+            ((q * V::X).y.abs() * ext.x + (q * V::Z).y.abs() * ext.z) * 0.5
+                + (q * V::Y).y.max(0.) * ext.y
+        };
+        Ok(pose.position[1] + f64::from(offset - self.floor_level()))
+    }
+    fn placement(&self, kind: &str, point: V) -> [f64; 3] {
+        let mut pos = on_grid(point, self.builder.snap);
+        pos[1] = f64::from(self.floor_level()) + self.builder.elevation;
+        if kind == "fixture" {
+            pos[1] += 2.5;
+        }
+        pos
+    }
+    fn drop_position(&self, kind: &str, r: Box2, q: P) -> Option<[f64; 3]> {
+        let point = ground(self.camera, r, q, self.build_plane())?;
+        Some(self.placement(kind, point))
+    }
+    pub(super) fn default_position(&self, kind: &str) -> [f64; 3] {
         let center = self.camera.center();
-        let initial = on_grid(
-            v(center.x, self.drop_height(kind), center.z),
-            self.builder.snap,
-        );
+        let initial = self.placement(kind, center);
         let project = &self.doc.project;
         let mut used = project
             .scene
@@ -155,9 +183,10 @@ impl Studio {
         used.extend(project.fixtures.iter().map(|f| f3(f.position)));
         // Alternating offsets keep successive taps visible around the view center.
         for i in 0..=used.len() + 1 {
-            let distance = (i.div_ceil(2) as f32) * 1.2 * if i % 2 == 0 { -1. } else { 1. };
-            let pos = initial + V::X * distance;
-            if !used.iter().any(|old| old.distance(pos) < 0.1) {
+            let distance = (i.div_ceil(2) as f64) * 1.2 * if i % 2 == 0 { -1. } else { 1. };
+            let mut pos = initial;
+            pos[0] += distance;
+            if !used.iter().any(|old| old.distance(f3(pos)) < 0.1) {
                 return pos;
             }
         }
@@ -189,7 +218,10 @@ impl Studio {
                         * (cam.distance * 2. * (0.79f32 * 0.5).tan() / r.h.max(1.))
                 }
             };
-            t.position = d3(on_grid(pos + delta, self.builder.snap));
+            t.position = on_grid(pos + delta, self.builder.snap);
+            if delta.y.abs() < 1e-4 {
+                t.position[1] = world.position[1];
+            }
             return Ok(t);
         }
         let i = op
@@ -205,16 +237,24 @@ impl Studio {
         let (dir, factor) =
             axis_direction(cam, r, world, i, parent, b.tool).ok_or("Orbit to see this axis")?;
         let delta = (q - d.start).dot(dir);
+        let snap = b.snap != Snap::Free;
         match b.tool {
             Tool::Move => {
-                t.position[i] = snapped(t.position[i] + (delta / factor) as f64, b.snap, 0.1)
+                let origin = if i == 1 && parent.is_none() {
+                    f64::from(self.build_plane())
+                } else {
+                    0.
+                };
+                let step = if i == 1 { 0.15 } else { b.snap.step() };
+                t.position[i] =
+                    origin + snapped(t.position[i] - origin + (delta / factor) as f64, snap, step);
             }
             Tool::Rotate => {
-                t.rotation[i] = snapped(t.rotation[i] + (delta / 360.) as f64, b.snap, 1. / 24.)
+                t.rotation[i] = snapped(t.rotation[i] + (delta / 360.) as f64, snap, 1. / 24.)
             }
             Tool::Scale => {
                 let factor = target.extent(project)[i].max(0.2) * factor;
-                t.scale[i] = snapped(t.scale[i] + (delta / factor) as f64, b.snap, 0.1).max(0.01);
+                t.scale[i] = snapped(t.scale[i] + (delta / factor) as f64, snap, 0.1).max(0.01);
             }
         }
         Ok(t)
@@ -251,10 +291,10 @@ impl Studio {
         }
         self.camera_for(pane);
         if op == "add" {
-            let mut pos =
-                ground(self.camera, r, q, self.floor_level()).ok_or("Orbit to see the floor")?;
-            pos.y = self.drop_height(arg);
-            return self.insert_at(arg, on_grid(pos, self.builder.snap));
+            let pos = self
+                .drop_position(arg, r, q)
+                .ok_or("Orbit to see the build plane")?;
+            return self.insert_at(arg, pos);
         }
         let (axis, key) = if op == "axis" {
             arg.split_once(':').ok_or("Choose an axis")?
@@ -283,6 +323,14 @@ impl Studio {
             return;
         }
         let draft = self.stagehand_preview_doc();
+        if self.scenery.hide_handles {
+            if draft.is_none()
+                && let Some(d) = self.drag.as_ref().filter(|d| d.moved)
+            {
+                self.builder_ghost(c, r, d);
+            }
+            return;
+        }
         let project = &draft.unwrap_or(&self.doc).project;
         let selected = self.builder_target();
         let cam = self.camera;
@@ -385,18 +433,30 @@ impl Studio {
         };
         let cam = self.camera;
         let project = &self.doc.project;
-        let (pose, extent, label) = if op == "add" && r.has(self.at) {
-            let Some(mut pos) = ground(cam, r, self.at, self.floor_level()) else {
+        let (pose, extent, label, kind, angle) = if op == "add" && r.has(self.at) {
+            let Some(pos) = self.drop_position(arg, r, self.at) else {
+                c.caption(
+                    r.part(12., 42., r.w - 24., 26.),
+                    "Orbit to see the build plane",
+                    12.,
+                    GOLD,
+                );
                 return;
             };
-            pos.y = self.drop_height(arg);
             (
                 Transform {
-                    position: d3(on_grid(pos, self.builder.snap)),
+                    position: pos,
+                    rotation: if arg == "fixture" {
+                        [0.25, 0., 0.]
+                    } else {
+                        [0.; 3]
+                    },
                     ..Default::default()
                 },
                 size(arg),
                 "Place",
+                arg,
+                35.,
             )
         } else if matches!(op, "drag" | "axis") && d.pane == c.pane {
             let (axis, key) = if op == "drag" {
@@ -424,6 +484,10 @@ impl Studio {
                 let Ok(world) = scene.world(id) else { return };
                 t = world;
             }
+            let (kind, angle) = match &target {
+                Target::Light(id) => ("fixture", angle(project, id)),
+                Target::Object(id) => (project.scene.nodes[id].kind.as_str(), 0.),
+            };
             (
                 t,
                 target.extent(project),
@@ -432,22 +496,46 @@ impl Studio {
                 } else {
                     self.builder.tool.label()
                 },
+                kind,
+                angle,
             )
         } else {
             return;
         };
-        wire(c, &frame(cam, r, pose, extent), GOLD);
+        self.draw_guide(
+            c,
+            r,
+            guide::Ghost {
+                kind,
+                pose,
+                extent,
+                angle,
+            },
+        );
         let values = match label {
             "Rotate" => pose.rotation.map(|n| n * 360.),
             "Scale" => pose.scale,
             _ => pose.position,
         };
         let note = format!(
-            "{}   {:.2}   {:.2}   {:.2}",
-            label, values[0], values[1], values[2]
+            "{}   ·   {}    X {:.2}    Y {:.2}    Z {:.2}",
+            label,
+            if self.builder.snap == Snap::Free {
+                "Free"
+            } else {
+                match label {
+                    "Rotate" => "15°",
+                    "Scale" => "0.1×",
+                    _ => self.builder.snap.label(),
+                }
+            },
+            values[0],
+            values[1],
+            values[2]
         );
-        let a = r.part(9., (r.h - 67.).max(0.), (r.w - 18.).min(212.), 26.);
-        c.fill(a, 5., BG);
-        c.caption(a, &note, 12., GOLD);
+        let width = (crate::panel_kit::width(&note, 12.) + 18.).min(r.w - 18.);
+        let a = r.part((r.w - width) * 0.5, (r.h - 69.).max(0.), width, 26.);
+        c.outline(a, 5., BG, EDGE);
+        c.caption(a.part(8., 0., width - 12., 26.), &note, 12., GOLD);
     }
 }

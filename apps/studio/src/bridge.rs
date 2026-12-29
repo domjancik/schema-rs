@@ -207,6 +207,13 @@ impl Studio {
                 "Find a Block",
                 false,
             ))
+        } else if self.stagehand.composing {
+            Some((
+                "stagehand:prompt",
+                self.stagehand.prompt.as_str(),
+                "Message Stagehand",
+                true,
+            ))
         } else {
             self.browser.editing.then_some((
                 "field:query",
@@ -232,7 +239,12 @@ impl Studio {
     #[cfg(target_arch = "wasm32")]
     pub fn receive(&mut self) {
         let message = editorInput();
-        if let Some(dir) = message.strip_prefix("text-key:") {
+        if let Some(value) = message.strip_prefix("stagehand-text:") {
+            if self.stagehand.composing {
+                self.stagehand
+                    .set_prompt(value.chars().take(2000).collect());
+            }
+        } else if let Some(dir) = message.strip_prefix("text-key:") {
             let (flags, k) = dir.split_once(':').unwrap_or_default();
             self.key_event(k, flags.contains('c'), flags.contains('s'), false, false);
         } else if let Some(v) = message.strip_prefix("text:") {

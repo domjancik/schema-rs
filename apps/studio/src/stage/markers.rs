@@ -1,0 +1,273 @@
+//! Screen-space Stage controls. Keep aiming guides behind the Builder axes.
+use crate::*;
+use vello::peniko::{Color, Gradient};
+
+fn square(a: P, radius: f32) -> Box2 {
+    rect(a.x - radius, a.y - radius, 2. * radius, 2. * radius)
+}
+
+fn packed(rgb: V) -> u32 {
+    let [r, g, b] = rgb.to_array().map(|v| (v * 255.).round() as u8);
+    u32::from_be_bytes([0, r, g, b])
+}
+
+fn glow(c: &mut Canvas, a: P, radius: f32, rgb: V) {
+    let peak = rgb.max_element();
+    if peak <= 0. {
+        return;
+    }
+    let [_, r, g, b] = packed(rgb / peak).to_be_bytes();
+    let alpha = |n: f32| Color::from_rgba8(r, g, b, (n * peak.sqrt()) as u8);
+    let gradient = Gradient::new_radial((a.x as f64, a.y as f64), radius).with_stops([
+        alpha(245.),
+        alpha(151.),
+        alpha(53.),
+        alpha(12.),
+        alpha(0.),
+    ]);
+    c.ops.push(Shape::Gradient(
+        square(a, radius),
+        radius,
+        Arc::new(gradient),
+    ));
+}
+
+// The source sphere in the web builder was 13 cm in radius. Bound it in
+// screen space for both close work and wide architectural views.
+fn marker_radius(px_per_m: f32, picked: bool) -> f32 {
+    (0.132 * px_per_m).clamp(9., 11.) + if picked { 2. } else { 0. }
+}
+
+fn pixels_per_m(m: Mat4, world: V, r: Box2) -> f32 {
+    let depth = (m * world.extend(1.)).w.max(0.001);
+    0.5 * r.h * m.row(1).truncate().length() / depth
+}
+
+impl Studio {
+    pub(crate) fn light_guides(&self, c: &mut Canvas, r: Box2, m: Mat4) {
+        if self.builder_object_selected() && self.builder.selected.is_some() {
+            return;
+        }
+        let Some(j) = self.doc.fixture_index() else {
+            return;
+        };
+        let pose = self.pose(j);
+        if pose.local.len() != 1 {
+            return;
+        }
+        let angle = self.builder_light(&self.doc.fixture);
+        if angle.is_none() && !self.desk.transform && !self.builder_object_selected() {
+            return;
+        }
+        let source = pose.point(0);
+        let to_screen = |v| project(m, v, r.size()).map(|a| a + r.at());
+        let Some(start) = to_screen(source).filter(|a| r.has(*a)) else {
+            return;
+        };
+        let (dir, spread) = crate::gpu::beam_axis(pose.rotated, angle);
+        // A schematic cone, never a claim about throw distance. Bound the
+        // projected slant, so even very wide beams remain inspectable.
+        let reach =
+            (r.w.min(r.h) * 0.29).clamp(55., 138.) / pixels_per_m(m, source, r) / spread.hypot(1.);
+        let center = source + dir * reach;
+        let right = pose.rotated * V::X;
+        let up = dir.cross(right);
+        let point = |i: usize| {
+            let (s, t) = (i as f32 * std::f32::consts::TAU / 48.).sin_cos();
+            to_screen(center + (s * up + t * right) * reach * spread)
+        };
+        c.clip(r);
+        let mut prev = point(0);
+        for i in 1..=48 {
+            let next = point(i);
+            if let (Some(a), Some(b)) = (prev, next) {
+                c.line(a, b, 1.25, 0x65bca9);
+                if i % 12 == 0 {
+                    c.line(start, b, 1., 0x46877f);
+                }
+            }
+            prev = next;
+        }
+        if let Some(target) = to_screen(center) {
+            c.dot(target, 3., BG);
+            c.dot(target, 1.8, MINT);
+        }
+        c.pop();
+    }
+
+    pub(crate) fn fixture_markers(&self, c: &mut Canvas, r: Box2, m: Mat4) {
+        let mut tip = None;
+        let object = self.builder_object_selected() && self.builder.selected.is_some();
+        let screen = |v| project(m, v, r.size()).map(|a| a + r.at());
+        c.clip(r);
+        for j in 0..self.visible_count() {
+            let f = &self.doc.project.fixtures[j];
+            let setup = self.position(j);
+            let Some(a) = screen(setup).filter(|a| r.inset(14.).has(*a)) else {
+                continue;
+            };
+            let picked = !object && (f.id == self.doc.fixture || self.group.contains(&f.id));
+            let hovered = a.distance(self.at) < 16.;
+            let radius = marker_radius(pixels_per_m(m, setup, r), picked || hovered);
+            let pose = self.pose(j);
+            let helper = f.pixel_positions.is_empty();
+            let emitter =
+                if helper && !self.black && self.rig.revision >= self.scenery.capture_floor {
+                    self.rig.emitters.iter().find(|e| e.fixture == f.id)
+                } else {
+                    None
+                };
+            let (live, rgb) = if let Some(e) = emitter {
+                let [red, green, blue, _] = e.color;
+                (
+                    V::from_array(e.position.map(|x| x as f32)),
+                    (v(red as f32, green as f32, blue as f32) * e.intensity as f32)
+                        .clamp(V::ZERO, V::ONE),
+                )
+            } else {
+                (pose.origin, pose.color(0))
+            };
+            let peak = rgb.max_element();
+            let tone = if picked {
+                MINT
+            } else if hovered {
+                WHITE
+            } else if helper {
+                GOLD
+            } else {
+                0x718299
+            };
+            let end = screen(live).filter(|b| b.distance(a) > 17.);
+            if let Some(b) = end {
+                c.line(a, b, 1., if picked { MINT } else { 0x697d96 });
+                if r.has(b) {
+                    glow(c, b, 22., rgb);
+                    c.dot(b, 5., BG);
+                    c.dot(b, 3.5, if peak > 0. { packed(rgb) } else { tone });
+                }
+            } else if !helper || picked || hovered {
+                glow(c, a, radius * 3.1, rgb);
+            }
+            // Use a different silhouette for virtual sources. Selection is
+            // independent of output color and remains visible at blackout.
+            let face = if peak > 0. {
+                rgb / peak.sqrt()
+            } else {
+                V::ZERO
+            };
+            let dot = |c: &mut Canvas, size, color| {
+                c.fill(square(a, size), if helper { 3.5 } else { size }, color);
+            };
+            dot(c, radius + 1., BG);
+            dot(c, radius, tone);
+            dot(c, radius - if picked { 2. } else { 1. }, BG);
+            if peak > 0. {
+                dot(c, radius - if picked { 3.5 } else { 2. }, packed(face));
+            }
+            let label = format!("{:02}", j + 1);
+            let font = (radius * 2.55 / label.len() as f32).min(10.);
+            let ink = if face.dot(v(0.213, 0.715, 0.072)) > 0.52 {
+                BG
+            } else {
+                WHITE
+            };
+            c.bold(
+                a - p(label.len() as f32 * font * 0.3, font * 0.6),
+                label,
+                font,
+                ink,
+            );
+            c.hit(square(a, 13.), self.builder_fixture_key(&f.id), &f.name);
+            if hovered {
+                let state = if self.black {
+                    "Blackout".to_owned()
+                } else if let Some(e) = emitter {
+                    format!("Emitter · {:.2} m", e.range)
+                } else if helper {
+                    "Virtual".to_owned()
+                } else if pose.light.is_none() {
+                    "No capture".to_owned()
+                } else {
+                    format!("{:.0}% · #{:06X}", peak * 100., packed(rgb))
+                };
+                tip = Some((a, &f.name, state, tone));
+            }
+        }
+        if let Some((a, name, state, tone)) =
+            tip.filter(|_| r.w > 140. && r.h > 100. && self.drag.is_none())
+        {
+            let width = 166_f32.min(r.w - 8.);
+            let x = (a.x - width * 0.5).clamp(r.x + 4., r.end().x - width - 4.);
+            let offset = if self.builder_object_selected() || self.desk.transform {
+                79.
+            } else {
+                21.
+            };
+            let y = if a.y + offset + 48. < r.end().y {
+                a.y + offset
+            } else {
+                (a.y - offset - 44.).max(r.y + 4.)
+            };
+            let panel = rect(x, y, width, 44.);
+            c.outline(panel, 7., BASE, 0x455270);
+            c.label(panel.part(9., 4., width - 18., 18.), name, 12., WHITE);
+            c.label(panel.part(9., 22., width - 18., 17.), &state, 11., tone);
+        }
+        c.pop();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn optical_radius_stays_readable_in_orthographic_and_perspective_views() {
+        let rect = rect(10., 40., 800., 600.);
+        for ortho in [false, true] {
+            let camera = Camera {
+                ortho,
+                ..Default::default()
+            };
+            let (_, m) = camera.frame(rect.size());
+            let center = camera.center();
+            let right = camera.axes().0;
+            let a = project(m, center, rect.size()).unwrap();
+            let b = project(m, center + right, rect.size()).unwrap();
+            assert!((pixels_per_m(m, center, rect) - a.distance(b)).abs() < 0.001);
+        }
+        assert_eq!(marker_radius(0.1, false), 9.);
+        assert_eq!(marker_radius(1000., true), 13.);
+    }
+
+    #[test]
+    fn blackout_removes_glow_without_changing_the_fixture_target() {
+        let mut s = Studio::new();
+        s.doc.project.fixtures.truncate(1);
+        s.stage = rect(0., 0., 800., 600.);
+        s.camera.target = s.position(0);
+        s.rig.revision = s.scenery.capture_floor;
+        let id = s.doc.project.fixtures[0].id.clone();
+        s.rig.lights = vec![crate::capture::Light {
+            id: id.clone(),
+            position: s.position(0),
+            captured: true,
+            rgb: vec![[255, 96, 0]],
+            ..Default::default()
+        }];
+        let (_, m) = s.camera.frame(s.view());
+        for black in [false, true] {
+            s.black = black;
+            let mut canvas = Canvas::default();
+            s.fixture_markers(&mut canvas, s.stage, m);
+            assert_eq!(
+                canvas.ops.iter().any(|x| matches!(x, Shape::Gradient(..))),
+                !black
+            );
+            let target = canvas.find(p(400., 300.)).unwrap();
+            assert_eq!(target.key, s.builder_fixture_key(&id));
+            assert_eq!(target.r.size(), p(26., 26.));
+            assert!(canvas.clips.is_empty());
+        }
+    }
+}

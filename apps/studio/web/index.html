@@ -95,8 +95,9 @@ window.visualViewport?.addEventListener('scroll',fitScreen)
 globalThis.editingPhone=()=>!editor.hidden
 function bindEditor(){
  editor.addEventListener('input',()=>{
-   if(commands.at(-1)?.startsWith('text:'))commands.pop()
-   commands.push('text:'+editor.value)
+   const prefix=textKey==='stagehand:prompt'?'stagehand-text:':'text:'
+   if(commands.at(-1)?.startsWith(prefix))commands.pop()
+   commands.push(prefix+editor.value)
  })
  editor.addEventListener('keydown',e=>{
    if(e.isComposing)return
@@ -141,7 +142,14 @@ globalThis.phoneField=data=>{
    next.autocomplete='off'
    next.autocapitalize='off'
    next.spellcheck=false
-   next.wrap='off'
+   next.wrap=key==='stagehand:prompt'?'soft':'off'
+   if(key==='stagehand:prompt'){
+     next.style.lineHeight='1.5'
+     next.style.overflowWrap='anywhere'
+     next.style.background='#0c1420'
+     next.style.scrollbarWidth='thin'
+     next.style.touchAction='pan-y'
+   }
    editor.replaceWith(next)
    editor=next
    bindEditor()
@@ -154,12 +162,16 @@ globalThis.phoneField=data=>{
  if(open||((document.activeElement!==editor||color&&!commands.some(c=>c.startsWith('text:')))&&editor.value!==value))editor.value=value
  editor.setAttribute('aria-label',label)
  editor.placeholder=key==='edit:secret'?' ':key==='edit:text'?'Type a value…':label||' '
- editor.enterKeyHint=multi?'enter':key.startsWith('edit:')?'done':'search'
- if(!key.startsWith('edit:'))editor.maxLength=key==='cmd:search'?88:96
+ editor.enterKeyHint=key==='stagehand:prompt'?'send':multi?'enter':key.startsWith('edit:')?'done':'search'
+ if(!key.startsWith('edit:'))editor.maxLength=key==='stagehand:prompt'?2000:key==='cmd:search'?88:96
  if(open&&compact&&color){
    // Keep the touch keyboard closed until the user chooses text entry.
    editor.addEventListener('click',e=>e.currentTarget.select(),{once:true})
- }else if(open){editor.focus({preventScroll:true});editor.select()}
+ }else if(open){
+   editor.focus({preventScroll:true})
+   if(key==='stagehand:prompt')editor.setSelectionRange(value.length,value.length)
+   else editor.select()
+ }
 }
 let last=''
 globalThis.syncControls=data=>{
@@ -286,8 +298,9 @@ if(!isSecureContext){
 }else if(!navigator.gpu){
  message.textContent='Schéma Studio needs WebGPU. Try a browser and device with WebGPU enabled.'
 }else try{
- const m=await import('./studio.js')
- window.app=await m.default()
+ const [m,compiled]=await Promise.all([import('./studio.js'), WebAssembly.compileStreaming(fetch('./studio_bg.wasm'))])
+ runtime.postMessage(compiled)
+ window.app=await m.default({module_or_path:compiled})
  studio.focus()
  message.remove()
 }catch(e){

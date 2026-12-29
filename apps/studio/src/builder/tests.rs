@@ -22,7 +22,23 @@ fn dropping_tiles_on_stage_uses_the_real_pointer_and_history_flow() {
         s.canvas = c;
         s.down(from, false);
         s.motion(to);
+        let mut preview = Canvas {
+            pane: 2,
+            ..Default::default()
+        };
+        s.builder_overlay(&mut preview, stage);
+        assert!(
+            preview.ops.iter().any(|o| matches!(o, Shape::Fade(..))),
+            "missing {kind} ghost"
+        );
+        assert_eq!(s.doc.project.scene.nodes.len(), before + index);
         s.up(to);
+        let target = s.builder_target().unwrap();
+        let pos = target.pose(&s.doc.project, false).unwrap().position;
+        for axis in [0, 2] {
+            let cell = pos[axis] / 0.60;
+            assert!((cell - cell.round()).abs() < 1e-5);
+        }
         assert_eq!(
             s.doc.project.scene.nodes.len(),
             before + index + 1,
@@ -34,6 +50,40 @@ fn dropping_tiles_on_stage_uses_the_real_pointer_and_history_flow() {
     s.history_step(false);
     assert_eq!(s.doc.project.fixtures.len(), count);
     assert_eq!(s.doc.project.scene.nodes.len(), before + 2);
+}
+
+#[test]
+fn build_grid_subdivides_and_stacks_without_altering_object_history() {
+    let mut s = Studio::new();
+    s.build_layout();
+    let (step, _, visible) = s.builder_grid().unwrap();
+    assert_eq!((step, visible), (0.60, true));
+    s.builder_action("add:column");
+    let bottom = s
+        .builder_target()
+        .unwrap()
+        .pose(&s.doc.project, false)
+        .unwrap()
+        .position[1];
+    let count = s.undo.len();
+    s.builder_action("plane:top");
+    s.builder_action("snap:15");
+    s.builder_action("grid");
+    let (step, y, visible) = s.builder_grid().unwrap();
+    assert!((f64::from(y) - bottom - 2.4).abs() < 1e-5);
+    assert_eq!((step, visible), (0.15, false));
+    s.builder_action("plane:up");
+    assert_eq!(s.undo.len(), count);
+    s.builder_action("add:canopy");
+    let top = s
+        .builder_target()
+        .unwrap()
+        .pose(&s.doc.project, false)
+        .unwrap()
+        .position[1];
+    assert!((top - bottom - 2.55).abs() < 1e-5);
+    s.builder_action("plane:floor");
+    assert_eq!(s.builder_read("level"), json!(0.));
 }
 
 #[test]

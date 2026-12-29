@@ -2,6 +2,7 @@
 use crate::scenery::{LIMIT, Model};
 use crate::*;
 mod cube;
+mod markers;
 #[derive(Default)]
 pub struct Scenery {
     pub(crate) fitted: Option<(P, Camera)>,

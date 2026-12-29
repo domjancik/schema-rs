@@ -2,6 +2,7 @@
 //! document until Apply and never invoke transport or arbitrary UI actions.
 use crate::*;
 mod blocks;
+mod composer;
 mod cue;
 mod edits;
 mod local;
@@ -43,6 +44,9 @@ struct Pending {
 }
 pub(crate) struct Stagehand {
     pub prompt: String,
+    pub composing: bool,
+    pub editor: crate::text_edit::Editor,
+    history_count: usize,
     lighting: bool,
     emitters: bool,
     lights: bool,
@@ -58,6 +62,9 @@ impl Default for Stagehand {
     fn default() -> Self {
         Self {
             prompt: String::new(),
+            composing: false,
+            editor: Default::default(),
+            history_count: 4,
             lighting: true,
             emitters: true,
             lights: false,
@@ -188,7 +195,9 @@ impl Studio {
             reply: short(&plan.reply, 1200),
             status: if editing { "Draft" } else { "Answer" }.into(),
         });
-        self.stagehand.prompt.clear();
+        self.stagehand.set_prompt(String::new());
+        self.stagehand.composing = false;
+        self.stagehand_reveal();
         if self.stagehand.transcript.len() > 100 {
             self.stagehand.transcript.remove(0);
         }
@@ -196,7 +205,10 @@ impl Studio {
     }
     pub(crate) fn stagehand_submit(&mut self, text: &str) -> Result<(), String> {
         let prompt = text.trim().to_owned();
-        self.stagehand.prompt = prompt.clone();
+        if self.stagehand.prompt != prompt {
+            self.stagehand.set_prompt(prompt.clone());
+        }
+        self.stagehand_reveal();
         self.stagehand.error.clear();
         let result = self.stagehand_request(prompt);
         if let Err(e) = &result {
@@ -240,6 +252,7 @@ impl Studio {
                 revision: self.serial,
                 rx,
             });
+            self.stagehand.composing = false;
             Ok(())
         } else {
             let plan = local::plan(&prompt, base, &scope)?;
@@ -286,12 +299,39 @@ impl Studio {
         result
     }
     fn stagehand_do(&mut self, key: &str) -> Result<(), String> {
+        if key == "earlier" {
+            self.stagehand.history_count = (self.stagehand.history_count + 8).min(100);
+            return Ok(());
+        }
         if key == "cancel" {
             self.stagehand_cancel();
             return Ok(());
         }
         if self.stagehand.pending.is_some() {
             return Err("Wait for the current request or cancel it.".into());
+        }
+        if key == "prompt" {
+            self.stagehand_focus();
+            return Ok(());
+        }
+        if let Some(index) = key
+            .strip_prefix("reuse:")
+            .and_then(|n| n.parse::<usize>().ok())
+        {
+            let prompt = self
+                .stagehand
+                .transcript
+                .get(index)
+                .ok_or("Message unavailable")?
+                .prompt
+                .clone();
+            self.stagehand.set_prompt(prompt);
+            self.stagehand_focus();
+            return Ok(());
+        }
+        if key == "send" {
+            let text = self.stagehand.prompt.clone();
+            return self.stagehand_submit(&text);
         }
         if let Some(index) = key
             .strip_prefix("example:")

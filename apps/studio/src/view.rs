@@ -449,6 +449,9 @@ impl Studio {
         self.paint_arrange(&mut c);
         self.paint_keyboard(&mut c);
         self.overlay(&mut c);
+        if self.stagehand.composing && !c.hits.iter().any(|h| h.key == "stagehand:prompt") {
+            self.stagehand.composing = false;
+        }
         self.canvas = c;
         #[cfg(target_arch = "wasm32")]
         self.web();
@@ -764,48 +767,11 @@ impl Studio {
             self.spatial_overlay(c, r)
         }
         if !self.scenery.hide_handles {
-            self.builder_overlay(c, r);
-            for j in 0..self.visible_count() {
-                let f = &self.doc.project.fixtures[j];
-                if let Some(pt) = project(m, self.position(j), self.view()) {
-                    let a = pt * r.size() / self.view() + r.at();
-                    if !r.inset(14.).has(a) {
-                        continue;
-                    }
-                    let picked = f.id == self.doc.fixture || self.group.contains(&f.id);
-                    if let Some(live) = project(m, self.pose(j).origin, self.view()) {
-                        let end = live * r.size() / self.view() + r.at();
-                        if end.distance(a) > 17. {
-                            c.line(a, end, 1., if picked { MINT } else { 0x455270 });
-                        }
-                    }
-                    let rgb = self.rgb(j);
-                    let tone = if picked {
-                        MINT
-                    } else {
-                        let z = rgb.max(V::splat(0.25)) * 255.;
-                        ((z.x as u32) << 16) | ((z.y as u32) << 8) | (z.z as u32)
-                    };
-                    c.dot(a, if picked { 13. } else { 10.5 }, tone);
-                    c.dot(a, if picked { 11.5 } else { 9.5 }, BG);
-                    c.text(
-                        a - p(6., 6.),
-                        format!("{:02}", j + 1),
-                        10.,
-                        if picked { MINT } else { WHITE },
-                    );
-                    c.hit(
-                        rect(a.x - 13., a.y - 13., 26., 26.),
-                        self.builder_fixture_key(&f.id),
-                        &f.name,
-                    );
-                    if a.distance(self.at) < 16. {
-                        let tip = rect(a.x - 44., a.y + 17., 89., 25.);
-                        c.fill(tip, 5., BASE);
-                        c.label(tip.inset(5.), &f.name, 12., WHITE)
-                    }
-                }
-            }
+            self.light_guides(c, r, m);
+        }
+        self.builder_overlay(c, r);
+        if !self.scenery.hide_handles {
+            self.fixture_markers(c, r, m);
         }
         self.wiring(c, r, m);
         if !self.scenery.hide_handles && !self.builder_object_selected() {

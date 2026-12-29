@@ -12,6 +12,42 @@ struct Rows {
     y: f32,
 }
 impl Rows {
+    fn message(&mut self, c: &mut Canvas, index: usize, turn: &Turn, can_reuse: bool) {
+        let label = self.row(23.);
+        c.section(label, "", "You", "");
+        if can_reuse {
+            c.action(
+                label.part(label.w - 62., 0., 62., label.h),
+                format!("stagehand:reuse:{index}"),
+                "",
+                "Reuse",
+                DIM,
+            );
+        }
+        let lines = crate::ui_core::interaction::wrap(&turn.prompt, self.r.w - 23., |s| {
+            panel_kit::width(s, 13.)
+        });
+        let box_r = self.row(14. + lines.len() as f32 * 18.);
+        c.fill(box_r, 7., 0x1a293b);
+        for (i, line) in lines.iter().enumerate() {
+            c.caption(
+                box_r.part(10., 7. + i as f32 * 18., box_r.w - 20., 18.),
+                line,
+                13.,
+                WHITE,
+            )
+        }
+        let line = self.row(19.);
+        c.bold(line.at() + p(0., 2.), "Stagehand", 12., MINT);
+        c.right(
+            line.part(84., 0., line.w - 84., line.h),
+            &turn.status,
+            11.,
+            DIM,
+        );
+        self.note(c, &turn.reply, WHITE, usize::MAX);
+        self.y += 6.;
+    }
     fn row(&mut self, h: f32) -> Box2 {
         let q = self.r.part(0., self.y, self.r.w, h);
         self.y += h + 5.;
@@ -38,6 +74,28 @@ fn choice(c: &mut Canvas, r: Box2, key: &str, label: &str, on: bool) {
 impl Studio {
     pub(crate) fn stagehand_panel(&self, c: &mut Canvas, r: Box2, offset: f32) -> f32 {
         let st = &self.stagehand;
+        if r.w < 80. || r.h < 100. {
+            return 0.;
+        }
+        let editor_h = if r.h >= 480. {
+            108.
+        } else if r.h >= 270. {
+            88.
+        } else {
+            68.
+        };
+        let draft_h = if st.pending.is_none() && st.draft.is_some() {
+            58.
+        } else {
+            0.
+        };
+        let dock = if st.pending.is_some() {
+            47.
+        } else {
+            editor_h + 17. + draft_h
+        };
+        let body = r.part(0., 0., r.w, (r.h - dock).max(1.));
+        c.clip(body);
         let mut rows = Rows {
             r: r.inset(10.),
             y: -offset,
@@ -115,24 +173,103 @@ impl Studio {
             };
             rows.note(c, &names, MINT, 2);
         }
-        rows.y += 4.;
-        let line = rows.row(39.);
-        let caption = if !st.prompt.is_empty() {
-            st.prompt.as_str()
-        } else if st.draft.is_some() {
-            "Refine this draft…"
-        } else {
-            "Describe an edit…"
-        };
-        c.outline(line, 7., 0x0c1420, 0x3c766f);
-        c.caption(line.inset(9.), caption, 13., WHITE);
-        c.hit(line, "stagehand:prompt", "Message Stagehand");
+        rows.y += 5.;
         if !st.error.is_empty() {
-            rows.note(c, &st.error, DANGER, 6)
+            rows.note(c, &st.error, DANGER, usize::MAX)
         }
+        if let Some(pending) = &st.pending {
+            c.section(rows.row(20.), "", "You", "Sending");
+            rows.note(c, &pending.prompt, WHITE, usize::MAX);
+        }
+        if let Some(last) = st.transcript.last() {
+            rows.message(c, st.transcript.len() - 1, last, st.pending.is_none());
+        }
+        if let Some(draft) = &st.draft {
+            if draft.impact.len() > 3 {
+                let label = if draft.expanded {
+                    "Show fewer".into()
+                } else {
+                    format!("Review all {} changes", draft.impact.len())
+                };
+                c.action(rows.row(25.), "stagehand:details", "", &label, WHITE);
+            }
+            for change in draft
+                .impact
+                .iter()
+                .take(if draft.expanded { usize::MAX } else { 3 })
+            {
+                let tone = if change.starts_with("Delete ") {
+                    DANGER
+                } else {
+                    DIM
+                };
+                let line = rows.row(15.);
+                if line.y + line.h >= r.y && line.y < body.end().y {
+                    c.caption(line, change, 12., tone);
+                }
+            }
+        }
+        if st.pending.is_none() && !st.ai {
+            c.section(rows.row(18.), "", "Try a recipe", "");
+            for pair in EXAMPLES.chunks(2).enumerate() {
+                let line = rows.row(29.);
+                for (i, (label, _)) in pair.1.iter().enumerate() {
+                    c.action(
+                        cell(line, i, 2),
+                        format!("stagehand:example:{}", pair.0 * 2 + i),
+                        "",
+                        label,
+                        if i == 0 { LILAC } else { WHITE },
+                    )
+                }
+            }
+        }
+        if st.transcript.is_empty() && st.pending.is_none() {
+            rows.note(c,"Preview a change, then refine it in chat. Apply saves the edit and conversation together.",DIM,5);
+        }
+        let line = rows.row(28.);
+        c.action(cell(line, 0, 2), "stagehand:undo", "", "Studio undo", WHITE);
+        c.action(cell(line, 1, 2), "stagehand:redo", "", "Studio redo", WHITE);
+        if st.transcript.len() > 1 {
+            c.section(rows.row(20.), "", "Earlier messages", "Newest first");
+            for (index, turn) in st
+                .transcript
+                .iter()
+                .enumerate()
+                .rev()
+                .skip(1)
+                .take(st.history_count)
+            {
+                rows.message(c, index, turn, st.pending.is_none());
+            }
+            if st.transcript.len() > st.history_count + 1 {
+                c.action(
+                    rows.row(28.),
+                    "stagehand:earlier",
+                    "",
+                    "Show older messages",
+                    DIM,
+                );
+            }
+        }
+        c.pop();
+        let limit = rows.y + 20. + dock;
+        rows.y = body.h - 4.;
         if st.pending.is_some() {
-            rows.note(c, "Planning your request…", MINT, 1);
-            c.action(rows.row(30.), "stagehand:cancel", "", "Cancel", DIM)
+            let line = rows.row(30.);
+            c.caption(
+                line.part(0., 0., line.w - 77., line.h),
+                "Planning…",
+                13.,
+                MINT,
+            );
+            c.action(
+                line.part(line.w - 72., 0., 72., line.h),
+                "stagehand:cancel",
+                "",
+                "Cancel",
+                DIM,
+            )
         } else if let Some(draft) = &st.draft {
             let row = rows.row(22.);
             c.section(
@@ -155,62 +292,10 @@ impl Studio {
             }
             c.action(cell(line, 1, 3), "stagehand:cancel", "", "Cancel", DIM);
             c.action(cell(line, 2, 3), "stagehand:apply", "", "Apply", MINT);
-            if draft.impact.len() > 3 {
-                let label = if draft.expanded {
-                    "Show fewer"
-                } else {
-                    "Review all changes"
-                };
-                c.action(rows.row(25.), "stagehand:details", "", label, WHITE);
-            }
-            for change in draft
-                .impact
-                .iter()
-                .take(if draft.expanded { usize::MAX } else { 3 })
-            {
-                let tone = if change.starts_with("Delete ") {
-                    DANGER
-                } else {
-                    DIM
-                };
-                let line = rows.row(15.);
-                if line.y + line.h >= r.y && line.y < r.y + r.h {
-                    c.caption(line, change, 12., tone);
-                }
-            }
         }
-        if let Some(last) = st.transcript.last() {
-            rows.note(c, &last.prompt, WHITE, 3);
-            rows.note(c, &last.reply, MINT, 10);
+        if st.pending.is_none() {
+            st.composer(c, r.part(10., r.h - editor_h - 9., r.w - 20., editor_h));
         }
-        if st.pending.is_none() && !st.ai {
-            c.section(rows.row(18.), "", "Try a recipe", "");
-            for pair in EXAMPLES.chunks(2).enumerate() {
-                let line = rows.row(29.);
-                for (i, (label, _)) in pair.1.iter().enumerate() {
-                    c.action(
-                        cell(line, i, 2),
-                        format!("stagehand:example:{}", pair.0 * 2 + i),
-                        "",
-                        label,
-                        if i == 0 { LILAC } else { WHITE },
-                    )
-                }
-            }
-            if st.transcript.is_empty() {
-                rows.note(c,"Recipes preview locally. Apply saves your edits and conversation to this project.",DIM,4)
-            }
-        }
-        let line = rows.row(28.);
-        c.action(cell(line, 0, 2), "stagehand:undo", "", "Studio undo", WHITE);
-        c.action(cell(line, 1, 2), "stagehand:redo", "", "Studio redo", WHITE);
-        if st.transcript.len() > 1 {
-            c.section(rows.row(20.), "", "Earlier messages", "");
-            for turn in st.transcript.iter().rev().skip(1) {
-                rows.note(c, &format!("{} · {}", turn.status, turn.prompt), LILAC, 3);
-                rows.note(c, &turn.reply, DIM, 6);
-            }
-        }
-        rows.y + offset + 20.
+        limit
     }
 }

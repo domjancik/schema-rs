@@ -17,6 +17,10 @@ Build from a clean revision. The preview assembler stages only Studio's public a
 
 For the Temple site keep the same verified Studio artifact. Add the classic builder from the isolated capture-only release package under its separate HTML entry point. Include the existing classic Studio files under `/studio`, the cloud handler, its cue schema and policy module. Never copy a linked worktree wholesale. Deploy with the production environment and skip alias assignment until ready. Verify the project ID and candidate status before promotion. Restore the prior production deployment by its immutable URL if either editor fails. The pre-integration rollback deployment is `schema-temple-builder-8yo4yzqpw-domjanciks-projects.vercel.app`.
 
+## Editing and interaction
+
+The Stagehand panel keeps the editor in place while composing. Enter submits, Shift+Enter creates a line and Escape returns to Stage. The Builder grid uses the same 60, 30 or 15 cm step as placement. Preview a drop on the active build plane, or switch to Free. Live marker colors follow captured light and blackout. The selected beam indicates the authored optical axis.
+
 ## Lighting
 
-Stage's Ambient menu changes only the workspace. Off removes environment illumination and the grid. Low is the working default and Day is useful for layout. Material emission and the editor's selection marks remain visible. The spot renderer uses distance attenuation, cone falloff, filtered shadow comparisons, and highlight compression. It is an artistic preview without measured luminaire photometry, indirect bounce or calibrated exposure.
+Stage's Ambient menu changes only the workspace. Off removes environment illumination. Builder's grid has its own visibility switch, so placement guides can stay visible in the dark. Low is the working default and Day is useful for layout. Material emission and the editor's selection marks remain visible. The spot renderer uses distance attenuation, cone falloff, filtered shadow comparisons, and highlight compression. It is an artistic preview without measured luminaire photometry, indirect bounce or calibrated exposure.
