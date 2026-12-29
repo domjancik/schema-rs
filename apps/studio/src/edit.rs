@@ -290,6 +290,7 @@ pub struct Target {
 pub struct Studio {
     pub(crate) providers: crate::extensions::Host,
     pub(crate) builder: crate::builder::Builder,
+    pub(crate) hierarchy: crate::hierarchy::Hierarchy,
     pub(crate) stagehand: crate::stagehand::Stagehand,
     pub(crate) construction: crate::construction::Geometry,
     pub(crate) cloud: crate::cloud::Cloud,
@@ -428,6 +429,7 @@ impl Studio {
             pixel: Default::default(),
             layout: Layout::default(),
             builder: Default::default(),
+            hierarchy: Default::default(),
             providers: Default::default(),
             stagehand: Default::default(),
             construction: Default::default(),

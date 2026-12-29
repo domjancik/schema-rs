@@ -5,7 +5,7 @@ fn gizmo_stems_apply_the_active_axis_tool() {
     let mut s = Studio::new();
     s.build_layout();
     s.action("builder:add:box");
-    let id = s.builder.selected.clone().unwrap();
+    let id = s.hierarchy.selected.clone().unwrap();
     let r = rect(0., 0., 900., 700.);
     for tool in ["m", "r", "s"] {
         s.action(&format!("builder:tool:{tool}"));
@@ -42,7 +42,7 @@ fn direct_drag_previews_then_commits_one_selected_transform() {
     s.build_layout();
     s.action("builder:add:open-box");
     assert!(s.builder_is_box());
-    let id = s.builder.selected.clone().unwrap();
+    let id = s.hierarchy.selected.clone().unwrap();
     let r = rect(0., 0., 800., 500.);
     let q = r.center();
     let end = q + p(90., -40.);
@@ -108,7 +108,7 @@ fn object_delete_never_removes_a_fixture_or_stack() {
     s.load_temple(true).unwrap();
     let mut before = s.doc.project.clone();
     s.action("builder:add:door");
-    let key = s.builder.selected.clone().unwrap();
+    let key = s.hierarchy.selected.clone().unwrap();
     let placed = s.doc.project.clone();
     before.scene.next_id = placed.scene.next_id;
     s.key("delete", false);
@@ -157,7 +157,7 @@ fn dropping_tiles_on_stage_uses_the_real_pointer_and_history_flow() {
         );
         assert_eq!(s.doc.project.scene.nodes.len(), before + index);
         s.up(to);
-        let target = s.builder_target().unwrap();
+        let target = s.scene_target().unwrap();
         let pos = target.pose(&s.doc.project, false).unwrap().position;
         for axis in [0, 2] {
             let cell = pos[axis] / 0.60;
@@ -184,7 +184,7 @@ fn build_grid_subdivides_and_stacks_without_altering_object_history() {
     assert_eq!((step, visible), (0.60, true));
     s.builder_action("add:column");
     let bottom = s
-        .builder_target()
+        .scene_target()
         .unwrap()
         .pose(&s.doc.project, false)
         .unwrap()
@@ -200,7 +200,7 @@ fn build_grid_subdivides_and_stacks_without_altering_object_history() {
     assert_eq!(s.undo.len(), count);
     s.builder_action("add:canopy");
     let top = s
-        .builder_target()
+        .scene_target()
         .unwrap()
         .pose(&s.doc.project, false)
         .unwrap()
@@ -263,7 +263,7 @@ fn placing_and_editing_a_module_keeps_one_undo_boundary() {
     let mut studio = Studio::new();
     let before = studio.doc.project.scene.nodes.len();
     studio.builder_action("add:door");
-    let id = studio.builder.selected.clone().unwrap();
+    let id = studio.hierarchy.selected.clone().unwrap();
     assert_eq!(studio.doc.project.scene.nodes.len(), before + 1);
     let start = studio.doc.project.scene.world(&id).unwrap();
     studio.builder_write("r:1", json!(90.)).unwrap();

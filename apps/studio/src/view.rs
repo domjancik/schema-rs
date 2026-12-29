@@ -777,6 +777,7 @@ impl Studio {
             self.light_guides(c, r, m);
         }
         self.builder_overlay(c, r);
+        self.hierarchy_overlay(c, r);
         if !self.scenery.hide_handles {
             self.fixture_markers(c, r, m);
         }

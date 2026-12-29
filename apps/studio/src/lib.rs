@@ -46,6 +46,7 @@ mod gpu;
 mod guide;
 mod handheld;
 mod help;
+mod hierarchy;
 mod host;
 mod ink;
 mod inline;

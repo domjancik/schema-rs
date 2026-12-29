@@ -24,7 +24,7 @@ fn direct_drag_is_independent_of_box_stretch_and_object_scale() {
     }
 }
 
-const AXES: [u32; 3] = [ROSE, MINT, BLUE];
+use crate::hierarchy::{number, row};
 fn tile(c: &mut Canvas, r: Box2, kind: &str, label: &str, on: bool) {
     let hover = r.has(c.at);
     let tone = if on || hover {
@@ -138,35 +138,6 @@ fn tile(c: &mut Canvas, r: Box2, kind: &str, label: &str, on: bool) {
     )
 }
 
-fn number(n: f64) -> String {
-    let n = if n.abs() < 0.0005 { 0. } else { n };
-    format!("{n:.3}")
-        .trim_end_matches('0')
-        .trim_end_matches('.')
-        .to_owned()
-}
-fn row(c: &mut Canvas, r: Box2, title: &str, field: &str, values: [f64; 3]) {
-    let left = if r.w > 291. { 63. } else { 45. };
-    c.label(r.part(0., 0., left, 26.), title, 11., DIM);
-    let pitch = (r.w - left) / 3.;
-    for i in 0..3 {
-        let a = r.part(left + i as f32 * pitch, 0., pitch - 3., 26.);
-        c.outline(a, 4., if a.has(c.at) { HOVER } else { BG }, EDGE);
-        let axis = ["X", "Y", "Z"][i];
-        c.label(a.part(5., 0., 10., 26.), axis, 11., AXES[i]);
-        c.right(
-            a.part(14., 0., a.w - 18., 26.),
-            &number(values[i]),
-            11.,
-            WHITE,
-        );
-        c.hit(
-            a,
-            format!("field:builder:{field}:{i}"),
-            format!("{title} {axis}"),
-        );
-    }
-}
 /// Centered 16 px symbols shared with the Stage toolbar.
 pub(crate) fn transform_icon(c: &mut Canvas, center: P, tool: &str, tone: u32) {
     if tool == "r" {
@@ -307,43 +278,6 @@ fn tool_row(c: &mut Canvas, r: Box2, selected: Tool, light: bool, is_box: bool) 
         c.hit(a, format!("builder:tool:{}", t.field()), hint);
     }
 }
-fn hierarchy(project: &Project) -> Vec<(usize, Target)> {
-    let mut children = BTreeMap::<Option<&str>, Vec<&str>>::new();
-    let mut linked = BTreeSet::new();
-    for (id, n) in &project.scene.nodes {
-        children.entry(n.parent.as_deref()).or_default().push(id);
-        if let Some(f) = &n.fixture {
-            linked.insert(f.as_str());
-        }
-    }
-    let mut stack = children
-        .remove(&None)
-        .unwrap_or_default()
-        .into_iter()
-        .rev()
-        .map(|id| (0, id))
-        .collect::<Vec<_>>();
-    let mut list = Vec::new();
-    while let Some((depth, id)) = stack.pop() {
-        let node = &project.scene.nodes[id];
-        let target = match &node.fixture {
-            Some(f) => Target::Light(f.clone()),
-            None => Target::Object(id.to_owned()),
-        };
-        list.push((depth, target));
-        if let Some(nested) = children.remove(&Some(id)) {
-            stack.extend(nested.into_iter().rev().map(|child| (depth + 1, child)));
-        }
-    }
-    list.extend(
-        project
-            .fixtures
-            .iter()
-            .filter(|f| !linked.contains(f.id.as_str()))
-            .map(|f| (0, Target::Light(f.id.clone()))),
-    );
-    list
-}
 impl Studio {
     pub(crate) fn builder_panel(&self, c: &mut Canvas, r: Box2, offset: f32) -> f32 {
         if r.w < 90. {
@@ -413,8 +347,12 @@ impl Studio {
         c.btn(
             r.part(half + 4., y, half, 26.),
             "builder:local",
-            if b.local { "Local axes" } else { "World axes" },
-            b.local,
+            if self.hierarchy.local {
+                "Local axes"
+            } else {
+                "World axes"
+            },
+            self.hierarchy.local,
         );
         y += 30.;
         let prefix = if r.w >= 248. { 40. } else { 0. };
@@ -493,9 +431,9 @@ impl Studio {
         y += 30.;
         direct_row(c, r.part(0., y, r.w, 26.), b.direct());
         y += 30.;
-        let selected = self.builder_target();
+        let selected = self.scene_target();
         if let Some(target) = &selected
-            && let Ok(pose) = target.pose(project, b.local)
+            && let Ok(pose) = target.pose(project, self.hierarchy.local)
         {
             let light = matches!(target, Target::Light(_));
             let focus_w = if r.w >= 200. { 56. } else { 36. };
@@ -522,9 +460,17 @@ impl Studio {
             let is_box = self.builder_is_box();
             tool_row(c, r.part(0., y, r.w, tool_height), b.tool, light, is_box);
             y += tool_height + 5.;
-            row(c, r.part(0., y, r.w, 26.), "Pos m", "p", pose.position);
+            row(
+                "builder",
+                c,
+                r.part(0., y, r.w, 26.),
+                "Pos m",
+                "p",
+                pose.position,
+            );
             y += 30.;
             row(
+                "builder",
                 c,
                 r.part(0., y, r.w, 26.),
                 "Rot °",
@@ -547,6 +493,7 @@ impl Studio {
                 );
             } else {
                 row(
+                    "builder",
                     c,
                     r.part(0., y, r.w, 26.),
                     if is_box { "Stretch" } else { "Scale" },
@@ -575,7 +522,7 @@ impl Studio {
                 (
                     1,
                     "parent",
-                    if b.parent_for.is_some() {
+                    if self.hierarchy.parent_for.is_some() {
                         "Cancel"
                     } else {
                         "Parent"
@@ -599,21 +546,21 @@ impl Studio {
                         format!("builder:{key}")
                     },
                     label,
-                    key == "parent" && b.parent_for.is_some(),
+                    key == "parent" && self.hierarchy.parent_for.is_some(),
                 );
             }
             y += 30.;
-            if parent.is_some() || b.parent_for.is_some() {
+            if parent.is_some() || self.hierarchy.parent_for.is_some() {
                 let w = if parent.is_some() { half } else { r.w };
                 c.btn(
                     r.part(0., y, w, 26.),
                     "builder:keep",
-                    if b.inherit_local {
+                    if self.hierarchy.inherit_local {
                         "Keep local"
                     } else {
                         "Keep world"
                     },
-                    !b.inherit_local,
+                    !self.hierarchy.inherit_local,
                 );
                 if parent.is_some() {
                     c.btn(
@@ -626,59 +573,36 @@ impl Studio {
                 y += 31.;
             }
         }
-        let list = hierarchy(project);
+        let count = project
+            .scene
+            .nodes
+            .values()
+            .filter(|node| node.fixture.is_none())
+            .count()
+            + project.fixtures.len();
         c.heading(
             r.at() + p(0., y + 4.),
-            if b.parent_for.is_some() {
+            if self.hierarchy.parent_for.is_some() {
                 "Pick a parent on Stage or below".to_owned()
             } else {
-                format!("Hierarchy   {}", list.len())
+                format!("Hierarchy   {count}")
             },
             12.5,
-            if b.parent_for.is_some() { GOLD } else { DIM },
+            if self.hierarchy.parent_for.is_some() {
+                GOLD
+            } else {
+                DIM
+            },
         );
         y += 25.;
-        for (depth, t) in list {
-            let a = r.part(0., y, r.w, 25.);
-            y += 27.;
-            if !r.intersects(a) {
-                continue;
-            }
-            let active = Some(&t) == selected.as_ref();
-            if active || a.has(c.at) {
-                c.fill(a, 4., if active { 0x1b3b39 } else { HOVER })
-            }
-            let indent = depth.min(8) as f32 * 10.;
-            if depth > 0 {
-                c.line(
-                    a.at() + p(indent - 4., 4.),
-                    a.at() + p(indent - 4., 12.),
-                    1.,
-                    MUTED,
-                );
-                c.line(
-                    a.at() + p(indent - 4., 12.),
-                    a.at() + p(indent, 12.),
-                    1.,
-                    MUTED,
-                )
-            }
-            let light = matches!(t, Target::Light(_));
-            let color = if light { GOLD } else { MINT };
-            c.fill(
-                a.part(indent + 5., 9., 7., 7.),
-                if light { 3.5 } else { 1. },
-                color,
+        if self.hierarchy.parent_for.is_none() && r.w >= 190. {
+            c.btn(
+                r.part(r.w - 83., y - 25., 83., 23.),
+                "open:Hierarchy",
+                "Group…",
+                false,
             );
-            let label = t.label(project).unwrap_or("Object");
-            c.label(
-                a.part(indent + 19., 0., r.w - indent - 22., 25.),
-                label,
-                12.,
-                if active { MINT } else { WHITE },
-            );
-            c.hit(a, format!("builder:pick:{}", t.key()), label);
         }
-        y + 2.
+        self.draw_hierarchy(c, r, y, false)
     }
 }

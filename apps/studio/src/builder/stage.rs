@@ -149,7 +149,7 @@ impl Studio {
         })
     }
     pub(super) fn selected_top(&self) -> Result<f64, String> {
-        let target = self.builder_target().ok_or("Select a module first")?;
+        let target = self.scene_target().ok_or("Select a module first")?;
         let project = &self.doc.project;
         let pose = target.pose(project, false)?;
         let ext = target.extent(project) * f3(pose.scale);
@@ -234,8 +234,8 @@ impl Studio {
             .filter(|i| *i < 3)
             .ok_or("Choose an axis")?;
         let b = &self.builder;
-        let parent = local_parent(project, target, b.local);
-        if b.local {
+        let parent = local_parent(project, target, self.hierarchy.local);
+        if self.hierarchy.local {
             t = target.pose(project, true)?
         }
         let (dir, factor) =
@@ -266,7 +266,7 @@ impl Studio {
     // Render the pending pose without writing the project or recording intermediate edits.
     pub(crate) fn dragged_mesh(&self) -> Option<(String, Transform)> {
         let d = self.drag.as_ref().filter(|d| d.moved)?;
-        if self.builder.parent_for.is_some() || self.stagehand_preview_doc().is_some() {
+        if self.hierarchy.parent_for.is_some() || self.stagehand_preview_doc().is_some() {
             return None;
         }
         let (axis, key) = if let Some(key) = d.key.strip_prefix("builder:drag:") {
@@ -285,7 +285,7 @@ impl Studio {
             .find(|h| h.pane == d.pane && h.key == "orbit" && h.r.has(d.start))?
             .r;
         let pose = self.drag_pose(axis, &target, d, d.cam, r, self.at).ok()?;
-        if (axis == "drag" || !self.builder.local)
+        if (axis == "drag" || !self.hierarchy.local)
             && self.doc.project.scene.nodes[id].parent.is_some()
         {
             let mut scene = self.doc.project.scene.clone();
@@ -337,11 +337,11 @@ impl Studio {
             ("drag", arg)
         };
         let t = Target::parse(key)?;
-        if self.builder.parent_for.is_some() {
+        if self.hierarchy.parent_for.is_some() {
             return self.pick_target(t);
         }
         let pose = self.drag_pose(axis, &t, d, d.cam, r, q)?;
-        let local = op == "axis" && self.builder.local;
+        let local = op == "axis" && self.hierarchy.local;
         self.edit("Transformed scene object", |doc| {
             t.update(&mut doc.project, local, pose)
         })?;
@@ -361,7 +361,7 @@ impl Studio {
         let guides = self.stage_layers.guides();
         let gizmos = self.stage_layers.gizmos();
         let project = &draft.unwrap_or(&self.doc).project;
-        let selected = self.builder_target();
+        let selected = self.scene_target();
         let cam = self.camera;
         let eye = cam.frame(r.size()).0;
         let mut nodes = Vec::new();
@@ -381,7 +381,7 @@ impl Studio {
         nodes.sort_by(|a, b| b.0.total_cmp(&a.0));
         for (_, id, node, t, extent) in nodes {
             let corners = frame(cam, r, t, extent);
-            let active = self.builder.selected.as_ref() == Some(id);
+            let active = self.hierarchy.selected.as_ref() == Some(id);
             let key = format!("builder:drag:object:{id}");
             if draft.is_none() {
                 pick_box(c, &corners, &key, &node.name)
@@ -407,12 +407,12 @@ impl Studio {
             && let Some(target) = selected
             && let Ok(t) = target.pose(project, false)
             && let Some(a) = screen(cam, r, f3(t.position))
-            && self.builder.parent_for.is_none()
+            && self.hierarchy.parent_for.is_none()
         {
             c.dot(a, 5.5, MINT);
             c.dot(a, 3.5, BG);
             let tool = self.builder.tool;
-            let parent = local_parent(project, &target, self.builder.local);
+            let parent = local_parent(project, &target, self.hierarchy.local);
             for (i, tone) in [ROSE, MINT, BLUE].into_iter().enumerate() {
                 let Some((dir, _)) = axis_direction(cam, r, t, i, parent, tool) else {
                     continue;
@@ -527,7 +527,7 @@ impl Studio {
                 return;
             };
             if op == "axis"
-                && self.builder.local
+                && self.hierarchy.local
                 && let Some(id) = target.resolve(project)
             {
                 let mut scene = project.scene.clone();

@@ -49,6 +49,32 @@ fn nested_parenting_keeps_world_and_a_rejected_cycle_preserves_the_document() {
 }
 
 #[test]
+fn grouping_nested_selection_keeps_the_shared_frame_and_moves_each_branch_once() {
+    let mut scene = Scene::default();
+    let a = group(&mut scene, 3.);
+    let b = group(&mut scene, 5.);
+    let c = group(&mut scene, 7.);
+    let d = group(&mut scene, 9.);
+    scene.reparent(&b, Some(&a), true).unwrap();
+    scene.reparent(&c, Some(&b), true).unwrap();
+    scene.reparent(&d, Some(&a), true).unwrap();
+    let original = scene.clone();
+    assert!(scene.group(&[b.clone(), "gone".into()], "Bad").is_err());
+    assert_eq!(scene, original);
+    let root = scene
+        .group(&[b.clone(), c.clone(), d.clone(), b.clone()], "Rig")
+        .unwrap();
+    assert_eq!(scene.nodes[&root].parent.as_ref(), Some(&a));
+    assert_eq!(scene.nodes[&c].parent.as_ref(), Some(&b));
+    close(scene.world(&root).unwrap().position, [7., 0., 0.]);
+    scene.nodes.get_mut(&root).unwrap().local.position[1] += 2.;
+    for (id, x) in [(&b, 5.), (&c, 7.), (&d, 9.)] {
+        close(scene.world(id).unwrap().position, [x, 2., 0.]);
+    }
+    scene.remove(&root).unwrap();
+    close(scene.world(&c).unwrap().position, [7., 2., 0.]);
+}
+#[test]
 fn rotation_inverse_handles_gimbal_lock_and_rejects_unrepresentable_shear() {
     let mut scene = Scene::default();
     let a = group(&mut scene, 4.);

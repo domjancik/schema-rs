@@ -46,7 +46,7 @@ fn pixels_per_m(m: Mat4, world: V, r: Box2) -> f32 {
 impl Studio {
     pub(crate) fn light_guides(&self, c: &mut Canvas, r: Box2, m: Mat4) {
         if !self.stage_layers.guides()
-            || (self.builder_object_selected() && self.builder.selected.is_some())
+            || (self.builder_object_selected() && self.hierarchy.selected.is_some())
         {
             return;
         }
@@ -99,7 +99,7 @@ impl Studio {
 
     pub(crate) fn fixture_markers(&self, c: &mut Canvas, r: Box2, m: Mat4) {
         let mut tip = None;
-        let object = self.builder_object_selected() && self.builder.selected.is_some();
+        let object = self.builder_object_selected() && self.hierarchy.selected.is_some();
         let screen = |v| project(m, v, r.size()).map(|a| a + r.at());
         let lamps = self.stage_layers.lamps();
         let helpers = self.stage_layers.helpers();

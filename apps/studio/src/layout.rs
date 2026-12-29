@@ -229,7 +229,7 @@ impl Pin {
         Ok(())
     }
 }
-pub const KINDS: [&str; 25] = [
+pub const KINDS: [&str; 26] = [
     "Fixtures",
     "Block library",
     "Stage",
@@ -255,6 +255,7 @@ pub const KINDS: [&str; 25] = [
     crate::extensions::BUILDER,
     crate::extensions::STAGEHAND,
     crate::extensions::SHARE,
+    "Hierarchy",
 ];
 impl Default for Layout {
     fn default() -> Self {

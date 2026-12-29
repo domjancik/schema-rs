@@ -161,6 +161,7 @@ impl Studio {
                 "Channel test" => self.probe_panel(c, r, offset),
                 "Event input" => self.event_panel(c, r, offset),
                 "Pixel map" => self.pixel_panel(c, r, offset),
+                "Hierarchy" => self.hierarchy_panel(c, r, offset),
                 _ => match self.extension_panel(kind, c, r, offset) {
                     Some(y) => y,
                     None => return 0.,

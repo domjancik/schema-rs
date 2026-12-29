@@ -255,6 +255,9 @@ impl Studio {
         });
     }
     pub fn read(&self, k: &str) -> Value {
+        if let Some(x) = k.strip_prefix("hierarchy:") {
+            return self.hierarchy_read(x);
+        }
         if let Some(x) = k.strip_prefix("builder:") {
             return self.builder_read(x);
         }
@@ -354,6 +357,9 @@ impl Studio {
         }
     }
     pub fn write(&mut self, k: &str, v: Value) -> Result<(), String> {
+        if let Some(x) = k.strip_prefix("hierarchy:") {
+            return self.hierarchy_write(x, v);
+        }
         if let Some(x) = k.strip_prefix("builder:") {
             if !self.extension_enabled("schema.builder") {
                 return Err("Enable Builder first".into());
@@ -643,6 +649,7 @@ impl Studio {
             "basecolors" => return self.open_base_colors(),
             "extensions" => return self.manage_extensions(x),
             "native" => return self.extension_command(op, x),
+            "hierarchy" => return self.hierarchy_action(x),
             _ if self.has_extension_command(op) => return self.extension_command(op, x),
             "instrument" => return self.instrument_action(x),
             "dial" => return self.dial_action(x),
@@ -1143,7 +1150,7 @@ impl Studio {
             "director" => self.open_director()?,
             "fixturepick" if x == DIR => self.open_director()?,
             "fixturepick" => {
-                self.builder.clear_selection();
+                self.clear_scene_selection();
                 self.activate_view(0);
                 self.layer_pages.clear();
                 let f: String = x.into();
@@ -1393,6 +1400,16 @@ impl Studio {
                     .map(str::to_string)
                     .unwrap_or_else(|| v.to_string());
                 let label = match x {
+                    "hierarchy:name" | "builder:name" => "Scene object name",
+                    _ if x.starts_with("hierarchy:p:") || x.starts_with("builder:p:") => {
+                        "Position in metres"
+                    }
+                    _ if x.starts_with("hierarchy:r:") || x.starts_with("builder:r:") => {
+                        "Rotation in degrees"
+                    }
+                    _ if x.starts_with("hierarchy:s:") || x.starts_with("builder:s:") => {
+                        "Scale factor"
+                    }
                     _ if x.starts_with("vector:") => "Axis endpoint",
                     _ if x.starts_with("public:") => "Parameter value",
                     _ if x.starts_with("publiclabel:") => "Parameter name",
@@ -1926,14 +1943,15 @@ impl Studio {
             && !alt
             && !shift
             && matches!(k, "delete" | "backspace")
-            && self.builder_object_selected()
+            && (self.builder_object_selected()
+                || self.layout.items.values().any(|v| v == "Hierarchy"))
             && !self.stage_layers.clean
-            && self.builder.selected.is_some()
+            && self.hierarchy.selected.is_some()
             && self.popup.is_none()
             && !self.nav.guide.host.owns(self.nav.focus)
         {
             if !repeat {
-                self.action("builder:delete");
+                self.action("hierarchy:delete");
             }
             return;
         }

@@ -353,6 +353,53 @@ impl Scene {
         node.local = local;
         Ok(())
     }
+    /// Insert one pivot around the outermost selected branches. Work on a
+    /// candidate so a failed inverse or a depth violation cannot detach siblings.
+    pub fn group(&mut self, ids: &[String], name: &str) -> Result<String> {
+        if self.nodes.len() >= 16_384 || name.len() > 512 || name.chars().any(char::is_control) {
+            return Err("Invalid group name or scene at capacity".into());
+        }
+        let selected: BTreeSet<_> = ids.iter().map(String::as_str).collect();
+        let mut roots = Vec::new();
+        for &id in &selected {
+            if !self
+                .path(id)?
+                .iter()
+                .skip(1)
+                .any(|key| selected.contains(key))
+            {
+                roots.push(id);
+            }
+        }
+        let first = *roots.first().ok_or("Select objects to group")?;
+        let common = self.node(first)?.parent.as_deref().filter(|&parent| {
+            roots
+                .iter()
+                .all(|id| self.nodes[*id].parent.as_deref() == Some(parent))
+        });
+        let mut pivot = Node::new(name, "group", Transform::default());
+        pivot.parent = common.map(str::to_owned);
+        for id in &roots {
+            let pose = if common.is_some() {
+                self.node(id)?.local
+            } else {
+                self.world(id)?
+            };
+            for (v, x) in pivot.local.position.iter_mut().zip(pose.position) {
+                *v += x / roots.len() as f64;
+            }
+        }
+        let mut candidate = self.clone();
+        let group = candidate.insert(pivot);
+        for id in roots {
+            candidate.reparent(id, Some(&group), true)?;
+        }
+        for id in candidate.nodes.keys() {
+            candidate.world(id)?;
+        }
+        *self = candidate;
+        Ok(group)
+    }
     pub fn remove(&mut self, id: &str) -> Result<()> {
         let parent = self.node(id)?.parent.clone();
         let mut children = vec![];

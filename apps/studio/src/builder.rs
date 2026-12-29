@@ -1,5 +1,6 @@
 //! Native construction controls. Only the current tool and selection live here.
 //! Object changes always go through the Studio document and its history.
+use crate::hierarchy::Target;
 use crate::*;
 use schema_rs::model::{Fixture, FixtureModel};
 use schema_rs::scene::{Node as SceneNode, Transform};
@@ -134,88 +135,11 @@ fn set_angle(doc: &mut Doc, target: &Target, value: f64) -> Result<(), String> {
     Ok(())
 }
 
-#[derive(Clone, Debug, PartialEq)]
-enum Target {
-    Object(String),
-    Light(String),
-}
 impl Target {
-    fn resolve<'a>(&'a self, p: &'a Project) -> Option<&'a str> {
-        match self {
-            Self::Object(k) => p.scene.nodes.contains_key(k).then_some(k.as_str()),
-            Self::Light(id) => linked(p, id),
-        }
-    }
-    fn ensure(&self, p: &mut Project) -> Result<String, String> {
-        match self {
-            Self::Object(k) => p
-                .scene
-                .nodes
-                .contains_key(k)
-                .then(|| k.clone())
-                .ok_or_else(|| "Object no longer exists".into()),
-            Self::Light(id) => p.ensure_fixture_node(id),
-        }
-    }
-    fn key(&self) -> String {
-        match self {
-            Self::Light(id) => format!("light:{id}"),
-            Self::Object(id) => format!("object:{id}"),
-        }
-    }
-    fn parse(value: &str) -> Result<Self, String> {
-        match value.split_once(':') {
-            Some(("light", id)) => Ok(Self::Light(id.into())),
-            Some(("object", id)) => Ok(Self::Object(id.into())),
-            _ => Err("Unknown scene object".into()),
-        }
-    }
-    fn label<'a>(&self, p: &'a Project) -> Option<&'a str> {
-        match self {
-            Self::Light(id) => p
-                .fixtures
-                .iter()
-                .find(|f| &f.id == id)
-                .map(|f| f.name.as_str()),
-            Self::Object(k) => p.scene.nodes.get(k).map(|n| n.name.as_str()),
-        }
-    }
     fn extent(&self, p: &Project) -> V {
         match self {
             Self::Light(_) => size("fixture"),
             Self::Object(k) => p.scene.nodes.get(k).map_or(V::ONE, dims),
-        }
-    }
-    fn pose(&self, p: &Project, local: bool) -> Result<Transform, String> {
-        if let Some(id) = self.resolve(p) {
-            if local {
-                return Ok(p.scene.nodes[id].local);
-            }
-            return p.scene.world(id);
-        }
-        if let Self::Light(id) = self
-            && let Some(f) = p.fixtures.iter().find(|f| &f.id == id)
-        {
-            return Ok(Transform {
-                position: f.position,
-                rotation: f.rotation,
-                ..Default::default()
-            });
-        }
-        Err("Select a scene object".into())
-    }
-    fn update(&self, p: &mut Project, local: bool, t: Transform) -> Result<(), String> {
-        if !t.position.iter().chain(&t.rotation).all(|x| x.is_finite())
-            || t.scale.iter().any(|x| !x.is_finite() || *x <= 0.)
-        {
-            return Err("Use finite transforms and positive scale".into());
-        }
-        let id = self.ensure(p)?;
-        if local {
-            p.scene.nodes.get_mut(&id).ok_or("Missing object")?.local = t;
-            Ok(())
-        } else {
-            p.scene.set_world(&id, t)
         }
     }
 }
@@ -270,24 +194,18 @@ impl Snap {
 }
 #[derive(Default)]
 pub(crate) struct Builder {
-    pub(crate) selected: Option<String>,
-    parent_for: Option<Target>,
     tool: Tool,
-    local: bool,
     snap: Snap,
     hide_grid: bool,
     handles_only: bool,
     wheel_delta: f32,
     elevation: f64,
-    inherit_local: bool,
 }
 impl Builder {
     pub(crate) fn direct(&self) -> bool {
         !self.handles_only
     }
-    pub(crate) fn clear_selection(&mut self) {
-        self.selected = None;
-        self.parent_for = None;
+    pub(crate) fn reset_scale(&mut self) {
         if self.tool == Tool::Scale {
             self.tool = Tool::Move
         }
@@ -335,10 +253,10 @@ impl Studio {
         self.builder.tool.field()
     }
     pub fn builder_can_scale(&self) -> bool {
-        matches!(self.builder_target(), Some(Target::Object(_)))
+        matches!(self.scene_target(), Some(Target::Object(_)))
     }
     pub(crate) fn builder_is_box(&self) -> bool {
-        self.builder
+        self.hierarchy
             .selected
             .as_ref()
             .and_then(|id| self.doc.project.scene.nodes.get(id))
@@ -381,75 +299,17 @@ impl Studio {
             format!("fixturepick:{id}")
         }
     }
-    fn builder_target(&self) -> Option<Target> {
-        if let Some(id) = &self.builder.selected {
-            self.doc
-                .project
-                .scene
-                .nodes
-                .contains_key(id)
-                .then(|| Target::Object(id.clone()))
-        } else {
-            self.doc
-                .fixture_index()
-                .map(|_| Target::Light(self.doc.fixture.clone()))
-        }
-    }
-    fn choose_target(&mut self, target: Target) {
-        self.builder.parent_for = None;
-        match target {
-            Target::Object(id) => self.builder.selected = Some(id),
-            Target::Light(id) => {
-                self.builder.clear_selection();
-                if self.doc.fixture != id || self.multi {
-                    self.action(&format!("fixturepick:{id}"))
-                }
-            }
-        }
-    }
-    fn pick_target(&mut self, target: Target) -> Result<(), String> {
-        target.label(&self.doc.project).ok_or("Selection changed")?;
-        if let Some(child) = self.builder.parent_for.clone() {
-            let keep = !self.builder.inherit_local;
-            self.edit("Set parent", |d| {
-                let id = child.ensure(&mut d.project)?;
-                let parent = target.ensure(&mut d.project)?;
-                d.project.scene.reparent(&id, Some(&parent), keep)
-            })?;
-            self.choose_target(child);
-        } else {
-            self.choose_target(target)
-        }
-        Ok(())
-    }
     pub(crate) fn builder_read(&self, x: &str) -> Value {
         if x == "level" {
             return json!(self.builder.elevation);
         }
-        let Some(t) = self.builder_target() else {
+        if x == "angle" {
+            if let Some(Target::Light(id)) = self.scene_target() {
+                return json!(angle(&self.doc.project, &id));
+            }
             return Value::Null;
-        };
-        let p = &self.doc.project;
-        if x == "name" {
-            return json!(t.label(p));
         }
-        if let Target::Light(id) = &t
-            && x == "angle"
-        {
-            return json!(angle(p, id));
-        }
-        let Ok(pose) = t.pose(p, self.builder.local) else {
-            return Value::Null;
-        };
-        let Some((field, i)) = axis_field(x) else {
-            return Value::Null;
-        };
-        match field {
-            "p" => json!(pose.position[i]),
-            "r" => json!(pose.rotation[i] * 360.),
-            "s" => json!(pose.scale[i]),
-            _ => Value::Null,
-        }
+        self.hierarchy_read(x)
     }
     pub(crate) fn builder_write(&mut self, x: &str, value: Value) -> Result<(), String> {
         if x == "level" {
@@ -459,52 +319,14 @@ impl Studio {
                 .ok_or("Enter a build height in metres")?;
             return Ok(());
         }
-        if self.stagehand_preview_doc().is_some() {
-            return Err("Apply or cancel the Stagehand preview before editing".into());
+        if x == "angle" {
+            self.hierarchy_guard()?;
+            let target = self.scene_target().ok_or("Select a light")?;
+            return self.edit("Edited spotlight angle", |d| {
+                set_angle(d, &target, value.as_f64().ok_or("Enter an angle")?)
+            });
         }
-        let target = self.builder_target().ok_or("Select a scene object")?;
-        let local = self.builder.local;
-        self.edit("Edited scene object", |d| {
-            if x == "name" {
-                let name = value
-                    .as_str()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty() && s.chars().count() <= 100)
-                    .ok_or("Name must be 1–100 characters")?;
-                let node_id = target.ensure(&mut d.project)?;
-                if let Target::Light(id) = &target {
-                    d.project
-                        .fixtures
-                        .iter_mut()
-                        .find(|f| &f.id == id)
-                        .ok_or("Missing light")?
-                        .name = name.into();
-                }
-                d.project
-                    .scene
-                    .nodes
-                    .get_mut(&node_id)
-                    .ok_or("Missing node")?
-                    .name = name.into();
-                return Ok(());
-            }
-            let n = value
-                .as_f64()
-                .filter(|f| f.is_finite())
-                .ok_or("Enter a finite number")?;
-            if x == "angle" {
-                return set_angle(d, &target, n);
-            }
-            let (field, i) = axis_field(x).ok_or("Invalid axis")?;
-            let mut t = target.pose(&d.project, local)?;
-            match field {
-                "p" => t.position[i] = n,
-                "r" => t.rotation[i] = n / 360.,
-                "s" if !matches!(target, Target::Light(_)) => t.scale[i] = n,
-                _ => return Err("Unsupported transform".into()),
-            }
-            target.update(&mut d.project, local, t)
-        })
+        self.hierarchy_write(x, value)
     }
     fn insert_at(&mut self, kind: &str, position: [f64; 3]) -> Result<(), String> {
         let mut d = self.doc.clone();
@@ -555,7 +377,7 @@ impl Studio {
                     _ => Tool::Move,
                 }
             }
-            "local" => self.builder.local = !self.builder.local,
+            "local" => self.hierarchy.local = !self.hierarchy.local,
             "grid" => self.builder_set_grid_visible(!self.builder_grid_visible()),
             "snap" => {
                 self.builder.snap = match arg {
@@ -577,25 +399,9 @@ impl Studio {
                 };
                 self.builder_write("level", json!(level))?;
             }
-            "keep" => self.builder.inherit_local = !self.builder.inherit_local,
-            "parent" => {
-                self.builder.parent_for = if self.builder.parent_for.is_none() {
-                    self.builder_target()
-                } else {
-                    None
-                }
-            }
-            "unparent" => {
-                let t = self.builder_target().ok_or("Select a child")?;
-                let keep = !self.builder.inherit_local;
-                self.edit("Clear parent", |d| {
-                    let id = t.ensure(&mut d.project)?;
-                    d.project.scene.reparent(&id, None, keep)
-                })?;
-                self.builder.parent_for = None;
-            }
+            "keep" | "parent" | "unparent" => self.hierarchy_action(x)?,
             "copy" => {
-                let target = self.builder_target().ok_or("Select an object")?;
+                let target = self.scene_target().ok_or("Select an object")?;
                 let mut d = self.doc.clone();
                 let source = target.ensure(&mut d.project)?;
                 let root = duplicate(&mut d, &source)?;
@@ -606,7 +412,7 @@ impl Studio {
                 self.commit(d, "Copied scene object")?;
                 self.choose_target(next);
             }
-            "delete" => match self.builder_target().ok_or("Select an object")? {
+            "delete" => match self.scene_target().ok_or("Select an object")? {
                 target if !arg.is_empty() && target.key() != arg => {
                     return Err("Selection changed · choose the object again".into());
                 }
@@ -614,16 +420,10 @@ impl Studio {
                     return Err("Use Delete light on the selected fixture".into());
                 }
                 Target::Light(_) => self.action("deletefixture"),
-                Target::Object(id) => {
-                    self.edit("Removed scene object", |d| d.project.scene.remove(&id))?;
-                    // Keep the missing object ID as an empty selection. Undo restores
-                    // it. Another Delete must never fall through to the last lamp.
-                    self.builder.parent_for = None;
-                    self.builder.selected = Some(id);
-                }
+                Target::Object(_) => self.hierarchy_action("delete")?,
             },
             "focus" => {
-                let target = self.builder_target().ok_or("Select an object")?;
+                let target = self.scene_target().ok_or("Select an object")?;
                 let pose = target.pose(&self.doc.project, false)?;
                 let extent = target.extent(&self.doc.project) * f3(pose.scale);
                 self.camera.target = f3(pose.position) + V::Y * (extent.y * 0.5);
@@ -635,8 +435,4 @@ impl Studio {
         }
         Ok(())
     }
-}
-fn axis_field(s: &str) -> Option<(&str, usize)> {
-    let (field, i) = s.split_once(':')?;
-    Some((field, i.parse::<usize>().ok().filter(|&i| i < 3)?))
 }

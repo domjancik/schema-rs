@@ -234,6 +234,10 @@ impl Studio {
         }
         if id == "schema.builder" && !on {
             self.builder = Default::default();
+            self.hierarchy.parent_for = None;
+            if !self.layout.items.values().any(|v| v == "Hierarchy") {
+                self.clear_scene_selection();
+            }
             self.release_builder_geometry();
         }
         self.say(format!(
@@ -298,6 +302,15 @@ impl Studio {
                     false,
                 );
             }
+            if kind == BUILDER {
+                c.btn(
+                    r.part(0., 78., r.w, 30.),
+                    "open:Hierarchy",
+                    "Open hierarchy",
+                    false,
+                );
+                return Some(118.);
+            }
             return Some(80.);
         }
         Some((module.panel)(self, c, r, offset))
@@ -335,7 +348,8 @@ impl Studio {
     }
     pub(crate) fn extensions_reset(&mut self) {
         self.mount_extension_data();
-        self.builder.clear_selection();
+        self.clear_scene_selection();
+        self.hierarchy.marked.clear();
         self.stagehand_restore();
         self.reset_cloud();
     }

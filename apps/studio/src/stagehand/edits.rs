@@ -20,7 +20,7 @@ impl Scope {
         let st = &s.stagehand;
         let builder = s.extension_enabled(BUILDER_ID);
         let object = if builder {
-            s.builder.selected.clone()
+            s.hierarchy.selected.clone()
         } else {
             None
         };
