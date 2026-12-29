@@ -338,8 +338,12 @@ impl Studio {
         c.btn(
             r.part(0., y, half, 26.),
             "builder:grid",
-            if b.hide_grid { "Grid off" } else { "Grid on" },
-            !b.hide_grid,
+            if self.builder_grid_visible() {
+                "Grid on"
+            } else {
+                "Grid off"
+            },
+            self.builder_grid_visible(),
         );
         c.btn(
             r.part(half + 4., y, half, 26.),

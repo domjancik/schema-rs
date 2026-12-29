@@ -48,7 +48,7 @@ impl Studio {
             snap.step() as f32
         };
         // The two projected rulers meet at the exact origin that will be saved.
-        if !self.builder.hide_grid {
+        if self.builder_grid_visible() {
             for (axis, perp, color) in [(V::X, V::Z, ROSE), (V::Z, V::X, BLUE)] {
                 let half = (cam.distance * 0.18 / step).clamp(3., 14.).ceil() as i32;
                 let end = axis * half as f32 * step;

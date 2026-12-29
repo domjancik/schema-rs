@@ -256,6 +256,7 @@ impl Studio {
             "dark" => self.ambient = 0.,
             "low" => self.ambient = 0.25,
             "day" => self.ambient = 1.,
+            "resolution" | "res-auto" | "res-full" | "res-eco" => self.stage_resolution(key),
             "menu" => {
                 let mut rows = vec![(
                     "scene:load".into(),
@@ -274,6 +275,7 @@ impl Studio {
                         ("scene:views", "All camera views…"),
                         ("scene:ambient", "Ambient light…"),
                         ("scene:layers", "View layers…"),
+                        ("scene:resolution", "This view’s resolution…"),
                         ("scene:iso", "Isometric"),
                         ("scene:front", "Front view"),
                         ("scene:plan", "Top view"),

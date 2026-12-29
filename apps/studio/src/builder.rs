@@ -199,7 +199,6 @@ impl Snap {
 pub(crate) struct Builder {
     tool: Tool,
     snap: Snap,
-    hide_grid: bool,
     handles_only: bool,
     wheel_delta: f32,
     elevation: f64,
@@ -304,10 +303,10 @@ impl Studio {
         self.builder_action(next)
     }
     pub(crate) fn builder_grid_visible(&self) -> bool {
-        !self.builder.hide_grid
+        !self.stage_layers.grid_off
     }
     pub(crate) fn builder_set_grid_visible(&mut self, show: bool) {
-        self.builder.hide_grid = !show;
+        self.stage_layers.grid_off = !show;
     }
     pub(crate) fn builder_object_selected(&self) -> bool {
         self.building()

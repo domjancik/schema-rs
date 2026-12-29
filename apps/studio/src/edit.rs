@@ -398,7 +398,7 @@ pub struct Studio {
     pub motions: BTreeMap<u32, crate::motion::Motion>,
     pub last_stack: u32,
     pub edited: Option<(u64, f32)>,
-    pub mirrors: Vec<(Box2, Camera)>,
+    pub(crate) mirrors: Vec<(Box2, crate::stage::layers::StageView)>,
     pub(crate) selection_ui: selection::Selection,
     pub debug: bool,
     pub phase: i32,

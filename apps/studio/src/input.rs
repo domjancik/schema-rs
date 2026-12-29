@@ -1972,12 +1972,13 @@ impl Studio {
             && matches!(k, "delete" | "backspace")
             && (self.builder_object_selected()
                 || self.layout.items.values().any(|v| v == "Hierarchy"))
-            && !self.stage_layers.clean
             && self.hierarchy.selected.is_some()
             && self.popup.is_none()
             && !self.nav.guide.host.owns(self.nav.focus)
         {
-            if !repeat {
+            // A clean camera masks object controls. Never let Delete fall
+            // through to a fixture or stack while an object is selected.
+            if !repeat && !self.stage_layers.clean {
                 self.action("hierarchy:delete");
             }
             return;

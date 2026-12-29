@@ -20,6 +20,9 @@ impl Studio {
             self.edited = None;
         }
         self.mirrors.clear();
+        self.selection_ui
+            .cameras
+            .retain(|id, _| self.layout.kind(*id) == Some("Stage"));
         self.last = current;
         if self.size != size
             && self.popup.as_ref().is_some_and(|m| {
@@ -155,26 +158,25 @@ impl Studio {
                     if self.stage.w == 0. {
                         self.stage_bounds(b);
                     } else {
-                        self.mirrors.push((b, self.camera));
+                        self.mirrors.push((b, self.stage_view()));
                     }
                     self.paint_stage(&mut c, b);
                 } else {
-                    let primary = (self.stage, self.camera, self.scenery.fitted);
-                    let (cam, fitted) = self
+                    let primary = (self.stage, self.stage_view());
+                    let secondary = self
                         .selection_ui
                         .cameras
                         .get(&i)
                         .copied()
-                        .unwrap_or((Camera::default(), None));
-                    self.camera = cam;
-                    self.scenery.fitted = fitted;
+                        .unwrap_or_default();
+                    self.use_stage_view(secondary);
                     self.stage_bounds(b);
                     self.paint_stage(&mut c, b);
-                    self.selection_ui
-                        .cameras
-                        .insert(i, (self.camera, self.scenery.fitted));
-                    self.mirrors.push((b, self.camera));
-                    (self.stage, self.camera, self.scenery.fitted) = primary;
+                    let view = self.stage_view();
+                    self.selection_ui.cameras.insert(i, view);
+                    self.mirrors.push((b, view));
+                    self.stage = primary.0;
+                    self.use_stage_view(primary.1);
                 }
             } else if k == "Stack" {
                 self.tree(&mut c, b, i)
@@ -1174,6 +1176,8 @@ impl Studio {
                 diagnostic["current"] = json!(self.playing_index());
             }
             diagnostic["performance"] = self.rig.performance.clone();
+            diagnostic["stageView"] = json!({"pane":self.selection_ui.camera,"clean":self.stage_layers.clean,
+                "grid":!self.stage_layers.grid_off,"scale":self.stage_scale()});
             diagnostic["node"] = self.node.diagnostics();
             let _ = el.set_attribute("data-state", &diagnostic.to_string());
         }

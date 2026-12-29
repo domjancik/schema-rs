@@ -181,6 +181,11 @@ impl Studio {
         if self.drag.is_some() || delta == P::ZERO || self.scroll_text(q, delta.y) {
             return;
         }
+        if self.popup.is_none()
+            && let Surface::Stage(_, pane) = Surface::at(self, q)
+        {
+            self.camera_for(pane);
+        }
         if !ctrl
             && self.builder_object_selected()
             && !self.stage_layers.clean

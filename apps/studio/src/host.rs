@@ -552,10 +552,12 @@ pub async fn start() {
                 }
                 let t2 = now();
                 gpu.mirrors.clear();
-                let primary = (s.stage, s.camera);
+                let primary = (s.stage, s.stage_view());
                 secondary.truncate(s.mirrors.len());
-                for (i, (r, camera)) in s.mirrors.iter().copied().enumerate() {
-                    let sz = (r.size() * gpu.scale * s.display.scene).round().max(P::ONE);
+                for i in 0..s.mirrors.len() {
+                    let (r, view) = s.mirrors[i];
+                    s.use_stage_view(view);
+                    let sz = (r.size() * gpu.scale * s.stage_scale()).round().max(P::ONE);
                     let extent = [sz.x as u32, sz.y as u32];
                     if secondary.len() == i {
                         secondary.push(gpu::Stage::new(
@@ -569,11 +571,11 @@ pub async fn start() {
                         renderer.resize(&gpu.device, extent)
                     }
                     s.stage = r;
-                    s.camera = camera;
                     renderer.paint(&s, &gpu.device, &gpu.queue, None);
                     gpu.mirrors.push((r, renderer.view.clone()));
                 }
-                (s.stage, s.camera) = primary;
+                s.stage = primary.0;
+                s.use_stage_view(primary.1);
                 let out = frame.texture.create_view(&Default::default());
                 let px = (s.view() * gpu.scale).round();
                 let pos = (s.stage.at() * gpu.scale).round();
@@ -589,7 +591,7 @@ pub async fn start() {
                     gpu.display(&out, Some(&rt.view), pos, px.min(phys - pos), true)
                 } else {
                     reference = None;
-                    let render = (px * s.display.scene).round().max(P::ONE);
+                    let render = (px * s.stage_scale()).round().max(P::ONE);
                     let extent = [render.x as u32, render.y as u32];
                     let st = stage.get_or_insert_with(|| {
                         gpu::Stage::new(&gpu.device, extent, TextureFormat::Rgba8Unorm)

@@ -2,7 +2,7 @@ use super::*;
 
 /// View preferences only. Clean view masks the current choices and never
 /// modifies the project, capture, selection, camera or undo stack.
-#[derive(Default)]
+#[derive(Default, Clone, Copy)]
 pub(crate) struct Layers {
     pub clean: bool,
     lamps_off: bool,
@@ -11,6 +11,98 @@ pub(crate) struct Layers {
     guides_off: bool,
     gizmos_off: bool,
     pub grid_off: bool,
+    resolution: Resolution,
+}
+
+#[derive(Default, Clone, Copy)]
+enum Resolution {
+    #[default]
+    Automatic,
+    Full,
+    Economy,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct StageView {
+    camera: Camera,
+    fitted: Option<(P, Camera)>,
+    layers: Layers,
+    ambient: f32,
+    hide_handles: bool,
+}
+impl Default for StageView {
+    fn default() -> Self {
+        Self {
+            camera: Camera::default(),
+            fitted: None,
+            layers: Layers::default(),
+            ambient: 0.25,
+            hide_handles: false,
+        }
+    }
+}
+impl Studio {
+    pub(crate) fn stage_view(&self) -> StageView {
+        StageView {
+            camera: self.camera,
+            fitted: self.scenery.fitted,
+            layers: self.stage_layers,
+            ambient: self.ambient,
+            hide_handles: self.scenery.hide_handles,
+        }
+    }
+    pub(crate) fn use_stage_view(&mut self, view: StageView) {
+        self.camera = view.camera;
+        self.scenery.fitted = view.fitted;
+        self.stage_layers = view.layers;
+        self.ambient = view.ambient;
+        self.scenery.hide_handles = view.hide_handles;
+    }
+    pub(crate) fn stage_scale(&self) -> f32 {
+        match self.stage_layers.resolution {
+            Resolution::Automatic => self.display.scene,
+            Resolution::Full => 1.,
+            Resolution::Economy => self.display.scene.min(0.5),
+        }
+    }
+    pub(crate) fn stage_resolution(&mut self, key: &str) {
+        use Resolution::*;
+        self.stage_layers.resolution = match key {
+            "res-auto" => Automatic,
+            "res-full" => Full,
+            "res-eco" => Economy,
+            _ => {
+                let current = self.stage_layers.resolution;
+                self.menu(
+                    [
+                        (
+                            "scene:res-auto",
+                            "Follow display quality",
+                            matches!(current, Automatic),
+                        ),
+                        ("scene:res-full", "Full resolution", matches!(current, Full)),
+                        (
+                            "scene:res-eco",
+                            "Economy · up to 50%",
+                            matches!(current, Economy),
+                        ),
+                    ]
+                    .map(|(key, label, active)| {
+                        (
+                            key.into(),
+                            if active {
+                                format!("✓ {label}")
+                            } else {
+                                label.into()
+                            },
+                        )
+                    })
+                    .to_vec(),
+                );
+                return;
+            }
+        };
+    }
 }
 impl Layers {
     pub fn lamps(&self) -> bool {
@@ -103,6 +195,14 @@ impl Studio {
         if self.desk.open || ctrl || self.popup.is_some() || self.stage.w < 1. || self.trace_mode {
             return false;
         }
+        if ((shift && k == "h")
+            || (alt && matches!(k, "1" | "2" | "3" | "4" | "5" | "6"))
+            || matches!(k, "w" | "e" | "r"))
+            && let Some(h) = self.canvas.find(self.at)
+            && self.layout.kind(h.pane) == Some("Stage")
+        {
+            self.camera_for(h.pane);
+        }
         let over = self.stage.has(self.at)
             || self
                 .layout
@@ -144,6 +244,70 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn clean_monitor_and_editing_stage_keep_independent_views() {
+        let mut s = Studio::new();
+        s.load_temple(true).unwrap();
+        s.layout.items.insert(5, "Stage".into());
+        let size = p(1750., 980.);
+        s.frame(size);
+        assert_eq!(s.selection_ui.camera, 2);
+        let before = s.doc.project.clone();
+        let original = s.camera;
+        let hit = |s: &Studio, pane, key: &str| {
+            s.canvas
+                .hits
+                .iter()
+                .find(|h| h.pane == pane && h.key == key)
+                .unwrap()
+                .r
+                .center()
+        };
+        let secondary = hit(&s, 5, "orbit");
+        let primary = hit(&s, 2, "orbit");
+        s.wheel(secondary, p(0., 100.), false);
+        assert_eq!(s.selection_ui.camera, 5);
+        assert!(s.stage.has(secondary));
+        let second = s.camera;
+        s.stage_action("grid");
+        s.stage_action("dark");
+        s.stage_action("res-eco");
+        s.stage_action("clean");
+        s.frame(size);
+        assert!(s.stage_layers.clean && !s.builder_grid_visible());
+        assert!(s.stage_scale() <= 0.5);
+        assert!(
+            s.canvas
+                .hits
+                .iter()
+                .any(|h| h.pane == 2 && h.key == "scene:grid")
+        );
+        assert!(
+            !s.canvas
+                .hits
+                .iter()
+                .any(|h| h.pane == 5 && h.key == "scene:grid")
+        );
+        s.wheel(primary, p(0., -90.), false);
+        assert_eq!(s.selection_ui.camera, 2);
+        assert!(s.stage.has(primary));
+        assert!(s.camera.distance > original.distance);
+        assert!(s.builder_grid_visible() && !s.stage_layers.clean);
+        assert_eq!(s.ambient, 0.25);
+        s.stage_action("res-full");
+        s.frame(size);
+        assert_eq!(s.stage_scale(), 1.);
+        assert_eq!(s.mirrors.len(), 1);
+        let mirror = s.mirrors[0].1;
+        assert!(mirror.layers.clean && mirror.layers.grid_off);
+        assert_eq!(mirror.ambient, 0.);
+        assert!(mirror.camera == second);
+        s.camera_for(5);
+        s.key("escape", false);
+        assert!(!s.stage_layers.clean && !s.builder_grid_visible());
+        assert_eq!(s.doc.project, before);
+    }
+
     #[test]
     fn clean_view_restores_individual_choices() {
         let mut s = Studio::new();
