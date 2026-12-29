@@ -10,7 +10,7 @@ module.exports = async function exerciseExtensions(page, base) {
   const wait = async key => page.waitForFunction(k => {
     const snapshot = document.querySelector('#studio')?.dataset.state
     return snapshot && JSON.parse(snapshot).hits.some(h => h.key === k)
-  }, key, {timeout:15000})
+  }, key, {timeout:key==='orbit'?45000:15000})
   const tap = async key => {
     await wait(key)
     const before = await state()

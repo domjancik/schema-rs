@@ -5,7 +5,7 @@ const {chromium}=require('playwright-core')
 const {once}=require('node:events')
 const serve=require('../serve.cjs')
 
-test('project folders survive reload without numbered saves',{timeout:45000},async t=>{
+test('project folders survive reload without numbered saves',{timeout:240000},async t=>{
   const server=serve(0)
   t.after(()=>server.close())
   await once(server,'listening')
@@ -16,7 +16,8 @@ test('project folders survive reload without numbered saves',{timeout:45000},asy
   await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort())
   page.on('pageerror',e=>console.error(e.message))
   const state=()=>page.evaluate(()=>JSON.parse(document.querySelector('#studio').dataset.state||'{}'))
-  const wait=key=>page.waitForFunction(key=>JSON.parse(document.querySelector('#studio').dataset.state||'{}').hits?.some(h=>h.key===key),key,{timeout:6000})
+  // Each reload starts a new GPU device. Budget startup separately from editing.
+  const wait=key=>page.waitForFunction(key=>JSON.parse(document.querySelector('#studio').dataset.state||'{}').hits?.some(h=>h.key===key),key,{timeout:key==='open:Projects'?45000:6000})
   const tap=async key=>{
     await wait(key)
     const {r}=(await state()).hits.find(h=>h.key===key)
