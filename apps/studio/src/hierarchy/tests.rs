@@ -78,9 +78,9 @@ fn offline_temple_round_trip_through_core_keeps_parent_lamp_and_extension_data()
     a.stagehand_action("apply").unwrap();
     a.refresh_geometry().unwrap();
     let triangles = a.scenery.model.as_ref().unwrap().indices.len();
-    let original = a.transfer_bundle().unwrap();
+    let original = a.portable_copy(true).unwrap();
     let mut b = core();
-    b.write("bundle", original.clone()).unwrap();
+    b.open_portable(&original).unwrap();
     b.extensions_tick();
     assert!(b.scenery.model.is_none());
     assert!(!b.extension_enabled("schema.builder"));
@@ -96,15 +96,30 @@ fn offline_temple_round_trip_through_core_keeps_parent_lamp_and_extension_data()
     assert!((b.doc.project.scene.world(light).unwrap().position[0] - start[0] - 2.).abs() < 1e-8);
     b.action("hierarchy:pick:light:l");
     b.write("hierarchy:p:1", json!(start[1] + 1.)).unwrap();
-    let saved = b.transfer_bundle().unwrap();
-    assert_eq!(original["resources"], saved["resources"]);
-    assert_eq!(original["assets"], saved["assets"]);
+    b.project_action("copy").unwrap();
+    b.load().unwrap();
+    let saved = b.portable_copy(true).unwrap();
+    let archive = |raw: &str| {
+        schema_rs::project_folder::Folder::from_archive(raw, None)
+            .unwrap()
+            .0
+    };
+    let first = archive(&original);
+    let second = archive(&saved);
+    assert_ne!(first.id, second.id);
+    assert!(!first.bundle.resources.is_empty());
+    assert!(first.bundle.resources == second.bundle.resources);
     assert_eq!(
-        original["project"]["scene"]["extensions"],
-        saved["project"]["scene"]["extensions"]
+        first.bundle.project.scene.extensions,
+        second.bundle.project.scene.extensions
+    );
+    assert_eq!(first.bundle.project.content, second.bundle.project.content);
+    assert_eq!(
+        serde_json::to_value(first.bundle.assets).unwrap(),
+        serde_json::to_value(second.bundle.assets).unwrap()
     );
     let mut c = Studio::new();
-    c.write("bundle", saved).unwrap();
+    c.open_portable(&saved).unwrap();
     c.extensions_tick();
     assert_eq!(c.doc.project.scene, b.doc.project.scene);
     assert_eq!(c.doc.project.content, b.doc.project.content);
@@ -115,4 +130,39 @@ fn offline_temple_round_trip_through_core_keeps_parent_lamp_and_extension_data()
     assert_eq!(model.indices.len(), triangles);
     assert_eq!(model.images.len(), 3);
     assert!(!c.doc.project.output.enabled);
+    // Compare a real Windows Save copy against this platform's independent
+    // authoring run. IDs of the two project folders are intentionally distinct.
+    if let Some(path) = std::env::var_os("STUDIO_TEST_WINDOWS_COPY") {
+        let raw = std::fs::read_to_string(path).unwrap();
+        let mut recipient = Studio::new();
+        recipient.open_portable(&raw).unwrap();
+        recipient.extensions_tick();
+        let restored = recipient.scenery.model.as_ref().unwrap();
+        assert_eq!(restored.indices.len(), triangles);
+        assert_eq!(restored.images.len(), 3);
+        assert_eq!(recipient.doc.project.scene, c.doc.project.scene);
+        assert_eq!(recipient.doc.project.content, c.doc.project.content);
+        let edited = recipient
+            .doc
+            .project
+            .fixtures
+            .iter()
+            .find(|f| f.id == "l")
+            .unwrap();
+        assert_eq!(edited.position, lamp.position);
+        assert!(!recipient.doc.project.output.enabled);
+        eprintln!("Windows copy restored with matching geometry, conversation, stacks and lamp");
+    }
+    if let Some(path) = std::env::var_os("STUDIO_TEST_TRANSFER_FILE") {
+        use std::io::Write;
+        std::fs::File::create_new(path)
+            .unwrap()
+            .write_all(saved.as_bytes())
+            .unwrap();
+        eprintln!(
+            "Transferred {} triangles, lamp at {:?}",
+            triangles / 3,
+            lamp.position
+        );
+    }
 }

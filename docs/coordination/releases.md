@@ -51,7 +51,13 @@ The public test alias at `0.4.1-preview+6429ffee9db3.e74d72256fce` passed the Ch
 
 Run `node --test release/workspace.test.cjs` in apps/studio with Chrome and playwright-core available. The default uses web/. Set `STUDIO_TEST_SITE` to the packaged site directory to check that artifact. A live device failure fails the test even if input controls still respond. The three tests passed on the packaged Windows Chrome hardware path. No cloud API requests are allowed in these profiles.
 
-For software adapter diagnostics set `STUDIO_TEST_SWIFTSHADER=1`. SwiftShader lost its device during a full desktop Temple render on the Windows test machine, including when stationary. Lower resolution and Vello CPU preparation did not resolve it. A preview build with CPU preparation was discarded. The Linux job uses Mesa Vulkan for Stage checks and SwiftShader for the smaller phone and offline checks. Treat these as separate results and keep hardware verification.
+For software adapter diagnostics set `STUDIO_TEST_SWIFTSHADER=1`. SwiftShader lost its device during a full desktop Temple render on the Windows test machine, including when stationary. Lower resolution and Vello CPU preparation did not resolve it. A preview build with CPU preparation was discarded. Linux makes Mesa Vulkan available. Chrome reported SwiftShader for all five devices during [the passing workspace run](https://github.com/domjancik/schema-rs/actions/runs/52627361649). Check the adapter diagnostics on each run and keep hardware verification.
+
+## Offline transfer between machines
+
+The native `offline_temple_round_trip` test exports an applied blue wash and a door with a child lamp. Core Studio loads the file with both providers off, moves the door two metres along X and the lamp one metre along Y, uses Save copy, reloads and exports with chat enabled. Set `STUDIO_TEST_TRANSFER_FILE` to a new absolute filename to keep the synthetic export.
+
+The Windows reference in `apps/studio/release/windows-transfer.gz` is that export with the base64 kit replaced by `@TEMPLE@` before gzip compression. Run `node apps/studio/release/test-transfer.cjs <new-file>` to restore and verify all original bytes. Set `STUDIO_TEST_WINDOWS_COPY` to the restored absolute path when running the native test on another machine. CI compares the scene and stacks with a fresh local authoring run. The packaged browser test opens the same file offline, checks the evaluated wash and lamp position, then verifies hashes on re-export.
 
 ## Recovering applied edits after graphics loss
 

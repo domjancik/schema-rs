@@ -82,3 +82,4 @@ exercise('Builder places and transforms meshes and Stagehand changes evaluated l
   await require('./test-tools.cjs')(page)
 })
 exercise('Device loss preserves applied edits with conversation opt-in',require('./test-device-recovery.cjs'))
+exercise('Offline Studio restores a Windows project edited without providers',require('./test-transfer.cjs'))
