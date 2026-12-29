@@ -6,6 +6,12 @@ The [integration plan](../studio-integration-plan.md) sets the target. This note
 
 Drag the body of an object to move it on the ground plane. Switch the handles with **W** for Move, **E** for Rotate and **R** for Stretch on boxes or Scale on other meshes. Alt + wheel over Stage cycles the available tools. The Drag to move switch leaves the handles active when body dragging is off.
 
+### Reuse project assemblies
+
+Builder **Kit** offers the bundled parts. Select **Project** to list reusable modules and groups in the current scene. Search by name or type in either tab. Press Enter to filter, or use × to clear. Try “pillar” for columns or “entrance” for doors. Changing tabs retains the search.
+
+Drag a result onto Stage or tap to place it near the camera centre. A project copy uses the source’s authored world orientation and scale. Its root is detached from the old parent. Descendants stay attached to the new root, including independent, unpatched copies of lights. The placement guide shows the root footprint. The library reads the current project, so removing the source removes its listing. Standalone fixtures and arbitrary external files are outside this library.
+
 ### Repeat an assembly
 
 Select the root in Builder or Hierarchy and choose **Repeat…**. X, Y and Z make a row along a world axis. Choose positive or negative direction and adjust centre spacing in 0.1 m increments. **Ring** rotates the entire assembly around the vertical axis through the stage centre. Move the original off that axis first. Total includes the original (2–64). Use **Add copies** to commit. One Undo removes the set.

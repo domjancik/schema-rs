@@ -84,3 +84,7 @@ The native suite passed 471 tests with five ignored. In Windows Chrome, `test-bu
 ## Rows and rings
 
 [c05e56c](https://schema-temple-builder-eabuaqtkj-domjanciks-projects.vercel.app) adds [Repeat](scene.md#repeat-an-assembly) to Builder and Hierarchy. All 472 active Windows native tests passed, including a four-door ring with child lights, portable reopen, undo and redo. Five tests were ignored. Chrome on the public preview placed a four-column ring, undid the ring and exported five columns 1.3 m apart along negative Z. All three Builder exercises in workspace.test.cjs passed locally on NVIDIA hardware.
+
+## Search and reuse
+
+[7ad99cf](https://schema-temple-builder-93dtg52ub-domjanciks-projects.vercel.app) adds the [live project library](scene.md#reuse-project-assemblies). All 473 active Windows native tests passed with five ignored, including a rotated parent, a door with a child light, a detached copy and one-step undo. Four Builder browser exercises passed on NVIDIA hardware. On the preview alias Chrome searched for “pillar”, placed a tall column, dragged a project copy and checked both exported X positions (−2.4 and 2.4 m). The earlier [split-view workflow](https://github.com/domjancik/schema-rs/actions/runs/52632377809) passed on Linux.
