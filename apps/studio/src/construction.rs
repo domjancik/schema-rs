@@ -21,11 +21,32 @@ struct Piece {
     pivot: V,
     size: V,
 }
-#[derive(Default)]
 struct Kit {
     source: Model,
     original: Vec<Piece>,
     parts: BTreeMap<&'static str, Piece>,
+}
+impl Default for Kit {
+    fn default() -> Self {
+        // Procedural boxes and domes need a material even in a bare workspace.
+        let mut source = Model::default();
+        source.parts.push(Part {
+            range: 0..0,
+            factors: [
+                [0.74, 0.63, 0.49, 1.],
+                [0.; 4],
+                [0., 0.84, -1., 0.],
+                [0., 0., 1., 0.],
+            ],
+            textures: [None; 5],
+            wrap: [gltf::texture::WrappingMode::Repeat; 2],
+        });
+        Self {
+            source,
+            original: vec![],
+            parts: BTreeMap::new(),
+        }
+    }
 }
 fn xyz(a: Vertex) -> V {
     v(a[0], a[1], a[2])
@@ -414,15 +435,22 @@ impl Studio {
             cache.generation = self.scenery.generation;
             return Ok(());
         }
-        if cache.kit.is_none() && cache.last.values().any(|n| temple_mesh(&n.kind)) {
-            cache.kit = Some(Kit::read(pack.as_deref().or(INSTALLED).ok_or(NEED_KIT)?)?);
+        if cache.kit.is_none() {
+            if let Some(bytes) = pack.as_deref().or(INSTALLED) {
+                cache.kit = Some(Kit::read(bytes)?);
+            } else if cache.last.values().any(|n| temple_mesh(&n.kind)) {
+                return Err(NEED_KIT.into());
+            }
         }
         if !cache.combined {
             cache.viewer = self.scenery.model.take();
         }
         let cache = &self.construction;
         let model = render(
-            cache.kit.as_ref().unwrap_or(&Kit::default()),
+            cache.kit.as_ref().unwrap_or_else(|| {
+                static PLAIN: std::sync::OnceLock<Kit> = std::sync::OnceLock::new();
+                PLAIN.get_or_init(Kit::default)
+            }),
             &cache.last,
             cache.viewer.as_ref(),
         )?;
@@ -493,6 +521,15 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn procedural_meshes_render_without_installed_materials() {
+        let mut scene = schema_rs::scene::Scene::default();
+        scene.insert(Object::new("Box", "box", Transform::default()));
+        let model = render(&Kit::default(), &scene.nodes, None).unwrap();
+        assert_eq!(model.indices.len(), 36);
+        assert_eq!(model.parts[0].range, 0..36);
+        assert!(model.images.is_empty());
+    }
     #[test]
     fn unpatched_parent_drives_nested_mesh_handles_and_drag_in_one_live_frame() {
         let mut s = Studio::new();
