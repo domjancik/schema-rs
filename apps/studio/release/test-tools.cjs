@@ -10,7 +10,7 @@ module.exports=async function exerciseTools(page) {
   }
   const tick=async()=> {
     const {tick}=await state()
-    await page.waitForFunction(t=>JSON.parse(document.querySelector('#studio').dataset.state).tick>t+3,t)
+    await page.waitForFunction(t=>JSON.parse(document.querySelector('#studio').dataset.state).tick>t+5,tick)
   }
   const tap=async key=>{await page.mouse.click(...await hit(key));await tick()}
   const drag=async (key,[x,y])=>{

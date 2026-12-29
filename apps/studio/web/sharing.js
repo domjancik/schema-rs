@@ -1,6 +1,12 @@
 // Browser transport only. The Rust project and panel own all authored state.
 (() => {
   const fragment = new URLSearchParams(location.hash.slice(1))
+  window.addEventListener('hashchange',()=>{
+    const next=new URLSearchParams(location.hash.slice(1))
+    if(!next.has('project')&&!next.has('invite')) return
+    if(confirm('Open this link and discard any unsaved changes?')) location.reload()
+    else history.replaceState(null,'',location.pathname+location.search)
+  })
   const opening = fragment.get('project')
   const editor = fragment.get('edit')
   if (fragment.has('invite')) {
