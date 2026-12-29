@@ -10,7 +10,7 @@ test('project folders survive reload without numbered saves',{timeout:45000},asy
   t.after(()=>server.close())
   await once(server,'listening')
   const url='http://127.0.0.1:'+server.address().port+'/'
-  const browser=await chromium.launch({channel:'chrome'})
+  const browser=await chromium.launch(require('./chrome.cjs'))
   t.after(()=>browser.close())
   const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,serviceWorkers:'block'})
   await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort())

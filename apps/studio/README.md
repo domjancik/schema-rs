@@ -232,4 +232,16 @@ New fixtures derive their channel offset from the patch address. Existing explic
 
 ## Releases
 
+### Versioned previews
+
+From a clean checkout in `apps/studio`, run `node release/preview.mjs` to create an optimized Preview build. Use the toolchain listed above. Set `WASM_BINDGEN` to the executable path if needed. To publish to an existing linked Vercel project, run the following with its name and link directory. On Windows set `VERCEL_CLI` to the installed Vercel CLI JavaScript entry point.
+
+```sh
+node release/preview.mjs --deploy PROJECT_NAME PATH_TO_LINKED_DIRECTORY
+```
+
+Each run assembles an isolated site under `target/studio-previews/`. Only the project link is copied from the linked directory. The script always targets Preview. The tab title identifies the release and Git revision. Open `/version.json` to compare the full commit, WASM checksum and site digest. The site digest covers the sorted file names and content hashes before adding the version manifest. Each successful deployment saves its unique URL and timestamp in `deployment.json` beside the site directory. Keep this URL for reproducible testing. To switch a shared test alias after verification, use `vercel alias set DEPLOYMENT_URL TEST_ALIAS` with an alias reserved for previews.
+
+### Production cutover
+
 The original Studio repository still handles publication. This workspace only verifies builds. The inactive templates under `release/` require separate environment and release review before activation. In the original repository, pushes to main build [Preview](https://schema-preview.domj.net). Only a pushed release tag of the form v1.2.3 on a commit reachable from main publishes [Stable](https://schema-studio.domj.net). Prerelease tags are ignored. Each site publishes version.json with its channel, source commit, engine revision and WebAssembly digest. Generated site files are separate from the repository.

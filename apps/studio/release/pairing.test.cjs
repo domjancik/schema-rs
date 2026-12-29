@@ -22,7 +22,7 @@ for(const entry of ['QR link','typed desktop address']) test('Phone pairing via 
    await once(desktop,'listening')
    start='http://127.0.0.1:'+desktop.address().port+'/'
  }
- const browser=await chromium.launch({channel:'chrome'})
+ const browser=await chromium.launch(require('./chrome.cjs'))
  t.after(()=>browser.close())
  const page=await browser.newPage({viewport:{width:360,height:620},hasTouch:true})
  const outbound=[]
@@ -61,7 +61,7 @@ if(process.env.STUDIO_TEST_DESKTOP) test('web client pairs with the running desk
  const origin=site||'https://schema-preview.domj.net'
  const path=require('node:path')
  const {assets}=require('./shell.cjs')
- const browser=await chromium.launch({channel:'chrome'})
+ const browser=await chromium.launch(require('./chrome.cjs'))
  t.after(()=>browser.close())
  const context=await browser.newContext({viewport:{width:390,height:760},hasTouch:true,serviceWorkers:'block'})
  const page=await context.newPage()

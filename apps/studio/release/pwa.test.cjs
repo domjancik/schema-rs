@@ -23,7 +23,7 @@ test('Studio is installable and can open its captured editor offline', { timeout
   await once(server, 'listening')
   const url = 'http://127.0.0.1:' + server.address().port + '/'
   const context = await chromium.launchPersistentContext('', {
-    channel: 'chrome', hasTouch: true, viewport: {width: 360, height: 640}
+    ...require('./chrome.cjs'), hasTouch: true, viewport: {width: 360, height: 640}
   })
   t.after(() => context.close())
   const errors = []

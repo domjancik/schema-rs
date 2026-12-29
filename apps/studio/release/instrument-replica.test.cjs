@@ -38,7 +38,7 @@ async function session(t, touch, inspector = false) {
   }
   t.after(() => server.close())
   const origin = 'http://127.0.0.1:' + server.address().port
-  const browser = await chromium.launch({channel:'chrome',headless:true})
+  const browser = await chromium.launch(require('./chrome.cjs'))
   t.after(() => browser.close())
   const viewport = touch ? {width:390,height:760} : {width:1180,height:1150}
   const page = await browser.newPage({viewport,hasTouch:touch,serviceWorkers:'block'})

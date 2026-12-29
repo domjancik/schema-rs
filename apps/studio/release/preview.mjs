@@ -1,0 +1,54 @@
+// Build in a fresh allowlisted directory. Deployment is explicitly opt-in.
+import {execFileSync} from 'node:child_process'
+import {mkdirSync, mkdtempSync, readFileSync, writeFileSync, renameSync} from 'node:fs'
+import {fileURLToPath} from 'node:url'
+import {join, resolve} from 'node:path'
+
+const studio = fileURLToPath(new URL('../', import.meta.url))
+const [flag, project, linked] = process.argv.slice(2)
+if (flag && (flag !== '--deploy' || !linked || !/^[a-z0-9-]+$/.test(project)))
+  throw Error('Usage: node release/preview.mjs [--deploy project-name linked-directory]')
+const json = path => JSON.parse(readFileSync(path, 'utf8'))
+const link = linked && json(resolve(linked, '.vercel/project.json'))
+if (link && (link.projectName !== project || !link.projectId?.startsWith('prj_') || !link.orgId))
+  throw Error('Project link does not match the requested Vercel project')
+const cli = process.env.VERCEL_CLI && resolve(process.env.VERCEL_CLI)
+const target = resolve(process.env.CARGO_TARGET_DIR || join(studio, '../../target'))
+const env = {...process.env, SCHEMA_PREVIEW:'1', CARGO_TARGET_DIR:target}
+const run = (bin, args, capture=false, cwd=studio) => execFileSync(bin, args, {
+  cwd, env, encoding:'utf8', stdio:['ignore',capture?'pipe':'inherit','inherit']
+})?.trim()
+function revision() {
+  if (run('git',['status','--porcelain'],true)) throw Error('Commit changes before building a labeled preview')
+  return run('git',['rev-parse','HEAD'],true)
+}
+const commit = revision()
+const bindgen = process.env.WASM_BINDGEN || 'wasm-bindgen'
+if (run(bindgen,['--version'],true) !== 'wasm-bindgen 0.2.129') throw Error('Expected wasm-bindgen 0.2.129')
+run(process.execPath,['release/prepare.mjs'])
+run('cargo',['+1.96.0','build','--locked','--profile','studio-release','--lib','--target','wasm32-unknown-unknown'])
+run(bindgen,[join(target,'wasm32-unknown-unknown/studio-release/atelier.wasm'),
+  '--target','web','--out-name','studio','--out-dir','web'])
+const builds = join(target,'studio-previews')
+mkdirSync(builds,{recursive:true})
+const stage = mkdtempSync(join(builds,'stage-'))
+run(process.execPath,['release/site.mjs','preview',commit,join(stage,'site')])
+if (revision() !== commit) throw Error('Checkout changed during the build')
+const info = json(join(stage,'site/version.json'))
+const dir = join(builds,info.version+'-'+stage.slice(-6))
+renameSync(stage,dir)
+const site = join(dir,'site')
+console.log('Preview files', site)
+if (link) {
+  mkdirSync(join(site,'.vercel'))
+  writeFileSync(join(site,'.vercel/project.json'), JSON.stringify({
+    orgId:link.orgId, projectId:link.projectId, projectName:project
+  }))
+  const args = ['deploy','--yes','--target','preview','--no-color',
+    '--meta','studioVersion='+info.version,'--meta','studioCommit='+commit]
+  const url = run(cli ? process.execPath : 'vercel',cli ? [cli,...args] : args,true,site)
+  if (!/^https:\/\/[a-z0-9-]+\.vercel\.app\/?$/.test(url)) throw Error('Check Vercel deployment result: '+url)
+  const record = {...info,project,url,deployedAt:new Date().toISOString()}
+  writeFileSync(join(dir,'deployment.json'),JSON.stringify(record,null,2)+'\n')
+  console.log(url)
+}
