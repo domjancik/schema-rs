@@ -178,34 +178,45 @@ fn temple_blue_wash_changes_all_nine_evaluated_lamps_and_keeps_dimming() {
     };
     let mut warm = load(&original);
     let mut blue = load(&s.doc.project);
-    for _ in 0..40 {
-        warm.tick(0.1);
-        blue.tick(0.1);
-    }
-    let snapshot = blue.snapshot();
-    let mut count = 0;
-    for (before, after) in warm.snapshot().fixtures.iter().zip(&snapshot.fixtures) {
-        if before.fixture.pixel_positions.is_empty() {
-            continue;
+    // Animated lamps pass through black. Check every frame, and require
+    // each physical light to contribute a visible blue capture sample.
+    let mut seen = BTreeSet::new();
+    for _ in 0..160 {
+        warm.tick(0.05);
+        blue.tick(0.05);
+        let snapshot = blue.snapshot();
+        for (before, after) in warm.snapshot().fixtures.iter().zip(&snapshot.fixtures) {
+            if before.fixture.pixel_positions.is_empty() {
+                continue;
+            }
+            let id = &before.fixture.id;
+            let a = before.result.colors.as_ref().unwrap()[0];
+            let b = after.result.colors.as_ref().unwrap()[0];
+            if b[2] > 0. {
+                assert!(b[2] > b[1] && b[1] > b[0], "{id} {a:?} -> {b:?}");
+            }
+            assert!(
+                (a[0].max(a[1]).max(a[2]) - b[2]).abs() < 1e-6,
+                "{id} {a:?} -> {b:?}"
+            );
+            assert_eq!(before.result.value, after.result.value);
+            let layers = &s.doc.project.content[id];
+            assert_eq!(
+                layers[0].as_ref().unwrap().root.children[0].children[0],
+                original.content[id][0].as_ref().unwrap().root
+            );
+            assert_eq!(layers[1..], original.content[id][1..]);
+            let lamp = crate::capture::Light::read(&s.doc.project, &snapshot, after, None);
+            let rgb = lamp.rgb[0];
+            if rgb[2] > rgb[1] && rgb[2] > rgb[0] {
+                seen.insert(id.clone());
+            }
         }
-        let id = &before.fixture.id;
-        let a = before.result.colors.as_ref().unwrap()[0];
-        let b = after.result.colors.as_ref().unwrap()[0];
-        assert!(b[2] > b[1] && b[1] > b[0], "{id} {a:?} -> {b:?}");
-        assert!(
-            (a[0].max(a[1]).max(a[2]) - b[2]).abs() < 1e-6,
-            "{id} {a:?} -> {b:?}"
-        );
-        assert_eq!(before.result.value, after.result.value);
-        let layers = &s.doc.project.content[id];
-        assert_eq!(
-            layers[0].as_ref().unwrap().root.children[0].children[0],
-            original.content[id][0].as_ref().unwrap().root
-        );
-        assert_eq!(layers[1..], original.content[id][1..]);
-        count += 1;
+        if seen.len() == 9 {
+            break;
+        }
     }
-    assert_eq!(count, 9);
+    assert_eq!(seen.len(), 9, "visible blue lamps: {seen:?}");
 }
 
 #[test]
