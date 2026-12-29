@@ -6,6 +6,14 @@ The [integration plan](../studio-integration-plan.md) sets the target. This note
 
 Drag the body of an object to move it on the ground plane. Switch the handles with **W** for Move, **E** for Rotate and **R** for Stretch on boxes or Scale on other meshes. Alt + wheel over Stage cycles the available tools. The Drag to move switch leaves the handles active when body dragging is off.
 
+### Import a GLB module
+
+Choose **+ GLB** in Builder and pick a static, self-contained GLB. In native builds outside Windows, arm **+ GLB** and drop the file on Studio. The Stage scenery viewer stays separate. A viewer-only load does not add anything to the project.
+
+Builder places the file’s default scene as a single object with a bottom-centre pivot. Use metres and Y up. Mesh transforms, material textures and alpha masks use the same GLB reader as Stage. Cameras, embedded lights and animation are not imported as Schéma controls. Add Schéma lights as children. Use **Project** to drag another instance. Each placement has its own transform and can be mirrored or parented.
+
+The object type is `glb`. Its `data.resource` references `schema.builder/<digest>.glb` in the engine bundle. Instances share the source bytes and decoded textures. Removing the last object does not purge the embedded file. Review the source file before sharing. The total resource budget is 8 MiB including the Temple kit. Hosted sharing also limits the serialized document to 2,000,000 bytes, which includes the JSON representation of embedded resources. Use **Projects → Save portable** for larger transfers.
+
 ### Reuse project assemblies
 
 Builder **Kit** offers the bundled parts. Select **Project** to list reusable modules and groups in the current scene. Search by name or type in either tab. Press Enter to filter, or use × to clear. Try “pillar” for columns or “entrance” for doors. Changing tabs retains the search.

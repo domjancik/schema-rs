@@ -88,3 +88,7 @@ The native suite passed 471 tests with five ignored. In Windows Chrome, `test-bu
 ## Search and reuse
 
 [7ad99cf](https://schema-temple-builder-93dtg52ub-domjanciks-projects.vercel.app) adds the [live project library](scene.md#reuse-project-assemblies). All 473 active Windows native tests passed with five ignored, including a rotated parent, a door with a child light, a detached copy and one-step undo. Four Builder browser exercises passed on NVIDIA hardware. On the preview alias Chrome searched for “pillar”, placed a tall column, dragged a project copy and checked both exported X positions (−2.4 and 2.4 m). The earlier [split-view workflow](https://github.com/domjancik/schema-rs/actions/runs/52632377809) passed on Linux.
+
+## Embedded GLB modules
+
+[14569a2](https://schema-temple-builder-7e60gktke-domjanciks-projects.vercel.app) adds [GLB import](scene.md#import-a-glb-module). All 474 active Windows native tests passed with five ignored. Chrome on the shared alias imported Steps.glb, dragged a second instance, checked the exported source bytes and reopened both instances offline (384 triangles). The five Builder workspace tests passed on Windows Chrome. Running `test-recovery.cjs` with `{glb:true}` on loopback preserved the imported resource through edit-link reopen, save and version recovery as an independent copy. This used the project handler with disposable storage. No live Blob write or non-Windows native file picker was tested.

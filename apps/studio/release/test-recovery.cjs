@@ -1,7 +1,7 @@
 // Fresh Chrome context with service workers blocked. Real handler, disposable Blob store.
 const assert = require('node:assert/strict')
 const {createHandler} = require('./cloud/projects.cjs')
-module.exports = async function exerciseRecovery(page,base,{privacy=false}={}) {
+module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=false}={}) {
   const context=page.context(), files=new Map(), calls=[]
   class BlobNotFoundError extends Error {}
   class BlobPreconditionFailedError extends Error {}
@@ -97,14 +97,23 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false}={}) {
     } finally { await clean.close() }
     return
   }
+  if(glb){
+    const kit=(await state(page)).scene.triangles
+    const [picker]=await Promise.all([page.waitForEvent('filechooser'),tap(page,'builder:import')])
+    await picker.setFiles(require('node:path').join(__dirname,'../Examples/Steps.glb'))
+    await page.waitForFunction(n=>JSON.parse(document.querySelector('#studio').dataset.state).scene.triangles>n,kit)
+    await tap(page,'builder:library:kit')
+  }
   await tap(page,'builder:add:door')
   const original=(await state(page)).scene.triangles
   await tap(page,'open:Share')
   await tap(page,'cloud:create')
   assert.equal(calls[0].code,200)
   const first=calls[0].data
+  if(glb)assert.equal(Object.keys(calls[0].body.document.bundle.resources).length,1)
   await page.goto('about:blank')
   await page.goto(base+'?inspect=motion#project='+first.id+'&edit='+first.token)
+  if(glb)await page.waitForFunction(n=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').scene?.triangles===n,original)
   await tap(page,'builder:add:column')
   const changed=(await state(page)).scene.triangles
   assert(changed>original)
@@ -134,6 +143,7 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false}={}) {
   const project=i=>calls[i].body.document.bundle.project
   assert(project(0).scene)
   assert.deepEqual(project(4).scene,project(0).scene)
+  if(glb)for(const i of [2,4])assert.deepEqual(calls[i].body.document.bundle.resources,calls[0].body.document.bundle.resources)
   assert.notDeepEqual(project(4).scene,project(2).scene)
   await other.close()
   assert.equal((await state(page)).scene.triangles,changed)
