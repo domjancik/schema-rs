@@ -16,12 +16,21 @@ extern "C" {
     fn studioCloudTake() -> String;
     fn studioCloudStart() -> bool;
     fn studioCloudReset();
+    fn studioCloudCloseInvite();
 }
 impl Studio {
-    pub(crate) fn reset_cloud(&mut self) {
-        self.cloud = Default::default();
+    pub(crate) fn dismiss_ai_invite(&self) {
         #[cfg(target_arch = "wasm32")]
-        studioCloudReset();
+        if self.extension_enabled("schema.sharing") {
+            studioCloudCloseInvite();
+        }
+    }
+    pub(crate) fn reset_cloud(&mut self) {
+        #[cfg(target_arch = "wasm32")]
+        if self.extension_enabled("schema.sharing") || self.cloud.linked || self.cloud.pending {
+            studioCloudReset();
+        }
+        self.cloud = Default::default();
     }
     pub(crate) fn cloud_start(&mut self) {
         #[cfg(target_arch = "wasm32")]
@@ -88,9 +97,11 @@ impl Studio {
         }
         c.label(row(), "Anyone with the edit link can save.", 11., DIM);
         c.label(row(), "Previous versions remain available.", 11., DIM);
-        c.label(row(), "Stagehand access", 14., WHITE);
-        c.btn(row(), "cloud:invite", "Create AI invite…", false);
-        c.label(row(), "Admin only · 7 days · billed to host", 11., DIM);
+        if self.extension_enabled("schema.stagehand") {
+            c.label(row(), "Stagehand access", 14., WHITE);
+            c.btn(row(), "cloud:invite", "Create AI invite…", false);
+            c.label(row(), "Admin only · 7 days · billed to host", 11., DIM);
+        }
         if h.pending {
             c.label(row(), "Working…", 12., MINT)
         } else {
@@ -110,6 +121,9 @@ impl Studio {
             return Err("Use the browser to share online".into());
         }
         if op == "invite" {
+            if !self.extension_enabled("schema.stagehand") {
+                return Err("Enable Stagehand first".into());
+            }
             #[cfg(target_arch = "wasm32")]
             studioCloud("{\"action\":\"invite\"}");
             return Ok(());

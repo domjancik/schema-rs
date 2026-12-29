@@ -3,12 +3,103 @@ use crate::*;
 pub const BUILDER: &str = "Builder";
 pub const STAGEHAND: &str = "Stagehand";
 pub const SHARE: &str = "Share";
+#[derive(Clone, Copy)]
 struct Extension {
+    version: &'static str,
+    api: (u16, u16),
+    schema: u32,
+    requires: &'static [&'static str],
     id: &'static str,
     title: &'static str,
     command: &'static str,
     panel: fn(&Studio, &mut Canvas, Box2, f32) -> f32,
     execute: fn(&mut Studio, &str) -> Result<(), String>,
+}
+const HOST_API: u16 = 1;
+const BASE: Extension = Extension {
+    id: "",
+    title: "",
+    command: "",
+    version: env!("CARGO_PKG_VERSION"),
+    api: (1, 1),
+    schema: 1,
+    requires: &[],
+    panel: |_, _, _, _| 0.,
+    execute: |_, _| Err("No command handler registered".into()),
+};
+
+pub(crate) struct Host {
+    modules: Vec<Extension>,
+    errors: BTreeMap<&'static str, String>,
+    incompatible: BTreeMap<&'static str, String>,
+    active: BTreeSet<&'static str>,
+}
+impl Default for Host {
+    fn default() -> Self {
+        Self::discover(MODULES)
+    }
+}
+impl Host {
+    fn discover(modules: &[Extension]) -> Self {
+        let mut host = Self {
+            modules: modules.to_vec(),
+            errors: BTreeMap::new(),
+            incompatible: BTreeMap::new(),
+            active: BTreeSet::new(),
+        };
+        for m in modules {
+            let error = if m.id.is_empty()
+                || m.title.is_empty()
+                || m.command.is_empty()
+                || m.command.contains(':')
+                || m.version.is_empty()
+                || m.schema == 0
+            {
+                "Incomplete extension descriptor"
+            } else if KINDS.contains(&m.title)
+                && !MODULES.iter().any(|n| n.id == m.id && n.title == m.title)
+            {
+                "Panel name reserved by Studio"
+            } else if !(m.api.0..=m.api.1).contains(&HOST_API) {
+                "Update this extension for Studio API 1"
+            } else if modules
+                .iter()
+                .filter(|n| n.id == m.id || n.command == m.command || n.title == m.title)
+                .count()
+                > 1
+            {
+                "Duplicate extension ID, panel or command"
+            } else {
+                continue;
+            };
+            host.errors.insert(m.id, error.into());
+        }
+        loop {
+            let count = host.active.len();
+            for m in modules {
+                if !host.errors.contains_key(m.id) && m.requires.iter().all(|id| host.enabled(id)) {
+                    host.active.insert(m.id);
+                }
+            }
+            if count == host.active.len() {
+                break;
+            }
+        }
+        for m in modules {
+            if !host.enabled(m.id) {
+                host.errors.entry(m.id).or_insert_with(|| {
+                    format!("Missing or cyclic dependency · {}", m.requires.join(", "))
+                });
+            }
+        }
+        host
+    }
+    fn enabled(&self, id: &str) -> bool {
+        self.active.contains(id) && !self.incompatible.contains_key(id)
+    }
+    fn issue(&self, id: &str) -> Option<&String> {
+        self.errors.get(id).or_else(|| self.incompatible.get(id))
+    }
 }
 const MODULES: &[Extension] = &[
     Extension {
@@ -20,6 +111,7 @@ const MODULES: &[Extension] = &[
             s.builder_action(x);
             Ok(())
         },
+        ..BASE
     },
     Extension {
         id: "schema.stagehand",
@@ -27,6 +119,7 @@ const MODULES: &[Extension] = &[
         command: "stagehand",
         panel: Studio::stagehand_panel,
         execute: Studio::stagehand_action,
+        ..BASE
     },
     Extension {
         id: "schema.sharing",
@@ -34,9 +127,151 @@ const MODULES: &[Extension] = &[
         command: "cloud",
         panel: Studio::cloud_panel,
         execute: Studio::cloud_action,
+        ..BASE
     },
 ];
 impl Studio {
+    pub(crate) fn extension_enabled(&self, id: &str) -> bool {
+        self.providers.enabled(id)
+    }
+    pub(crate) fn additional_panels(&self) -> Vec<&'static str> {
+        self.providers
+            .modules
+            .iter()
+            .filter(|m| !KINDS.contains(&m.title) && self.extension_enabled(m.id))
+            .map(|m| m.title)
+            .collect()
+    }
+    pub(crate) fn panel_available(&self, kind: &str) -> bool {
+        self.providers
+            .modules
+            .iter()
+            .find(|m| m.title == kind)
+            .map_or_else(
+                || !MODULES.iter().any(|m| m.title == kind),
+                |m| self.extension_enabled(m.id),
+            )
+    }
+    pub(crate) fn has_extension_command(&self, op: &str) -> bool {
+        self.providers.modules.iter().any(|m| m.command == op)
+    }
+    fn configure_extensions(&mut self, list: &str) {
+        let mut active = BTreeSet::new();
+        for token in list.split(',').map(str::trim) {
+            if let Some(m) = self
+                .providers
+                .modules
+                .iter()
+                .find(|m| m.id == token || m.id.strip_prefix("schema.") == Some(token))
+            {
+                if !self.providers.errors.contains_key(m.id) {
+                    active.insert(m.id);
+                }
+            } else if token != "none" && !token.is_empty() {
+                self.say("Unknown extension · Check Manage extensions");
+            }
+        }
+        loop {
+            let count = active.len();
+            for m in &self.providers.modules {
+                if m.requires.iter().any(|id| !active.contains(id)) {
+                    active.remove(m.id);
+                }
+            }
+            if count == active.len() {
+                break;
+            }
+        }
+        self.providers.active = active;
+        self.stagehand_extensions_changed();
+    }
+    pub(crate) fn set_extension_enabled(&mut self, id: &str, on: bool) -> Result<(), String> {
+        let m = *self
+            .providers
+            .modules
+            .iter()
+            .find(|m| m.id == id)
+            .ok_or("Unknown extension")?;
+        if let Some(error) = self.providers.issue(id) {
+            return Err(error.clone());
+        }
+        if self.extension_enabled(id) == on {
+            return Ok(());
+        }
+        if self.drag.is_some()
+            || self.preview
+            || self.cloud.pending
+            || self.desk.locked && self.desk.open
+        {
+            return Err(
+                "Finish the current action and unlock Perform before switching extensions".into(),
+            );
+        }
+        if on {
+            if let Some(dep) = m.requires.iter().find(|d| !self.extension_enabled(d)) {
+                return Err(format!("Enable {dep} first"));
+            }
+            self.providers.active.insert(m.id);
+        } else {
+            if let Some(dep) = self
+                .providers
+                .modules
+                .iter()
+                .find(|d| self.extension_enabled(d.id) && d.requires.contains(&id))
+            {
+                return Err(format!("Disable {} first", dep.title));
+            }
+            if matches!(id, "schema.sharing" | "schema.stagehand") {
+                self.dismiss_ai_invite();
+            }
+            self.providers.active.remove(id);
+        }
+        self.popup = None;
+        self.close_palette();
+        self.focus.clear();
+        if matches!(id, "schema.builder" | "schema.stagehand") {
+            self.stagehand_extensions_changed();
+        }
+        if id == "schema.builder" && !on {
+            self.builder = Default::default();
+            self.release_builder_geometry();
+        }
+        self.say(format!(
+            "{} · {}",
+            m.title,
+            if on { "On" } else { "Off for this session" }
+        ));
+        Ok(())
+    }
+    pub(crate) fn manage_extensions(&mut self, id: &str) -> Result<(), String> {
+        if !id.is_empty() {
+            return self.set_extension_enabled(id, !self.extension_enabled(id));
+        }
+        self.menu(
+            self.providers
+                .modules
+                .iter()
+                .map(|m| {
+                    let status = self
+                        .providers
+                        .issue(m.id)
+                        .map(String::as_str)
+                        .unwrap_or_else(|| {
+                            if self.extension_enabled(m.id) {
+                                "On"
+                            } else {
+                                "Off"
+                            }
+                        });
+                    (
+                        format!("extensions:{}", m.id),
+                        format!("{}   ·   {}", m.title, status),
+                    )
+                })
+                .collect(),
+        );
+        Ok(())
+    }
     pub(crate) fn extension_panel(
         &self,
         kind: &str,
@@ -44,7 +279,27 @@ impl Studio {
         r: Box2,
         offset: f32,
     ) -> Option<f32> {
-        let module = MODULES.iter().find(|m| m.title == kind)?;
+        let module = self.providers.modules.iter().find(|m| m.title == kind)?;
+        if !self.extension_enabled(module.id) {
+            let r = r.inset(10.);
+            c.label(
+                r.part(0., 8., r.w, 28.),
+                &format!("{kind} is off"),
+                14.,
+                DIM,
+            );
+            if let Some(msg) = self.providers.issue(module.id) {
+                c.label(r.part(0., 40., r.w, 28.), msg, 12., GOLD);
+            } else {
+                c.btn(
+                    r.part(0., 40., r.w, 30.),
+                    &format!("extensions:{}", module.id),
+                    &format!("Enable {kind}"),
+                    false,
+                );
+            }
+            return Some(80.);
+        }
         Some((module.panel)(self, c, r, offset))
     }
     pub(crate) fn extension_command(&mut self, op: &str, arg: &str) -> Result<(), String> {
@@ -54,23 +309,64 @@ impl Studio {
         if op == "native" && arg == "temple" {
             return self.load_temple(false);
         }
-        let module = MODULES
+        let module = self
+            .providers
+            .modules
             .iter()
             .find(|m| m.command == op)
             .ok_or("Unknown extension command")?;
+        if !self.extension_enabled(module.id) {
+            return Err(format!("Enable {} in Manage extensions", module.title));
+        }
         (module.execute)(self, arg)
     }
     pub(crate) fn extensions_tick(&mut self) {
-        self.cloud_poll();
-        self.stagehand_poll();
-        if let Err(e) = self.refresh_geometry() {
+        if self.extension_enabled("schema.sharing") {
+            self.cloud_poll();
+        }
+        if self.extension_enabled("schema.stagehand") {
+            self.stagehand_poll();
+        }
+        if self.extension_enabled("schema.builder")
+            && let Err(e) = self.refresh_geometry()
+        {
             self.say(e)
         }
     }
     pub(crate) fn extensions_reset(&mut self) {
+        self.mount_extension_data();
         self.builder.clear_selection();
         self.stagehand_restore();
         self.reset_cloud();
+    }
+    pub(crate) fn mount_extension_data(&mut self) {
+        let host = &mut self.providers;
+        host.incompatible.clear();
+        for m in &host.modules {
+            if let Err(msg) = self.doc.project.scene.extension(m.id, m.schema) {
+                host.incompatible.insert(m.id, msg);
+            }
+        }
+        loop {
+            let count = host.incompatible.len();
+            for m in &host.modules {
+                if let Some(dep) = m
+                    .requires
+                    .iter()
+                    .find(|id| host.incompatible.contains_key(*id))
+                {
+                    host.incompatible
+                        .entry(m.id)
+                        .or_insert_with(|| format!("Unavailable dependency · {dep}"));
+                }
+            }
+            if host.incompatible.len() == count {
+                break;
+            }
+        }
+        if !self.extension_enabled("schema.builder") {
+            self.release_builder_geometry()
+        }
     }
     pub(crate) fn build_layout(&mut self) {
         use Pane::*;
@@ -88,17 +384,34 @@ impl Studio {
                     Leaf(5),
                 ),
             ),
-            items: [BUILDER, "Stage", "Stack", "Inspector", STAGEHAND]
-                .into_iter()
-                .enumerate()
-                .map(|(i, title)| (i as u32 + 1, title.into()))
-                .collect(),
+            items: [
+                if self.panel_available(BUILDER) {
+                    BUILDER
+                } else {
+                    "Fixtures"
+                },
+                "Stage",
+                "Stack",
+                "Inspector",
+                if self.panel_available(STAGEHAND) {
+                    STAGEHAND
+                } else {
+                    "Layers"
+                },
+            ]
+            .into_iter()
+            .enumerate()
+            .map(|(i, title)| (i as u32 + 1, title.into()))
+            .collect(),
             next: 6,
             ..Default::default()
         };
         self.scroll.clear();
     }
     pub(crate) fn load_temple(&mut self, initial: bool) -> Result<(), String> {
+        if !self.extension_enabled("schema.builder") {
+            return Err("Enable Builder to open Temple".into());
+        }
         if self.output_state().busy() {
             return Err("Stop output before opening Temple".into());
         }
@@ -124,32 +437,193 @@ impl Studio {
         Ok(())
     }
     pub(crate) fn init_extensions(&mut self) {
-        debug_assert!(MODULES.iter().all(|m| {
-            MODULES
-                .iter()
-                .filter(|b| m.id == b.id || m.title == b.title || m.command == b.command)
-                .count()
-                == 1
-        }));
+        if let Some(list) = setting("extensions") {
+            self.configure_extensions(&list.replace("%2C", ",").replace("%2c", ","));
+        }
+        self.mount_extension_data();
         let workspace = setting("workspace");
         let preview = option_env!("SCHEMA_PREVIEW").is_some()
             && cfg!(target_arch = "wasm32")
             && setting("inspect").is_none();
         match workspace.as_deref() {
             Some("build") => self.build_layout(),
-            Some("temple") | None if workspace.is_some() || preview => {
+            Some("temple") | None
+                if workspace.is_some() || (preview && self.extension_enabled("schema.builder")) =>
+            {
                 if let Err(e) = self.load_temple(true) {
                     self.say(e)
                 }
             }
             _ => {}
         }
-        self.cloud_start();
+        if self.extension_enabled("schema.sharing") {
+            self.cloud_start();
+        }
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn remount_retains_scene_and_layout_and_rejects_stale_controls() {
+        let mut s = Studio::new();
+        s.build_layout();
+        s.action("builder:add:box");
+        s.refresh_geometry().unwrap();
+        let original = s.doc.project.clone();
+        let slots = s.layout.items.clone();
+        let rev = s.serial;
+        s.set_extension_enabled("schema.builder", false).unwrap();
+        assert!(!s.builder_object_selected());
+        assert!(!s.panel_available("Builder"));
+        assert!(s.panel_available("Stagehand"));
+        assert!(s.extension_command("builder", "add:door").is_err());
+        assert!(s.write("builder:level", json!(5)).is_err());
+        assert!(s.scenery.model.is_none());
+        let mut c = Canvas::default();
+        s.extension_panel(BUILDER, &mut c, rect(0., 0., 330., 600.), 0.)
+            .unwrap();
+        assert!(c.hits.iter().any(|h| h.key == "extensions:schema.builder"));
+        s.action("extensions:schema.builder");
+        s.extensions_tick();
+        assert!(s.scenery.model.is_some());
+        assert_eq!(s.layout.items, slots);
+        assert_eq!(s.doc.project, original);
+        assert_eq!(s.serial, rev);
+    }
+    #[test]
+    fn core_and_single_provider_launch_do_not_depend_on_temple() {
+        for (list, b, h) in [
+            ("none", false, false),
+            ("builder", true, false),
+            ("stagehand", false, true),
+            ("builder,stagehand", true, true),
+        ] {
+            let mut s = Studio::new();
+            let doc = s.doc.project.clone();
+            s.configure_extensions(list);
+            s.extensions_tick();
+            assert_eq!(s.panel_available(BUILDER), b);
+            assert_eq!(s.panel_available(STAGEHAND), h);
+            assert!(!s.panel_available(SHARE));
+            assert!(s.extension_command("cloud", "chat").is_err());
+            assert_eq!(s.doc.project, doc);
+            if !h {
+                assert!(s.write("stagehand:prompt", json!("hello")).is_err());
+            }
+        }
+    }
+
+    #[test]
+    fn test_provider_can_register_dispatch_and_remount() {
+        static NOTE: Extension = Extension {
+            id: "test.note",
+            title: "Notes",
+            command: "notes",
+            execute: |s, x| {
+                s.say(x);
+                Ok(())
+            },
+            panel: |_, c, r, _| {
+                c.btn(r, "notes:hello", "Hello", false);
+                28.
+            },
+            ..BASE
+        };
+        let mut s = Studio::new();
+        s.providers = Host::discover(&[NOTE]);
+        assert!(!s.panel_available(BUILDER));
+        assert!(s.panel_available("Stack"));
+        assert!(
+            s.enabled_widget_rows()
+                .iter()
+                .any(|item| item.0 == "open:Notes")
+        );
+        s.action("open:Notes");
+        assert!(s.layout.items.values().any(|k| k == "Notes"));
+        s.action("notes:hello");
+        assert_eq!(s.info, "hello");
+        s.set_extension_enabled("test.note", false).unwrap();
+        assert!(
+            !s.enabled_widget_rows()
+                .iter()
+                .any(|item| item.0 == "open:Notes")
+        );
+        assert!(s.extension_command("notes", "stale").is_err());
+        s.set_extension_enabled("test.note", true).unwrap();
+        s.action("notes:again");
+        assert_eq!(s.info, "again");
+    }
+    #[test]
+    fn broken_modules_are_isolated_before_dispatch() {
+        let h = Host::discover(&[
+            MODULES[0],
+            MODULES[1],
+            Extension {
+                id: "bad",
+                api: (2, 3),
+                command: "bad",
+                title: "Bad",
+                ..BASE
+            },
+            Extension {
+                id: "cycle.a",
+                requires: &["cycle.b"],
+                command: "aa",
+                title: "A",
+                ..BASE
+            },
+            Extension {
+                id: "cycle.b",
+                requires: &["cycle.a"],
+                command: "bb",
+                title: "B",
+                ..BASE
+            },
+            Extension {
+                id: "duplicate",
+                title: "Other",
+                command: "builder",
+                ..BASE
+            },
+            Extension {
+                id: "missing",
+                title: "Missing",
+                command: "cc",
+                requires: &["absent"],
+                ..BASE
+            },
+        ]);
+        assert!(h.enabled("schema.stagehand"));
+        assert!(!h.enabled("schema.builder"));
+        for id in ["cycle.a", "cycle.b", "bad", "duplicate", "missing"] {
+            assert!(h.errors.contains_key(id), "{id}");
+        }
+    }
+    #[test]
+    fn newer_project_data_suspends_just_its_editor_until_compatible_project_opens() {
+        let mut s = Studio::new();
+        let scene = &mut s.doc.project.scene;
+        *scene.extension_mut("schema.builder", 7).unwrap() = json!({"future":true,"floor":-55});
+        let original = s.doc.project.clone();
+        s.extensions_reset();
+        assert!(!s.extension_enabled("schema.builder"));
+        assert!(s.extension_enabled("schema.stagehand"));
+        assert_ne!(s.floor_y(), -55.025);
+        assert!(
+            s.set_extension_enabled("schema.builder", true)
+                .unwrap_err()
+                .contains("schema 7")
+        );
+        assert_eq!(s.doc.project, original);
+        s.doc
+            .project
+            .scene
+            .remove_extension("schema.builder", 7)
+            .unwrap();
+        s.extensions_reset();
+        assert!(s.extension_enabled("schema.builder"));
+    }
     #[test]
     fn native_panels_registered_and_reopenable() {
         let mut s = Studio::new();

@@ -23,6 +23,14 @@ Open the preview on a desktop browser with WebGPU. Use `?workspace=studio` to st
 
 ## Handoffs
 
+### Extension activation
+
+In Commands, search for **Manage extensions**, or open the display percentage menu at the bottom and choose **Manage extensions**. These switches last for the session. A disabled panel retains its place and offers to re-enable the tool. Disabling Builder removes its Stage meshes and kit actions, including Stagehand's geometry tools. Lighting and generic fixture actions remain available. Switching off Stagehand drops pending work. Applied edits and saved conversation data remain in the project. Share can pause only after a pending transfer finishes.
+
+For repeatable launches pass the `extensions` browser query parameter or native environment variable. Values are `none` or a comma-separated list drawn from `builder,stagehand,sharing`. Omission enables all compatible modules. Use `workspace=build` for the panel layout without loading Temple. For example, [Stagehand with standard fixtures](https://schema-temple-builder-studio-preview.vercel.app/?workspace=build&extensions=stagehand) runs without Builder and Share.
+
+The registry in [extensions.rs](../../apps/studio/src/extensions.rs) accepts trusted compiled providers only. It checks host API ranges, unique names and commands, dependencies and project data versions. An incompatible partition stays intact with its tools suspended. The test Notes provider exercises discovery and dispatch. Extra panel launchers are searchable but have no persistent shortcut bindings yet. [Chrome activation checks](../../apps/studio/release/test-extensions.cjs) cover the four configurations, offline local edits and geometry remount without adding a history entry.
+
 Use this directory as the open record. Before concurrent work, agree on one owner per file group and publish interface changes here. Link decisions to executable tests. Record failures and remaining gates separately from proposals. Do not copy private conversations or token-bearing links.
 
 The engine lane owns scene validation and codecs. Studio owns dispatch and history. Stage owns GPU resources. Builder owns kit and input. Stagehand owns proposed edits. Hosting owns access and revision persistence. A single release owner assembles a clean commit via `apps/studio/release/preview.mjs`, verifies the deployment record, updates only the testing alias and checks anonymous access. Roll back by reassigning that alias to the previous verified deployment. Never promote a preview to production as part of this flow.

@@ -336,10 +336,22 @@ impl Layout {
         }
     }
     pub fn split_widget(&mut self, target: u32, side: u8, kind: &str) -> Result<u32, String> {
+        self.split_registered_widget(target, side, kind, &[])
+    }
+    pub(crate) fn split_registered_widget(
+        &mut self,
+        target: u32,
+        side: u8,
+        kind: &str,
+        additional: &[&str],
+    ) -> Result<u32, String> {
         if self.items.len() >= 24 || self.next >= 1_000_000 {
             return Err("Workspace full · close a widget first".into());
         }
-        if !KINDS.contains(&kind) || side > 3 || !self.items.contains_key(&target) {
+        if !(KINDS.contains(&kind) || additional.contains(&kind))
+            || side > 3
+            || !self.items.contains_key(&target)
+        {
             return Err("Unavailable widget".into());
         }
         let id = self.next;

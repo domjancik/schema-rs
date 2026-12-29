@@ -28,6 +28,7 @@
   }
   window.studioCloudTake=()=>{const value=result;result='';return value}
   let closeInvite=()=>{}
+  window.studioCloudCloseInvite=()=>closeInvite()
   window.studioCloudReset=()=>{closeInvite();active=null;result='';epoch++}
   // Keep administrator credentials and bearer links out of the Rust document,
   // inspection data, command history and rendered scene. This panel is non-modal.

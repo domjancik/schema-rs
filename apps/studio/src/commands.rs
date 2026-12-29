@@ -105,6 +105,16 @@ pub struct Entry {
     pub keywords: String,
 }
 impl Entry {
+    pub(crate) fn panel(name: &str) -> Self {
+        Self {
+            id: format!("open:{name}"),
+            name: format!("Open {name}"),
+            group: "Widgets",
+            scope: EDIT,
+            defaults: Vec::new(),
+            keywords: format!("open {} widgets panel extension", name.to_lowercase()),
+        }
+    }
     pub fn context(&self) -> &'static str {
         match self.scope {
             3 => "Editor + Show",
@@ -141,6 +151,14 @@ pub fn catalog() -> &'static [Entry] {
                 ALL,
                 "Ctrl+,",
                 "preferences mapping bindings hotkeys settings remap",
+            ),
+            (
+                "extensions",
+                "Manage extensions",
+                "Settings",
+                ALL,
+                "",
+                "enable disable widgets plugins builder stagehand sharing",
             ),
             (
                 "display",
@@ -835,6 +853,51 @@ mod tests {
     use super::*;
     fn entry(id: &str) -> &'static Entry {
         catalog().iter().find(|e| e.id == id).unwrap()
+    }
+    #[test]
+    fn additional_panel_commands_are_local_to_the_palette() {
+        let mut s = Studio::new();
+        s.open_palette(false);
+        s.palette
+            .as_mut()
+            .unwrap()
+            .extra
+            .push(Entry::panel("Notes"));
+        s.filter_commands("open notes");
+        let m = s.palette.as_ref().unwrap();
+        assert_eq!(m.selected().unwrap().id, "open:Notes");
+        assert!(!catalog().iter().any(|e| e.id == "open:Notes"));
+        s.palette_action("settings");
+        assert!(
+            s.palette
+                .as_ref()
+                .unwrap()
+                .rows
+                .iter()
+                .all(|&i| i < catalog().len())
+        );
+    }
+    #[test]
+    fn extension_commands_follow_active_panels_and_keep_manager_discoverable() {
+        let mut s = Studio::new();
+        for enabled in [false, true] {
+            s.set_extension_enabled("schema.builder", enabled).unwrap();
+            for settings in [false, true] {
+                s.open_palette(settings);
+                let visible = |key: &str| {
+                    s.palette
+                        .as_ref()
+                        .unwrap()
+                        .rows
+                        .iter()
+                        .any(|&i| catalog()[i].id == key)
+                };
+                assert_eq!(visible("open:Builder"), enabled);
+                assert!(visible("open:Stagehand"));
+                assert!(visible("extensions"));
+                s.close_palette();
+            }
+        }
     }
     fn key(k: &str) -> Trigger {
         Trigger::Key(k.into())

@@ -39,11 +39,20 @@ pub struct Phone {
     pub pin: Option<u32>,
     #[cfg_attr(feature = "dev-reload", serde(skip))]
     pub handheld: bool,
+    // Append only. Virtual IDs of open phone panes must survive toggling providers.
+    #[cfg_attr(feature = "dev-reload", serde(default))]
+    additional: Vec<String>,
 }
 impl Layout {
     pub fn kind(&self, id: u32) -> Option<&str> {
         if id >= VIRTUAL {
-            return KINDS.get((id - VIRTUAL) as usize).copied();
+            let i = (id - VIRTUAL) as usize;
+            return KINDS.get(i).copied().or_else(|| {
+                self.phone
+                    .additional
+                    .get(i - KINDS.len())
+                    .map(String::as_str)
+            });
         }
         self.items.get(&id).map(String::as_str)
     }
@@ -57,7 +66,21 @@ impl Layout {
             .iter()
             .find(|(_, k)| *k == name)
             .map(|(id, _)| *id)
-            .unwrap_or_else(|| VIRTUAL + KINDS.iter().position(|k| *k == name).unwrap_or(3) as u32)
+            .unwrap_or_else(|| {
+                VIRTUAL
+                    + KINDS
+                        .iter()
+                        .copied()
+                        .chain(self.phone.additional.iter().map(String::as_str))
+                        .position(|k| k == name)
+                        .unwrap_or(3) as u32
+            })
+    }
+    pub(crate) fn register_phone_panel(&mut self, name: &str) -> u32 {
+        if !KINDS.contains(&name) && !self.phone.additional.iter().any(|v| v == name) {
+            self.phone.additional.push(name.into());
+        }
+        self.phone_id(name)
     }
     pub fn phone_tiles(&self, size: P) -> Tiles {
         let mut t = Tiles::default();
@@ -122,6 +145,13 @@ impl Layout {
 }
 impl Studio {
     pub fn phone_open(&mut self, k: &str) {
+        if !self.panel_available(k) {
+            self.say(format!("Enable {k} in Manage extensions first"));
+            return;
+        }
+        if !KINDS.contains(&k) && self.additional_panels().contains(&k) {
+            self.layout.register_phone_panel(k);
+        }
         self.close_dial();
         self.quick.enabled = false;
         self.browser.editing = false;

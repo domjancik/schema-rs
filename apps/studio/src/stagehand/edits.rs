@@ -8,6 +8,7 @@ pub(super) struct Scope {
     pub lighting: bool,
     pub emitters: bool,
     pub lights: bool,
+    pub builder: bool,
     pub scene: bool,
     pub selected_only: bool,
     pub fixtures: BTreeSet<String>,
@@ -17,7 +18,12 @@ pub(super) struct Scope {
 impl Scope {
     pub fn from_studio(s: &Studio) -> Self {
         let st = &s.stagehand;
-        let object = s.builder.selected.clone();
+        let builder = s.extension_enabled(BUILDER_ID);
+        let object = if builder {
+            s.builder.selected.clone()
+        } else {
+            None
+        };
         let fixtures = if object.is_some() {
             BTreeSet::new()
         } else if s.group.is_empty() {
@@ -29,7 +35,8 @@ impl Scope {
             lighting: st.lighting,
             emitters: st.emitters,
             lights: st.lights,
-            scene: st.scene,
+            builder,
+            scene: builder && st.scene,
             selected_only: st.selected_only,
             fixtures,
             object,
@@ -40,6 +47,7 @@ impl Scope {
             "Lighting" => self.lighting,
             "Emitters" => self.emitters,
             "Lights" => self.lights,
+            "Scene" if !self.builder => return Err(BUILDER_REQUIRED.into()),
             "Scene" => self.scene,
             _ => false,
         } {

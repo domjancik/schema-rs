@@ -52,7 +52,7 @@ impl Studio {
             rows.push((format!("arrangeopen:{id}"), "Arrange".into()));
         }
         rows.extend(
-            crate::menu::widget_rows()
+            self.enabled_widget_rows()
                 .into_iter()
                 .map(|(_, name)| (format!("placewidget:{id}:{side}:{name}"), name)),
         );
@@ -169,10 +169,14 @@ impl Studio {
         if op == "direction" {
             return self.pane_menu(id, side);
         }
+        let additional = self.additional_panels();
         let kind = a
             .next()
-            .filter(|s| KINDS.contains(s))
+            .filter(|s| KINDS.contains(s) || additional.contains(s))
             .ok_or("Unknown widget")?;
+        if !self.panel_available(kind) {
+            return Err(format!("Enable {kind} in Manage extensions first"));
+        }
         let panes = self.layout.tiles(self.size).panes;
         if !panes.iter().any(|(i, _)| *i == id) {
             return Err("Widget no longer visible".into());
@@ -183,7 +187,7 @@ impl Studio {
             return Ok(());
         }
         if crate::phone::compact(self.size) {
-            let new = self.layout.phone_id(kind);
+            let new = self.layout.register_phone_panel(kind);
             let ratio = self.layout.phone.ratio;
             let pair = if side == REPLACE {
                 if panes.len() == 2 {
@@ -226,7 +230,8 @@ impl Studio {
             }
             self.layout.items.insert(id, kind.to_string());
         } else {
-            self.layout.split_widget(id, side, kind)?;
+            self.layout
+                .split_registered_widget(id, side, kind, &additional)?;
         }
         if kind == "Projects" {
             self.refresh_names();
@@ -242,7 +247,14 @@ impl Studio {
         Ok(())
     }
     pub fn paint_pane_menu(&self, c: &mut Canvas, m: &Popup) {
-        let count = m.rows.len() - KINDS.len();
+        let Some(count) = m
+            .rows
+            .iter()
+            .position(|row| row.0.starts_with("placewidget:"))
+        else {
+            return;
+        };
+        let rows = &m.rows[count..];
         let mut key = m.rows[count].0.split(':').skip(1);
         let id = key.next().and_then(|s| s.parse().ok()).unwrap_or(0);
         let side = key
@@ -262,12 +274,12 @@ impl Studio {
         let w = 424_f32.min(self.size.x - 16.);
         let cols = if mobile && self.size.x >= 625. { 4 } else { 2 };
         let step = if mobile {
-            ((self.size.y - 84.) / KINDS.len().div_ceil(cols) as f32).min(46.)
+            ((self.size.y - 84.) / rows.len().div_ceil(cols) as f32).min(46.)
         } else {
             36.
         };
         let h = if mobile {
-            step * KINDS.len().div_ceil(cols) as f32 + 68.
+            step * rows.len().div_ceil(cols) as f32 + 68.
         } else {
             510.
         };
@@ -341,7 +353,6 @@ impl Studio {
             );
         }
         c.fill(r.part(10., 54., w - 20., 1.), 0., EDGE);
-        let rows = &m.rows[count..];
         if mobile {
             let stride = (w - 12.) / cols as f32;
             for (i, (key, title)) in rows.iter().enumerate() {
@@ -366,6 +377,28 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn extra_widget_split_requires_registration_and_preserves_virtual_ids() {
+        let mut layout = Layout::default();
+        let previous = layout.phone_id("Share");
+        assert!(layout.split_widget(4, 1, "Notes").is_err());
+        assert!(
+            layout
+                .split_registered_widget(4, 1, "Notes", &["Meter"])
+                .is_err()
+        );
+        let notes = layout.register_phone_panel("Notes");
+        let meter = layout.register_phone_panel("Meter");
+        assert_ne!(notes, meter);
+        assert_eq!(layout.kind(notes), Some("Notes"));
+        assert_eq!(layout.phone_id("Notes"), notes);
+        assert_eq!(layout.phone_id("Share"), previous);
+        let id = layout
+            .split_registered_widget(4, 1, "Notes", &["Notes"])
+            .unwrap();
+        assert_eq!(layout.kind(id), Some("Notes"));
+        layout.check().unwrap();
+    }
     #[test]
     fn maximize_is_a_temporary_projection_of_the_workspace() {
         let mut s = Studio::new();

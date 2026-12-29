@@ -326,7 +326,10 @@ fn add_object(d: &mut Doc, kind: &str, pos: [f64; 3]) -> Result<Target, String> 
 }
 impl Studio {
     fn building(&self) -> bool {
-        !self.desk.open && !self.trace_mode && self.layout.items.values().any(|v| v == "Builder")
+        self.extension_enabled("schema.builder")
+            && !self.desk.open
+            && !self.trace_mode
+            && self.layout.items.values().any(|v| v == "Builder")
     }
     pub fn builder_transform_tool(&self) -> &'static str {
         self.builder.tool.field()

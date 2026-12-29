@@ -3,7 +3,13 @@ use super::*;
 use std::sync::mpsc::{Receiver, channel};
 
 pub(super) type Response = Receiver<Result<Plan, String>>;
-fn context(d: &Doc, prompt: &str, scope: &Scope, history: &[Turn], pending: bool) -> Value {
+pub(super) fn context(
+    d: &Doc,
+    prompt: &str,
+    scope: &Scope,
+    history: &[Turn],
+    pending: bool,
+) -> Value {
     fn blocks(node: &Node, route: Option<(&str, u64)>, out: &mut Vec<Value>) {
         if out.len() >= 48 {
             return;
@@ -52,6 +58,7 @@ fn context(d: &Doc, prompt: &str, scope: &Scope, history: &[Turn], pending: bool
         .scene
         .nodes
         .iter()
+        .filter(|_| scope.builder)
         .map(|(id, n)| {
             json!({"id":id,"kind":n.kind,"name":n.name,"fixture":n.fixture,"parent":n.parent,
   "world":d.project.scene.world(id).ok()})

@@ -359,7 +359,9 @@ impl Studio {
         } else {
             r.w - 62.
         };
-        c.btn(r.part(r.w - 58., y, 58., 27.), "open:Share", "Share", false);
+        if self.panel_available("Share") {
+            c.btn(r.part(r.w - 58., y, 58., 27.), "open:Share", "Share", false);
+        }
         c.btn(
             r.part(r.w - action_width - 62., y, action_width, 27.),
             "native:temple",

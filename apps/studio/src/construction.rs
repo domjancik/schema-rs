@@ -301,6 +301,13 @@ impl Studio {
             .fixture_node(id)
             .map(|_| crate::builder::angle(p, id))
     }
+    pub(crate) fn release_builder_geometry(&mut self) {
+        let cache = std::mem::take(&mut self.construction);
+        if cache.combined && cache.generation == self.scenery.generation {
+            self.scenery.model = cache.viewer;
+            self.scenery.generation += 1;
+        }
+    }
     pub(crate) fn refresh_geometry(&mut self) -> Result<(), String> {
         let cache = &mut self.construction;
         let changed = cache.generation != self.scenery.generation;

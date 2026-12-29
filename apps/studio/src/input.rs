@@ -353,6 +353,9 @@ impl Studio {
     }
     pub fn write(&mut self, k: &str, v: Value) -> Result<(), String> {
         if let Some(x) = k.strip_prefix("builder:") {
+            if !self.extension_enabled("schema.builder") {
+                return Err("Enable Builder first".into());
+            }
             return self.builder_write(x, v);
         }
         if k == "stagehand:prompt" {
@@ -635,7 +638,9 @@ impl Studio {
         let id = self.doc.selection;
         match op {
             "vectormap" => return self.edit_vector(x, None),
-            "builder" | "stagehand" | "native" | "cloud" => return self.extension_command(op, x),
+            "extensions" => return self.manage_extensions(x),
+            "native" => return self.extension_command(op, x),
+            _ if self.has_extension_command(op) => return self.extension_command(op, x),
             "instrument" => return self.instrument_action(x),
             "dial" => return self.dial_action(x),
             "guide" => self.open_guide(x, source)?,
@@ -901,10 +906,7 @@ impl Studio {
                 }
             }
             "widgets" if crate::phone::compact(self.size) => {
-                let mut rows: Vec<_> = KINDS
-                    .iter()
-                    .map(|k| (format!("open:{k}"), k.to_string()))
-                    .collect();
+                let mut rows = self.enabled_widget_rows();
                 rows.extend(
                     self.layout
                         .pins
@@ -917,7 +919,7 @@ impl Studio {
                 self.layout.phone.pin = Some(i as u32);
                 self.phone_open("Control")
             }
-            "widgets" => self.menu(crate::menu::widget_rows()),
+            "widgets" => self.menu(self.enabled_widget_rows()),
             "open" => {
                 if x == "Node" && !phone::compact(self.size) && self.reuse_widget(x, 0) {
                     return Ok(());
@@ -2537,6 +2539,9 @@ impl Studio {
         self.text_drag = None;
         let Some(d) = self.drag.take() else { return };
         if d.key.starts_with("builder:") {
+            if !self.extension_enabled("schema.builder") {
+                return;
+            }
             self.builder_release(&d, q);
             return;
         }

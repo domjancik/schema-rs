@@ -1,4 +1,91 @@
 use super::*;
+
+#[test]
+fn stagehand_alone_preserves_kit_state_and_edits_lighting_and_fixtures() {
+    let mut s = Studio::new();
+    s.doc.project.scene.insert(schema_rs::scene::Node::new(
+        "Preserved arch",
+        "door",
+        Default::default(),
+    ));
+    s.stagehand_action("scene").unwrap();
+    s.stagehand_submit("Place a column").unwrap();
+    assert!(s.stagehand_preview_doc().is_some());
+    let before = s.doc.project.clone();
+    s.set_extension_enabled("schema.builder", false).unwrap();
+    s.set_extension_enabled("schema.sharing", false).unwrap();
+    assert!(s.stagehand_preview_doc().is_none());
+    assert!(s.stagehand_action("apply").is_err());
+    assert!(!s.stagehand.scene);
+    let mut c = Canvas::default();
+    s.stagehand_panel(&mut c, rect(0., 0., 400., 1000.), 0.);
+    assert!(c.hits.iter().any(|h| h.key == "stagehand:example:4"));
+    assert!(
+        !c.hits
+            .iter()
+            .any(|h| matches!(h.key.as_str(), "stagehand:scene" | "stagehand:example:5"))
+    );
+    assert!(s.stagehand_action("scene").is_err());
+    assert!(s.stagehand_action("example:5").is_err());
+    assert!(
+        s.stagehand_submit("Place a door")
+            .unwrap_err()
+            .contains("Builder")
+    );
+    let scope = Scope::from_studio(&s);
+    let data = provider::context(&s.doc, "inspect", &scope, &[], false);
+    assert_eq!(data["context"]["permissions"]["builder"], false);
+    assert_eq!(data["context"]["objects"], json!([]));
+    assert!(!data.to_string().contains("Preserved arch"));
+    let plan = Plan {
+        reply: "".into(),
+        actions: vec![
+            json!({"op":"tint","ids":"all","color":"#1234ff"}),
+            json!({"op":"place","kind":"column"}),
+        ],
+    };
+    assert!(s.stagehand_finish("change".into(), scope, plan).is_err());
+    assert!(s.stagehand_preview_doc().is_none());
+    assert_eq!(s.doc.project, before);
+    s.stagehand_submit("Make all lights pulse blue").unwrap();
+    s.stagehand_submit("slower").unwrap();
+    s.stagehand_action("apply").unwrap();
+    assert_ne!(s.doc.project.content, before.content);
+    assert_eq!(s.doc.project.scene.nodes, before.scene.nodes);
+    s.stagehand_action("lights").unwrap();
+    s.stagehand_action("example:4").unwrap();
+    s.stagehand_action("apply").unwrap();
+    assert_eq!(s.doc.project.fixtures.len(), before.fixtures.len() + 1);
+    assert!(!s.doc.project.output.enabled);
+}
+
+#[test]
+fn disabled_stagehand_cannot_restore_history_submit_or_commit_a_late_plan() {
+    let mut s = Studio::new();
+    s.stagehand_submit("Make all lights pulse blue").unwrap();
+    s.stagehand_action("apply").unwrap();
+    let saved = s.doc.project.clone();
+    s.stagehand_submit("slower").unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    s.stagehand.pending = Some(Pending {
+        scope: Scope::from_studio(&s),
+        revision: s.serial,
+        prompt: "late".into(),
+        rx,
+    });
+    s.set_extension_enabled(KEY, false).unwrap();
+    assert!(tx.send(Err("late".into())).is_err());
+    s.stagehand_restore_history();
+    assert!(s.stagehand.transcript.is_empty());
+    assert!(s.stagehand_preview_doc().is_none());
+    assert!(s.stagehand_submit("Make all lights pulse amber").is_err());
+    assert!(s.stagehand_action("apply").is_err());
+    assert_eq!(s.doc.project, saved);
+    s.set_extension_enabled(KEY, true).unwrap();
+    assert_eq!(s.stagehand.transcript.len(), 1);
+    assert_eq!(s.stagehand.transcript[0].status, "Applied");
+}
+
 #[test]
 fn inline_chat_keeps_the_stage_open_and_reuses_messages() {
     let mut s = Studio::new();
@@ -51,6 +138,7 @@ fn permissions() -> Scope {
         lighting: true,
         emitters: true,
         lights: false,
+        builder: true,
         scene: false,
         selected_only: false,
         fixtures: Default::default(),

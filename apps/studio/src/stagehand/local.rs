@@ -43,7 +43,7 @@ pub(super) fn plan(prompt: &str, doc: &Doc, scope: &Scope) -> Result<Plan, Strin
     } else {
         json!("all")
     };
-    let unsupported = "Local recipes support solid colors, pulses, chases, expanding spheres, simple placement and speed changes. Choose AI for more detailed edits.";
+    let unsupported = "Local recipes support solid colors, pulses, chases, expanding spheres, adding lights and speed changes. Choose AI for more detailed edits.";
     if prompt.ends_with('?')
         || has(&[
             "not", "never", "avoid", "except", "delete", "remove", "without", "don't", "replace",
@@ -64,6 +64,8 @@ pub(super) fn plan(prompt: &str, doc: &Doc, scope: &Scope) -> Result<Plan, Strin
         ]) {
         if has(&["spotlight", "light"]) {
             json!({"op":"addLight","position":[0,3,0]})
+        } else if !scope.builder {
+            return Err(BUILDER_REQUIRED.into());
         } else {
             let kind = words
                 .iter()

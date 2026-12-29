@@ -151,6 +151,7 @@ impl Studio {
                 for (i, label) in QUALITY.iter().enumerate() {
                     menu.push((format!("display:q{i}"), format!("Quality   ·   {label}")));
                 }
+                menu.push(("extensions".into(), "Manage extensions".into()));
                 self.menu(menu);
                 return;
             }

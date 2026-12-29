@@ -1,12 +1,12 @@
 use super::*;
-pub(super) const EXAMPLES: [(&str, &str); 6] = [
+const EXAMPLES: [(&str, &str); 5] = [
     ("Amber pulse", "Make all lights pulse amber"),
     ("Blue wash", "Wash the lights in blue"),
     ("Growing sphere", "Create an expanding cyan sphere"),
     ("Slower", "Make it slower"),
     ("Add spotlight", "Add a spotlight"),
-    ("Add column", "Place a column"),
 ];
+const BUILDER_EXAMPLES: [(&str, &str); 1] = [("Add column", "Place a column")];
 struct Rows {
     r: Box2,
     y: f32,
@@ -72,6 +72,16 @@ fn choice(c: &mut Canvas, r: Box2, key: &str, label: &str, on: bool) {
     c.btn(r, format!("stagehand:{key}"), label, on)
 }
 impl Studio {
+    pub(super) fn stagehand_examples(
+        &self,
+    ) -> impl Iterator<Item = &'static (&'static str, &'static str)> {
+        let kit = if self.extension_enabled(BUILDER_ID) {
+            BUILDER_EXAMPLES.as_slice()
+        } else {
+            &[]
+        };
+        EXAMPLES.iter().chain(kit)
+    }
     pub(crate) fn stagehand_panel(&self, c: &mut Canvas, r: Box2, offset: f32) -> f32 {
         let st = &self.stagehand;
         if r.w < 80. || r.h < 100. {
@@ -116,7 +126,7 @@ impl Studio {
                 12.,
                 if available { MINT } else { GOLD },
             );
-            if cfg!(target_arch = "wasm32") {
+            if cfg!(target_arch = "wasm32") && self.extension_enabled("schema.sharing") {
                 c.action(
                     line.part(line.w - 72., 0., 72., line.h),
                     "cloud:invite",
@@ -144,11 +154,20 @@ impl Studio {
             ("lights", "Lights", st.lights),
             ("scene", "Scene", st.scene),
         ];
-        let count = if r.w >= 335. { 4 } else { 2 };
+        let scopes = if self.extension_enabled(BUILDER_ID) {
+            &scopes[..]
+        } else {
+            &scopes[..3]
+        };
+        let count = if r.w >= 335. || (scopes.len() == 3 && r.w >= 256.) {
+            scopes.len()
+        } else {
+            2
+        };
         for row in scopes.chunks(count) {
             let line = rows.row(27.);
             for (i, (key, label, on)) in row.iter().enumerate() {
-                choice(c, cell(line, i, count), key, label, *on)
+                choice(c, cell(line, i, row.len()), key, label, *on)
             }
         }
         let line = rows.row(28.);
@@ -213,17 +232,18 @@ impl Studio {
         }
         if st.pending.is_none() && !st.ai {
             c.section(rows.row(18.), "", "Try a recipe", "");
-            for pair in EXAMPLES.chunks(2).enumerate() {
-                let line = rows.row(29.);
-                for (i, (label, _)) in pair.1.iter().enumerate() {
-                    c.action(
-                        cell(line, i, 2),
-                        format!("stagehand:example:{}", pair.0 * 2 + i),
-                        "",
-                        label,
-                        if i == 0 { LILAC } else { WHITE },
-                    )
+            let mut line = rows.row(29.);
+            for (index, (label, _)) in self.stagehand_examples().enumerate() {
+                if index > 0 && index % 2 == 0 {
+                    line = rows.row(29.);
                 }
+                c.action(
+                    cell(line, index % 2, 2),
+                    format!("stagehand:example:{index}"),
+                    "",
+                    label,
+                    if index % 2 == 0 { LILAC } else { WHITE },
+                )
             }
         }
         if st.transcript.is_empty() && st.pending.is_none() {

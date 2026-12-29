@@ -288,6 +288,7 @@ pub struct Target {
     pub connection: P,
 }
 pub struct Studio {
+    pub(crate) providers: crate::extensions::Host,
     pub(crate) builder: crate::builder::Builder,
     pub(crate) stagehand: crate::stagehand::Stagehand,
     pub(crate) construction: crate::construction::Geometry,
@@ -427,6 +428,7 @@ impl Studio {
             pixel: Default::default(),
             layout: Layout::default(),
             builder: Default::default(),
+            providers: Default::default(),
             stagehand: Default::default(),
             construction: Default::default(),
             cloud: Default::default(),
@@ -777,6 +779,10 @@ impl Studio {
         self.show_from(k, None)
     }
     pub(crate) fn show_from(&mut self, k: &str, source: Option<Launch>) {
+        if !self.panel_available(k) {
+            self.say(format!("Enable {k} in Manage extensions"));
+            return;
+        }
         if crate::phone::compact(self.size) {
             self.phone_open(k);
             return;

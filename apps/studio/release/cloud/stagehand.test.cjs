@@ -59,3 +59,42 @@ test('support read-only answers and single-emitter range sweeps',async()=>{
   assert.deepEqual(await plan(input,options),result)
  }
 })
+test('without Builder both planning passes exclude geometry and retain fixture inspection',async()=>{
+ const context={...input.context,objects:[{id:'hidden-node',kind:'door'}],
+  permissions:{...input.context.permissions,builder:false,lights:true,scene:true,object:'hidden-node'}}
+ const acts=[{op:'light',id:'wash-1',angle:35},{op:'tint',ids:'selected',color:'#0066ff'}]
+ const {calls,options}=provider(
+  {inspect:[{id:'wash-1',layer:1}],actions:[],reply:'Inspect'},
+  {actions:acts,reply:'Adjust the beam and color.'}
+ )
+ assert.deepEqual((await plan({...input,context},options)).actions,acts)
+ assert.equal(calls.length,2)
+ for(const request of calls){
+  assert.doesNotMatch(request.instructions,/op":"place|duplicateObject|removeObject|Geometry parenting|Scene scales/)
+  assert.match(request.instructions,/Builder is disabled/)
+  assert.match(request.instructions,/"op":"addLight"/)
+  assert.doesNotMatch(request.input,/hidden-node|"scene":true/)
+  assert.match(request.input,/wash-1/)
+ }
+ assert.match(calls[1].input,/#ff00aa/)
+ assert.equal(context.permissions.object,'hidden-node')
+})
+test('disabled Builder rejects entire mixed proposals, including before inspection',async()=>{
+ const context={permissions:{lighting:true,builder:false,scene:true}}
+ for(const op of ['place','object','removeObject','duplicateObject','parent']){
+  const actions=[{op:'tint',color:'#0077ff',ids:'all'},{op}]
+  const {calls,options}=provider({actions,reply:'Change scene',...(op==='place'?{inspect:[{id:'wash-1',layer:1}]}:{})})
+  await assert.rejects(plan({...input,context},options),/Builder is disabled/)
+  assert.equal(calls.length,1)
+ }
+})
+test('enabled and legacy clients retain scene planning',async()=>{
+ for(const permissions of [{scene:true,builder:true},{scene:true}]){
+  const context={permissions,objects:[{id:'entrance',kind:'door'}]}
+  const result={actions:[{op:'duplicateObject',id:'entrance'}],reply:'Copy the entrance.'}
+  const {calls,options}=provider(result)
+  assert.deepEqual(await plan({...input,context},options),result)
+  assert.match(calls[0].instructions,/"op":"place"/)
+  assert.match(calls[0].input,/entrance/)
+ }
+})

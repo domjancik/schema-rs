@@ -1016,8 +1016,8 @@ impl Studio {
                 self.phone_menu(c, m);
                 return;
             }
-            if m.rows.len() == KINDS.len()
-                && m.rows.first().is_some_and(|row| row.0 == "open:Fixtures")
+            if m.rows.first().is_some_and(|row| row.0 == "open:Fixtures")
+                && m.rows.iter().all(|row| row.0.starts_with("open:"))
             {
                 self.widget_menu(c, m);
                 return;

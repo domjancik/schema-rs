@@ -15,6 +15,8 @@ mod tests;
 use cue::Cue;
 use edits::Scope;
 const KEY: &str = "schema.stagehand";
+const BUILDER_ID: &str = "schema.builder";
+const BUILDER_REQUIRED: &str = "Enable Builder to edit scene objects.";
 
 #[derive(Clone, Serialize, Deserialize)]
 struct Turn {
@@ -43,6 +45,7 @@ struct Pending {
     rx: provider::Response,
 }
 pub(crate) struct Stagehand {
+    suspended: bool,
     pub prompt: String,
     pub composing: bool,
     pub editor: crate::text_edit::Editor,
@@ -61,6 +64,7 @@ pub(crate) struct Stagehand {
 impl Default for Stagehand {
     fn default() -> Self {
         Self {
+            suspended: false,
             prompt: String::new(),
             composing: false,
             editor: Default::default(),
@@ -79,11 +83,39 @@ impl Default for Stagehand {
     }
 }
 impl Studio {
+    pub(crate) fn stagehand_extensions_changed(&mut self) {
+        if !self.extension_enabled(KEY) {
+            // Republish the original if playback was showing a transient preview.
+            self.stagehand_cancel();
+            self.stagehand = Stagehand {
+                suspended: true,
+                ..Default::default()
+            };
+        } else if self.stagehand.suspended {
+            self.stagehand_restore();
+        } else {
+            if self.stagehand.pending.is_some() || self.stagehand.draft.is_some() {
+                self.stagehand_cancel();
+                self.stagehand.error =
+                    "Available tools changed. Review permissions and try again.".into();
+            }
+            if !self.extension_enabled(BUILDER_ID) {
+                self.stagehand.scene = false;
+            }
+        }
+    }
     pub(crate) fn stagehand_restore(&mut self) {
         self.stagehand = Stagehand::default();
         self.stagehand_restore_history();
     }
     pub(crate) fn stagehand_restore_history(&mut self) {
+        if !self.extension_enabled(KEY) {
+            self.stagehand = Stagehand {
+                suspended: true,
+                ..Default::default()
+            };
+            return;
+        }
         self.stagehand.draft = None;
         self.stagehand.pending = None;
         self.stagehand.transcript.clear();
@@ -102,6 +134,9 @@ impl Studio {
             .map(|x| &x.doc)
     }
     fn stagehand_check(&self) -> Result<(), String> {
+        if !self.extension_enabled(KEY) {
+            return Err("Enable Stagehand to edit.".into());
+        }
         if self.preview
             || self.live_armed()
             || self.output_state().busy()
@@ -204,6 +239,9 @@ impl Studio {
         Ok(())
     }
     pub(crate) fn stagehand_submit(&mut self, text: &str) -> Result<(), String> {
+        if !self.extension_enabled(KEY) {
+            return Err("Enable Stagehand to edit.".into());
+        }
         let prompt = text.trim().to_owned();
         if self.stagehand.prompt != prompt {
             self.stagehand.set_prompt(prompt.clone());
@@ -260,6 +298,9 @@ impl Studio {
         }
     }
     pub(crate) fn stagehand_poll(&mut self) {
+        if !self.extension_enabled(KEY) {
+            return;
+        }
         if self
             .stagehand
             .draft
@@ -291,6 +332,9 @@ impl Studio {
         }
     }
     pub(crate) fn stagehand_action(&mut self, key: &str) -> Result<(), String> {
+        if !self.extension_enabled(KEY) {
+            return Err("Enable Stagehand to edit.".into());
+        }
         self.stagehand.error.clear();
         let result = self.stagehand_do(key);
         if let Err(e) = &result {
@@ -337,7 +381,11 @@ impl Studio {
             .strip_prefix("example:")
             .and_then(|n| n.parse::<usize>().ok())
         {
-            let text = panel::EXAMPLES.get(index).ok_or("Unknown example")?.1;
+            let text = self
+                .stagehand_examples()
+                .nth(index)
+                .ok_or("Unknown example")?
+                .1;
             self.stagehand.ai = false;
             return self.stagehand_submit(text);
         }
@@ -397,6 +445,9 @@ impl Studio {
         }
         if self.stagehand.draft.is_some() {
             return Err("Apply or cancel the draft before changing its scope.".into());
+        }
+        if key == "scene" && !self.extension_enabled(BUILDER_ID) {
+            return Err(BUILDER_REQUIRED.into());
         }
         let st = &mut self.stagehand;
         match key {
