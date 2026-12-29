@@ -297,6 +297,41 @@ fn shape(out: &mut Model, obj: &Object, t: Transform) {
         }
     }
 }
+pub(crate) fn top_height(doc: &Doc, node: &Object) -> Result<f64, String> {
+    if temple_mesh(&node.kind) {
+        // The verified kit has a single revision. Keep just the measurements
+        // so a multi-light proposal never decodes a texture per placement.
+        type Heights = (BTreeMap<&'static str, f64>, Vec<f64>);
+        static HEIGHTS: std::sync::OnceLock<Heights> = std::sync::OnceLock::new();
+        let bytes = doc.temple_pack.as_deref().or(INSTALLED).ok_or(NEED_KIT)?;
+        if HEIGHTS.get().is_none() {
+            let kit = Kit::read(bytes)?;
+            let height =
+                |p: &Piece| p.size.y as f64 + if p.faces.contains_key(&2) { 0.0425 } else { 0. };
+            let _ = HEIGHTS.set((
+                kit.parts.iter().map(|(&key, p)| (key, height(p))).collect(),
+                kit.original.iter().map(height).collect(),
+            ));
+        }
+        let (parts, original) = HEIGHTS.get().unwrap();
+        return if node.kind == "temple-original" {
+            node.data["source"]
+                .as_u64()
+                .and_then(|i| original.get(i as usize))
+        } else {
+            parts.get(node.kind.as_str())
+        }
+        .copied()
+        .ok_or("Missing Temple piece".into());
+    }
+    if node.kind == "glb" {
+        return node.data["size"][1]
+            .as_f64()
+            .filter(|h| h.is_finite() && *h > 0.)
+            .ok_or("Missing mesh height".into());
+    }
+    Ok(1.2)
+}
 fn mesh_matrix(node: &Object, world: Transform) -> Mat4 {
     let mut matrix = mat(world);
     if node.data["mirrorX"] == true {

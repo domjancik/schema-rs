@@ -261,6 +261,44 @@ fn action_escaping_grants_is_all_or_nothing() {
 }
 
 #[test]
+fn top_spot_needs_both_scene_and_lights_and_a_real_module() {
+    let mut d = Doc::new(seed());
+    let id = d.project.scene.insert(schema_rs::scene::Node::new(
+        "Riser",
+        "box",
+        Default::default(),
+    ));
+    let mut scope = permissions();
+    let a = [json!({"op":"addLight","topOf":id,"follow":true})];
+    for (scene, lights) in [(false, true), (true, false), (true, true)] {
+        scope.scene = scene;
+        scope.lights = lights;
+        let result = edits::candidate(&d, &a, &scope);
+        if !scene || !lights {
+            assert!(result.is_err());
+            continue;
+        }
+        let (candidate, _) = result.unwrap();
+        let lamp = candidate.project.fixtures.last().unwrap();
+        let tree = &candidate.project.scene;
+        assert_eq!(
+            tree.nodes[tree.fixture_node(&lamp.id).unwrap()]
+                .parent
+                .as_ref(),
+            Some(&id)
+        );
+        assert_eq!(lamp.position, [0., 1.2, 0.]);
+        assert!(
+            (crate::capture::rotation(V::from_array(lamp.rotation.map(|x| x as f32))) * V::Z
+                - V::Y)
+                .length()
+                < 1e-5
+        );
+    }
+    assert!(edits::candidate(&d, &[json!({"op":"addLight","topOf":"missing"})], &scope).is_err());
+}
+
+#[test]
 fn local_finish_previews_only_the_selected_module_and_undoes_once() {
     let mut s = Studio::new();
     s.build_layout();

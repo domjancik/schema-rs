@@ -280,10 +280,29 @@ fn scene_edit(
 fn fixture(d: &mut Doc, v: &Value, scope: &Scope, new: &mut Vec<String>) -> Result<(), String> {
     scope.allow("Lights")?;
     let op = req(v, "op")?;
+    if (v.get("topOf").is_some() && op != "addLight")
+        || (v.get("follow").is_some() && v.get("topOf").is_none())
+    {
+        return Err("Choose a module for a new spotlight.".into());
+    }
     let id = if op == "addLight" {
         scope.creation()?;
-        let pos = vector(v, "position", [0., 3., 0.])?;
-        let id = crate::builder::add_spot(d, pos)?;
+        let id = if v.get("topOf").is_some() {
+            scope.allow("Scene")?;
+            if v.get("position").is_some() {
+                return Err("Choose topOf or an explicit position.".into());
+            }
+            let follow = match v.get("follow") {
+                Some(value) => value
+                    .as_bool()
+                    .ok_or("Expected follow to be true or false.")?,
+                None => false,
+            };
+            crate::builder::light_at_top(d, req(v, "topOf")?, follow, None)?
+        } else {
+            let pos = vector(v, "position", [0., 3., 0.])?;
+            crate::builder::add_spot(d, pos)?
+        };
         new.push(id.clone());
         if let Some(from) = v["copyOf"].as_str() {
             scope.allow("Lighting")?;

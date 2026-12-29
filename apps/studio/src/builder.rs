@@ -123,6 +123,55 @@ pub(crate) fn add_spot(doc: &mut Doc, position: [f64; 3]) -> Result<String, Stri
         .data = json!({"angle":35});
     Ok(id)
 }
+pub(crate) fn light_at_top(
+    doc: &mut Doc,
+    id: &str,
+    follow: bool,
+    evaluated: Option<Transform>,
+) -> Result<String, String> {
+    let node = doc
+        .project
+        .scene
+        .nodes
+        .get(id)
+        .ok_or("Select a module first")?;
+    if !finish::supported(node) || node.data["hidden"] == true {
+        return Err("Choose a visible module".into());
+    }
+    let world = match evaluated {
+        Some(pose) if !follow => pose,
+        _ => doc.project.scene.world(id)?,
+    };
+    // Local +Y is the module's top. Aim away from the surface so the host
+    // geometry does not immediately occlude the newly created light.
+    let local = Transform {
+        position: [0., crate::construction::top_height(doc, node)?, 0.],
+        rotation: [-0.25, 0., 0.],
+        ..Default::default()
+    };
+    let pose = world.child_world(local, true)?;
+    let fixture = add_spot(doc, pose.position)?;
+    let key = doc.project.ensure_fixture_node(&fixture)?;
+    let lamp = doc
+        .project
+        .scene
+        .nodes
+        .get_mut(&key)
+        .ok_or("Missing light")?;
+    if follow {
+        lamp.parent = Some(id.into());
+        lamp.local = local;
+    } else {
+        lamp.local = pose;
+    }
+    doc.project
+        .fixtures
+        .iter_mut()
+        .find(|f| f.id == fixture)
+        .ok_or("Missing spotlight fixture")?
+        .rotation = pose.rotation;
+    Ok(fixture)
+}
 fn set_angle(doc: &mut Doc, target: &Target, value: f64) -> Result<(), String> {
     if !matches!(target, Target::Light(_)) || !(1.0..=179.).contains(&value) {
         return Err("Choose a spotlight angle from 1 to 179 degrees".into());
@@ -395,6 +444,10 @@ impl Studio {
                 "Placed module"
             },
         )?;
+        self.select_placed(target);
+        Ok(())
+    }
+    fn select_placed(&mut self, target: Target) {
         if matches!(target, Target::Light(_)) {
             self.group.clear();
             self.folded.clear();
@@ -402,7 +455,6 @@ impl Studio {
             self.layer_pages.clear();
         }
         self.choose_target(target);
-        Ok(())
     }
     pub(crate) fn builder_action(&mut self, x: &str) {
         if let Err(msg) = self.do_builder(x) {
@@ -436,6 +488,28 @@ impl Studio {
             }
             "drag" | "pick" => self.pick_target(Target::parse(arg)?)?,
             "direct" => self.builder.handles_only = !self.builder.handles_only,
+            "toplight" => {
+                let Some(Target::Object(id)) = self.scene_target() else {
+                    return Err("Select a module first".into());
+                };
+                let follow = match arg {
+                    "parent" => true,
+                    "place" => false,
+                    _ => return Err("Choose how to place the light".into()),
+                };
+                let pose = self.stage_world(&self.doc.project.scene, &id)?;
+                let mut d = self.doc.clone();
+                let fixture = light_at_top(&mut d, &id, follow, Some(pose))?;
+                self.commit(
+                    d,
+                    if follow {
+                        "Parented spotlight on top · No output"
+                    } else {
+                        "Placed spotlight on top · No output"
+                    },
+                )?;
+                self.select_placed(Target::Light(fixture));
+            }
             "finish" => {
                 let Some(Target::Object(id)) = self.scene_target() else {
                     return Err("Select a module first".into());

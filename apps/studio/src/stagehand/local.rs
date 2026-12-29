@@ -12,6 +12,25 @@ pub(super) fn plan(prompt: &str, doc: &Doc, scope: &Scope) -> Result<Plan, Strin
         .filter(|w| !w.is_empty())
         .collect::<Vec<_>>();
     let has = |keys: &[&str]| keys.iter().any(|k| words.contains(k));
+    if let ["light", "on", "top"] | ["parent", "light", "on", "top"] = words.as_slice() {
+        if !scope.builder {
+            return Err(BUILDER_REQUIRED.into());
+        }
+        let id = scope
+            .object
+            .as_ref()
+            .ok_or("Select a module in Builder first.")?;
+        let follow = words[0] == "parent";
+        return Ok(Plan {
+            actions: vec![json!({"op":"addLight","topOf":id,"follow":follow})],
+            reply: if follow {
+                "Place an unpatched spotlight on top and parent it to the module."
+            } else {
+                "Place an independent unpatched spotlight on top."
+            }
+            .into(),
+        });
+    }
     if let ["selected", "finish", key]
     | ["set", "selected", "finish", "to", key]
     | ["make", "selection", key] = words.as_slice()

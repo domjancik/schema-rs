@@ -1,6 +1,70 @@
 use super::*;
 
 #[test]
+fn top_light_follows_nested_column_only_when_parented() {
+    for follow in [false, true] {
+        let mut s = Studio::new();
+        s.build_layout();
+        s.action("builder:add:group");
+        let group = s.hierarchy.selected.clone().unwrap();
+        s.action("builder:add:column");
+        let id = s.hierarchy.selected.clone().unwrap();
+        let nodes = &mut s.doc.project.scene.nodes;
+        nodes.get_mut(&group).unwrap().local = Transform {
+            position: [3., 1., -2.],
+            rotation: [0., 0., 0.25],
+            scale: [2.; 3],
+        };
+        let n = nodes.get_mut(&id).unwrap();
+        n.parent = Some(group.clone());
+        n.local = Transform {
+            position: [1., 0., 0.],
+            scale: [1., 1.5, 1.],
+            ..Default::default()
+        };
+        s.refresh_geometry().unwrap();
+        let top = s.scenery.model.as_ref().unwrap().min.x as f64;
+        let before = s.doc.project.clone();
+        let count = s.undo.len();
+        s.do_builder(if follow {
+            "toplight:parent"
+        } else {
+            "toplight:place"
+        })
+        .unwrap();
+        assert_eq!(s.undo.len(), count + 1);
+        let lamp = s.doc.project.fixtures.last().unwrap();
+        let key = lamp.id.clone();
+        assert_eq!(lamp.output, crate::map_add::NO_OUTPUT);
+        let scene = &s.doc.project.scene;
+        let light = scene.fixture_node(&key).unwrap().to_string();
+        assert_eq!(scene.nodes[&light].parent.as_ref(), follow.then_some(&id));
+        let position = scene.world(&light).unwrap().position;
+        for (actual, expected) in position.into_iter().zip([top, 3., -2.]) {
+            assert!((actual - expected).abs() < 1e-5, "{position:?} vs {top}");
+        }
+        let saved = s.portable_copy(false).unwrap();
+        s.action("undo");
+        assert_eq!(s.doc.project, before);
+        let mut t = Studio::new();
+        t.open_portable(&saved).unwrap();
+        t.edit("Move", |d| {
+            d.project
+                .scene
+                .nodes
+                .get_mut(&group)
+                .unwrap()
+                .local
+                .position[0] += 4.;
+            Ok(())
+        })
+        .unwrap();
+        let lamp = t.doc.project.fixtures.iter().find(|f| f.id == key).unwrap();
+        assert!((lamp.position[0] - top - if follow { 4. } else { 0. }).abs() < 1e-5);
+    }
+}
+
+#[test]
 fn door_finishes_keep_alpha_and_newer_metadata() {
     let mut s = Studio::new();
     s.build_layout();

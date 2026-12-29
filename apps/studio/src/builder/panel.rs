@@ -590,6 +590,33 @@ impl Studio {
             }
             y += 30.;
             if self.hierarchy.parent_for.is_none() {
+                if let Target::Object(id) = target
+                    && let Some(n) = project.scene.nodes.get(id)
+                    && finish::supported(n)
+                    && n.data["hidden"] != true
+                {
+                    for (i, key, label, hint) in [
+                        (
+                            0.,
+                            "place",
+                            "Light on top",
+                            "Place a spotlight at the top center",
+                        ),
+                        (
+                            1.,
+                            "parent",
+                            "Light + parent",
+                            "Place on top and follow this module",
+                        ),
+                    ] {
+                        let a = r.part((half + 4.) * i, y, half, 26.);
+                        c.btn(a, format!("builder:toplight:{key}"), label, false);
+                        if a.has(c.at) {
+                            c.port_hint = Some(hint.into());
+                        }
+                    }
+                    y += 30.;
+                }
                 y = self.repeat_panel(c, r, y);
             }
             if parent.is_some() || self.hierarchy.parent_for.is_some() {

@@ -81,6 +81,10 @@ impl Transform {
     pub fn child_local(self, world: Self, fixture: bool) -> Result<Self> {
         self.convert(world, true, fixture)
     }
+    /// Resolve a prospective child without inserting it into the project.
+    pub fn child_world(self, local: Self, fixture: bool) -> Result<Self> {
+        self.convert(local, false, fixture)
+    }
     fn convert(self, mut child: Self, inverse: bool, fixture: bool) -> Result<Self> {
         self.checked()?;
         child.checked()?;
@@ -262,7 +266,7 @@ impl Scene {
             let n = &self.nodes[key];
             let mut pose = match result {
                 None => n.local.checked()?,
-                Some(parent) => Transform::convert(parent, n.local, false, n.fixture.is_some())?,
+                Some(parent) => Transform::child_world(parent, n.local, n.fixture.is_some())?,
             };
             if let Some(f) = n.fixture.as_deref() {
                 let (position, rotation) = sample(f);
