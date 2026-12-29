@@ -1,0 +1,53 @@
+# Stage shadow checks
+
+Run with output disabled. No devices or AI provider are needed. A WGPU adapter with compute support is required for depth readback.
+
+```powershell
+$env:STAGE_BENCH_DIR = Join-Path $env:TEMP 'schema-stage-atlas'
+cargo test --locked -p atelier --lib stage_atlas_projects -- --ignored --nocapture
+cargo test --locked -p atelier --lib stage_atlas_benchmark -- --ignored --nocapture
+```
+
+For a browser run, use a Playwright Chromium browser with WebGPU enabled and pass a Studio base URL including the trailing slash.
+
+```js
+const check = require('./apps/studio/release/test-stage-atlas.cjs')
+await check(browser, base, process.env.STAGE_BENCH_DIR)
+await check(browser, base, process.env.STAGE_BENCH_DIR, { suffix: '-patched' })
+```
+
+## Test scenes
+
+Each project has the Temple kit, its six helpers and nine physical lamps, a box caster, and 0, 12 or 48 added spots. The test arranges the lights above the Temple and sets their actual stacks to a constant #402010 to make byte comparisons meaningful. The paired files differ in the routing of added lights. Default files retain Builder's No output setting. The patched copies use separate addresses on universe 2. Neither enables transmission.
+
+The mixer retains post-gain encoded bytes for unpatched fixtures in a transient map. Only an explicitly authored spotlight can use these bytes for Stage illumination. They do not occupy slots, count as a hardware capture, or enter serialized snapshots. A missing capture on a routed fixture still renders dark.
+
+The native test reads every shadow depth texel through a compute shader. Camera movement must leave depth untouched. Moving one light must update one tile and match a complete redraw. Moving the box must invalidate geometry and change depth. A clean reopen must reproduce the same atlas and colors. The 2048 × 2048 Depth24Plus texture is shared by the lights in each Stage. A 32-bit backing would take 16 MiB before driver overhead. The test allocates additional buffers for readback.
+
+The browser probe observes the real uniform writes and shadow passes. Its 32-sample intervals after eight warmups measure submission cadence. They do not measure presentation or isolated GPU execution. JavaScript heap readings exclude device allocations.
+
+## Native run on Windows
+
+RTX 4070 Laptop, Vulkan driver 617.42, 640 × 360 offscreen Stage, unoptimized test build. Mean milliseconds over 16 cached frames after three warmups, shown in yaw order 0.58 / 1.78. Mixer timings cover 32 separate evaluations. GPU queue timestamps include idle time between submissions. The columns overlap and should not be added together.
+
+| Lights | Tile | Mixer | CPU submit | GPU queue interval | Wall |
+| --- | --- | --- | --- | --- | --- |
+| 9 | 512 | 1.79 | 1.11 / 1.17 | 1.24 / 1.25 | 1.27 / 1.33 |
+| 21 | 256 | 2.52 | 1.63 / 1.39 | 1.76 / 1.48 | 1.81 / 1.52 |
+| 57 | 256 | 4.37 | 2.62 / 2.73 | 2.78 / 2.98 | 2.81 / 3.02 |
+
+All three scenes passed exact depth, tile isolation, capture and reopen comparisons. A fresh renderer supplies the reference redraw. Changing the model generation by hand would instead mark the composed scene as a newly loaded external asset.
+
+## Browser run on preview 0.4.1-preview+663b3ebf480f.db97cd31d90b
+
+Windows, Chrome 159.0.8154.113 headless, NVIDIA Lovelace, 1550 × 960 window and 812 × 562 Stage. Both routing variants matched the expected light counts and RGB for every lamp. Switching to front view retained the tile assignments without any new shadow pass.
+
+| Lights | Added spots | Initial median / p95 ms | Front median / p95 ms | JS heap MiB initial / front |
+| --- | --- | --- | --- | --- |
+| 9 | None | 9.85 / 10.9 | 10.05 / 11.5 | 48.5 / 34 |
+| 21 | Unpatched | 10.05 / 11.4 | 10.05 / 12.5 | 53 / 38.3 |
+| 57 | Unpatched | 10.15 / 10.7 | 10 / 11.8 | 65.4 / 49 |
+| 21 | Patched | 10 / 13.1 | 10 / 10.4 | 8.9 / 55 |
+| 57 | Patched | 9.9 / 11.2 | 9.95 / 10.8 | 11.9 / 71.2 |
+
+This is a desktop correctness baseline. Still measure lower-power hardware, resident GPU memory, end-to-end capture latency and sustained animated shadows separately. Heap samples vary with garbage collection.

@@ -332,6 +332,10 @@ impl Props {
             .get_or_insert_with(|| shadows::Atlas::new(device, &self.receiver, &self.caster))
             .sync(queue, s, beams);
     }
+    #[cfg(test)]
+    pub(crate) fn shadow_probe(&self) -> (&TextureView, &[u32], u32, u32) {
+        self.atlas.as_ref().unwrap().probe()
+    }
     pub fn slot(&self, j: usize) -> Option<u32> {
         self.atlas.as_ref()?.slot(j)
     }

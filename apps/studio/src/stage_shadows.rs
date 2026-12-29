@@ -39,6 +39,8 @@ pub(super) struct Atlas {
     cols: u32,
     // Indices into the dense light list, paired with stable atlas slots.
     dirty: Vec<(u32, u32)>,
+    #[cfg(test)]
+    last_updates: Vec<u32>,
     cached: [Option<Projection>; CAPACITY],
     slots: Vec<Option<u32>>,
     reset: bool,
@@ -112,10 +114,16 @@ impl Atlas {
             size,
             cols: 0,
             dirty: vec![],
+            #[cfg(test)]
+            last_updates: vec![],
             cached: [None; CAPACITY],
             slots: vec![],
             reset: true,
         }
+    }
+    #[cfg(test)]
+    pub(super) fn probe(&self) -> (&TextureView, &[u32], u32, u32) {
+        (&self.view, &self.last_updates, self.size, self.cols)
     }
     pub fn invalidate(&mut self) {
         self.cached.fill(None);
@@ -188,6 +196,10 @@ impl Atlas {
         shadow: &RenderPipeline,
         clear: &RenderPipeline,
     ) {
+        #[cfg(test)]
+        {
+            self.last_updates = self.dirty.iter().map(|&(_, slot)| slot).collect();
+        }
         if self.dirty.is_empty() {
             return;
         }

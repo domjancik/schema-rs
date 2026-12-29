@@ -495,6 +495,8 @@ impl Stage {
     }
 }
 
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod benchmark;
 #[cfg(test)]
 mod tests {
     use super::*;

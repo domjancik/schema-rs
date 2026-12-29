@@ -22,6 +22,8 @@ Confirmed Studio::builder_light(&self, id: &str) -> Option<f32>. Some(full degre
 
 ## Ready for integration checks
 
+See [Stage shadow checks](atlas-check.md) for repeatable native depth readback, Chrome measurements and the capture-only spotlight contract.
+
 Renderer edits in apps/studio/src/gpu.rs, scenery_gpu.rs and scenery.wgsl. Include both new files stage_lights.wgsl and stage_shadows.rs. No host or manifest changes. The Studio::builder_light implementation in construction.rs matches the requested interface.
 
 The atlas uses one depth texture and one comparison sampler per Stage with scenery. A 2048 side gives 512 px tiles for up to 16 single-pixel fixtures and 256 px tiles thereafter. The first 64 emitting single-pixel fixtures project light and shadows. Overflow retains the prior unshadowed beam path. Multi-pixel fixtures retain sprites. Range is 24 m. Each pane keeps its own cache. Geometry generation changes invalidate all tiles. Moving a light or changing its angle invalidates that tile. Camera or RGB changes at a fixed pose reuse depth. The linear comparison sampler clamps taps inside each tile.
