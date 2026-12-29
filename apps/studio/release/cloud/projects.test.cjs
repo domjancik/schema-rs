@@ -8,6 +8,7 @@ function setup(interrupt=()=>false) {
   let serial = 0
   const blob = {
     BlobNotFoundError, BlobPreconditionFailedError,
+    async del(keys){for(const key of keys)objects.delete(key)},
     async head(key) {
       if (!objects.has(key)) throw new BlobNotFoundError()
       return {etag: objects.get(key).etag}
@@ -40,6 +41,72 @@ function sample() {
     project:{name:'Stage',version:2,fixtures:[{id:'wash'}],content:{wash:[null]},authoring:{version:1,custom:{n:5}},
       output:{enabled:false,target:'192.168.1.1:6454',fps:30,device:'serial',destinations:{strip:{target:'192.168.1.2:6454',channels_per_universe:510}}}}}}
 }
+
+test('multipart files stay private until publish, tied to the exact revision and editor',async()=>{
+  const api=setup(), document=sample()
+  document.bundle.resources={}
+  const files=[['a.glb',2097151],['b.glb',2]]
+  const {id,token,upload}= (await api({action:'create',document,files})).data
+  const put={action:'upload',id,token,upload,index:0,data:Buffer.alloc(2097152,42).toString('base64')}
+  const publish={action:'publish',id,token,upload,document}
+  assert.equal((await api({action:'open',id,transfer:1})).code,404)
+  assert.equal((await api({...put,token:null})).code,403)
+  assert.equal((await api({...put,data:'AA=='})).code,400)
+  assert.equal((await api(put)).code,200)
+  assert.equal((await api(put)).code,400)
+  assert.equal((await api(publish)).code,400)
+  assert.equal((await api({...put,index:1,data:'AQ=='})).code,200)
+  const first=await api(publish)
+  assert.equal(first.code,200)
+  const revision=first.data.rev
+  assert.equal((await api({action:'open',id})).code,409)
+  const open={action:'open',transfer:1,id}
+  const read=(await api(open)).data
+  assert.deepEqual(read.files,files)
+  assert.equal(read.count,2)
+  assert.equal(read.writable,false)
+  assert(!JSON.stringify(read).includes(token))
+  const get={action:'download',id,index:0,revision}
+  assert.equal((await api(get)).data.data===put.data,true)
+  assert.equal((await api({...get,index:1})).data.data,'AQ==')
+  assert.equal((await api({...get,index:2})).code,400)
+  assert.equal((await api({...get,revision:undefined})).code,400)
+  const next={action:'save',id,token,base:revision,document,files}
+  assert.equal((await api({...next,token:null})).code,403)
+  const draft=(await api(next)).data
+  assert.equal((await api({...put,base:revision,upload:draft.upload})).code,200)
+  assert.equal((await api(open)).data.rev,revision)
+  assert.equal((await api({...get,index:1})).data.data,'AQ==')
+  const saved=await api({...next,files:undefined})
+  assert.equal(saved.code,200)
+  assert.equal((await api({...publish,upload:draft.upload,base:revision})).code,409)
+  assert.equal((await api({...get,index:1})).data.data,'AQ==')
+  let base=saved.data.rev
+  for(let i=0;i<4;i++)base=(await api({action:'save',id,token,base,document})).data.rev
+  assert.equal((await api(get)).code,404)
+})
+
+test('multipart limits, interrupted writes and link rotation preserve the published head',async()=>{
+  let interrupted=false
+  const api=setup(key=>interrupted&&key.includes('/assets/')),document=sample()
+  document.bundle.resources={}
+  const {id,token,rev:base}=(await api({action:'create',document})).data
+  const save={action:'save',id,token,base,document}
+  for(const files of [[['../b',1]],[['a',1],['a',2]],[['a',-1]],[]])assert.equal((await api({...save,files})).code,400)
+  assert.equal((await api({...save,files:[['a',8388609]]})).code,413)
+  const {upload}=(await api({...save,files:[['a',1]]})).data
+  const part={action:'upload',id,token,base,upload,index:0,data:'AQ=='}
+  interrupted=true
+  assert.equal((await api(part)).code,500)
+  assert.equal((await api({action:'open',id})).data.rev,base)
+  interrupted=false
+  assert.equal((await api(part)).code,200)
+  const rotated=(await api({action:'rotate',id,token,base})).data
+  const publish={action:'publish',id,token,base,upload,document}
+  assert.equal((await api(publish)).code,403)
+  assert.equal((await api({...publish,token:rotated.token})).code,409)
+  assert.equal((await api({action:'open',id})).data.rev,base)
+})
 test('edit authority stays separate, portable resources and unknown contributions survive',async()=>{
   const api=setup(),document=sample()
   const {id,token,rev}= (await api({action:'create',document})).data

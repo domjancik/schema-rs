@@ -4,6 +4,28 @@ const {randomBytes,createHash,timingSafeEqual} = require('node:crypto')
 const {gzipSync,gunzipSync} = require('node:zlib')
 const prefix = 'studio/projects/v1/'
 const limit = 2_000_000
+const partSize=2*1024*1024
+const resourceLimit=8*1024*1024
+function filename(name) {
+  check(typeof name==='string' && Buffer.byteLength(name)<=200 && !/[\\:\x00-\x1f\x7f]/.test(name))
+  check(name.split('/').every(v=>v && v!=='.' && v!=='..'))
+}
+function manifest(files) {
+  check(Array.isArray(files) && files.length>0 && files.length<=256)
+  const names=new Set()
+  let total=0
+  for(const entry of files) {
+    check(Array.isArray(entry) && entry.length===2)
+    const [name,n]=entry
+    filename(name)
+    check(!names.has(name) && Number.isSafeInteger(n) && n>=0)
+    names.add(name)
+    total+=n
+  }
+  if(total>resourceLimit)fail(413,'Project resources exceed 8 MiB.')
+  check(total>0)
+  return total
+}
 const uid = () => randomBytes(24).toString('base64url')
 const digest = token => createHash('sha256').update(token).digest()
 const valid = id => typeof id === 'string' && /^[a-zA-Z0-9_-]{32}$/.test(id)
@@ -46,8 +68,7 @@ function portable(document,includeChat) {
   }
   check(Object.keys(b.resources).length<=256)
   for(const [name,bytes] of Object.entries(b.resources)) {
-    check(Buffer.byteLength(name)<=200 && !/[\\:\x00-\x1f\x7f]/.test(name))
-    check(name.split('/').every(v=>v && v!=='.' && v!=='..'))
+    filename(name)
     check(Array.isArray(bytes) && bytes.every(n=>Number.isInteger(n)&&n>=0&&n<=255))
   }
   check(object(o) && o.enabled===false)
@@ -71,6 +92,12 @@ function portable(document,includeChat) {
   return copy
 }
 function createHandler(blob) {
+  // Only a retained revision can address its private parts. Clients never supply storage keys.
+  const partPath=(id,part)=>prefix+'assets/'+id+'/'+part.key+'.bin'
+  async function discard(id,pack) {
+    if(!pack?.parts.length)return
+    try{await blob.del(pack.parts.map(p=>partPath(id,p)))}catch{/* Already unreachable via the API. */}
+  }
   async function read(key) {
     let meta
     try {meta=await blob.head(key)}
@@ -81,7 +108,7 @@ function createHandler(blob) {
     if(!item) return null
     if((await blob.head(key)).etag!==meta.etag)fail(409,conflict)
     const bytes=await new Response(item.stream).arrayBuffer()
-    return {etag:meta.etag,data:JSON.parse(gunzipSync(bytes,{maxOutputLength:limit*5+65536}))}
+    return {etag:meta.etag,data:JSON.parse(gunzipSync(bytes,{maxOutputLength:limit*5+1024*1024}))}
   }
   async function write(key,data,etag) {
     await blob.put(key,gzipSync(JSON.stringify(data)),{
@@ -103,7 +130,7 @@ function createHandler(blob) {
     check(object(req.body))
     const {action,base,revision,document}=req.body
     const creating=action==='create'
-    check(creating || (['open','save','rotate'].includes(action) && valid(req.body.id)))
+    check(creating || (['open','save','rotate','upload','publish','download'].includes(action) && valid(req.body.id)))
     const id=creating ? uid() : req.body.id
     let token=creating ? uid() : req.body.token
     const key=prefix+id+'.bin'
@@ -113,24 +140,80 @@ function createHandler(blob) {
     const writable=valid(token) && timingSafeEqual(digest(token),Buffer.from(project.hash,'hex'))
     const versions=project.versions
     const history=()=>versions.map(({rev,date,document})=>({rev,date,chat:hasChat(document)}))
-    if(action==='open') {
+    if(action==='open'||action==='download') {
       check(revision===undefined || valid(revision))
       const version=revision ? versions.find(x=>x.rev===revision) : versions[0]
       if(!version) fail(404,'Version unavailable.')
+      if(action==='download'){
+        const index=req.body.index
+        check(valid(revision) && Number.isInteger(index) && index>=0 && index<version.pack?.parts.length)
+        const part=version.pack.parts[index]
+        const item=await blob.get(partPath(id,part),{access:'private',useCache:false})
+        if(!item)fail(409,'Project resource unavailable. Reopen the project.')
+        const bytes=Buffer.from(await new Response(item.stream).arrayBuffer())
+        if(bytes.length!==part.length || digest(bytes).toString('hex')!==part.hash)
+          fail(409,'Project resource damaged. Open an earlier version.')
+        return {data:bytes.toString('base64')}
+      }
+      if(version.pack){
+        if(req.body.transfer!==1)fail(409,'Update Studio to open this project with embedded files.')
+        version.document.bundle.resources={}
+        return {document:version.document,files:version.pack.files,count:version.pack.parts.length,rev:version.rev,writable,history:history()}
+      }
       return {document:version.document,rev:version.rev,writable,history:history()}
     }
     if(!writable)fail(403,'An edit link is required.')
-    if(!creating && versions[0].rev!==base)fail(409,conflict)
+    if(!creating && versions[0]?.rev!==base)fail(409,conflict)
+    const pending=project.pending
+    if(action==='upload'||action==='publish'){
+      if(!pending || req.body.upload!==pending.upload)fail(409,conflict)
+      if(Date.now()-pending.started>30*60*1000)fail(409,'Upload expired. Save again.')
+      const remaining=pending.total-pending.parts.length*partSize
+      if(action==='upload'){
+        const {index,data}=req.body
+        check(index===pending.parts.length && remaining>0 && typeof data==='string' && data.length<=Math.ceil(partSize/3)*4)
+        const bytes=Buffer.from(data,'base64')
+        check(bytes.length===Math.min(partSize,remaining) && bytes.toString('base64')===data)
+        const part={key:uid(),length:bytes.length,hash:digest(bytes).toString('hex')}
+        await blob.put(partPath(id,part),bytes,{access:'private',addRandomSuffix:false,contentType:'application/octet-stream'})
+        pending.parts.push(part)
+        // An ambiguous write failure might already have committed. Never delete a referenced part.
+        try{await write(key,project,row.etag)}
+        catch(e){if(e instanceof blob.BlobPreconditionFailedError)await discard(id,{parts:[part]});throw e}
+        return {received:index+1}
+      }
+      check(remaining<=0)
+    }
+    if(!creating && !versions.length && action!=='publish')fail(409,conflict)
+    let expired
+    delete project.pending
     if(action==='rotate') {
       token=uid()
       project.hash=digest(token).toString('hex')
     } else {
       const data=portable(document,req.body.includeChat)
+      if(req.body.files!==undefined){
+        check(['create','save'].includes(action) && !Object.keys(data.bundle.resources).length)
+        const total=manifest(req.body.files)
+        if(creating)await reserve()
+        project.pending={files:req.body.files,total,upload:uid(),started:Date.now(),parts:[]}
+        await write(key,project,row?.etag)
+        await discard(id,pending)
+        return {id,upload:project.pending.upload,...(creating?{token}:{})}
+      }
       if(creating)await reserve()
-      versions.unshift({rev:uid(),date:Date.now(),document:data})
-      versions.splice(5)
+      const version={rev:uid(),date:Date.now(),document:data}
+      if(action==='publish'){
+        check(!Object.keys(data.bundle.resources).length)
+        version.pack={files:pending.files,parts:pending.parts}
+        data.bundle.resources=null // Old readers must reject instead of silently losing assets.
+      }
+      versions.unshift(version)
+      expired=versions.splice(5)[0]?.pack
     }
     await write(key,project,row?.etag)
+    if(action!=='publish')await discard(id,pending)
+    await discard(id,expired)
     const result={id,rev:versions[0].rev,history:history()}
     if(creating || action==='rotate')result.token=token
     return result

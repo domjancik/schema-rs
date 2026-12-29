@@ -1,5 +1,87 @@
 //! Hosted handoff. Link capabilities live in browser memory only.
+#[test]
+fn hosted_resources_round_trip_at_the_bundle_limit() {
+    let mut b = Studio::new().doc.engine_bundle().unwrap();
+    b.resources = BTreeMap::from([
+        ("scene/a".into(), vec![77; PART - 1]),
+        ("scene/b".into(), vec![80; PART * 3 + 1]),
+    ]);
+    let expected = b.resources.clone();
+    let mut request = json!({});
+    pack_files(&mut b, &mut request).unwrap();
+    assert!(b.resources.is_empty());
+    assert_eq!(request["parts"].as_array().unwrap().len(), 4);
+    unpack_files(&mut b, &request).unwrap();
+    assert_eq!(expected, b.resources);
+    b.resources.clear();
+    request["parts"].as_array_mut().unwrap().pop();
+    assert!(unpack_files(&mut b, &request).is_err());
+}
 use crate::*;
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+
+// Keep large byte arrays out of serde_json::Value on the WASM heap.
+const PART: usize = 2 * 1024 * 1024;
+fn pack_files(b: &mut schema_rs::bundle::Bundle, request: &mut Value) -> Result<(), String> {
+    schema_rs::bundle::validate_resources(&b.resources)?;
+    if b.resources.values().map(Vec::len).sum::<usize>() <= 256 * 1024 {
+        return Ok(());
+    }
+    let mut bytes = Vec::new();
+    let mut files = vec![];
+    for (name, data) in std::mem::take(&mut b.resources) {
+        files.push((name, data.len()));
+        bytes.extend(data);
+    }
+    request["files"] = json!(files);
+    request["parts"] = json!(
+        bytes
+            .chunks(PART)
+            .map(|chunk| STANDARD.encode(chunk))
+            .collect::<Vec<_>>()
+    );
+    Ok(())
+}
+#[cfg(any(test, target_arch = "wasm32"))]
+fn unpack_files(b: &mut schema_rs::bundle::Bundle, r: &Value) -> Result<(), String> {
+    let error = "Incomplete project resources. Reopen the project.";
+    if r.get("files").is_none() && r.get("parts").is_none() {
+        return Ok(());
+    }
+    let files: Vec<(String, usize)> =
+        serde_json::from_value(r["files"].clone()).map_err(|_| error)?;
+    let parts = r["parts"].as_array().ok_or(error)?;
+    if !b.resources.is_empty()
+        || files.is_empty()
+        || files.len() > 256
+        || parts.is_empty()
+        || parts.len() > 4
+    {
+        return Err(error.into());
+    }
+    let mut bytes = Vec::new();
+    for (i, p) in parts.iter().enumerate() {
+        let data = STANDARD
+            .decode(p.as_str().ok_or(error)?)
+            .map_err(|_| error)?;
+        if data.is_empty() || data.len() > PART || i + 1 < parts.len() && data.len() != PART {
+            return Err(error.into());
+        }
+        bytes.extend(data);
+    }
+    let mut rest = bytes.as_slice();
+    for (name, n) in files {
+        let (file, tail) = rest.split_at_checked(n).ok_or(error)?;
+        if b.resources.insert(name, file.to_vec()).is_some() {
+            return Err(error.into());
+        }
+        rest = tail;
+    }
+    if !rest.is_empty() {
+        return Err(error.into());
+    }
+    schema_rs::bundle::validate_resources(&b.resources)
+}
 #[derive(Default)]
 pub(crate) struct Cloud {
     pub pending: bool,
@@ -201,6 +283,7 @@ impl Studio {
             if !self.cloud.include_chat {
                 crate::stagehand::omit_conversation(&mut b.project);
             }
+            pack_files(&mut b, &mut request)?;
             request["document"] = json!({"name":b.project.name,"bundle":b});
             request["includeChat"] = json!(self.cloud.include_chat);
         }
@@ -224,7 +307,13 @@ impl Studio {
                     self.say("Local changes kept. Reopen the shared link in a new tab.");
                     return;
                 }
-                if let Err(e) = self.write("bundle", b.clone()) {
+                let opened = (|| -> Result<(), String> {
+                    let mut bundle =
+                        serde_json::from_value(b.clone()).map_err(|e| e.to_string())?;
+                    unpack_files(&mut bundle, &r)?;
+                    self.open_engine_bundle(bundle, Default::default(), false, false)
+                })();
+                if let Err(e) = opened {
                     self.say(e);
                     return;
                 }

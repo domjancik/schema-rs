@@ -177,9 +177,27 @@
         r.document.extensions={...active.extensions}
         if(!r.includeChat)delete r.document.extensions['schema.stagehand']
       }
-      const res=await fetch('/api/projects',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify(r),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30000)})
-      const reply=await res.json()
+      const post=async body=>{
+        if(base!==epoch)throw Error('Project changed')
+        const res=await fetch('/api/projects',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify(body),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30000)})
+        const reply=await res.json()
+        if(!res.ok && !(body.action==='open'&&res.status===404))throw Error(reply.error||'Transfer failed')
+        return {res,reply}
+      }
+      const {parts,...request}=r
+      if(action==='open')request.transfer=1
+      let {res,reply}=await post(request)
+      if(parts){
+        if(!reply.upload||!reply.id)throw Error('Hosting update required for project files')
+        const ticket={id:reply.id,token:reply.token||r.token,base:r.base,upload:reply.upload}
+        for(const [index,data] of parts.entries()){
+          const ack=await post({...ticket,action:'upload',index,data})
+          if(ack.reply.received!==index+1)throw Error('Incomplete project upload')
+        }
+        reply=(await post({...ticket,action:'publish',document:r.document,includeChat:r.includeChat})).reply
+        if(action==='create')reply.token=ticket.token
+      }
       if(base!==epoch)return
       if(action==='open' && r.revision===undefined && res.status===404 && location.hostname==='schema-temple-builder.vercel.app'){
         // Original Temple links use the same fragment but a separate store.
@@ -189,10 +207,21 @@
       if(!res.ok||!reply.rev)throw Error(reply.error||'Version not saved')
       const history=reply.history||[]
       if(action==='open'){
+        let resources={}
+        if(reply.files){
+          if(!Number.isInteger(reply.count)||reply.count<1||reply.count>4)throw Error('Invalid project resource count')
+          const parts=[]
+          for(let index=0;index<reply.count;index++){
+            const part=await post({action:'download',id:r.id,revision:reply.rev,index})
+            parts.push(part.reply.data)
+          }
+          if(base!==epoch)return
+          resources={files:reply.files,parts}
+        }
         pending={id:r.id,token:reply.writable&&!r.revision?r.token:undefined,base:reply.rev,
           snapshot:r.revision,history,extensions:reply.document.extensions}
         emit(r.revision?'Snapshot · Share to save a copy':reply.writable?'Opened for editing':'Opened a view copy',
-          {bundle:reply.document.bundle},pending)
+          {bundle:reply.document.bundle,...resources},pending)
       } else {
         if(action!=='save')closeInvite()
         active={id:reply.id,token:action==='save'?active.token:reply.token,base:reply.rev,history,
