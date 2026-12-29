@@ -333,6 +333,8 @@ impl Studio {
 }
 
 #[cfg(test)]
+pub(crate) use tests::assert_paired_batch;
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::time::{Duration, Instant};
@@ -381,6 +383,88 @@ mod tests {
         );
         s
     }
+    // Exercise the normal paired client and worker. Neither the test nor a
+    // caller outside this module gets a token or sends a desktop action.
+    pub(crate) fn assert_paired_batch(
+        desktop: &mut Studio,
+        command: Command,
+        stale_command: Command,
+        expected: &Project,
+        diagnostics: Vec<String>,
+    ) {
+        let before = desktop.doc.project.clone();
+        let history = desktop.undo.len();
+        assert!(!before.output.enabled && !desktop.output_state().busy());
+        desktop.publish(true);
+        wait(|| {
+            desktop.frame(p(1360., 840.));
+            desktop.rig.revision == desktop.serial
+                && desktop.rig.lights.len() == before.fixtures.len()
+        });
+        let url = local(desktop);
+        let mut client = pair(&url);
+        let state = client.node.latest.as_ref().unwrap();
+        assert_eq!(state.project.content, before.content);
+        let revision = state.snapshot.revision;
+        let post = |credential: &str, edit: &Command| {
+            let mut transport = http::Http::default();
+            transport.start(http::Job {
+                url: format!("{url}/api/command"),
+                body: json!({"command":edit,"expected_revision":revision}).to_string(),
+                kind: Request::Send,
+                access: Access::Pair,
+                credential: credential.into(),
+            });
+            let mut reply = None;
+            wait(|| {
+                reply = transport.poll();
+                reply.is_some()
+            });
+            reply.unwrap()
+        };
+        assert_eq!(post("", &command).0, 401);
+        assert_eq!(desktop.doc.project, before);
+        assert_eq!(desktop.undo.len(), history);
+        let http::Reply(status, body) = post(&client.node.credential, &command);
+        assert_eq!(status, 200);
+        let committed = serde_json::from_str::<Value>(&body).unwrap()["revision"]
+            .as_u64()
+            .unwrap();
+        assert_eq!(committed, revision + 1);
+        // A stale inverse would undo the successful batch if allowed through.
+        assert_eq!(post(&client.node.credential, &stale_command).0, 409);
+        wait(|| {
+            client.sync_node();
+            desktop.frame(p(1360., 840.));
+            client
+                .node
+                .latest
+                .as_ref()
+                .is_some_and(|p| p.snapshot.revision == committed)
+                && desktop.undo.len() > history
+        });
+        let state = client.node.latest.as_ref().unwrap();
+        assert_eq!(state.snapshot.diagnostics, diagnostics);
+        assert_eq!(state.project.content, expected.content);
+        assert_eq!(desktop.doc.project, *expected);
+        assert_eq!(desktop.undo.len(), history + 1);
+        assert_eq!(desktop.undo.last().unwrap().1, "Remote controller");
+        desktop.action("undo");
+        wait(|| {
+            client.sync_node();
+            desktop.frame(p(1360., 840.));
+            client
+                .node
+                .latest
+                .as_ref()
+                .is_some_and(|p| p.project.content == before.content)
+        });
+        assert_eq!(desktop.doc.project, before);
+        assert_eq!(desktop.undo.len(), history);
+        assert!(!desktop.output_state().busy());
+        desktop.link.host.send(None).unwrap();
+    }
+
     #[test]
     fn address_bar_and_qr_use_the_same_credential_free_destination() {
         let site = if option_env!("SCHEMA_PREVIEW").is_some() {

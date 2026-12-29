@@ -22,6 +22,8 @@ AI sends the prompt, up to eight recent turns, object and fixture summaries, and
 
 ## Verification
 
+Run `cargo test --locked -p atelier --lib precision_tests` on native Studio to compare an Inspector edit, a Stagehand proposal and an authenticated paired HTTP batch against the same two-box project. Each route changes exactly 18 existing red Color values to #366cff with the same engine diagnostics and one undo step. Only Stagehand stores an additional conversation record. The API test runs on an ephemeral loopback port with output disabled. It verifies 401 without a credential, one revision increment after pairing, 409 for a stale inverse and undo propagation to the paired client. This exercises the existing native controller endpoint. It does not grant cloud or AI access.
+
 The Inspector and Stagehand resolve one editable base color per targeted light. A missing, ambiguous, driven or mismatched source cancels the batch. The Inspector uses the existing color audition and commit flow. Stagehand discards proposals when their scope changes and checks the project again before applying. Preview requires local capture.
 
 The precision tests use 18 lights under two scene parents with Builder disabled. They compare the complete project across preview, apply, undo and bundle reopen. Lifecycle tests cover late responses and revoked permissions. Spatial tests cover removing muted sources and rejecting unsafe receiver changes.

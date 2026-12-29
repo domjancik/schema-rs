@@ -61,22 +61,65 @@ fn rig() -> (Studio, Vec<(String, u64)>) {
     (s, targets)
 }
 
-#[test]
-fn two_boxes_only_eighteen_existing_values_change_and_reopen() {
-    let (mut s, targets) = rig();
-    let before = s.doc.project.clone();
+fn blue_project(before: &Project, targets: &[(String, u64)]) -> Project {
     let mut expected = before.clone();
-    for (id, node) in &targets {
+    for (id, node) in targets {
         let stack = expected.content.get_mut(id).unwrap()[0].as_mut().unwrap();
         let n = stack.root.find_mut(*node).unwrap();
         assert_eq!(n.properties["Color"], "#ff0000");
         n.properties.insert("Color".into(), json!("#366cff"));
     }
+    expected
+}
+
+fn diagnostics(project: &Project) -> Vec<String> {
+    EngineSession::new(project.clone())
+        .unwrap()
+        .advance(1. / 60.)
+        .unwrap()
+        .snapshot
+        .diagnostics
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn paired_api_matches_the_two_box_inspector_and_stagehand_transaction() {
+    let (mut desktop, targets) = rig();
+    let expected = blue_project(&desktop.doc.project, &targets);
+    let batch = |color: &str| Command::Batch {
+        commands: targets
+            .iter()
+            .map(|(fixture, node)| Command::SetProperty {
+                fixture: fixture.clone(),
+                layer: 0,
+                node: *node,
+                key: "Color".into(),
+                value: json!(color),
+            })
+            .collect(),
+    };
+    crate::node::sharing::assert_paired_batch(
+        &mut desktop,
+        batch("#366cff"),
+        batch("#ff0000"),
+        &expected,
+        diagnostics(&expected),
+    );
+}
+
+#[test]
+fn two_boxes_only_eighteen_existing_values_change_and_reopen() {
+    let (mut s, targets) = rig();
+    let before = s.doc.project.clone();
+    let expected = blue_project(&before, &targets);
+    let history = s.undo.len();
     s.stagehand_submit("Change the red base to blue on all lights")
         .unwrap();
     assert_eq!(s.doc.project, before);
     assert_eq!(s.stagehand_preview_doc().unwrap().project, expected);
     s.stagehand_action("apply").unwrap();
+    assert_eq!(s.undo.len(), history + 1);
+    assert_eq!(diagnostics(&s.doc.project), diagnostics(&expected));
     let mut applied = s.doc.project.clone();
     assert!(applied.scene.remove_extension(KEY, 1).unwrap().is_some());
     assert_eq!(applied, expected);
@@ -91,6 +134,8 @@ fn two_boxes_only_eighteen_existing_values_change_and_reopen() {
     assert!(s.audition.is_some());
     assert_eq!(s.doc.project, before);
     s.key("enter", false);
+    assert_eq!(s.undo.len(), history + 1);
+    assert_eq!(diagnostics(&s.doc.project), diagnostics(&expected));
     assert_eq!(s.doc.project, expected);
     let mut reopened = Studio::new();
     reopened
