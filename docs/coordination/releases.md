@@ -44,3 +44,11 @@ Test alias `0.4.1-preview+264a00cb9fdb.1195394ec2eb` passed the [offline transfe
 ## Extension compatibility
 
 The test alias at `0.4.1-preview+384e76cba1fc.d4425447a014` passed [the Chrome compatibility check](../../apps/studio/release/test-opaque.cjs) with an unknown vendor record and a version 9 Stagehand conversation. Chrome confirmed deletion was refused, the original data was preserved, and the private and opted-in copies differed as requested. The offline transfer test also passed with a readable conversation. Native Studio passed 467 tests with five ignored. All seven cloud project tests passed against disposable storage. Production stayed at `30095a4983ef`.
+
+## Graphics startup and repeatable browser checks
+
+The public test alias at `0.4.1-preview+6429ffee9db3.e74d72256fce` passed the Chrome door, column, light and Stagehand edit exercise. Returning no WebGPU adapter left an actionable message visible. Production remained on `30095a4983ef`. Native Studio passed 467 tests with five ignored. The separate Stage shadow readback test passed on the RTX 4070 Laptop GPU with 9, 21 and 57 lights.
+
+Run `node --test release/workspace.test.cjs` in apps/studio with Chrome and playwright-core available. The default uses web/. Set `STUDIO_TEST_SITE` to the packaged site directory to check that artifact. A live device failure fails the test even if input controls still respond. The three tests passed on the packaged Windows Chrome hardware path. No cloud API requests are allowed in these profiles.
+
+For software adapter diagnostics set `STUDIO_TEST_SWIFTSHADER=1`. SwiftShader lost its device during a full desktop Temple render on the Windows test machine, including when stationary. Lower resolution and Vello CPU preparation did not resolve it. A preview build with CPU preparation was discarded. The Linux job uses Mesa Vulkan for Stage checks and SwiftShader for the smaller phone and offline checks. Treat these as separate results and keep hardware verification.

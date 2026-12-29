@@ -49,8 +49,21 @@ jobs:
         run: |
           npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/ui" playwright-core@1.57.0
           export NODE_PATH="$RUNNER_TEMP/ui/node_modules"
-          node --test --test-concurrency=1 release/workspace.test.cjs release/projects.test.cjs release/pwa.test.cjs release/pairing.test.cjs release/cloud/*.test.cjs
+          node --test --test-concurrency=1 release/projects.test.cjs release/pwa.test.cjs release/pairing.test.cjs release/cloud/*.test.cjs
           node --test --test-name-pattern=Inspector release/instrument-replica.test.cjs
+      - name: Exercise Builder and Stagehand with Mesa software Vulkan
+        working-directory: apps/studio
+        run: |
+          if ! compgen -G '/usr/share/vulkan/icd.d/lvp_icd*.json' > /dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y mesa-vulkan-drivers
+          fi
+          drivers=(/usr/share/vulkan/icd.d/lvp_icd*.json)
+          test -f "${drivers[0]}"
+          export VK_DRIVER_FILES="${drivers[0]}" VK_ICD_FILENAMES="${drivers[0]}"
+          export NODE_PATH="$RUNNER_TEMP/ui/node_modules" STUDIO_TEST_MESA=1
+          export STUDIO_TEST_SITE="$RUNNER_TEMP/site"
+          node --test release/workspace.test.cjs
   packages:
     if: github.event_name == 'workflow_dispatch'
     strategy:

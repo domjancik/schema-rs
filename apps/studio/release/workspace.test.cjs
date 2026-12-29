@@ -6,7 +6,7 @@ const {chromium}=require('playwright-core')
 const serve=require('../serve.cjs')
 let server,browser,base
 before(async()=>{
-  server=serve(0)
+  server=serve(0,process.env.STUDIO_TEST_SITE)
   await once(server,'listening')
   base='http://127.0.0.1:'+server.address().port+'/'
   browser=await chromium.launch(require('./chrome.cjs'))
@@ -23,7 +23,25 @@ function exercise(name,run,options={}){
     const errors=[]
     const log=message=>errors.push(message.slice(0,700))
     page.on('pageerror',e=>log(e.stack||e.message))
-    page.on('console',m=>{if(m.type()==='error')log(m.text())})
+    page.on('console',m=>{
+      if(m.type()==='error')log(m.text())
+      if(m.type()==='info' && m.text().startsWith('Studio adapter '))t.diagnostic(m.text())
+    })
+    // Canvas hit regions can remain interactive after the GPU has stopped
+    // presenting frames. Fail the smoke test if the live device was lost.
+    await page.addInitScript(()=>{
+      if(!globalThis.GPUAdapter)return
+      const request=GPUAdapter.prototype.requestDevice
+      GPUAdapter.prototype.requestDevice=async function(...args){
+        const device=await request.apply(this,args)
+        console.info('Studio adapter',this.info?.architecture||'unreported')
+        device.addEventListener('uncapturederror',e=>console.error(e.error.message))
+        device.lost.then(info=>{
+          if(info.reason!=='destroyed')console.error('Studio GPU lost: '+info.message)
+        })
+        return device
+      }
+    })
     await context.route('**/*',route=>{
       const url=new URL(route.request().url())
       if(url.origin===new URL(base).origin && !url.pathname.startsWith('/api/'))return route.continue()
