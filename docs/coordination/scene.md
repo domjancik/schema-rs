@@ -85,3 +85,11 @@ cargo run --locked -p schema-rs --no-default-features --example compare_playback
 The check uses independent engine sessions, no output sender and no Studio. It requires exactly matching fixture IDs, positions, rotations and universe bytes at each of 120 frames with 25 ms steps. Use deterministic graphs with the same input conditions. Wall-clock sources and external devices require a recorded input trace.
 
 Preview `88ccd736e2e5` passed this comparison using the two Chrome downloads. All 15 fixtures matched, with 80 changes in the captured output over three seconds. Separate tests cover animated parenting through a door, missing and disabled components, and raw files referenced through bound component properties. No physical output or external AI calls were used.
+
+## Classic Temple files
+
+In the integrated Temple workspace open Projects and choose Open file. Supply a local Classic document with a bundle and scene, or an engine bundle with authoring.templeParts. Keep the source. Import creates a separate project with output disabled. Export a portable copy or create a new shared project. The importer does not take over an old edit link.
+
+The reader checks the two layouts before importing. If they disagree, resolve the difference in a copy of the JSON. Unknown mesh indices, unsupported templates and invalid transforms stop the import. Numeric meshes use the bundled Temple catalog. Classic XYZ radians become Studio ZYX turns. Lamp angles are full degrees. Original Temple visibility is separate from added modules. No parent links are inferred. Classic cosmetic trim generated outside the mesh catalog may differ.
+
+The report lives in authoring.schema_classic_import. Only effects verified against the lighting graph become managed effects. Unresolved cues stay inactive. Imported conversation is optional on export and sharing. Access credentials from the old wrapper are excluded. This is a file conversion, with no automatic migration of hosted history or access grants.

@@ -32,3 +32,7 @@ Use Shift+H to hide or restore overlays. Escape also restores a clean view. With
 ## Lighting
 
 Stage's Ambient menu changes only the workspace. Off removes environment illumination. Builder's grid has its own visibility switch, so placement guides can stay visible in the dark. Low is the working default and Day is useful for layout. Material emission and the editor's selection marks remain visible. The spot renderer uses distance attenuation, cone falloff, filtered shadow comparisons, and highlight compression. It is an artistic preview without measured luminaire photometry, indirect bounce or calibrated exposure.
+
+## Classic import preview
+
+Studio test alias version `0.4.1-preview+7ed443323a9d.de30275f8f1d` includes the Classic file reader described in [scene](scene.md). Production stays on `30095a4983ef`. Chrome ran release/test-classic.cjs on a synthetic document based on Classic's public temple.json. Two modules and nine lamps loaded with l-002 selected. Showing originals changed 10 triangles to 24. A conflicting layout left 24 intact and the 4,399,979-byte portable archive reopened with 24. The report and custom metadata survived, and the test token and conversation were excluded. The separate hosted handoff check used the prior preview and is documented in [hosting](hosting.md).
