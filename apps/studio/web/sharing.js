@@ -53,6 +53,11 @@
         body:JSON.stringify(r),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30000)})
       const reply=await res.json()
       if(base!==epoch)return
+      if(action==='open' && res.status===404 && location.hostname==='schema-temple-builder.vercel.app'){
+        // Original Temple links use the same fragment but a separate store.
+        location.replace('/classic.html#'+fragment.toString())
+        return
+      }
       if(!res.ok||!reply.rev)throw Error(reply.error||'Version not saved')
       if(action==='open'){
         pending={id:r.id,token:reply.writable?r.token:undefined,base:reply.rev}

@@ -139,8 +139,29 @@ impl Studio {
         };
         r.part(r.w - scenery - w - 15., 8., w, 29.)
     }
+    pub(super) fn ambient_rect(&self, r: Box2) -> Option<Box2> {
+        if self.trace_mode {
+            return None;
+        }
+        let bar = Self::view_bar(r);
+        if bar.x - r.x >= 238. {
+            Some(rect(bar.x - 130., bar.y, 124., bar.h))
+        } else if r.w >= 122. && r.h >= 130. {
+            // The orientation cube sits on the right below the top toolbar.
+            let width = if r.w >= 205. {
+                (r.w - 100.).min(124.)
+            } else {
+                (r.w - 24.).min(124.)
+            };
+            Some(r.part(12., 43., width, 29.))
+        } else {
+            None
+        }
+    }
     pub(crate) fn status_rect(&self, r: Box2) -> Box2 {
-        r.part(12., 8., (Self::view_bar(r).x - r.x - 17.).max(0.), 29.)
+        let bar = Self::view_bar(r);
+        let right = self.ambient_rect(r).filter(|b| b.y == bar.y).unwrap_or(bar);
+        r.part(12., 8., (right.x - r.x - 17.).max(0.), 29.)
     }
     pub(super) fn view_controls(&self, c: &mut Canvas, r: Box2) {
         let bar = Self::view_bar(r);
@@ -318,6 +339,32 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ambient_presets_survive_view_changes_without_editing_the_project() {
+        let mut s = Studio::new();
+        let project = s.doc.project.clone();
+        let history = s.undo.len();
+        assert_eq!(s.ambient, 0.25);
+        for (width, key, level) in [
+            (205., "scene:dark", 0.),
+            (375., "scene:day", 1.),
+            (800., "scene:low", 0.25),
+        ] {
+            s.stage = rect(25., 40., width, 280.);
+            let mut c = Canvas::default();
+            s.scene_toolbar(&mut c, s.stage);
+            let button = s.ambient_rect(s.stage).unwrap();
+            assert_eq!(c.find(button.center()).unwrap().key, "scene:ambient");
+            let status = s.status_rect(s.stage);
+            assert!(status.end().x <= button.x || status.end().y <= button.y);
+            s.action(key);
+            s.change_view("iso");
+            assert_eq!(s.ambient, level);
+        }
+        assert_eq!(s.doc.project, project);
+        assert_eq!(s.undo.len(), history);
+    }
 
     #[test]
     fn presets_are_parallel_pole_safe_and_viewer_only() {

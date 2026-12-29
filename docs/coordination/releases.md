@@ -1,0 +1,22 @@
+# Studio pilot release notes
+
+The Temple Builder site has two entry points in the integrated deployment. The root serves the Rust Studio using WASM and WebGPU. The classic editor at `/classic.html` and its original `/api/cloud` remain available to readers of older projects and for issuing invites. When the new store cannot find a project, the production client forwards its fragment to the classic editor on the same origin. Do not treat that fallback as a format converter. Preview URLs use the new store only.
+
+## Checkpoints
+
+| Revision | Change | Verification |
+| --- | --- | --- |
+| 271431c | Unified workspace baseline | Public test alias and version metadata |
+| 9c21839 | First integrated Rust workspace | Drag door, column, spotlight, blue wash, undo and redo in Chrome |
+| 9fb6412 | Same-tab link handling | Found a false conflict when opening a stored version |
+| 41b9083 | Compare storage revisions around reads | Anonymous create, navigate away, open editor link, add a column, save, reopen and check geometry |
+
+## Deployment contract
+
+Build from a clean revision. The preview assembler stages only Studio's public allowlist and the project and Stagehand services. Check the revision and artifact hash in `version.json`. Move only the test alias until a separate production release is requested. Every candidate needs an actual browser test. A successful API response cannot establish that the reopened project rendered.
+
+For the Temple site keep the same verified Studio artifact. Add the classic builder from the isolated capture-only release package under its separate HTML entry point. Include the existing classic Studio files under `/studio`, the cloud handler, its cue schema and policy module. Never copy a linked worktree wholesale. Deploy with the production environment and skip alias assignment until ready. Verify the project ID and candidate status before promotion. Restore the prior production deployment by its immutable URL if either editor fails. The pre-integration rollback deployment is `schema-temple-builder-8yo4yzqpw-domjanciks-projects.vercel.app`.
+
+## Lighting
+
+Stage's Ambient menu changes only the workspace. Off removes environment illumination and the grid. Low is the working default and Day is useful for layout. Material emission and the editor's selection marks remain visible. The spot renderer uses distance attenuation, cone falloff, filtered shadow comparisons, and highlight compression. It is an artistic preview without measured luminaire photometry, indirect bounce or calibrated exposure.

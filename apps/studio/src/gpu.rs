@@ -127,6 +127,13 @@ impl Mesh {
                 );
             }
         }
+        if !props.active() {
+            for vertex in &mut self.data {
+                for channel in &mut vertex[4..7] {
+                    *channel *= s.ambient.sqrt();
+                }
+            }
+        }
         let ground = if props.active() {
             self.data.len() as u32
         } else {
@@ -420,9 +427,9 @@ impl Stage {
                     resolve_target: Some(output.unwrap_or(&self.view)),
                     ops: Operations {
                         load: LoadOp::Clear(Color {
-                            r: 0.032,
-                            g: 0.051,
-                            b: 0.092,
+                            r: 0.032 * f64::from(s.ambient.sqrt()),
+                            g: 0.051 * f64::from(s.ambient.sqrt()),
+                            b: 0.092 * f64::from(s.ambient.sqrt()),
                             a: 1.,
                         }),
                         store: StoreOp::Discard,

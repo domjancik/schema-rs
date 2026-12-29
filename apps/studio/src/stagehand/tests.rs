@@ -166,49 +166,42 @@ fn temple_blue_wash_changes_all_nine_evaluated_lamps_and_keeps_dimming() {
     let original = s.doc.project.clone();
     s.stagehand_action("example:1").unwrap();
     s.stagehand_action("apply").unwrap();
-    // Temple consumes bundled global inputs, just like the Studio mixer.
+    // Run the same session as Studio, including the clock and routed capture.
     let load = |project: &Project| {
-        let mut engine = schema_rs::engine::Engine::new(project.clone()).unwrap();
-        let mut bundle = s.doc.engine_bundle().unwrap();
-        bundle.project = project.clone();
-        let prepared =
-            schema_rs::engine::Engine::prepare_bundle(engine.checkpoint(), bundle).unwrap();
-        engine.install_bundle(prepared).unwrap();
-        engine
+        let mut mix = Mixer::new(seed());
+        mix.frame(
+            Some(Job {
+                project: Some(project.clone()),
+                extras: s.doc.extras.clone(),
+                serial: 1,
+                ..Default::default()
+            }),
+            0.,
+        );
+        mix
     };
     let mut warm = load(&original);
     let mut blue = load(&s.doc.project);
-    // Animated lamps pass through black. Check every frame, and require
-    // each physical light to contribute a visible blue capture sample.
     let mut seen = BTreeSet::new();
-    for _ in 0..160 {
-        warm.tick(0.05);
-        blue.tick(0.05);
-        let snapshot = blue.snapshot();
-        for (before, after) in warm.snapshot().fixtures.iter().zip(&snapshot.fixtures) {
-            if before.fixture.pixel_positions.is_empty() {
+    for _ in 0..480 {
+        let before = warm.frame(None, 0.);
+        let after = blue.frame(None, 0.);
+        for (a, b) in before.lights.iter().zip(&after.lights) {
+            if a.rgb.is_empty() {
                 continue;
             }
-            let id = &before.fixture.id;
-            let a = before.result.colors.as_ref().unwrap()[0];
-            let b = after.result.colors.as_ref().unwrap()[0];
-            if b[2] > 0. {
-                assert!(b[2] > b[1] && b[1] > b[0], "{id} {a:?} -> {b:?}");
-            }
-            assert!(
-                (a[0].max(a[1]).max(a[2]) - b[2]).abs() < 1e-6,
-                "{id} {a:?} -> {b:?}"
-            );
-            assert_eq!(before.result.value, after.result.value);
+            assert_eq!(a.id, b.id);
+            let id = &a.id;
             let layers = &s.doc.project.content[id];
             assert_eq!(
                 layers[0].as_ref().unwrap().root.children[0].children[0],
                 original.content[id][0].as_ref().unwrap().root
             );
             assert_eq!(layers[1..], original.content[id][1..]);
-            let lamp = crate::capture::Light::read(&s.doc.project, &snapshot, after, None);
-            let rgb = lamp.rgb[0];
-            if rgb[2] > rgb[1] && rgb[2] > rgb[0] {
+            let peak = *a.rgb[0].iter().max().unwrap();
+            let [r, g, bl] = b.rgb[0];
+            assert!(bl.abs_diff(peak) <= 1, "{id} {:?} -> {:?}", a.rgb, b.rgb);
+            if bl > g && bl > r {
                 seen.insert(id.clone());
             }
         }

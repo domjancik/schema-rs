@@ -174,6 +174,7 @@ impl Atlas {
             lights += 1;
         }
         rows[5][0] = lights as f32;
+        rows[5][1] = s.ambient.clamp(0., 1.);
         queue.write_buffer(
             &self.frame,
             0,

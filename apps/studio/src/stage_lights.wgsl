@@ -21,8 +21,21 @@ struct Camera {
 fn visibility(ndc: vec3f, tile: vec4f) -> f32 {
     let local = ndc.xy * vec2f(0.5, -0.5) + vec2f(0.5);
     let half_texel = vec2f(tile.w * 0.5);
-    let uv = tile.xy + clamp(local * tile.z, half_texel, vec2f(tile.z) - half_texel);
-    return textureSampleCompareLevel(atlas, comparison, uv, ndc.z - 0.000025);
+    // Four bilinear comparison taps with a sub-texel footprint. Keep every tap
+    // in this lamp's tile even at the rim of a wide cone.
+    var total = 0.;
+    for (var k = 0u; k < 4u; k++) {
+        let offset = (vec2f(f32(k&1u), f32(k>>1u)) - .5) * tile.w * .85;
+        let uv = tile.xy + clamp(local * tile.z + offset, half_texel, vec2f(tile.z) - half_texel);
+        total += textureSampleCompareLevel(atlas, comparison, uv, ndc.z - .000055);
+    }
+    return total * .25;
+}
+
+// Compress peak luminance without clipping individual channels at the beam centre.
+fn exposed(linear: vec3f) -> vec3f {
+    let peak = max(linear.x, max(linear.y, linear.z));
+    return pow(max(vec3f(0.),linear / (1. + peak)),vec3f(1./2.2));
 }
 
 fn illumination(world: vec3f, n: vec3f) -> vec3f {
@@ -37,7 +50,8 @@ fn illumination(world: vec3f, n: vec3f) -> vec3f {
         if (incidence <= 0.) { continue; }
         let ndc = clip.xyz / clip.w;
         let d2 = max(dot(delta,delta), 0.00001);
-        let falloff = (1. - smoothstep(0.12,1.,dot(ndc.xy,ndc.xy))) / (1. + 0.045*d2);
+        let radial = dot(ndc.xy,ndc.xy);
+        let falloff = 11. * (1. - smoothstep(.32,1.,radial)) / ((1. + d2) * (1. + radial));
         let lit = visibility(ndc,cam.spots[j].tile);
         rgb += cam.spots[j].rgb.xyz * (lit * falloff * incidence * inverseSqrt(d2));
     }
@@ -54,8 +68,8 @@ struct GroundOut {
 }
 @fragment fn ground_light(i: GroundOut) -> @location(0) vec4f {
     let incident = illumination(i.world,vec3f(0.,1.,0.));
-    let fill = 1. - exp(-incident * 1.6);
-    return vec4f(i.color.xyz + (vec3f(1.)-i.color.xyz)*fill,1.);
+    let sky = pow(i.color.xyz,vec3f(2.2)) * cam.counts.y;
+    return vec4f(exposed(sky + incident * vec3f(.38,.36,.34)),1.);
 }
 
 struct HazeOut {
