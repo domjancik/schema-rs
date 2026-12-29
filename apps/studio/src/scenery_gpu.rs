@@ -244,21 +244,20 @@ impl Props {
         }
     }
     fn upload(&self, device: &Device, queue: &Queue, id: u64, m: &Model) -> Uploaded {
+        // On software WebGPU, mapped-at-creation allocations can fail during
+        // a placement drag. Use the same queue path as geometry updates.
         let buf = |contents: &[u8], usage| {
-            device.create_buffer_init(&util::BufferInitDescriptor {
-                label: None,
-                contents,
-                usage,
-            })
+            let buffer = device.create_buffer(&BufferDescriptor {
+                label: Some("Stage mesh"),
+                size: contents.len() as u64,
+                usage: usage | BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            queue.write_buffer(&buffer, 0, contents);
+            buffer
         };
-        let vertices = buf(
-            bytemuck::cast_slice(&m.vertices),
-            BufferUsages::VERTEX | BufferUsages::COPY_DST,
-        );
-        let indices = buf(
-            bytemuck::cast_slice(&m.indices),
-            BufferUsages::INDEX | BufferUsages::COPY_DST,
-        );
+        let vertices = buf(bytemuck::cast_slice(&m.vertices), BufferUsages::VERTEX);
+        let indices = buf(bytemuck::cast_slice(&m.indices), BufferUsages::INDEX);
         let texture = |width, height, data: &[u8]| {
             device
                 .create_texture_with_data(

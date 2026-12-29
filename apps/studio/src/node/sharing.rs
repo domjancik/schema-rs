@@ -347,18 +347,29 @@ mod tests {
         }
     }
     fn local(s: &Studio) -> String {
-        let (ready, rx) = mpsc::channel();
-        s.link
-            .host
-            .send(Some(Start {
-                addr: "127.0.0.1:0".parse().unwrap(),
-                pin: "0042".into(),
-                ready,
-            }))
-            .unwrap();
-        let addr = rx.recv_timeout(Duration::from_secs(4)).unwrap().unwrap();
-        assert!(addr.ip().is_loopback());
-        format!("http://{addr}")
+        // Some Windows configurations assign ephemeral ports that Fetch
+        // reserves for non-HTTP protocols. Bind directly in the dynamic
+        // range so the SDK tests never depend on a blocked port.
+        for _ in 0..8 {
+            let (ready, rx) = mpsc::channel();
+            let port = 49152 + (getrandom::u32().unwrap() % 16384) as u16;
+            s.link
+                .host
+                .send(Some(Start {
+                    addr: SocketAddrV4::new(Ipv4Addr::LOCALHOST, port),
+                    pin: "0042".into(),
+                    ready,
+                }))
+                .unwrap();
+            match rx.recv_timeout(Duration::from_secs(4)).unwrap() {
+                Ok(addr) => {
+                    assert!(addr.ip().is_loopback());
+                    return format!("http://{addr}");
+                }
+                Err(reason) => eprintln!("Loopback test listener unavailable: {reason}"),
+            }
+        }
+        panic!("Could not start a loopback test listener");
     }
     fn pair(url: &str) -> Studio {
         let mut s = Studio::new();

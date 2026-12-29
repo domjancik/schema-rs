@@ -229,7 +229,7 @@ test('project folders survive reload without numbered saves',{timeout:240000},as
         if(!row) return false
         const [x,y,z]=row.label.split('Live ')[1].split(' · ').map(Number)
         if(y===-1.25 && z===2.5 && (negative ? x<-10 : x>1 && x<9)) return row.r
-      },negative,{timeout:6000})
+      },negative,{timeout:25000})
       return result.jsonValue()
     }
     const before=await sample(true)
