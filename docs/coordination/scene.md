@@ -25,3 +25,19 @@ The engine resolves inherited fixture poses in its transient snapshot after eval
 - The scene format version is independent of provider schemas. Unknown scene formats, duplicate fixture links, invalid transforms and missing listed files fail validation. Opening a document never depends on instantiating Builder or Stagehand.
 
 Engine regression cases live in [scene/tests.rs](../../src/scene/tests.rs). Studio history and rehydration coverage lives in [authoring/tests.rs](../../apps/studio/src/authoring/tests.rs).
+
+## Lighting-only deployment
+
+In Projects choose **Export lighting only**. Studio creates a separate `lighting-*.bundle.json`, leaves the editable project and undo history alone and does not mark the project saved. Keep **Save + export bundle** for editing. The lighting copy cannot reconstruct the removed geometry or chat.
+
+The engine's `Bundle::into_playback` disarms output. It retains fixture IDs, patch settings, control profiles, Show data, typed input assets and stacks. Fixture ancestors remain as transform pivots, including pivots below an animated fixture. Other scenery, extension payloads, layout, palette, LED editor metadata and unreferenced raw files are excluded. File and Resource properties are resolved through plugin bindings, stack templates, stored content, the Director and cues. A missing or disabled plugin or a required external pixel host blocks this standalone projection. Live input devices, file-presence probes, media and machine-specific output destinations still need review on the target host. Use the sharing controls for anonymous project links.
+
+To compare actual Studio downloads, run the [browser exercise](../../apps/studio/release/test-playback.cjs) in an isolated Chrome profile on `?workspace=temple&inspect=motion`. Give the exported function the Playwright page and an empty destination directory. It adds a door, applies a local Stagehand look and downloads both variants. Then run the [standalone comparison](../../examples/compare_playback.rs) from the workspace root.
+
+```sh
+cargo run --locked -p schema-rs --no-default-features --example compare_playback -- full.bundle.json lighting.bundle.json
+```
+
+The check uses independent engine sessions, no output sender and no Studio. It requires exactly matching fixture IDs, positions, rotations and universe bytes at each of 120 frames with 25 ms steps. Use deterministic graphs with the same input conditions. Wall-clock sources and external devices require a recorded input trace.
+
+Preview `88ccd736e2e5` passed this comparison using the two Chrome downloads. All 15 fixtures matched, with 80 changes in the captured output over three seconds. Separate tests cover animated parenting through a door, missing and disabled components, and raw files referenced through bound component properties. No physical output or external AI calls were used.
