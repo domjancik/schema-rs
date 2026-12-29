@@ -194,7 +194,7 @@ pub(crate) fn transform_icon(c: &mut Canvas, center: P, tool: &str, tone: u32) {
 }
 
 fn direct_row(c: &mut Canvas, r: Box2, direct: bool) {
-    let a = r.part(0., 0., r.w.min(110.), r.h);
+    let a = r.part(0., 0., r.w.min(125.), r.h);
     if a.has(c.at) {
         c.fill(a, 5., HOVER);
         c.port_hint =
@@ -224,10 +224,10 @@ fn direct_row(c: &mut Canvas, r: Box2, direct: bool) {
     );
     let space = r.w - a.w - 3.;
     if space >= 74. {
-        let hint = if space >= 130. {
+        let hint = if space >= 112. {
             "Alt + wheel · Gizmo"
         } else {
-            "Gizmo · Alt+wheel"
+            "Alt + wheel"
         };
         let area = r.part(r.w - space, 0., space, r.h);
         c.right(area, hint, 11., DIM);

@@ -166,6 +166,7 @@ impl Studio {
             .unwrap_or(f32::MAX);
         crate::scroll::advance(self.scroll.entry(id).or_default(), dy, limit)
     }
+    #[cfg(test)]
     pub fn wheel(&mut self, q: P, delta: P, ctrl: bool) {
         self.wheel_modified(q, delta, ctrl, false)
     }
