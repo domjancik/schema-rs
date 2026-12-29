@@ -21,6 +21,31 @@ pub struct Doc {
     pub route: Vec<(u64, String)>,
 }
 impl Doc {
+    /// Resolve fixture links and aim targets identically in previews and commits.
+    pub(crate) fn reconcile_pose(&mut self, previous: &Doc) -> Result<(), String> {
+        if self.project.scene.nodes.is_empty() {
+            return Ok(());
+        }
+        self.project.sync_scene(&previous.project)?;
+        for f in &self.project.fixtures {
+            if self.show.managed.contains(&f.id)
+                && self.project.scene.fixture_node(&f.id).is_some()
+                && let Some(old) = previous.project.fixtures.iter().find(|x| x.id == f.id)
+                && old.position != f.position
+                && let Some(layers) = self.project.content.get_mut(&f.id)
+                && previous.project.content.get(&f.id) == Some(layers)
+            {
+                crate::operator::placement::align_aim(layers, old.position, f.position);
+                if let Some(s) = self.show.manual.get_mut(&f.id)
+                    && previous.show.manual.get(&f.id) == Some(s)
+                {
+                    crate::operator::placement::align_stack(s, old.position, f.position)
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn new(project: Project) -> Self {
         let fixture = project
             .fixtures
@@ -263,6 +288,10 @@ pub struct Target {
     pub connection: P,
 }
 pub struct Studio {
+    pub(crate) builder: crate::builder::Builder,
+    pub(crate) stagehand: crate::stagehand::Stagehand,
+    pub(crate) construction: crate::construction::Geometry,
+    pub(crate) cloud: crate::cloud::Cloud,
     pub(crate) dial: handheld::Deck,
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) sharing: crate::node::sharing::Sharing,
@@ -394,6 +423,10 @@ impl Studio {
             tools: Default::default(),
             pixel: Default::default(),
             layout: Layout::default(),
+            builder: Default::default(),
+            stagehand: Default::default(),
+            construction: Default::default(),
+            cloud: Default::default(),
             canvas: Canvas::default(),
             link: Link::new(),
             rig: Readout::default(),
@@ -574,6 +607,11 @@ impl Studio {
         if self.desk.open && self.desk.locked {
             return Err("Unlock Perform to edit the draft".into());
         }
+        if crate::transport::replaces_project(what) {
+            next.project.project_scene()?;
+        } else {
+            next.reconcile_pose(&self.doc)?;
+        }
         if let Err(e) = next.validate() {
             if !self.preview && what == "Updated DMX footprint" {
                 self.review_patch(&next, what, false)?;
@@ -623,6 +661,9 @@ impl Studio {
                 self.switch_project(&next);
             }
             self.doc = next;
+            if replace_identity {
+                self.extensions_reset();
+            }
             self.publish_edit(true, intent);
             return Ok(());
         }
@@ -634,6 +675,9 @@ impl Studio {
         self.queue_patch(patch);
         self.pixel.sync_drafts(&self.doc, &next);
         self.doc = next;
+        if replace_identity {
+            self.extensions_reset();
+        }
         self.refresh_sources();
         self.repair_group();
         self.edited = Some((self.doc.selection, self.time));
@@ -701,6 +745,11 @@ impl Studio {
             self.pixel.sync_drafts(&self.doc, &d);
             self.track_blocks(&d, &t, !redo);
             self.doc = d;
+            if crate::transport::replaces_project(&t) {
+                self.extensions_reset();
+            } else if t.starts_with("Stagehand · ") {
+                self.stagehand_restore_history();
+            }
             self.refresh_sources();
             // A restored document may reuse IDs for a different patch.
             self.scenery.capture_floor = self.serial + 1;

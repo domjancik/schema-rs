@@ -127,7 +127,7 @@ impl EngineSession {
     pub fn command(&mut self, command: Command, expected: Option<u64>) -> Result<u64> {
         fn needs_revision(command: &Command) -> bool {
             match command {
-                Command::Parameter { .. } => true,
+                Command::Parameter { .. } | Command::SetScene { .. } => true,
                 Command::Batch { commands } => commands.iter().any(needs_revision),
                 _ => false,
             }
@@ -240,6 +240,7 @@ impl EngineSession {
                 crate::migrations::Kind::Project => serde_json::to_string(&project),
                 crate::migrations::Kind::Layout => {
                     serde_json::to_string(&crate::storage_formats::Layout {
+                        scene: project.scene,
                         authoring: project.authoring,
                         version: crate::migrations::LAYOUT_VERSION,
                         name: project.name,
@@ -328,6 +329,7 @@ impl EngineSession {
                     .map_err(|e| e.to_string())?;
             project.name = layout.name;
             project.authoring = layout.authoring;
+            project.scene = layout.scene;
             project.fixtures = layout.fixtures;
             project.dmx_models = layout.dmx_models;
             project.dimming = layout.dimming;

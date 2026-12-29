@@ -139,6 +139,8 @@ pub mod runtime {
         }
     }
 }
+#[path = "../../../../src/scene.rs"]
+pub mod scene;
 #[path = "../../../../src/scenic.rs"]
 pub mod scenic;
 #[path = "../../../../src/session.rs"]

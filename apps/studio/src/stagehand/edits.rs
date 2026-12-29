@@ -1,0 +1,536 @@
+//! The same disposable Doc is used for proposal validation and apply.
+//! Never route model strings through arbitrary menu actions.
+use super::*;
+use schema_rs::scene::{Node as Object, Transform};
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub(super) struct Scope {
+    pub lighting: bool,
+    pub emitters: bool,
+    pub lights: bool,
+    pub scene: bool,
+    pub selected_only: bool,
+    pub fixtures: BTreeSet<String>,
+    pub object: Option<String>,
+}
+
+impl Scope {
+    pub fn from_studio(s: &Studio) -> Self {
+        let st = &s.stagehand;
+        let object = s.builder.selected.clone();
+        let fixtures = if object.is_some() {
+            BTreeSet::new()
+        } else if s.group.is_empty() {
+            [s.doc.fixture.clone()].into_iter().collect()
+        } else {
+            s.group.clone()
+        };
+        Self {
+            lighting: st.lighting,
+            emitters: st.emitters,
+            lights: st.lights,
+            scene: st.scene,
+            selected_only: st.selected_only,
+            fixtures,
+            object,
+        }
+    }
+    fn allow(&self, category: &str) -> Result<(), String> {
+        if match category {
+            "Lighting" => self.lighting,
+            "Emitters" => self.emitters,
+            "Lights" => self.lights,
+            "Scene" => self.scene,
+            _ => false,
+        } {
+            Ok(())
+        } else {
+            Err(format!("Enable {category} to make this change."))
+        }
+    }
+    fn selected(&self, id: &str) -> Result<(), String> {
+        if self.selected_only && !self.fixtures.contains(id) {
+            Err(format!(
+                "{id} is outside the selection. Choose Entire scene or select it first."
+            ))
+        } else {
+            Ok(())
+        }
+    }
+    fn selected_object(&self, id: &str) -> Result<(), String> {
+        if self.selected_only && self.object.as_deref() != Some(id) {
+            return Err(format!("{id} is outside the selection."));
+        }
+        Ok(())
+    }
+    pub fn targets(&self, d: &Doc) -> Vec<String> {
+        d.project
+            .fixtures
+            .iter()
+            .filter(|f| {
+                !f.pixel_positions.is_empty()
+                    && (!self.selected_only || self.fixtures.contains(&f.id))
+            })
+            .map(|f| f.id.clone())
+            .collect()
+    }
+    fn creation(&self) -> Result<(), String> {
+        if self.selected_only {
+            Err("Choose Entire scene before creating new objects.".into())
+        } else {
+            Ok(())
+        }
+    }
+}
+fn req<'a>(v: &'a Value, k: &str) -> Result<&'a str, String> {
+    v[k].as_str()
+        .filter(|s| !s.trim().is_empty() && s.len() <= 160)
+        .ok_or_else(|| format!("Missing or invalid {k}"))
+}
+fn vector(a: &Value, key: &str, default: [f64; 3]) -> Result<[f64; 3], String> {
+    if a[key].is_null() {
+        return Ok(default);
+    }
+    let p: [f64; 3] = serde_json::from_value(a[key].clone())
+        .map_err(|_| format!("Expected x, y, z for {key}"))?;
+    if p.iter().all(|v| v.abs() <= 10000.) {
+        Ok(p)
+    } else {
+        Err("Position or rotation outside the supported range.".into())
+    }
+}
+fn ids(a: &Value, scope: &Scope, d: &Doc, new: &[String]) -> Result<Vec<String>, String> {
+    let ids = match a["ids"].as_str() {
+        Some("all") => scope.targets(d),
+        Some("selected") => scope.fixtures.iter().cloned().collect(),
+        Some("new") => new.to_vec(),
+        _ => serde_json::from_value(a["ids"].clone()).map_err(|_| "Choose target lights")?,
+    };
+    if ids.is_empty() {
+        return Err("Choose at least one light.".into());
+    }
+    let mut seen = BTreeSet::new();
+    for id in &ids {
+        scope.selected(id)?;
+        if !seen.insert(id)
+            || !d
+                .project
+                .fixtures
+                .iter()
+                .any(|f| &f.id == id && !f.pixel_positions.is_empty())
+        {
+            return Err(format!("Unknown or duplicate physical light {id}."));
+        }
+    }
+    Ok(ids)
+}
+fn lift(v: &Value, w: Transform) -> Result<Transform, String> {
+    let scale = vector(v, "scale", w.scale)?;
+    if !scale.iter().all(|s| (0.001..=1000.).contains(s)) {
+        return Err("Expected a positive scale.".into());
+    }
+    Ok(Transform {
+        position: vector(v, "position", w.position)?,
+        rotation: vector(v, "rotation", w.rotation)?,
+        scale,
+    })
+}
+fn scene_edit(d: &mut Doc, v: &Value, scope: &Scope) -> Result<(), String> {
+    scope.allow("Scene")?;
+    let op = req(v, "op")?;
+    let mut action = v.clone();
+    if op == "parent" {
+        let target = req(v, "id")?;
+        let parent = v["parent"].as_str();
+        for (key, value) in [("id", Some(target)), ("parent", parent)] {
+            if let Some(id) = value
+                && !d.project.scene.nodes.contains_key(id)
+                && d.project.fixtures.iter().any(|x| x.id == id)
+            {
+                action[key] = json!(d.project.ensure_fixture_node(id)?);
+            }
+        }
+    }
+    let v = &action;
+    let sc = &mut d.project.scene;
+    let id = if op == "place" {
+        scope.creation()?;
+        let kind = req(v, "kind")?;
+        if !matches!(
+            kind,
+            "column"
+                | "short"
+                | "tall"
+                | "door"
+                | "panel"
+                | "corner"
+                | "lintel"
+                | "canopy"
+                | "dome"
+                | "shell"
+                | "box"
+                | "open-box"
+                | "group"
+        ) {
+            return Err(format!("Unsupported Builder module {kind}."));
+        }
+        sc.insert(Object::new(
+            v["name"].as_str().unwrap_or(kind),
+            kind,
+            Transform::default(),
+        ))
+    } else {
+        req(v, "id")?.to_string()
+    };
+    let target = sc
+        .nodes
+        .get(&id)
+        .ok_or_else(|| format!("No scene object {id}."))?;
+    if let Some(f) = &target.fixture {
+        scope.selected(f)?;
+        scope.allow(
+            if d.project
+                .fixtures
+                .iter()
+                .any(|l| l.id == *f && l.pixel_positions.is_empty())
+            {
+                "Emitters"
+            } else {
+                "Lights"
+            },
+        )?;
+        if op != "parent" {
+            return Err("Edit the fixture directly using its fixture ID.".into());
+        }
+    } else {
+        scope.selected_object(&id)?;
+    }
+    if op == "removeObject" {
+        return sc.remove(&id);
+    }
+    let id = if op == "duplicateObject" {
+        scope.creation()?;
+        let count = d.project.fixtures.len();
+        let root = crate::builder::duplicate(d, &id)?;
+        if count != d.project.fixtures.len() {
+            scope.allow("Lighting")?;
+        }
+        root
+    } else {
+        id
+    };
+    let sc = &mut d.project.scene;
+    if op == "parent" || v.get("parent").is_some() {
+        let parent = match v.get("parent") {
+            Some(Value::Null) => None,
+            _ => Some(req(v, "parent")?),
+        };
+        sc.reparent(&id, parent, true)?;
+    }
+    if v.get("name").is_some() {
+        sc.nodes.get_mut(&id).unwrap().name = req(v, "name")?.to_string();
+    }
+    if op != "parent" {
+        let to = lift(v, sc.world(&id)?)?;
+        sc.set_world(&id, to)?;
+    }
+    Ok(())
+}
+fn fixture(d: &mut Doc, v: &Value, scope: &Scope, new: &mut Vec<String>) -> Result<(), String> {
+    scope.allow("Lights")?;
+    let op = req(v, "op")?;
+    let id = if op == "addLight" {
+        scope.creation()?;
+        let pos = vector(v, "position", [0., 3., 0.])?;
+        let id = crate::builder::add_spot(d, pos)?;
+        new.push(id.clone());
+        if let Some(from) = v["copyOf"].as_str() {
+            scope.allow("Lighting")?;
+            if !d
+                .project
+                .fixtures
+                .iter()
+                .any(|f| f.id == from && !f.pixel_positions.is_empty() && from != id)
+            {
+                return Err("Unknown copy source".into());
+            }
+            let layers = d.project.content.get(from).ok_or("Missing layers")?.clone();
+            d.project.content.insert(id.clone(), layers);
+            managed::duplicate(d, from, &id)?;
+        }
+        id
+    } else {
+        req(v, "id")?.to_owned()
+    };
+    scope.selected(&id)?;
+    if op == "removeLight" {
+        return managed::delete(d, &id);
+    }
+    let f = d
+        .project
+        .fixtures
+        .iter_mut()
+        .find(|x| x.id == id && !x.pixel_positions.is_empty())
+        .ok_or("Unknown light")?;
+    if v.get("name").is_some() {
+        f.name = req(v, "name")?.to_owned()
+    }
+    f.position = vector(v, "position", f.position)?;
+    f.rotation = vector(v, "rotation", f.rotation)?;
+    if op == "addLight" {
+        let pose = Transform {
+            position: f.position,
+            rotation: f.rotation,
+            ..Default::default()
+        };
+        let name = f.name.clone();
+        let node = d.project.ensure_fixture_node(&id)?;
+        d.project.scene.set_world(&node, pose)?;
+        d.project.scene.nodes.get_mut(&node).unwrap().name = name;
+    }
+    if let Some(angle) = v.get("angle") {
+        let angle = angle
+            .as_f64()
+            .filter(|a| (1.0..=179.).contains(a))
+            .ok_or("Expected full beam angle 1–179°")?;
+        let node = d.project.ensure_fixture_node(&id)?;
+        let data = &mut d.project.scene.nodes.get_mut(&node).unwrap().data;
+        if data.is_null() {
+            *data = json!({})
+        }
+        data.as_object_mut()
+            .ok_or("Incompatible light metadata")?
+            .insert("angle".into(), json!(angle));
+    }
+    Ok(())
+}
+/// Match only the complete, unmodified recoloring wrapper. This lets emitter
+/// and managed effect edits traverse the original mix under a wash.
+pub(super) fn is_tint(root: &Node) -> bool {
+    let [mask, paint] = root.children.as_slice() else {
+        return false;
+    };
+    [root, mask, paint].iter().all(|n| {
+        !n.bypassed && n.instrument.is_none() && n.drivers.is_empty() && n.effect_presets.is_empty()
+    }) && root.behavior == "Combine.Multiply"
+        && root.properties.is_empty()
+        && mask.behavior == "Modify.Color.Saturation.Set"
+        && mask.children.len() == 1
+        && mask.properties.len() == 1
+        && mask.properties.get("Value").and_then(Value::as_f64) == Some(0.)
+        && paint.behavior == "Create.Color"
+        && paint.children.is_empty()
+        && paint.properties.len() == 1
+        && paint.properties.contains_key("Color")
+}
+
+/// Use the current layer's HSV brightness as a mask, including live crossfades
+/// and dimmers. Multiplication keeps the other banks from the first input.
+fn tint(d: &mut Doc, v: &Value, targets: &[String]) -> Result<(), String> {
+    let color = req(v, "color")?;
+    if color.len() != 7
+        || !color.starts_with('#')
+        || !color[1..].bytes().all(|x| x.is_ascii_hexdigit())
+    {
+        return Err("Choose a hex color.".into());
+    }
+    for id in targets {
+        let root = &mut d
+            .project
+            .content
+            .get_mut(id)
+            .and_then(|ls| ls.first_mut())
+            .and_then(Option::as_mut)
+            .filter(|s| s.enabled)
+            .ok_or_else(|| format!("Enable layer one on {id} to recolor it."))?
+            .root;
+        if is_tint(root) {
+            root.children[1]
+                .properties
+                .insert("Color".into(), json!(color));
+            continue;
+        }
+        let max = root.max_id();
+        max.checked_add(3).ok_or("No free block IDs")?;
+        let combined: Node = serde_json::from_value(json!({
+            "id":max+3,"behavior":"Combine.Multiply","children":[
+                {"id":max+1,"behavior":"Modify.Color.Saturation.Set","properties":{"Value":0.0}},
+                {"id":max+2,"behavior":"Create.Color","properties":{"Color":color}}
+            ]
+        }))
+        .map_err(|e| e.to_string())?;
+        let old = std::mem::replace(root, combined);
+        root.children[0].children.push(old);
+    }
+    Ok(())
+}
+fn base_color(d: &mut Doc, v: &Value, targets: &[String]) -> Result<(), String> {
+    fn find(n: &Node) -> Option<&Node> {
+        if matches!(n.behavior.as_str(), "Create.Color" | "Create.Color.Color") {
+            return Some(n);
+        }
+        n.children.iter().find_map(find)
+    }
+    let layer = v["layer"].as_u64().unwrap_or(1);
+    if !(1..=3).contains(&layer) {
+        return Err("Choose layer 1, 2 or 3".into());
+    }
+    for id in targets {
+        let n = d
+            .project
+            .content
+            .get(id)
+            .and_then(|layers| layers.get(layer as usize - 1))
+            .and_then(Option::as_ref)
+            .and_then(|s| find(&s.root))
+            .ok_or_else(|| {
+                format!("{id} has no base color on layer {layer}. Try adding a solid effect.")
+            })?;
+        let op = json!({"layer":layer,"node":n.id,"behavior":n.behavior,"action":"set","property":"Color","value":v["color"]});
+        blocks::apply(d, &op, std::slice::from_ref(id))?;
+    }
+    Ok(())
+}
+
+pub(super) fn candidate(
+    original: &Doc,
+    actions: &[Value],
+    scope: &Scope,
+) -> Result<(Doc, Vec<String>), String> {
+    if !(1..=64).contains(&actions.len()) {
+        return Err("A draft needs 1–64 actions.".into());
+    }
+    if original.project.output.enabled {
+        return Err("Disable output before previewing a draft.".into());
+    }
+    let mut d = original.clone();
+    d.project.scene.extension("schema.effects", 1)?;
+    d.project.scene.extension(KEY, 1)?;
+    let mut new = vec![];
+    for a in actions {
+        let before = d.project.clone();
+        match req(a, "op")? {
+            "place" | "object" | "parent" | "removeObject" | "duplicateObject" => {
+                scene_edit(&mut d, a, scope)?
+            }
+            "addLight" | "light" | "removeLight" => fixture(&mut d, a, scope, &mut new)?,
+            "removeSources" => {
+                scope.allow("Emitters")?;
+                spatial::remove(&mut d, a)?
+            }
+            "tint" | "color" | "block" | "cue" | "copyStack" | "spatial" | "updateCue"
+            | "removeCue" => {
+                scope.allow("Lighting")?;
+                let targets = ids(a, scope, &d, &new)?;
+                if a["op"] == "tint" {
+                    tint(&mut d, a, &targets)?
+                } else if a["op"] == "color" {
+                    base_color(&mut d, a, &targets)?
+                } else {
+                    let mut v = a.clone();
+                    v["ids"] = json!(targets);
+                    if v["op"] == "spatial" {
+                        scope.allow("Emitters")?;
+                        if v["source"].as_str().is_none_or(|s| s == "new") {
+                            scope.creation()?
+                        }
+                    }
+                    if matches!(v["op"].as_str(), Some("cue" | "spatial")) && v["additive"] != false
+                    {
+                        v["additive"] = json!(true)
+                    }
+                    cue::effect(&mut d, &v, &new)?;
+                }
+            }
+            _ => return Err("The proposed command isn't supported. No changes applied.".into()),
+        }
+        d.project.sync_scene(&before)?;
+        // Validate *resolved* child poses and secondary changes such as receiver unlinking.
+        audit(&before, &d.project, scope)?;
+    }
+    d.reconcile_pose(original)?;
+    d.validate()?;
+    let impact = audit(&original.project, &d.project, scope)?;
+    if impact.is_empty() {
+        return Err("This proposal leaves the project unchanged.".into());
+    }
+    Ok((d, impact))
+}
+
+pub(super) fn audit(a: &Project, b: &Project, scope: &Scope) -> Result<Vec<String>, String> {
+    if a.output != b.output || a.dmx_models != b.dmx_models || a.director != b.director {
+        return Err("Output and Director edits are protected.".into());
+    }
+    let mut changes = vec![];
+    for id in a
+        .fixtures
+        .iter()
+        .chain(&b.fixtures)
+        .map(|f| &f.id)
+        .collect::<BTreeSet<_>>()
+    {
+        let old = a.fixtures.iter().find(|x| &x.id == id);
+        let new = b.fixtures.iter().find(|x| &x.id == id);
+        let f = new.or(old).unwrap();
+        let emitter = f.pixel_positions.is_empty();
+        let layers = a.content.get(id) != b.content.get(id);
+        let angle = crate::builder::angle(a, id) != crate::builder::angle(b, id);
+        if old == new && !layers && !angle {
+            continue;
+        }
+        let action = if old.is_none() {
+            "Add"
+        } else if new.is_none() {
+            "Delete"
+        } else {
+            "Edit"
+        };
+        scope.selected(id)?;
+        if old != new || angle {
+            scope.allow(if emitter { "Emitters" } else { "Lights" })?
+        }
+        if layers && old.is_some() && new.is_some() {
+            scope.allow(if emitter { "Emitters" } else { "Lighting" })?
+        }
+        changes.push(format!("{action} {} · {id}", f.name))
+    }
+    for id in a
+        .scene
+        .nodes
+        .keys()
+        .chain(b.scene.nodes.keys())
+        .collect::<BTreeSet<_>>()
+    {
+        let old = a.scene.nodes.get(id);
+        let new = b.scene.nodes.get(id);
+        let node = new.or(old).unwrap();
+        if let Some(fixture) = &node.fixture {
+            if old.and_then(|n| n.parent.as_ref()) != new.and_then(|n| n.parent.as_ref()) {
+                scope.allow("Scene")?;
+                scope.selected(fixture)?;
+                let emitter = a
+                    .fixtures
+                    .iter()
+                    .chain(&b.fixtures)
+                    .any(|f| &f.id == fixture && f.pixel_positions.is_empty());
+                scope.allow(if emitter { "Emitters" } else { "Lights" })?;
+                changes.push(format!("Change parent · {fixture}"));
+            }
+            continue;
+        }
+        if old == new && a.scene.world(id)? == b.scene.world(id)? {
+            continue;
+        }
+        scope.allow("Scene")?;
+        scope.selected_object(id)?;
+        let action = if old.is_none() {
+            "Place"
+        } else if new.is_none() {
+            "Delete"
+        } else {
+            "Edit"
+        };
+        changes.push(format!("{action} {} · {id}", node.name))
+    }
+    Ok(changes)
+}

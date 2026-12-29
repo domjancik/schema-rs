@@ -1,0 +1,465 @@
+//! Build the Stage mesh from portable scene nodes. No GPU objects enter a project.
+use crate::{
+    scenery::{Model, Part},
+    *,
+};
+use schema_rs::scene::{Node as Object, Transform};
+type Vertex = [f32; 12];
+#[derive(Default)]
+pub(crate) struct Geometry {
+    kit: Option<Kit>,
+    last: BTreeMap<String, Object>,
+    generation: u64,
+    viewer: Option<Model>,
+    combined: bool,
+}
+#[derive(Default)]
+struct Piece {
+    // Indices into the shared GLB, grouped by material.
+    faces: BTreeMap<usize, Vec<u32>>,
+    pivot: V,
+    size: V,
+}
+struct Kit {
+    source: Model,
+    original: Vec<Piece>,
+    parts: BTreeMap<&'static str, Piece>,
+}
+fn xyz(a: Vertex) -> V {
+    v(a[0], a[1], a[2])
+}
+impl Piece {
+    fn measure(&mut self, m: &Model) {
+        let (mut lo, mut hi) = (V::splat(f32::INFINITY), V::splat(f32::NEG_INFINITY));
+        for &idx in self.faces.values().flatten() {
+            let x = xyz(m.vertices[idx as usize]);
+            lo = lo.min(x);
+            hi = hi.max(x)
+        }
+        self.pivot = (lo + hi) * 0.5;
+        self.pivot.y = lo.y;
+        self.size = (hi - lo).max(V::splat(0.015));
+    }
+}
+impl Kit {
+    fn read() -> Result<Self, String> {
+        let source = Model::read(include_bytes!("../assets/temple/temple.glb"))?;
+        let mut original = Vec::<Piece>::new();
+        let mut keys = BTreeMap::new();
+        for (part, mat) in source.parts.iter().enumerate() {
+            let face = &source.indices[mat.range.start as usize..mat.range.end as usize];
+            for (j, t) in face.chunks_exact(3).enumerate() {
+                let a = source.vertices[t[0] as usize];
+                let [x, y, z] = [
+                    xyz(a),
+                    xyz(source.vertices[t[1] as usize]),
+                    xyz(source.vertices[t[2] as usize]),
+                ];
+                let center = (x.min(y).min(z) + x.max(y).max(z)) * 0.5 - v(a[3], a[4], a[5]) * 0.05;
+                let key = if part == 2 {
+                    format!("door-{}", j / 2)
+                } else {
+                    format!(
+                        "{},{}",
+                        (center.x / 1.2).floor() as i32,
+                        ((center.z - 0.02) / 1.2).floor() as i32
+                    )
+                };
+                let idx = *keys.entry(key).or_insert_with(|| {
+                    original.push(Piece::default());
+                    original.len() - 1
+                });
+                original[idx]
+                    .faces
+                    .entry(part)
+                    .or_default()
+                    .extend_from_slice(t);
+            }
+        }
+        for item in &mut original {
+            item.measure(&source)
+        }
+        let mut parts = BTreeMap::new();
+        for (kind, material, first, count) in [
+            ("column", 0, 145, 5),
+            ("short", 0, 7, 5),
+            ("tall", 0, 17, 5),
+            ("door", 2, 1, 1),
+            ("panel", 0, 161, 6),
+            ("corner", 0, 155, 12),
+            ("lintel", 0, 203, 6),
+            ("canopy", 0, 145, 1),
+        ] {
+            let mut p = Piece::default();
+            let start = source.parts[material].range.start as usize + first * 6;
+            p.faces
+                .insert(material, source.indices[start..start + count * 6].to_vec());
+            p.measure(&source);
+            parts.insert(kind, p);
+        }
+        Ok(Self {
+            source,
+            original,
+            parts,
+        })
+    }
+}
+fn mat(t: Transform) -> Mat4 {
+    let vec = |a: [f64; 3]| V::from_array(a.map(|x| x as f32));
+    let [x, y, z] = t.rotation.map(|r| r as f32 * std::f32::consts::TAU);
+    Mat4::from_scale_rotation_translation(
+        vec(t.scale),
+        glam::Quat::from_euler(glam::EulerRot::ZYX, z, y, x),
+        vec(t.position),
+    )
+}
+fn push(model: &mut Model, m: Mat4, normal: Mat4, mut a: Vertex) {
+    let pt = m.transform_point3(xyz(a));
+    let n = normal
+        .transform_vector3(v(a[3], a[4], a[5]))
+        .normalize_or_zero();
+    a[..3].copy_from_slice(&pt.to_array());
+    a[3..6].copy_from_slice(&n.to_array());
+    model.min = model.min.min(pt);
+    model.max = model.max.max(pt);
+    model.indices.push(model.vertices.len() as u32);
+    model.vertices.push(a);
+}
+fn shape(out: &mut Model, obj: &Object, t: Transform) {
+    let m = mat(t);
+    let normal = m.inverse().transpose();
+    let mut quad = |q: [V; 4], width: f32, height: f32| {
+        let n = (q[1] - q[0]).cross(q[3] - q[0]).normalize_or_zero();
+        for i in [0, 1, 2, 0, 2, 3] {
+            let u = if i == 1 || i == 2 { width } else { 0. };
+            let w = if i < 2 { height } else { 0. };
+            let pt = q[i];
+            push(
+                out,
+                m,
+                normal,
+                [pt.x, pt.y, pt.z, n.x, n.y, n.z, u, w, 1., 1., 1., 1.],
+            );
+        }
+    };
+    let [sx, sy, sz] = t.scale.map(|x| x as f32);
+    if matches!(obj.kind.as_str(), "box" | "open-box") {
+        for (axis, side, width) in [(V::X, V::Z, sz), (V::Z, V::X, sx)] {
+            for sign in [-1., 1.] {
+                let a = (axis * sign - side) * 0.6;
+                let b = a + side * 1.2;
+                let up = V::Y * 1.2;
+                quad([a, b, b + up, a + up], width, sy * 0.5);
+            }
+        }
+        for h in [0., 1.2] {
+            if h > 0. && obj.kind == "open-box" {
+                continue;
+            }
+            quad(
+                [
+                    v(-0.6, h, -0.6),
+                    v(0.6, h, -0.6),
+                    v(0.6, h, 0.6),
+                    v(-0.6, h, 0.6),
+                ],
+                sx,
+                sz * 0.5,
+            )
+        }
+    } else {
+        let arches = obj.kind == "dome";
+        let count = if arches {
+            obj.data["segments"].as_u64().unwrap_or(16).clamp(1, 64) as usize
+        } else {
+            48
+        };
+        let step = std::f32::consts::PI
+            / if arches {
+                count as f32
+            } else {
+                count as f32 * 0.5
+            };
+        for i in 0..count {
+            let angle = i as f32 * step;
+            let end = if arches { 32 } else { 16 };
+            let point = |j: usize, edge: f32| {
+                let (s, c) = (j as f32 * std::f32::consts::PI / 32.).sin_cos();
+                let (a, b) = (angle + if arches { 0. } else { edge * step }).sin_cos();
+                let off = if arches { (edge - 0.5) * 0.07 } else { 0. };
+                v(c * b * 1.2 - off * a, s * 1.2, c * a * 1.2 + off * b)
+            };
+            for j in 0..end {
+                quad(
+                    [
+                        point(j, 0.),
+                        point(j, 1.),
+                        point(j + 1, 1.),
+                        point(j + 1, 0.),
+                    ],
+                    if arches { 0.06 } else { 0.15 },
+                    0.06 * sy,
+                )
+            }
+        }
+    }
+}
+fn render(
+    kit: &Kit,
+    nodes: &BTreeMap<String, Object>,
+    viewer: Option<&Model>,
+    images: Vec<image::RgbaImage>,
+) -> Result<Model, String> {
+    let mut out = Model {
+        vertices: vec![],
+        indices: vec![],
+        images,
+        parts: vec![],
+        min: V::splat(f32::INFINITY),
+        max: V::splat(f32::NEG_INFINITY),
+    };
+    if out.images.is_empty() {
+        out.images = kit.source.images.clone();
+        if let Some(v) = viewer {
+            out.images.extend(v.images.iter().cloned())
+        }
+    }
+    let mut pieces = vec![];
+    let mut shapes = vec![];
+    for node in nodes.values() {
+        if node.fixture.is_some() || node.kind == "group" || node.data["hidden"] == true {
+            continue;
+        }
+        let world = node.local;
+        if matches!(node.kind.as_str(), "dome" | "box" | "open-box" | "shell") {
+            shapes.push((node, world));
+            continue;
+        }
+        let p = if node.kind == "temple-original" {
+            node.data["source"]
+                .as_u64()
+                .and_then(|i| kit.original.get(i as usize))
+        } else {
+            kit.parts.get(node.kind.as_str())
+        };
+        if let Some(p) = p {
+            pieces.push((p, mat(world) * Mat4::from_translation(-p.pivot)))
+        }
+    }
+    for (i, material) in kit.source.parts.iter().enumerate() {
+        let start = out.indices.len() as u32;
+        for &(piece, m) in &pieces {
+            if let Some(idx) = piece.faces.get(&i) {
+                let normal = m.inverse().transpose();
+                for &k in idx {
+                    push(&mut out, m, normal, kit.source.vertices[k as usize])
+                }
+            }
+        }
+        if i == 0 {
+            for &(node, t) in &shapes {
+                if out.vertices.len() > 1_450_000 {
+                    return Err("Stage geometry exceeds the preview budget".into());
+                }
+                shape(&mut out, node, t)
+            }
+        }
+        if out.indices.len() as u32 > start {
+            let mut factors = material.factors;
+            factors[3][2] = 1.;
+            factors[1][3] = 0.;
+            out.parts.push(Part {
+                range: start..out.indices.len() as u32,
+                factors,
+                textures: material.textures,
+                wrap: material.wrap,
+            });
+        }
+    }
+    if let Some(v) = viewer {
+        let offset = out.vertices.len() as u32;
+        let base = out.indices.len() as u32;
+        out.vertices.extend_from_slice(&v.vertices);
+        out.indices.extend(v.indices.iter().map(|i| i + offset));
+        out.min = out.min.min(v.min);
+        out.max = out.max.max(v.max);
+        for p in &v.parts {
+            out.parts.push(Part {
+                range: base + p.range.start..base + p.range.end,
+                factors: p.factors,
+                textures: p.textures.map(|t| t.map(|i| i + kit.source.images.len())),
+                wrap: p.wrap,
+            });
+        }
+    }
+    Ok(out)
+}
+impl Studio {
+    pub(crate) fn builder_light(&self, id: &str) -> Option<f32> {
+        let p = &self.stagehand_preview_doc().unwrap_or(&self.doc).project;
+        p.scene
+            .fixture_node(id)
+            .map(|_| crate::builder::angle(p, id))
+    }
+    pub(crate) fn refresh_geometry(&mut self) -> Result<(), String> {
+        let cache = &mut self.construction;
+        let changed = cache.generation != self.scenery.generation;
+        if changed {
+            cache.combined = false;
+            cache.viewer = None;
+        }
+        let doc = self.stagehand_preview_doc().unwrap_or(&self.doc);
+        // Only mesh poses invalidate the shadow atlas. Fixture motion without
+        // mesh descendants needs to invalidate just its own projection.
+        let mut scene = BTreeMap::new();
+        for (id, node) in &doc.project.scene.nodes {
+            if node.fixture.is_some() || node.kind == "group" {
+                continue;
+            }
+            let mut part = node.clone();
+            if node.parent.is_some() {
+                part.local = doc.project.scene.evaluated_world(id, |key| {
+                    self.rig
+                        .lights
+                        .iter()
+                        .find(|l| {
+                            l.id == key
+                                && l.captured
+                                && self.rig.revision >= self.scenery.capture_floor
+                        })
+                        .map(|l| {
+                            (
+                                Some(l.position.as_dvec3().to_array()),
+                                Some(l.turns.as_dvec3().to_array()),
+                            )
+                        })
+                        .unwrap_or_default()
+                })?;
+            }
+            scene.insert(id.clone(), part);
+        }
+        let cache = &mut self.construction;
+        if !changed && cache.last == scene {
+            return Ok(());
+        }
+        let has_mesh = !scene.is_empty();
+        cache.last = scene;
+        if !has_mesh {
+            if cache.combined {
+                self.scenery.model = cache.viewer.take();
+                self.scenery.generation += 1;
+                cache.combined = false;
+            }
+            cache.generation = self.scenery.generation;
+            return Ok(());
+        }
+        if cache.kit.is_none() {
+            cache.kit = Some(Kit::read()?);
+        }
+        if !cache.combined {
+            cache.viewer = self.scenery.model.take();
+        }
+        let images = self
+            .scenery
+            .model
+            .take()
+            .map(|m| m.images)
+            .unwrap_or_default();
+        let cache = &self.construction;
+        let model = render(
+            cache.kit.as_ref().unwrap(),
+            &cache.last,
+            cache.viewer.as_ref(),
+            images,
+        )?;
+        self.scenery.model = (!model.indices.is_empty()).then_some(model);
+        self.scenery.generation += 1;
+        self.construction.combined = true;
+        self.construction.generation = self.scenery.generation;
+        Ok(())
+    }
+    pub(crate) fn temple_doc(&mut self) -> Result<Doc, String> {
+        let mut b: schema_rs::bundle::Bundle =
+            serde_json::from_str(include_str!("../assets/temple/temple.json"))
+                .map_err(|e| e.to_string())?;
+        if b.project.output.enabled {
+            return Err("Temple example must be capture-only".into());
+        }
+        let mut project = std::mem::replace(&mut b.project, seed());
+        project
+            .scene
+            .extensions
+            .insert("schema.builder".into(), json!({"floor":-1.25}));
+        let ids: Vec<_> = project
+            .fixtures
+            .iter()
+            .filter(|f| f.id == "l" || f.id.starts_with("l-"))
+            .map(|f| f.id.clone())
+            .collect();
+        for id in ids {
+            let key = project.ensure_fixture_node(&id)?;
+            project.scene.nodes.get_mut(&key).unwrap().data = json!({"angle":107.718});
+        }
+        if self.construction.kit.is_none() {
+            self.construction.kit = Some(Kit::read()?)
+        }
+        for (i, p) in self
+            .construction
+            .kit
+            .as_ref()
+            .unwrap()
+            .original
+            .iter()
+            .enumerate()
+        {
+            let name = if p.faces.contains_key(&2) {
+                "Door"
+            } else {
+                "Temple section"
+            };
+            let mut piece = Object::new(
+                format!("{name} {}", i + 1),
+                "temple-original",
+                Transform {
+                    position: p.pivot.as_dvec3().to_array(),
+                    ..Default::default()
+                },
+            );
+            piece.data = json!({"source":i,"size":p.size.to_array()});
+            project.scene.insert(piece);
+        }
+        let mut doc = Doc::new(project);
+        doc.extras = Some(serde_json::to_string(&b).map_err(|e| e.to_string())?);
+        doc.switch("l".into(), 0);
+        doc.validate()?;
+        Ok(doc)
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn temple_roundtrip_keeps_individual_bays_and_captured_lamps() {
+        let mut studio = Studio::new();
+        let doc = studio.temple_doc().unwrap();
+        assert!(!doc.project.output.enabled);
+        assert_eq!(doc.project.fixtures.len(), 15);
+        assert_eq!(
+            doc.project
+                .scene
+                .nodes
+                .values()
+                .filter(|n| n.fixture.is_some())
+                .count(),
+            9
+        );
+        assert!(doc.project.scene.nodes.len() > 20);
+        let b = doc.engine_bundle().unwrap();
+        assert_eq!(b.project.scene, doc.project.scene);
+        let k = studio.construction.kit.as_ref().unwrap();
+        let model = render(k, &b.project.scene.nodes, None, vec![]).unwrap();
+        assert_eq!(model.indices.len(), k.source.indices.len());
+        assert_eq!(model.images.len(), 3);
+        assert!(k.parts["column"].faces[&0].len() == 30);
+    }
+}

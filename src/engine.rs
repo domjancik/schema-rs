@@ -44,6 +44,9 @@ pub enum Command {
     SetAuthoring {
         authoring: Option<Authoring>,
     },
+    SetScene {
+        scene: Box<crate::scene::Scene>,
+    },
     UpsertDmxModel {
         id: String,
         model: crate::output_design::ModelDefinition,
@@ -357,6 +360,7 @@ fn palette_only(before: &Project, after: &Project) -> bool {
         (a.show.is_some() || a.led.is_some() || !a.extra.is_empty()).then_some(a)
     }
     before.version == after.version
+        && before.scene == after.scene
         && before.name == after.name
         && before.output == after.output
         && before.dimming == after.dimming
@@ -860,7 +864,8 @@ impl Engine {
             .collect())
     }
 
-    pub fn new(project: Project) -> Result<Self> {
+    pub fn new(mut project: Project) -> Result<Self> {
+        project.project_scene()?;
         project.validate()?;
         let script_engine = script_engine();
         let scripts = compile_scripts(&project, &script_engine)?;
@@ -1400,7 +1405,14 @@ impl Engine {
             Command::ReplaceProject { .. } | Command::ImportProject { .. }
         );
         let spatial_before = crate::spatial::authored(&draft);
+        let original =
+            (!reset_runtime && !draft.scene.nodes.is_empty()).then(|| draft.fixtures.clone());
         edit(&mut draft, command, 0)?;
+        if let Some(fixtures) = original {
+            draft.sync_fixture_nodes(&fixtures)?;
+        } else if reset_runtime {
+            draft.project_scene()?;
+        }
         if !reset_runtime {
             crate::spatial::reconcile(&spatial_before, &mut draft);
         }
@@ -2012,6 +2024,7 @@ impl Engine {
                 nodes: trace,
             });
         }
+        self.project.scene.evaluate(&mut snap);
         // Director programs run after all fixture programs and contribute deferred actions.
         let mut director_fixture =
             self.project
@@ -2095,7 +2108,7 @@ impl Engine {
                     .fixtures
                     .iter()
                     .find(|f| f.fixture.id == emitter.fixture)
-                    .and_then(|f| f.result.position)
+                    .map(|f| f.result.position.unwrap_or(f.fixture.position))
                 {
                     emitter.position = position;
                 }
@@ -2224,6 +2237,10 @@ fn edit(p: &mut Project, c: Command, depth: usize) -> Result<()> {
             target(p, &fixture, layer, node)?.children = children;
         }
         Command::SetDimming { timeline } => p.dimming = timeline,
+        Command::SetScene { scene } => {
+            p.scene = *scene;
+            p.project_scene()?;
+        }
         Command::SetAuthoring { mut authoring } => {
             if let Some(id) = crate::project_folder::project_id(p) {
                 let a = authoring.get_or_insert_with(|| crate::model::Authoring {

@@ -1,0 +1,162 @@
+//! Hosted handoff. Link capabilities live in browser memory only.
+use crate::*;
+#[derive(Default)]
+pub(crate) struct Cloud {
+    pub pending: bool,
+    linked: bool,
+    write: bool,
+    include_chat: bool,
+    message: String,
+    revision: u64,
+}
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+extern "C" {
+    fn studioCloud(request: &str);
+    fn studioCloudTake() -> String;
+    fn studioCloudStart() -> bool;
+    fn studioCloudReset();
+}
+impl Studio {
+    pub(crate) fn reset_cloud(&mut self) {
+        self.cloud = Default::default();
+        #[cfg(target_arch = "wasm32")]
+        studioCloudReset();
+    }
+    pub(crate) fn cloud_start(&mut self) {
+        #[cfg(target_arch = "wasm32")]
+        if studioCloudStart() {
+            self.cloud.pending = true;
+            self.cloud.revision = self.serial;
+            self.say("Opening shared project…");
+        }
+    }
+    pub(crate) fn cloud_panel(&self, c: &mut Canvas, r: Box2, offset: f32) -> f32 {
+        let r = r.inset(11.);
+        let mut y = -offset;
+        let mut row = || {
+            let q = r.part(0., y, r.w, 32.);
+            y += 38.;
+            q
+        };
+        c.label(row(), "Project sharing", 15., WHITE);
+        if !cfg!(target_arch = "wasm32") {
+            c.label(row(), "Share via a portable bundle", 12., DIM);
+            c.btn(row(), "export:bundle", "Export bundle", false);
+            return y;
+        }
+        let h = &self.cloud;
+        c.label(
+            row(),
+            if h.write {
+                "Editing a shared project"
+            } else if h.linked {
+                "Viewing a shared project"
+            } else {
+                "Local project"
+            },
+            12.,
+            MINT,
+        );
+        c.btn(
+            row(),
+            "cloud:chat",
+            if h.include_chat {
+                "Include chat  ·  Yes"
+            } else {
+                "Include chat  ·  No"
+            },
+            h.include_chat,
+        );
+        c.btn(
+            row(),
+            "cloud:create",
+            if h.linked {
+                "Create separate copy"
+            } else {
+                "Create shared project"
+            },
+            false,
+        );
+        if h.write {
+            c.btn(row(), "cloud:save", "Save new version", true);
+            c.btn(row(), "cloud:edit", "Copy edit link", false);
+            c.btn(row(), "cloud:rotate", "Replace edit link", false);
+        }
+        if h.linked {
+            c.btn(row(), "cloud:view", "Copy view link", false);
+        }
+        c.label(row(), "Anyone with the edit link can save.", 11., DIM);
+        c.label(row(), "Previous versions remain available.", 11., DIM);
+        if h.pending {
+            c.label(row(), "Working…", 12., MINT)
+        } else {
+            c.label(row(), &h.message, 12., MINT)
+        }
+        y
+    }
+    pub(crate) fn cloud_action(&mut self, op: &str) -> Result<(), String> {
+        if self.cloud.pending {
+            return Err("Another sharing request is in progress".into());
+        }
+        if op == "chat" {
+            self.cloud.include_chat ^= true;
+            return Ok(());
+        }
+        if !cfg!(target_arch = "wasm32") {
+            return Err("Use the browser to share online".into());
+        }
+        let mut request = json!({"action":op});
+        if op == "create" || op == "save" {
+            self.sync_view();
+            let mut b = self.doc.engine_bundle()?;
+            b.project.output.enabled = false;
+            if !self.cloud.include_chat {
+                b.project.scene.remove_extension("schema.stagehand", 1)?;
+            }
+            request["document"] = json!({"name":b.project.name,"bundle":b});
+        }
+        #[cfg(target_arch = "wasm32")]
+        studioCloud(&request.to_string());
+        self.cloud.pending = true;
+        self.cloud.revision = self.serial;
+        Ok(())
+    }
+    pub(crate) fn cloud_poll(&mut self) {
+        #[cfg(target_arch = "wasm32")]
+        if self.cloud.pending {
+            let raw = studioCloudTake();
+            if raw.is_empty() {
+                return;
+            }
+            self.cloud.pending = false;
+            let r: Value = serde_json::from_str(&raw).unwrap_or_default();
+            if let Some(b) = r.get("bundle") {
+                if self.serial != self.cloud.revision {
+                    self.say("Local changes kept. Reopen the shared link in a new tab.");
+                    return;
+                }
+                if let Err(e) = self.write("bundle", b.clone()) {
+                    self.say(e);
+                    return;
+                }
+                self.build_layout();
+                self.camera = Camera {
+                    yaw: 0.58,
+                    pitch: 0.49,
+                    target: v(0., 1.3, 0.),
+                    distance: 17.,
+                    ..Default::default()
+                };
+                studioCloud("{\"action\":\"accept\"}");
+            }
+            self.cloud.linked = r["linked"] == true;
+            self.cloud.write = r["write"] == true;
+            self.cloud.message = r["message"]
+                .as_str()
+                .unwrap_or("Sharing unavailable")
+                .into();
+            self.say(self.cloud.message.clone());
+        }
+    }
+}

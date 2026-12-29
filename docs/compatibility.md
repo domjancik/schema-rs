@@ -93,3 +93,7 @@ Combine.Merge replaces the Tool.Merge key on import and export, with the same or
 ## Local instrument bindings experiment
 
 [Phase 2](instruments/p2.md) adds versioned project assignments and the experimental Create.Value.Parameter source. Older readers may reject that block. A stack export does not carry project assignments. Existing indexed sources still read the same live events. The synthetic MPD218 and historical LPD8 regression data establish no physical device compatibility.
+
+## Integrated Studio preview
+
+See the [pilot limits](coordination/README.md). Scene nodes and namespaced extension records are optional. Use this engine revision or newer for editing these projects. Older tools may discard unfamiliar fields. Capture does not enable hardware output.

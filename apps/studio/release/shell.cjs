@@ -7,6 +7,7 @@ const assets = {
   'index.html': 'text/html; charset=utf-8',
   'manifest.webmanifest': 'application/manifest+json',
   'install.js': 'text/javascript',
+  'sharing.js': 'text/javascript',
   'capture.js': 'text/javascript',
   'studio.js': 'text/javascript',
   'studio_bg.wasm': 'application/wasm',

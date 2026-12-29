@@ -1,0 +1,20 @@
+# Stage GPU interface
+
+Keep Stage::new, resize and paint signatures unchanged. Stage wiring should publish Builder geometry through Studio.scenery.model and increment scenery.generation for each geometry, texture or material change. Combine with viewer scenery upstream if both are visible. Camera and lighting changes need no generation bump.
+
+Use scenery::Model with world-space metres, Y up, CCW, position/normal/UV/RGBA vertices. Part.textures[0] holds the RGBA albedo index. For cutouts set factors[2][2] to the alpha cutoff (typically 0.5), factors[2][3] to 0, factors[3][2] to 1 for two-sided cards. Set factors[1][3] to 0 to receive light. Blended glass does not cast. Supply white vertex colors unless tinting.
+
+Confirmed Studio::builder_light(&self, id: &str) -> Option<f32>. Some(full degrees) uses rotated +Z, None uses rotated -Y. Studio.pose(j) supplies position, rotation and captured pixel color. Keep the existing pose and floor_y contract. No separate light feed required. Planning a shared sampler and depth atlas per Stage with up to 64 projected single-pixel fixtures. Keep multi-pixel emitters as visible pixels.
+
+## Ready for integration checks
+
+Renderer edits in apps/studio/src/gpu.rs, scenery_gpu.rs and scenery.wgsl. Include both new files stage_lights.wgsl and stage_shadows.rs. No host or manifest changes. The Studio::builder_light implementation in construction.rs matches the requested interface.
+
+The atlas uses one depth texture and one comparison sampler per Stage with scenery. A 2048 side gives 512 px tiles for up to 16 single-pixel fixtures and 256 px tiles thereafter. The first 64 emitting single-pixel fixtures project light and shadows. Overflow retains the prior unshadowed beam path. Multi-pixel fixtures retain sprites. Range is 24 m. Each pane keeps its own cache. Geometry generation changes invalidate all tiles. Moving a light or changing its angle invalidates that tile. Camera or RGB changes at a fixed pose reuse depth. The linear comparison sampler clamps taps inside each tile.
+
+Build coordinator verification
+
+- Run the new projection, convention and tile tests in the Studio suite. Exercise actual WGPU creation on an available native adapter with `cargo test --locked -p atelier --lib validate_stage_pipelines -- --ignored`. Engine headless capture alone never creates Stage pipelines.
+- Verify the source material for each perforated Builder surface is MASK with nonnegative cutoff and blend flag 0. A glass material retains blending and intentionally casts no opaque shadow.
+- In an isolated capture, overlap red and blue spots on a floor and wall, move an alpha-tested card between them and check that each light independently passes through holes. Orbit, move one light and then remove the card. Confirm stale depth clears, lights disappear on blackout and return on release. Also check without scenery, 9 lights and 57 lights in desktop and WebGPU. Check preview pose and angle when a Stagehand draft differs from the authored document.
+- Rust formatting and diff whitespace checks passed. No builds, test runs, visual or performance verification by this worker. No commits or deployments.

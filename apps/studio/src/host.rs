@@ -317,6 +317,7 @@ pub async fn start() {
             s.publish(false);
         }
     }
+    s.init_extensions();
     let mut dirty = true;
     let mut reference: Option<reference::Reference> = None;
     let mut at = P::ZERO;

@@ -760,3 +760,7 @@ Studio places common typed fields above help and diagnostics. A shared scrub con
 ## Fixture-local pixel circles
 
 Setup.Pixels.Circle now generates local X/Z offsets using the full Radius in metres. A regression test uses a fixture at [3, 4, -5] with a quarter turn around X and checks all four local points. Existing active Circle blocks regenerate their pixel maps on evaluation.
+
+## Studio tools pilot
+
+Activate with workspace=temple in the unified Studio preview. Builder and Stagehand are Rust panels sharing the Stage and one history. See [verification and remaining gates](../coordination/README.md).

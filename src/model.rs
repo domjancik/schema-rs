@@ -274,6 +274,8 @@ crate::versioned_document! {crate::migrations::Kind::Project, ProjectWire, "Proj
 #[derive(Clone, Debug, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Project {
+    #[serde(default, skip_serializing_if = "crate::scene::Scene::is_empty")]
+    pub scene: crate::scene::Scene,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub authoring: Option<Authoring>,
     #[serde(default = "crate::output_design::default_models")]
@@ -708,6 +710,7 @@ impl Project {
             .collect();
         Self {
             authoring: None,
+            scene: Default::default(),
             dmx_models: crate::output_design::default_models(),
             dimming: Default::default(),
             director: default_layers(),
@@ -743,6 +746,7 @@ impl Project {
         if let Some(authoring) = &self.authoring {
             authoring.validate()?;
         }
+        self.scene.validate(&self.fixtures)?;
         self.dimming.validate()?;
         if self.dmx_models.len() > 128 {
             return Err("Too many DMX models".into());

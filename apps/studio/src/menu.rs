@@ -26,6 +26,9 @@ pub fn widget(name: &str) -> &'static str {
         "Block guide" => "help",
         "Control" => "bookmark",
         "Fixture setup" => "settings-2",
+        "Builder" => "columns",
+        "Stagehand" => "spark",
+        "Share" => "git-branch",
         "Widgets" => "panels-top-left",
         _ => "grip-vertical",
     }
@@ -56,7 +59,14 @@ pub fn category(name: &str) -> &'static str {
 const GROUPS: [(&str, &[&str]); 4] = [
     (
         "Rig",
-        &["Fixtures", "Fixture setup", "Stage", "Map", "Pixel map"],
+        &[
+            "Fixtures",
+            "Fixture setup",
+            "Stage",
+            "Builder",
+            "Map",
+            "Pixel map",
+        ],
     ),
     (
         "Programming",
@@ -67,6 +77,8 @@ const GROUPS: [(&str, &[&str]); 4] = [
             "Layers",
             "Overview",
             "Block guide",
+            "Stagehand",
+            "Share",
         ],
     ),
     (

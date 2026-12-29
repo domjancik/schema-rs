@@ -252,6 +252,12 @@ impl Studio {
         });
     }
     pub fn read(&self, k: &str) -> Value {
+        if let Some(x) = k.strip_prefix("builder:") {
+            return self.builder_read(x);
+        }
+        if k == "stagehand:prompt" {
+            return json!(self.stagehand.prompt);
+        }
         let (op, x) = k.split_once(':').unwrap_or((k, ""));
         let node = self.doc.node();
         match op {
@@ -345,6 +351,12 @@ impl Studio {
         }
     }
     pub fn write(&mut self, k: &str, v: Value) -> Result<(), String> {
+        if let Some(x) = k.strip_prefix("builder:") {
+            return self.builder_write(x, v);
+        }
+        if k == "stagehand:prompt" {
+            return self.stagehand_submit(v.as_str().unwrap_or_default());
+        }
         let (op, x) = k.split_once(':').unwrap_or((k, ""));
         match op {
             "publiccolor" | "publictext" | "publicjson" | "publicaxis" => {
@@ -622,6 +634,7 @@ impl Studio {
         let id = self.doc.selection;
         match op {
             "vectormap" => return self.edit_vector(x, None),
+            "builder" | "stagehand" | "native" | "cloud" => return self.extension_command(op, x),
             "instrument" => return self.instrument_action(x),
             "dial" => return self.dial_action(x),
             "guide" => self.open_guide(x, source)?,
@@ -1124,6 +1137,7 @@ impl Studio {
             "director" => self.open_director()?,
             "fixturepick" if x == DIR => self.open_director()?,
             "fixturepick" => {
+                self.builder.clear_selection();
                 self.activate_view(0);
                 self.layer_pages.clear();
                 let f: String = x.into();
@@ -2484,6 +2498,10 @@ impl Studio {
         self.stop_color_drag();
         self.text_drag = None;
         let Some(d) = self.drag.take() else { return };
+        if d.key.starts_with("builder:") {
+            self.builder_release(&d, q);
+            return;
+        }
         if crate::surface::is_gesture(&d.key) {
             if let Err(e) = self.release_instrument(&d, q) {
                 self.say(e);

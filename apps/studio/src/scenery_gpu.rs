@@ -8,38 +8,214 @@ struct Uploaded {
     indices: Buffer,
     batches: Vec<(std::ops::Range<u32>, BindGroup, bool)>,
 }
+#[path = "stage_shadows.rs"]
+mod shadows;
+
 pub struct Props {
     solid: RenderPipeline,
     glass: RenderPipeline,
-    camera: Buffer,
+    floor: RenderPipeline,
+    volume: RenderPipeline,
+    shadow: RenderPipeline,
+    clear: RenderPipeline,
+    material: BindGroupLayout,
+    receiver: BindGroupLayout,
+    caster: BindGroupLayout,
+    atlas: Option<shadows::Atlas>,
     cached: Option<Uploaded>,
 }
+
+fn bindings(device: &Device, label: &str, types: &[BindingType]) -> BindGroupLayout {
+    let entries = types
+        .iter()
+        .enumerate()
+        .map(|(binding, ty)| BindGroupLayoutEntry {
+            binding: binding as u32,
+            visibility: if binding == 0 {
+                ShaderStages::VERTEX_FRAGMENT
+            } else {
+                ShaderStages::FRAGMENT
+            },
+            ty: *ty,
+            count: None,
+        })
+        .collect::<Vec<_>>();
+    device.create_bind_group_layout(&BindGroupLayoutDescriptor {
+        label: Some(label),
+        entries: &entries,
+    })
+}
+
 impl Props {
     pub fn new(device: &Device, target: TextureFormat) -> Self {
-        let shader = device.create_shader_module(include_wgsl!("scenery.wgsl"));
-        let pipeline = |glass: bool| {
-            device.create_render_pipeline(&RenderPipelineDescriptor{
-            label:Some("Scenery"),layout:None,
-            vertex:VertexState{module:&shader,entry_point:Some("vs"),compilation_options:Default::default(),buffers:&[VertexBufferLayout{
-                array_stride:48,step_mode:VertexStepMode::Vertex,
-                attributes:&vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Float32x2,3=>Float32x4],
-            }]},
-            primitive:Default::default(),
-            depth_stencil:Some(DepthStencilState{format:TextureFormat::Depth24Plus,depth_write_enabled:!glass,depth_compare:CompareFunction::LessEqual,stencil:Default::default(),bias:Default::default()}),
-            multisample:MultisampleState{count:4,..Default::default()},
-            fragment:Some(FragmentState{module:&shader,entry_point:Some("fs"),compilation_options:Default::default(),targets:&[Some(ColorTargetState{format:target,blend:glass.then_some(BlendState::ALPHA_BLENDING),write_mask:ColorWrites::ALL})]}),
-            multiview:None,cache:None,
-        })
+        let shader = device.create_shader_module(ShaderModuleDescriptor {
+            label: Some("Stage scenery and projected lighting"),
+            source: ShaderSource::Wgsl(
+                concat!(
+                    include_str!("stage_lights.wgsl"),
+                    "\n",
+                    include_str!("scenery.wgsl")
+                )
+                .into(),
+            ),
+        });
+        let uniform = BindingType::Buffer {
+            ty: BufferBindingType::Uniform,
+            has_dynamic_offset: false,
+            min_binding_size: None,
+        };
+        let texture = |sample_type| BindingType::Texture {
+            sample_type,
+            view_dimension: TextureViewDimension::D2,
+            multisampled: false,
+        };
+        let image = texture(TextureSampleType::Float { filterable: true });
+        let material = bindings(
+            device,
+            "Scenery material",
+            &[
+                uniform,
+                BindingType::Sampler(SamplerBindingType::Filtering),
+                image,
+                image,
+                image,
+                image,
+                image,
+            ],
+        );
+        let receiver = bindings(
+            device,
+            "Projected light atlas",
+            &[
+                uniform,
+                texture(TextureSampleType::Depth),
+                BindingType::Sampler(SamplerBindingType::Comparison),
+            ],
+        );
+        let caster = bindings(device, "Light transforms", &[uniform]);
+        let model = [VertexBufferLayout {
+            array_stride: 48,
+            step_mode: VertexStepMode::Vertex,
+            attributes: &vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Float32x2,3=>Float32x4],
+        }];
+        let plain = [VertexBufferLayout {
+            array_stride: 32,
+            step_mode: VertexStepMode::Vertex,
+            attributes: &vertex_attr_array![0=>Float32x4,1=>Float32x4],
+        }];
+        let pipeline = |vs: &'static str,
+                        fs: Option<&'static str>,
+                        buffers: &[VertexBufferLayout<'_>],
+                        groups: &[&BindGroupLayout],
+                        blend: Option<BlendState>,
+                        depth_only: bool| {
+            let layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
+                label: Some(vs),
+                bind_group_layouts: groups,
+                push_constant_ranges: &[],
+            });
+            let targets = [Some(ColorTargetState {
+                format: target,
+                blend,
+                write_mask: ColorWrites::ALL,
+            })];
+            device.create_render_pipeline(&RenderPipelineDescriptor {
+                label: Some(vs),
+                layout: Some(&layout),
+                vertex: VertexState {
+                    module: &shader,
+                    entry_point: Some(vs),
+                    compilation_options: Default::default(),
+                    buffers,
+                },
+                primitive: Default::default(),
+                depth_stencil: Some(DepthStencilState {
+                    format: TextureFormat::Depth24Plus,
+                    depth_write_enabled: blend.is_none(),
+                    depth_compare: if fs.is_none() {
+                        CompareFunction::Always
+                    } else {
+                        CompareFunction::LessEqual
+                    },
+                    stencil: Default::default(),
+                    bias: if depth_only && fs.is_some() {
+                        DepthBiasState {
+                            constant: 2,
+                            slope_scale: 1.5,
+                            clamp: 0.,
+                        }
+                    } else {
+                        Default::default()
+                    },
+                }),
+                multisample: MultisampleState {
+                    count: if depth_only { 1 } else { 4 },
+                    ..Default::default()
+                },
+                fragment: fs.map(|entry| FragmentState {
+                    module: &shader,
+                    entry_point: Some(entry),
+                    compilation_options: Default::default(),
+                    targets: if depth_only { &[] } else { &targets },
+                }),
+                multiview: None,
+                cache: None,
+            })
+        };
+        let additive = BlendState {
+            color: BlendComponent {
+                src_factor: BlendFactor::SrcAlpha,
+                dst_factor: BlendFactor::One,
+                operation: BlendOperation::Add,
+            },
+            alpha: BlendComponent::OVER,
         };
         Self {
-            solid: pipeline(false),
-            glass: pipeline(true),
-            camera: device.create_buffer(&BufferDescriptor {
-                label: None,
-                size: 80,
-                usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            }),
+            solid: pipeline(
+                "vs",
+                Some("fs"),
+                &model,
+                &[&receiver, &material],
+                None,
+                false,
+            ),
+            glass: pipeline(
+                "vs",
+                Some("fs"),
+                &model,
+                &[&receiver, &material],
+                Some(BlendState::ALPHA_BLENDING),
+                false,
+            ),
+            floor: pipeline(
+                "ground",
+                Some("ground_light"),
+                &plain,
+                &[&receiver],
+                None,
+                false,
+            ),
+            volume: pipeline(
+                "volume",
+                Some("haze"),
+                &plain,
+                &[&receiver],
+                Some(additive),
+                false,
+            ),
+            shadow: pipeline(
+                "project_shadow",
+                Some("cutout"),
+                &model,
+                &[&caster, &material],
+                None,
+                true,
+            ),
+            clear: pipeline("clear_tile", None, &[], &[], None, true),
+            material,
+            receiver,
+            caster,
+            atlas: None,
             cached: None,
         }
     }
@@ -100,24 +276,19 @@ impl Props {
                     ..Default::default()
                 });
                 let glass = p.factors[2][3] > 0.;
-                let layout = if glass { &self.glass } else { &self.solid }.get_bind_group_layout(0);
                 let mut entries = vec![
                     BindGroupEntry {
                         binding: 0,
-                        resource: self.camera.as_entire_binding(),
-                    },
-                    BindGroupEntry {
-                        binding: 1,
                         resource: material.as_entire_binding(),
                     },
                     BindGroupEntry {
-                        binding: 2,
+                        binding: 1,
                         resource: BindingResource::Sampler(&sampler),
                     },
                 ];
                 for (i, index) in p.textures.iter().enumerate() {
                     entries.push(BindGroupEntry {
-                        binding: 3 + i as u32,
+                        binding: 2 + i as u32,
                         resource: BindingResource::TextureView(
                             index.and_then(|j| images.get(j)).unwrap_or(&white),
                         ),
@@ -125,7 +296,7 @@ impl Props {
                 }
                 let bind = device.create_bind_group(&BindGroupDescriptor {
                     label: None,
-                    layout: &layout,
+                    layout: &self.material,
                     entries: &entries,
                 });
                 (p.range.clone(), bind, glass)
@@ -138,35 +309,72 @@ impl Props {
             batches,
         }
     }
-    pub fn sync(&mut self, device: &Device, queue: &Queue, s: &Studio) {
-        let Some(model) = &s.scenery.model else {
+    pub fn sync(&mut self, device: &Device, queue: &Queue, s: &Studio, beams: &[Option<(V, f32)>]) {
+        let Some(model) = s
+            .scenery
+            .model
+            .as_ref()
+            .filter(|m| !m.indices.is_empty() && !m.vertices.is_empty())
+        else {
             self.cached = None;
+            self.atlas = None;
             return;
         };
         let id = s.scenery.generation;
         if self.cached.as_ref().is_none_or(|m| m.id != id) {
             self.cached = None;
             self.cached = Some(self.upload(device, queue, id, model));
+            if let Some(atlas) = &mut self.atlas {
+                atlas.invalidate()
+            }
         }
-        let (eye, m) = s.camera.frame(s.view());
-        let mut camera = [[0.; 4]; 5];
-        camera[..4].copy_from_slice(&m.to_cols_array_2d());
-        camera[4] = if s.camera.ortho {
-            s.camera.axes().2.extend(0.)
-        } else {
-            eye.extend(1.)
+        self.atlas
+            .get_or_insert_with(|| shadows::Atlas::new(device, &self.receiver, &self.caster))
+            .sync(queue, s, beams);
+    }
+    pub fn slot(&self, j: usize) -> Option<u32> {
+        self.atlas.as_ref()?.slot(j)
+    }
+    pub fn shadows(&mut self, encoder: &mut CommandEncoder) {
+        if let (Some(atlas), Some(mesh)) = (&mut self.atlas, &self.cached) {
+            atlas.render(encoder, mesh, &self.shadow, &self.clear)
         }
-        .to_array();
-        queue.write_buffer(&self.camera, 0, bytemuck::cast_slice(&camera));
+    }
+    pub fn paint_floor(&self, pass: &mut RenderPass<'_>, count: u32) {
+        if let Some(atlas) = &self.atlas {
+            pass.set_pipeline(&self.floor);
+            pass.set_bind_group(0, &atlas.read, &[]);
+            pass.draw(0..count, 0..1);
+        }
+    }
+    pub fn paint_volume(&self, pass: &mut RenderPass<'_>, range: std::ops::Range<u32>) {
+        if let Some(atlas) = &self.atlas {
+            pass.set_pipeline(&self.volume);
+            pass.set_bind_group(0, &atlas.read, &[]);
+            pass.draw(range, 0..1);
+        }
+    }
+    pub fn active(&self) -> bool {
+        self.atlas.is_some()
     }
     pub fn paint(&self, p: &mut RenderPass<'_>) {
-        if let Some(m) = &self.cached {
+        if let (Some(m), Some(atlas)) = (&self.cached, &self.atlas) {
             p.set_vertex_buffer(0, m.vertices.slice(..));
             p.set_index_buffer(m.indices.slice(..), IndexFormat::Uint32);
-            for (range, bind, glass) in &m.batches {
-                p.set_pipeline(if *glass { &self.glass } else { &self.solid });
-                p.set_bind_group(0, bind, &[]);
-                p.draw_indexed(range.clone(), 0, 0..1);
+            for translucent in [false, true] {
+                p.set_pipeline(if translucent {
+                    &self.glass
+                } else {
+                    &self.solid
+                });
+                p.set_bind_group(0, &atlas.read, &[]);
+                for (range, bind, glass) in &m.batches {
+                    if *glass != translucent {
+                        continue;
+                    }
+                    p.set_bind_group(1, bind, &[]);
+                    p.draw_indexed(range.clone(), 0, 0..1);
+                }
             }
         }
     }

@@ -1,0 +1,30 @@
+# Studio integration workspace
+
+[Roadmap and acceptance gates](../studio-integration-plan.md) · [Scene](scene.md) · [GPU](gpu.md) · [Stagehand](stagehand.md) · [Sharing](hosting.md)
+
+Branch `codex/native-studio-tools` builds on unified workspace revision `271431c`. Keep the existing Temple web app available while these gates are open. The [testing site](https://schema-temple-builder-studio-preview.vercel.app/) follows verified checkpoints. [Version metadata](https://schema-temple-builder-studio-preview.vercel.app/version.json) identifies the exact source and artifact.
+
+## Terms and decisions
+
+- **Studio** owns the document, focus, selection and history. The engine owns validation, evaluation and project data. One accepted change publishes one document revision. A draft and a captured frame are never additional authoritative documents.
+- **Scene** is the engine's generic hierarchy. **Parenting** attaches any node under another node. Poses are local metres, turns and scale, resolved to world space. The inspector displays degrees. Stable fixture identifiers join stacks, markers and scene nodes.
+- **Stage** is the WGPU view. **Builder** contributes an editable kit and gizmos. **Temple** is a sample and a set of cutout materials. **Stagehand** is the assistant previously called Commander. The hosted access adapter retains legacy environment names to keep existing invites usable.
+- **Share** creates a hosted version of the project. An editor link grants write access to that project only. An AI invite grants a separate capability. Keep either secret out of logs, commits and exports.
+- Extensions are trusted Rust modules registered at compile time. Keep the engine independent of kit assets and HTTP services. The desktop app and browser use the same Rust panels. Storage and online transports vary by host.
+
+## Testing a checkpoint
+
+Open the preview on a desktop browser with WebGPU. Use `?workspace=studio` to start from ordinary Studio or `?workspace=build` for the tool layout without Temple. On desktop set the environment variable `workspace=temple` before launching Studio. Keep transport stopped. Open panels again through Widgets.
+
+1. Drag a door, column and spotlight onto Stage. Select the lamp, adjust its cone and rotation, and check Stack follows. Parent it to the door and move the door. Undo once.
+2. Use Blue wash. Compare Original, Apply, Undo and Redo. Inspect evaluated light colors. Try a growing sphere and refine it. The local vocabulary is limited. Hosted plans require invite and deployment configuration.
+3. Create a share and copy the edit link. Reopen in another browser, edit and save. A stale writer must keep local work. Use a view link to verify read-only access to that shared record.
+4. Run the native library tests and ignored validate_stage_pipelines test. Browser harnesses can call [exerciseTools](../../apps/studio/release/test-tools.cjs) on an initialized 1550×960 Chrome Playwright page with `?workspace=temple&inspect=1`.
+
+## Handoffs
+
+Use this directory as the open record. Before concurrent work, agree on one owner per file group and publish interface changes here. Link decisions to executable tests. Record failures and remaining gates separately from proposals. Do not copy private conversations or token-bearing links.
+
+The engine lane owns scene validation and codecs. Studio owns dispatch and history. Stage owns GPU resources. Builder owns kit and input. Stagehand owns proposed edits. Hosting owns access and revision persistence. A single release owner assembles a clean commit via `apps/studio/release/preview.mjs`, verifies the deployment record, updates only the testing alias and checks anonymous access. Roll back by reassigning that alias to the previous verified deployment. Never promote a preview to production as part of this flow.
+
+Open gates include separately loadable providers, compatibility with older prototype shares, independent device performance measurements and live hosted AI. Treat the release as a capture-only pilot.

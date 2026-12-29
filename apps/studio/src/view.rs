@@ -4,6 +4,7 @@ impl Studio {
         #[cfg(target_arch = "wasm32")]
         self.receive();
         self.poll_scene();
+        self.extensions_tick();
         self.poll_map_art();
         let current = now();
         // Finish short transitions on a late frame rather than slowing the UI clock.
@@ -763,6 +764,7 @@ impl Studio {
             self.spatial_overlay(c, r)
         }
         if !self.scenery.hide_handles {
+            self.builder_overlay(c, r);
             for j in 0..self.visible_count() {
                 let f = &self.doc.project.fixtures[j];
                 if let Some(pt) = project(m, self.position(j), self.view()) {
@@ -794,7 +796,7 @@ impl Studio {
                     );
                     c.hit(
                         rect(a.x - 13., a.y - 13., 26., 26.),
-                        format!("fixturepick:{}", f.id),
+                        self.builder_fixture_key(&f.id),
                         &f.name,
                     );
                     if a.distance(self.at) < 16. {
@@ -806,7 +808,7 @@ impl Studio {
             }
         }
         self.wiring(c, r, m);
-        if !self.scenery.hide_handles {
+        if !self.scenery.hide_handles && !self.builder_object_selected() {
             self.draw_gizmo(c, r)
         }
         self.scene_toolbar(c, r);

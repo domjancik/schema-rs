@@ -80,6 +80,19 @@ impl Studio {
         json!({"ortho":self.camera.ortho,"view":self.camera.view_name(),"name":self.scenery.name,"generation":self.scenery.generation,"triangles":self.scenery.model.as_ref().map_or(0,|m|m.indices.len()/3),"revision":self.rig.snapshot_revision,"evaluated_revision":self.rig.evaluated_revision,"target":self.camera.target,"pan":self.camera.pan,"fixtures":(0..self.visible_count().min(32)).map(|j|{let a=self.pose(j);json!({"id":self.doc.project.fixtures[j].id,"setup":self.position(j),"live":a.origin,"captured":a.light.is_some(),"pixels":(0..a.local.len().min(16)).map(|i|(a.point(i),a.color(i))).collect::<Vec<_>>()})}).collect::<Vec<_>>()})
     }
     pub fn floor_y(&self) -> f32 {
+        if let Some(h) = self
+            .doc
+            .project
+            .scene
+            .extensions
+            .get("schema.builder")
+            .and_then(|v| v["floor"].as_f64())
+        {
+            return h.clamp(-10000., 10000.) as f32 - 0.025;
+        }
+        if !self.doc.project.scene.nodes.is_empty() {
+            return -0.025;
+        }
         self.doc
             .project
             .fixtures

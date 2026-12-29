@@ -554,3 +554,5 @@ Product direction agreed on 29 December 2026. Track implementation choices below
 | E7 | How much history is retained, and what is allowed into AI context? | Stagehand and hosting leads specify retention, project disclosure, context limits, quotas and redaction tests |
 
 **Immediate coordination request.** Review the P0 baseline and identify the P1–P3 implementers. Use G2 and G7 as the first shared demonstrations. Remaining decisions can stay open until their dependency points. Do not retire the working prototype or change existing project links during this phase.
+
+[Active implementation notes and test checklist](coordination/README.md)

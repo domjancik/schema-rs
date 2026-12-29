@@ -1,15 +1,51 @@
 use crate::*;
 use wgpu::*;
 type Vertex = [f32; 8];
+// Fixture geometry, haze and projection must share the same optical axis.
+fn beam_axis(rotation: glam::Quat, angle: Option<f32>) -> (V, f32) {
+    match angle {
+        Some(degrees) if degrees.is_finite() => (
+            rotation * V::Z,
+            (degrees.clamp(1., 179.).to_radians() * 0.5).tan(),
+        ),
+        _ => (rotation * -V::Y, 0.18),
+    }
+}
 struct Mesh {
     m: Mat4,
     data: Vec<Vertex>,
     pixels: Vec<[f32; 10]>,
+    beams: Vec<Option<(V, f32)>>,
 }
 fn color(c: V, a: f32) -> [f32; 4] {
     c.extend(a).to_array()
 }
 impl Mesh {
+    fn optics(&mut self, s: &Studio) {
+        self.beams.clear();
+        self.beams.extend((0..s.visible_count()).map(|j| {
+            let pose = s.pose(j);
+            (pose.local.len() == 1)
+                .then(|| beam_axis(pose.rotated, s.builder_light(&s.doc.project.fixtures[j].id)))
+        }));
+    }
+    fn haze(&mut self, world: bool, slot: Option<u32>, point: V, c: V, intensity: f32) {
+        if world {
+            // Zero marks unshadowed geometry, 1..=64 addresses a light.
+            self.data.push([
+                point.x,
+                point.y,
+                point.z,
+                slot.map_or(0, |i| i + 1) as f32,
+                c.x,
+                c.y,
+                c.z,
+                intensity,
+            ]);
+        } else {
+            self.point(point, color(c, intensity));
+        }
+    }
     fn point(&mut self, x: V, c: [f32; 4]) {
         let q = self.m * x.extend(1.);
         self.data.push([q.x, q.y, q.z, q.w, c[0], c[1], c[2], c[3]])
@@ -28,11 +64,13 @@ impl Mesh {
         }
         self.face(b - u - y, b + u - y, b + u + y, b - u + y, c)
     }
-    fn geometry(&mut self, s: &Studio) -> u32 {
+    fn geometry(&mut self, s: &Studio, props: &crate::scenery_gpu::Props) -> (u32, u32) {
         self.data.clear();
         self.pixels.clear();
         let (eye, mat) = s.camera.frame(s.view());
-        self.m = mat;
+        // Retain world positions for the lit floor, using the existing compact
+        // vertex stream. A Stage without scenery keeps the original fast path.
+        self.m = if props.active() { Mat4::IDENTITY } else { mat };
         let floor = s.floor_y();
         let grid = 10f32.powf((s.camera.distance / 8.).log10().floor());
         let scale = if s.camera.distance / grid > 33. {
@@ -89,10 +127,15 @@ impl Mesh {
                 );
             }
         }
+        let ground = if props.active() {
+            self.data.len() as u32
+        } else {
+            0
+        };
+        self.m = mat;
         for j in 0..s.visible_count() {
             let pose = s.pose(j);
             let single = pose.local.len() == 1;
-            let dir = pose.rotated * -V::Y;
             for i in 0..pose.local.len() {
                 let point = pose.point(i);
                 let rgb = pose.color(i);
@@ -105,7 +148,9 @@ impl Mesh {
                 {
                     continue;
                 }
-                if single && j < 4096 {
+                if let Some((dir, _)) = self.beams[j]
+                    && j < 4096
+                {
                     self.beam(
                         point - dir * 0.29,
                         point - dir * 0.015,
@@ -139,23 +184,33 @@ impl Mesh {
         let solid = self.data.len() as u32;
         for j in 0..s.visible_count().min(4096) {
             let pose = s.pose(j);
-            if pose.local.len() != 1 {
+            let Some((dir, slope)) = self.beams[j] else {
                 continue;
-            }
+            };
             let c = pose.color(0);
             if c.max_element() <= 0. {
                 continue;
             }
             let a = pose.point(0);
-            let dir = pose.rotated * -V::Y;
+            let slot = props.slot(j);
             let h = a.y - floor;
-            if h <= 0.055 || dir.y >= -0.015 {
+            if slot.is_none() && (h <= 0.055 || dir.y >= -0.015) {
                 continue;
             }
-            let dist = h / (-dir.y);
+            let dist = if h > 0. && dir.y < -0.015 {
+                h / (-dir.y)
+            } else {
+                f32::INFINITY
+            };
             let len = dist.min(24.);
-            let b = a + dir * len + V::Y * 0.012;
-            let radius = 0.08 + len * 0.18;
+            let b = a
+                + dir * len
+                + if slot.is_none() {
+                    V::Y * 0.012
+                } else {
+                    V::ZERO
+                };
+            let radius = 0.08 + len * slope;
             let side = dir
                 .cross(if s.camera.ortho { view_dir } else { eye - a })
                 .try_normalize()
@@ -177,20 +232,21 @@ impl Mesh {
                     (a + r * 0.104, 0.23),
                     (a + l * 0.104, 0.23),
                 ] {
-                    self.point(point, color(c, intensity));
+                    self.haze(props.active(), slot, point, c, intensity);
                 }
-                if dist <= 24. {
+                // The floor shader already accounts for projected fixtures.
+                if slot.is_none() && dist <= 24. {
                     for (point, intensity) in [
                         (b, 0.88),
                         (b + u * radius * 1.45, 0.),
                         (b + w * radius * 1.45, 0.),
                     ] {
-                        self.point(point, color(c, intensity));
+                        self.haze(props.active(), None, point, c, intensity);
                     }
                 }
             }
         }
-        solid
+        (ground, solid)
     }
 }
 pub struct Stage {
@@ -281,6 +337,7 @@ impl Stage {
                 mapped_at_creation: false,
             }),
             mesh: Mesh {
+                beams: vec![],
                 pixels: vec![],
                 data: vec![],
                 m: Mat4::IDENTITY,
@@ -334,8 +391,9 @@ impl Stage {
         queue: &Queue,
         output: Option<&TextureView>,
     ) {
-        let n = self.mesh.geometry(s);
-        self.props.sync(device, queue, s);
+        self.mesh.optics(s);
+        self.props.sync(device, queue, s, &self.mesh.beams);
+        let (ground, n) = self.mesh.geometry(s, &self.props);
         let upload = |b: &mut Buffer, data: &[u8]| {
             if data.is_empty() {
                 return;
@@ -353,6 +411,7 @@ impl Stage {
         upload(&mut self.vertices, bytemuck::cast_slice(&self.mesh.data));
         upload(&mut self.pixels, bytemuck::cast_slice(&self.mesh.pixels));
         let mut encoder = device.create_command_encoder(&Default::default());
+        self.props.shadows(&mut encoder);
         {
             let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
                 color_attachments: &[Some(RenderPassColorAttachment {
@@ -380,13 +439,21 @@ impl Stage {
                 ..Default::default()
             });
             pass.set_vertex_buffer(0, self.vertices.slice(..));
+            if ground > 0 {
+                self.props.paint_floor(&mut pass, ground);
+            }
             pass.set_pipeline(&self.solid);
-            pass.draw(0..n, 0..1);
+            pass.draw(ground..n, 0..1);
             self.props.paint(&mut pass);
             pass.set_vertex_buffer(0, self.vertices.slice(..));
-            pass.set_pipeline(&self.light);
             if n < self.mesh.data.len() as u32 {
-                pass.draw(n..self.mesh.data.len() as u32, 0..1);
+                let range = n..self.mesh.data.len() as u32;
+                if self.props.active() {
+                    self.props.paint_volume(&mut pass, range);
+                } else {
+                    pass.set_pipeline(&self.light);
+                    pass.draw(range, 0..1);
+                }
             }
             pass.set_pipeline(&self.lamps);
             pass.set_vertex_buffer(0, self.pixels.slice(..));
@@ -395,5 +462,21 @@ impl Stage {
             }
         }
         queue.submit([encoder.finish()]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn fixture_conventions_agree_when_aimed_down() {
+        let legacy = beam_axis(glam::Quat::IDENTITY, None);
+        let builder = beam_axis(
+            glam::Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
+            Some(90.),
+        );
+        assert!((legacy.0 - builder.0).length() < 1e-5);
+        assert!((builder.1 - 1.).abs() < 1e-5);
+        assert_eq!(legacy.1, 0.18);
     }
 }

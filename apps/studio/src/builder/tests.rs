@@ -1,0 +1,130 @@
+use super::*;
+
+#[test]
+fn dropping_tiles_on_stage_uses_the_real_pointer_and_history_flow() {
+    let mut s = Studio::new();
+    s.build_layout();
+    let stage = rect(320., 0., 860., 600.);
+    let count = s.doc.project.fixtures.len();
+    let before = s.doc.project.scene.nodes.len();
+    for (index, kind) in ["door", "column", "fixture"].iter().enumerate() {
+        let mut c = Canvas {
+            pane: 1,
+            ..Default::default()
+        };
+        s.builder_panel(&mut c, rect(0., 0., 300., 1200.), 0.);
+        c.pane = 2;
+        c.hit(stage, "orbit", "Stage");
+        s.builder_overlay(&mut c, stage);
+        let key = format!("builder:add:{kind}");
+        let from = c.hits.iter().find(|h| h.key == key).unwrap().r.center();
+        let to = stage.center() + p((index as f32 - 1.) * 90., 0.);
+        s.canvas = c;
+        s.down(from, false);
+        s.motion(to);
+        s.up(to);
+        assert_eq!(
+            s.doc.project.scene.nodes.len(),
+            before + index + 1,
+            "{kind}"
+        );
+    }
+    assert_eq!(s.doc.project.fixtures.len(), count + 1);
+    assert_eq!(s.doc.fixture, s.doc.project.fixtures[count].id);
+    s.history_step(false);
+    assert_eq!(s.doc.project.fixtures.len(), count);
+    assert_eq!(s.doc.project.scene.nodes.len(), before + 2);
+}
+
+#[test]
+fn copying_a_door_also_copies_and_reparents_its_spotlight() {
+    let mut doc = Doc::new(seed());
+    let door = doc
+        .project
+        .scene
+        .insert(SceneNode::new("Door", "door", Transform::default()));
+    let light = add_spot(&mut doc, [2., 3., 4.]).unwrap();
+    let node = doc.project.ensure_fixture_node(&light).unwrap();
+    doc.project
+        .scene
+        .reparent(&node, Some(&door), true)
+        .unwrap();
+    set_angle(&mut doc, &Target::Light(light.clone()), 62.).unwrap();
+    let copy = duplicate(&mut doc, &door).unwrap();
+    doc.validate().unwrap();
+    let scene = &doc.project.scene;
+    assert_eq!(scene.nodes[&node].parent.as_deref(), Some(door.as_str()));
+    let spot = doc.project.fixtures.last().unwrap();
+    assert_ne!(spot.id, light);
+    assert_eq!(spot.output, crate::map_add::NO_OUTPUT);
+    assert_eq!(spot.position, [3.2, 3., 4.]);
+    assert_eq!(angle(&doc.project, &spot.id), 62.);
+    assert!(doc.project.content[&spot.id][0].is_some());
+    let child = scene.fixture_node(&spot.id).unwrap();
+    assert_eq!(scene.nodes[child].parent.as_deref(), Some(copy.as_str()));
+}
+
+#[test]
+fn fixtures_created_in_builder_use_live_stacks_without_claiming_addresses() {
+    let mut doc = Doc::new(seed());
+    let before = doc.project.fixtures.len();
+    let id = add_spot(&mut doc, [1., 2.5, -3.]).unwrap();
+    doc.validate().unwrap();
+    assert_eq!(doc.project.fixtures.len(), before + 1);
+    let light = &doc.project.fixtures[before];
+    assert_eq!(light.output, crate::map_add::NO_OUTPUT);
+    assert_eq!(light.position, [1., 2.5, -3.]);
+    assert_eq!(light.id, id);
+    assert!(doc.project.content[&id][0].is_some());
+    assert!(!doc.project.output.enabled);
+    assert_eq!(angle(&doc.project, &id), 35.);
+    let target = Target::Light(id.clone());
+    set_angle(&mut doc, &target, 47.).unwrap();
+    assert_eq!(angle(&doc.project, &id), 47.);
+    assert!(set_angle(&mut doc, &target, 180.).is_err());
+}
+
+#[test]
+fn placing_and_editing_a_module_keeps_one_undo_boundary() {
+    let mut studio = Studio::new();
+    let before = studio.doc.project.scene.nodes.len();
+    studio.builder_action("add:door");
+    let id = studio.builder.selected.clone().unwrap();
+    assert_eq!(studio.doc.project.scene.nodes.len(), before + 1);
+    let start = studio.doc.project.scene.world(&id).unwrap();
+    studio.builder_write("r:1", json!(90.)).unwrap();
+    studio.builder_write("s:0", json!(2.)).unwrap();
+    let changed = studio.doc.project.scene.world(&id).unwrap();
+    assert!((changed.rotation[1] - 0.25).abs() < 1e-6);
+    assert_eq!(changed.scale[0], 2.);
+    studio.history_step(false);
+    assert_eq!(
+        studio.doc.project.scene.world(&id).unwrap().scale,
+        start.scale
+    );
+    studio.history_step(false);
+    studio.history_step(false);
+    assert_eq!(studio.doc.project.scene.nodes.len(), before);
+    studio.history_step(true);
+    assert!(studio.doc.project.scene.nodes.contains_key(&id));
+}
+
+#[test]
+fn placement_uses_the_displayed_stage_not_the_panel_origin() {
+    let r = rect(150., 70., 730., 380.);
+    for ortho in [true, false] {
+        let cam = Camera {
+            ortho,
+            pan: p(0.6, 0.25),
+            ..Default::default()
+        };
+        let point = v(-0.8, 0.3, 0.6);
+        let screen = project(cam.frame(r.size()).1, point, r.size()).unwrap() + r.at();
+        assert!(
+            stage::ground(cam, r, screen, point.y)
+                .unwrap()
+                .distance(point)
+                < 0.001
+        );
+    }
+}

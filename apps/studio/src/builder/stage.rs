@@ -1,0 +1,453 @@
+use super::*;
+
+pub(super) fn ground(cam: Camera, r: Box2, q: P, height: f32) -> Option<V> {
+    if r.w < 1. || r.h < 1. {
+        return None;
+    }
+    let uv = (q - r.at()) / r.size();
+    let (right, up, front) = cam.axes();
+    let offset =
+        (right * ((2. * uv.x - 1.) * r.w / r.h) + up * (1. - 2. * uv.y)) * (0.79f32 * 0.5).tan();
+    let eye = cam.center() + front * cam.distance;
+    let (origin, dir) = if cam.ortho {
+        (eye + offset * cam.distance, -front)
+    } else {
+        (eye, offset - front)
+    };
+    let depth = (height - origin.y) / dir.y;
+    let a = origin + dir * depth;
+    (depth.is_finite()
+        && (depth >= 0. || cam.ortho)
+        && a.is_finite()
+        && a.distance(cam.center()) < cam.distance * 120.)
+        .then_some(a)
+}
+fn screen(cam: Camera, r: Box2, world: V) -> Option<P> {
+    project(cam.frame(r.size()).1, world, r.size()).map(|q| q + r.at())
+}
+fn frame(cam: Camera, r: Box2, t: Transform, extent: V) -> [Option<P>; 8] {
+    let pos = f3(t.position);
+    let rot = crate::capture::rotation(f3(t.rotation));
+    let sz = extent * f3(t.scale);
+    let m = cam.frame(r.size()).1;
+    std::array::from_fn(|i| {
+        let corner = v(
+            (i & 1) as f32 - 0.5,
+            ((i >> 1) & 1) as f32,
+            ((i >> 2) & 1) as f32 - 0.5,
+        );
+        project(m, pos + rot * (sz * corner), r.size()).map(|q| q + r.at())
+    })
+}
+fn wire(c: &mut Canvas, corners: &[Option<P>; 8], tone: u32) {
+    for j in 0..8 {
+        for bit in [1, 2, 4] {
+            if j & bit == 0
+                && let (Some(a), Some(b)) = (corners[j], corners[j | bit])
+            {
+                c.line(a, b, 1.4, tone)
+            }
+        }
+    }
+}
+fn pick_box(c: &mut Canvas, corners: &[Option<P>; 8], key: &str, label: &str) {
+    for idx in [
+        [0, 1, 3, 2],
+        [4, 5, 7, 6],
+        [0, 4, 6, 2],
+        [1, 5, 7, 3],
+        [0, 1, 5, 4],
+        [2, 3, 7, 6],
+    ] {
+        let [Some(a), Some(b), Some(d), Some(e)] = idx.map(|i| corners[i]) else {
+            continue;
+        };
+        if (b - a).perp_dot(e - a).abs() < 0.01 {
+            continue;
+        }
+        let lo = a.min(b).min(d).min(e);
+        let hi = a.max(b).max(d).max(e);
+        let start = c.hits.len();
+        c.hit(rect(lo.x, lo.y, hi.x - lo.x, hi.y - lo.y), key, label);
+        if let Some(h) = c.hits.get_mut(start) {
+            h.quad = Some(Box::new([a, b, d, e]))
+        }
+    }
+}
+fn snapped(x: f64, active: bool, step: f64) -> f64 {
+    if active { (x / step).round() * step } else { x }
+}
+fn on_grid(pos: V, snap: bool) -> V {
+    if snap {
+        v(
+            (pos.x * 10.).round() * 0.1,
+            pos.y,
+            (pos.z * 10.).round() * 0.1,
+        )
+    } else {
+        pos
+    }
+}
+fn axis_direction(
+    cam: Camera,
+    r: Box2,
+    t: Transform,
+    index: usize,
+    parent: Option<Transform>,
+    tool: Tool,
+) -> Option<(P, f32)> {
+    let pivot = f3(t.position);
+    let mut axis = [V::X, V::Y, V::Z][index];
+    if tool == Tool::Scale {
+        axis = crate::capture::rotation(f3(t.rotation)) * axis;
+    } else if let Some(frame) = parent {
+        axis = crate::capture::rotation(f3(frame.rotation)) * (axis * f3(frame.scale));
+    }
+    let a = screen(cam, r, pivot)?;
+    let b = screen(cam, r, pivot + axis * 0.1)?;
+    let factor = (b - a).length() * 10.;
+    if factor < 0.5 {
+        return None;
+    }
+    let dir = (b - a).normalize();
+    Some((
+        if tool == Tool::Rotate {
+            p(-dir.y, dir.x)
+        } else {
+            dir
+        },
+        factor,
+    ))
+}
+fn local_parent(p: &Project, t: &Target, local: bool) -> Option<Transform> {
+    if !local {
+        return None;
+    }
+    let node = p.scene.nodes.get(t.resolve(p)?)?;
+    p.scene.world(node.parent.as_deref()?).ok()
+}
+
+impl Studio {
+    fn floor_level(&self) -> f32 {
+        self.floor_y() + 0.025
+    }
+    fn drop_height(&self, kind: &str) -> f32 {
+        self.floor_level()
+            + match kind {
+                "fixture" => 2.5,
+                "lintel" | "canopy" => 2.4,
+                _ => 0.,
+            }
+    }
+    pub(super) fn default_position(&self, kind: &str) -> V {
+        let center = self.camera.center();
+        let initial = on_grid(
+            v(center.x, self.drop_height(kind), center.z),
+            self.builder.snap,
+        );
+        let project = &self.doc.project;
+        let mut used = project
+            .scene
+            .nodes
+            .keys()
+            .filter_map(|k| project.scene.world(k).ok().map(|t| f3(t.position)))
+            .collect::<Vec<_>>();
+        used.extend(project.fixtures.iter().map(|f| f3(f.position)));
+        // Alternating offsets keep successive taps visible around the view center.
+        for i in 0..=used.len() + 1 {
+            let distance = (i.div_ceil(2) as f32) * 1.2 * if i % 2 == 0 { -1. } else { 1. };
+            let pos = initial + V::X * distance;
+            if !used.iter().any(|old| old.distance(pos) < 0.1) {
+                return pos;
+            }
+        }
+        initial
+    }
+    fn drag_pose(
+        &self,
+        op: &str,
+        target: &Target,
+        d: &Drag,
+        cam: Camera,
+        r: Box2,
+        q: P,
+    ) -> Result<Transform, String> {
+        let project = &self.doc.project;
+        let world = target.pose(project, false)?;
+        let mut t = world;
+        if op == "drag" {
+            let pos = f3(world.position);
+            let from = ground(cam, r, d.start, pos.y);
+            let to = ground(cam, r, q, pos.y);
+            let delta = match (from, to) {
+                (Some(a), Some(b)) => b - a,
+                _ => {
+                    // A front elevation has no horizontal-plane intersection.
+                    let (right, up, _) = cam.axes();
+                    let delta = q - d.start;
+                    (right * delta.x - up * delta.y)
+                        * (cam.distance * 2. * (0.79f32 * 0.5).tan() / r.h.max(1.))
+                }
+            };
+            t.position = d3(on_grid(pos + delta, self.builder.snap));
+            return Ok(t);
+        }
+        let i = op
+            .parse::<usize>()
+            .ok()
+            .filter(|i| *i < 3)
+            .ok_or("Choose an axis")?;
+        let b = &self.builder;
+        let parent = local_parent(project, target, b.local);
+        if b.local {
+            t = target.pose(project, true)?
+        }
+        let (dir, factor) =
+            axis_direction(cam, r, world, i, parent, b.tool).ok_or("Orbit to see this axis")?;
+        let delta = (q - d.start).dot(dir);
+        match b.tool {
+            Tool::Move => {
+                t.position[i] = snapped(t.position[i] + (delta / factor) as f64, b.snap, 0.1)
+            }
+            Tool::Rotate => {
+                t.rotation[i] = snapped(t.rotation[i] + (delta / 360.) as f64, b.snap, 1. / 24.)
+            }
+            Tool::Scale => {
+                let factor = target.extent(project)[i].max(0.2) * factor;
+                t.scale[i] = snapped(t.scale[i] + (delta / factor) as f64, b.snap, 0.1).max(0.01);
+            }
+        }
+        Ok(t)
+    }
+    fn release_builder_drag(&mut self, d: &Drag, q: P) -> Result<(), String> {
+        let s = d.key.strip_prefix("builder:").ok_or("Unknown action")?;
+        let (op, arg) = s.split_once(':').unwrap_or((s, ""));
+        if !d.moved {
+            if op != "axis" {
+                self.do_builder(s)?
+            }
+            return Ok(());
+        }
+        if self.stagehand_preview_doc().is_some() {
+            return Err("Apply or cancel the Stagehand preview first".into());
+        }
+        if !matches!(op, "add" | "drag" | "axis") {
+            return Ok(());
+        }
+        let at = if op == "add" { q } else { d.start };
+        let Some(stage) = self
+            .canvas
+            .hits
+            .iter()
+            .rev()
+            .find(|h| h.key == "orbit" && h.r.has(at) && (op == "add" || h.pane == d.pane))
+        else {
+            return Err("Drop onto a Stage view".into());
+        };
+        let pane = stage.pane;
+        let r = stage.r;
+        if op == "add" && self.canvas.find(q).is_none_or(|h| h.pane != pane) {
+            return Err("Drop onto Stage".into());
+        }
+        self.camera_for(pane);
+        if op == "add" {
+            let mut pos =
+                ground(self.camera, r, q, self.floor_level()).ok_or("Orbit to see the floor")?;
+            pos.y = self.drop_height(arg);
+            return self.insert_at(arg, on_grid(pos, self.builder.snap));
+        }
+        let (axis, key) = if op == "axis" {
+            arg.split_once(':').ok_or("Choose an axis")?
+        } else {
+            ("drag", arg)
+        };
+        let t = Target::parse(key)?;
+        if self.builder.parent_for.is_some() {
+            return self.pick_target(t);
+        }
+        let pose = self.drag_pose(axis, &t, d, self.camera, r, q)?;
+        let local = op == "axis" && self.builder.local;
+        self.edit("Transformed scene object", |doc| {
+            t.update(&mut doc.project, local, pose)
+        })?;
+        self.choose_target(t);
+        Ok(())
+    }
+    pub(crate) fn builder_release(&mut self, d: &Drag, q: P) {
+        if let Err(e) = self.release_builder_drag(d, q) {
+            self.say(e)
+        }
+    }
+    pub(crate) fn builder_overlay(&self, c: &mut Canvas, r: Box2) {
+        if !self.building() {
+            return;
+        }
+        let draft = self.stagehand_preview_doc();
+        let project = &draft.unwrap_or(&self.doc).project;
+        let selected = self.builder_target();
+        let cam = self.camera;
+        let eye = cam.frame(r.size()).0;
+        let mut nodes = Vec::new();
+        for (id, node) in &project.scene.nodes {
+            if node.fixture.is_some() || node.data["hidden"] == true {
+                continue;
+            }
+            let Ok(t) = project.scene.world(id) else {
+                continue;
+            };
+            let extent = dims(node);
+            let center = f3(t.position)
+                + crate::capture::rotation(f3(t.rotation))
+                    * (V::Y * extent.y * t.scale[1] as f32 * 0.5);
+            nodes.push((eye.distance_squared(center), id, node, t, extent));
+        }
+        nodes.sort_by(|a, b| b.0.total_cmp(&a.0));
+        for (_, id, node, t, extent) in nodes {
+            let corners = frame(cam, r, t, extent);
+            let active = self.builder.selected.as_ref() == Some(id);
+            let key = format!("builder:drag:object:{id}");
+            if draft.is_none() {
+                pick_box(c, &corners, &key, &node.name)
+            }
+            if node.kind == "group"
+                && let Some(a) = screen(cam, r, f3(t.position))
+            {
+                c.outline(rect(a.x - 7., a.y - 7., 14., 14.), 2., BG, MINT);
+                c.hit(rect(a.x - 10., a.y - 10., 20., 20.), &key, &node.name);
+            }
+            if active || draft.is_some() {
+                wire(c, &corners, if active { MINT } else { GOLD })
+            }
+        }
+        if draft.is_some() {
+            return;
+        }
+        if let Some(target) = selected
+            && let Ok(t) = target.pose(project, false)
+            && let Some(a) = screen(cam, r, f3(t.position))
+            && self.builder.parent_for.is_none()
+        {
+            c.dot(a, 5.5, MINT);
+            c.dot(a, 3.5, BG);
+            let tool = self.builder.tool;
+            let parent = local_parent(project, &target, self.builder.local);
+            for (i, tone) in [ROSE, MINT, BLUE].into_iter().enumerate() {
+                let Some((dir, _)) = axis_direction(cam, r, t, i, parent, tool) else {
+                    continue;
+                };
+                let axis = if tool == Tool::Rotate {
+                    p(dir.y, -dir.x)
+                } else {
+                    dir
+                };
+                let b = a + axis * 60.;
+                if !r.inset(11.).has(b) {
+                    continue;
+                }
+                c.line(a, b, 2., tone);
+                if tool == Tool::Rotate {
+                    c.line(b - dir * 19., b + dir * 19., 2., tone);
+                    c.dot(b + dir * 19., 2.5, tone);
+                }
+                c.outline(
+                    rect(b.x - 11., b.y - 11., 22., 22.),
+                    if tool == Tool::Scale { 3. } else { 11. },
+                    BASE,
+                    tone,
+                );
+                c.caption(
+                    rect(b.x - 4., b.y - 10., 14., 20.),
+                    ["X", "Y", "Z"][i],
+                    12.,
+                    tone,
+                );
+                c.hit(
+                    rect(b.x - 14., b.y - 14., 28., 28.),
+                    format!("builder:axis:{i}:{}", target.key()),
+                    format!("{} {}", tool.label(), ["X", "Y", "Z"][i]),
+                );
+            }
+        }
+        if let Some(d) = self
+            .drag
+            .as_ref()
+            .filter(|d| d.moved && d.key.starts_with("builder:"))
+        {
+            self.builder_ghost(c, r, d);
+        }
+    }
+    fn builder_ghost(&self, c: &mut Canvas, r: Box2, d: &Drag) {
+        let Some(s) = d.key.strip_prefix("builder:") else {
+            return;
+        };
+        let Some((op, arg)) = s.split_once(':') else {
+            return;
+        };
+        let cam = self.camera;
+        let project = &self.doc.project;
+        let (pose, extent, label) = if op == "add" && r.has(self.at) {
+            let Some(mut pos) = ground(cam, r, self.at, self.floor_level()) else {
+                return;
+            };
+            pos.y = self.drop_height(arg);
+            (
+                Transform {
+                    position: d3(on_grid(pos, self.builder.snap)),
+                    ..Default::default()
+                },
+                size(arg),
+                "Place",
+            )
+        } else if matches!(op, "drag" | "axis") && d.pane == c.pane {
+            let (axis, key) = if op == "drag" {
+                ("drag", arg)
+            } else {
+                let Some(pair) = arg.split_once(':') else {
+                    return;
+                };
+                pair
+            };
+            let Ok(target) = Target::parse(key) else {
+                return;
+            };
+            let Ok(mut t) = self.drag_pose(axis, &target, d, cam, r, self.at) else {
+                return;
+            };
+            if op == "axis"
+                && self.builder.local
+                && let Some(id) = target.resolve(project)
+            {
+                let mut scene = project.scene.clone();
+                if let Some(n) = scene.nodes.get_mut(id) {
+                    n.local = t;
+                }
+                let Ok(world) = scene.world(id) else { return };
+                t = world;
+            }
+            (
+                t,
+                target.extent(project),
+                if op == "drag" {
+                    "Move"
+                } else {
+                    self.builder.tool.label()
+                },
+            )
+        } else {
+            return;
+        };
+        wire(c, &frame(cam, r, pose, extent), GOLD);
+        let values = match label {
+            "Rotate" => pose.rotation.map(|n| n * 360.),
+            "Scale" => pose.scale,
+            _ => pose.position,
+        };
+        let note = format!(
+            "{}   {:.2}   {:.2}   {:.2}",
+            label, values[0], values[1], values[2]
+        );
+        let a = r.part(9., (r.h - 67.).max(0.), (r.w - 18.).min(212.), 26.);
+        c.fill(a, 5., BG);
+        c.caption(a, &note, 12., GOLD);
+    }
+}

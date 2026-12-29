@@ -1,0 +1,179 @@
+//! A planner can only return data. Validation and mutation stay in Rust.
+use super::*;
+use std::sync::mpsc::{Receiver, channel};
+
+pub(super) type Response = Receiver<Result<Plan, String>>;
+fn context(d: &Doc, prompt: &str, scope: &Scope, history: &[Turn], pending: bool) -> Value {
+    fn blocks(node: &Node, route: Option<(&str, u64)>, out: &mut Vec<Value>) {
+        if out.len() >= 48 {
+            return;
+        }
+        let props = node
+            .properties
+            .iter()
+            .filter(|(_, v)| {
+                v.is_boolean()
+                    || v.is_number()
+                    || v.as_str()
+                        .is_some_and(|s| s.starts_with('#') && s.len() <= 9)
+                    || v.as_array()
+                        .is_some_and(|a| a.len() <= 4 && a.iter().all(Value::is_number))
+            })
+            .collect::<BTreeMap<_, _>>();
+        out.push(json!({"id":node.id,"behavior":node.behavior,"properties":props,"bypassed":node.bypassed,
+   "driverOf":route,"driven":node.drivers.keys().collect::<Vec<_>>(),"inputs":node.children.iter().map(|n|n.id).collect::<Vec<_>>() }));
+        for n in &node.children {
+            blocks(n, route, out)
+        }
+        for (name, n) in &node.drivers {
+            blocks(n, Some((name, node.id)), out)
+        }
+    }
+    let mut fixtures = vec![];
+    let mut trees = vec![];
+    for f in &d.project.fixtures {
+        let layers = d.project.content.get(&f.id);
+        let mut summary = vec![];
+        if let Some(layers) = layers {
+            for (i, stack) in layers.iter().take(3).enumerate() {
+                if let Some(stack) = stack {
+                    let mut nodes = vec![];
+                    blocks(&stack.root, None, &mut nodes);
+                    summary.push(json!({"layer":i+1,"name":stack.name,"root":stack.root.behavior,"enabled":stack.enabled}));
+                    trees.push(json!({"id":f.id,"layer":i+1,"nodes":nodes}));
+                }
+            }
+        }
+        fixtures.push(json!({"id":f.id,"name":f.name,"position":f.position,"rotation":f.rotation,"angle":crate::builder::angle(&d.project,&f.id),
+    "virtual":f.pixel_positions.is_empty(),"layers":summary}));
+    }
+    let scene = d
+        .project
+        .scene
+        .nodes
+        .iter()
+        .map(|(id, n)| {
+            json!({"id":id,"kind":n.kind,"name":n.name,"fixture":n.fixture,"parent":n.parent,
+  "world":d.project.scene.world(id).ok()})
+        })
+        .collect::<Vec<_>>();
+    json!({"prompt":prompt,"history":history.iter().rev().take(8).rev().collect::<Vec<_>>(),
+   "context":{"permissions":scope,"pending":pending,"fixtures":fixtures,"objects":scene,"effects":managed::cues(d),
+   "sources":spatial::paths(d),"active":{"fixture":d.fixture,"layer":d.layer+1,"node":d.selection}},
+   "trees":trees})
+}
+pub(super) fn start(
+    d: &Doc,
+    prompt: &str,
+    scope: &Scope,
+    history: &[Turn],
+    pending: bool,
+) -> Result<Response, String> {
+    let mut data = context(d, prompt, scope, history, pending);
+    let invite =
+        invite().ok_or("AI needs a Stagehand invite. Open an invite link or use Local recipes.")?;
+    data["invite"] = json!(invite);
+    let body = data.to_string();
+    if body.len() > 1_800_000 {
+        return Err("Project is too large for AI inspection. Use Local recipes.".into());
+    }
+    let (sender, rx) = channel();
+    #[cfg(target_arch = "wasm32")]
+    wasm_bindgen_futures::spawn_local(async move {
+        let _ = sender.send(send(body).await);
+    });
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let url = std::env::var("STAGEHAND_URL")
+            .map_err(|_| "Set STAGEHAND_URL to the trusted Stagehand API or use Local recipes.")?;
+        if !(url.starts_with("https://") || url.starts_with("http://127.0.0.1:")) {
+            return Err("Stagehand requires HTTPS or loopback.".into());
+        }
+        std::thread::spawn(move || {
+            let _ = sender.send(send(&url, body));
+        });
+    }
+    Ok(rx)
+}
+fn invite() -> Option<String> {
+    #[cfg(target_arch = "wasm32")]
+    let invite = web_sys::window()?
+        .session_storage()
+        .ok()??
+        .get_item("temple.invite")
+        .ok()??;
+    #[cfg(not(target_arch = "wasm32"))]
+    let invite = std::env::var("STAGEHAND_INVITE").ok()?;
+    (!invite.trim().is_empty()).then_some(invite)
+}
+pub(super) fn available() -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    if std::env::var("STAGEHAND_URL").is_err() {
+        return false;
+    }
+    invite().is_some()
+}
+fn parse(text: &str, status: u16) -> Result<Plan, String> {
+    let value: Value = serde_json::from_str(text)
+        .map_err(|_| "Stagehand service unavailable. Use Local recipes.")?;
+    if status != 200 || value.get("error").is_some() {
+        return Err(short(
+            value["error"]
+                .as_str()
+                .unwrap_or("Stagehand couldn't draft these edits."),
+            240,
+        ));
+    }
+    if text.len() > 120_000 {
+        return Err("AI draft too large.".into());
+    }
+    serde_json::from_value(value)
+        .map_err(|_| "AI returned an unsupported draft. Nothing was changed.".into())
+}
+#[cfg(not(target_arch = "wasm32"))]
+fn send(url: &str, body: String) -> Result<Plan, String> {
+    let options = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .max_redirects(0)
+        .timeout_global(Some(std::time::Duration::from_secs(75)))
+        .build();
+    let mut r = ureq::Agent::new_with_config(options)
+        .post(url)
+        .header("Content-Type", "application/json")
+        .header("X-Stagehand-Client", "desktop")
+        .send(body.as_str())
+        .map_err(|_| "Stagehand service unavailable.")?;
+    let status = r.status().as_u16();
+    let text = r
+        .body_mut()
+        .with_config()
+        .limit(120000)
+        .read_to_string()
+        .map_err(|_| "Invalid Stagehand response.")?;
+    parse(&text, status)
+}
+#[cfg(target_arch = "wasm32")]
+async fn send(body: String) -> Result<Plan, String> {
+    use wasm_bindgen::{JsCast, JsValue};
+    use wasm_bindgen_futures::JsFuture;
+    let opts = web_sys::RequestInit::new();
+    opts.set_method("POST");
+    opts.set_body(&JsValue::from_str(&body));
+    let req = web_sys::Request::new_with_str_and_init("/api/stagehand", &opts)
+        .map_err(|_| "Could not prepare Stagehand.")?;
+    req.headers()
+        .set("Content-Type", "application/json")
+        .map_err(|_| "Invalid Stagehand headers")?;
+    let window = web_sys::window().ok_or("Missing browser context")?;
+    let response = JsFuture::from(window.fetch_with_request(&req))
+        .await
+        .map_err(|_| "Unable to contact Stagehand.")?
+        .dyn_into::<web_sys::Response>()
+        .map_err(|_| "Invalid response.")?;
+    let text = JsFuture::from(response.text().map_err(|_| "Invalid response")?)
+        .await
+        .map_err(|_| "Invalid response")?
+        .as_string()
+        .ok_or("Missing reply")?;
+    parse(&text, response.status())
+}

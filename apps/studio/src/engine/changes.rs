@@ -117,6 +117,11 @@ pub(crate) fn plan(old: &Project, next: &Project) -> Option<Command> {
     if !entries.is_empty() {
         edits.push(Command::ApplyContent { entries })
     }
+    if old.scene != next.scene {
+        edits.push(Command::SetScene {
+            scene: Box::new(next.scene.clone()),
+        });
+    }
     match edits.len() {
         0 => None,
         1 => edits.pop(),

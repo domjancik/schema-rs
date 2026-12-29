@@ -400,6 +400,7 @@ impl Mixer {
             self.has_parameters = !schema_rs::parameters::catalogue(&doc).is_empty();
             if let Some(intent) = job.intent.filter(|_| {
                 doc.fixtures == self.live.fixtures
+                    && doc.scene == self.live.scene
                     && doc.output == self.live.output
                     && doc.dmx_models == self.live.dmx_models
             }) {

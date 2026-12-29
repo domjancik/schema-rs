@@ -6,6 +6,7 @@ crate::versioned_document! {crate::migrations::Kind::Layout,LayoutWire,"Layout";
 #[derive(Clone,Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Layout{
+ #[serde(default,skip_serializing_if="crate::scene::Scene::is_empty")]pub scene:crate::scene::Scene,
  #[serde(default,skip_serializing_if="Option::is_none")]pub authoring:Option<crate::model::Authoring>,
  #[serde(default="crate::output_design::default_models")]
  pub dmx_models:BTreeMap<String,crate::output_design::ModelDefinition>,
@@ -40,6 +41,7 @@ impl Layout {
         project.version = crate::migrations::PROJECT_VERSION;
         project.name = self.name.clone();
         project.authoring = self.authoring.clone();
+        project.scene = self.scene.clone();
         project.fixtures = self.fixtures.clone();
         project.dmx_models = self.dmx_models.clone();
         project.dimming = self.dimming.clone();

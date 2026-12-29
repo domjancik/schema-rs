@@ -1,0 +1,110 @@
+const {test} = require('node:test')
+const assert = require('node:assert/strict')
+const {createHandler} = require('./projects.cjs')
+function setup() {
+  const objects = new Map()
+  class BlobNotFoundError extends Error {}
+  class BlobPreconditionFailedError extends Error {}
+  let serial = 0
+  const blob = {
+    BlobNotFoundError, BlobPreconditionFailedError,
+    async head(key) {
+      if (!objects.has(key)) throw new BlobNotFoundError()
+      return {etag: objects.get(key).etag}
+    },
+    async get(key, options) {
+      assert.equal(options.access, 'private')
+      assert.equal(options.useCache, false)
+      return {stream: new Response(objects.get(key).bytes).body}
+    },
+    async put(key, bytes, options) {
+      assert.ok(key.startsWith('studio/projects/v1/'))
+      assert.equal(options.access, 'private')
+      assert.equal(options.addRandomSuffix, false)
+      if (objects.get(key)?.etag !== options.ifMatch) throw new BlobPreconditionFailedError()
+      if (objects.has(key)) assert.equal(options.allowOverwrite,true)
+      objects.set(key,{bytes,etag:String(++serial)})
+    }
+  }
+  const handle = createHandler(blob)
+  return async (body, headers={}, method='POST') => {
+    const res = {code:200, setHeader(k,v){this[k]=v},status(n){this.code=n;return this},json(v){this.data=v}}
+    await handle({method,body,headers:{origin:'https://studio.test',host:'studio.test','content-type':'application/json',...headers}},res)
+    assert.match(res['Cache-Control'],/no-store/)
+    return res
+  }
+}
+function sample() {
+  return {name:'Stage',extensions:{future:{version:8,data:[1,2]}},bundle:{version:2,assets:{},plugins:{generation:0,packages:{}},resources:{'a/light.dat':[255,0]},
+    project:{name:'Stage',version:2,fixtures:[{id:'wash'}],content:{wash:[null]},authoring:{version:1,custom:{n:5}},
+      output:{enabled:false,target:'192.168.1.1:6454',fps:30,device:'serial',destinations:{strip:{target:'192.168.1.2:6454',channels_per_universe:510}}}}}}
+}
+test('edit authority stays separate, portable resources and unknown contributions survive',async()=>{
+  const api=setup(),document=sample()
+  const {id,token,rev}= (await api({action:'create',document})).data
+  const read=(await api({action:'open',id})).data
+  assert.equal(read.writable,false)
+  assert.equal(read.rev,rev)
+  assert.equal(JSON.stringify(read).includes(token),false)
+  assert.equal(JSON.stringify(read).includes('192.168.'),false)
+  assert.equal(JSON.stringify(read).includes('serial'),false)
+  const o=read.document.bundle.project.output
+  assert.notEqual(o.target,o.destinations.strip.target)
+  assert.equal(o.destinations.strip.channels_per_universe,510)
+  assert.deepEqual(read.document.extensions,document.extensions)
+  assert.deepEqual(read.document.bundle.resources,document.bundle.resources)
+  assert.deepEqual(read.document.bundle.project.authoring,document.bundle.project.authoring)
+  assert.equal((await api({action:'save',id,base:rev,document})).code,403)
+  const rotated=(await api({action:'rotate',id,token,base:rev})).data
+  assert.notEqual(rotated.token,token)
+  assert.equal((await api({action:'save',id,token,base:rev,document})).code,403)
+  assert.equal((await api({action:'open',id,token:rotated.token})).data.writable,true)
+})
+test('concurrent writers, stale edits and version retention',async()=>{
+  const api=setup(),document=sample()
+  const {id,token,rev}=(await api({action:'create',document})).data
+  const save=base=>api({action:'save',id,token,base,document})
+  document.name='Second'
+  const both=await Promise.all([save(rev),save(rev)])
+  assert.deepEqual(both.map(r=>r.code).sort(),[200,409])
+  assert.equal((await save(rev)).code,409)
+  assert.equal((await api({action:'open',id,revision:rev})).data.document.name,'Stage')
+  let head=both.find(r=>r.code===200).data
+  for(let i=0;i<5;i++)head=(await save(head.rev)).data
+  assert.equal(head.history.length,5)
+  assert.equal((await api({action:'open',id,revision:rev})).code,404)
+})
+test('reject bad origins, methods, armed outputs, oversized and unsafe data',async()=>{
+  const api=setup(),create={action:'create',document:sample()}
+  assert.equal((await api(create,{origin:'https://other.test'})).code,403)
+  assert.equal((await api(create,{},'GET')).code,405)
+  assert.equal((await api(create,{'content-type':'text/plain'})).code,415)
+  for(const edit of [d=>d.bundle.project.output.enabled=true,d=>d.bundle.resources['../file']=[0],d=>d.bundle.resources.a=[256],d=>d.token='secret',d=>d.bundle.project.fixtures.push({id:'wash'}),d=>d.bundle.project.content.wash='bad']){
+    const d=sample();edit(d)
+    assert.equal((await api({action:'create',document:d})).code,400)
+  }
+  create.document.extensions.text='a'.repeat(2000000)
+  assert.equal((await api(create)).code,413)
+})
+
+test('disabled Open DMX topology survives sharing without serial or machine override',async()=>{
+  const api=setup(),document=sample()
+  Object.assign(document.bundle.project.output,{transport:'open_dmx',device:'TEST123',universe:7})
+  const {id}=(await api({action:'create',document})).data
+  const {data}=await api({action:'open',id})
+  const out=data.document.bundle.project.output
+  assert.equal(out.enabled,false)
+  assert.equal(out.transport,'open_dmx')
+  assert.equal(out.device,'UNASSIGNED')
+  assert.equal(out.universe,7)
+  assert.equal(JSON.stringify(data).includes('TEST123'),false)
+})
+test('a missing or malformed capability cannot expose history or replace the head',async()=>{
+  const api=setup(),document=sample()
+  const {id,rev,token}=(await api({action:'create',document})).data
+  assert.equal((await api({action:'open',id:'../path'})).code,400)
+  assert.equal((await api({action:'open',id:'A'.repeat(32)})).code,404)
+  assert.equal((await api({action:'rotate',id,base:rev,token:'x'.repeat(32)})).code,403)
+  assert.equal((await api({action:'save',id,token,document})).code,409)
+  assert.equal((await api({action:'open',id,token})).data.rev,rev)
+})
