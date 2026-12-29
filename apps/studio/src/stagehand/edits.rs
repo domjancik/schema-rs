@@ -169,6 +169,12 @@ fn scene_edit(
     let id = if op == "place" {
         scope.creation()?;
         let kind = req(v, "kind")?;
+        if crate::construction::temple_mesh(kind)
+            && d.temple_pack.is_none()
+            && crate::construction::INSTALLED.is_none()
+        {
+            return Err(crate::construction::NEED_KIT.into());
+        }
         if !matches!(
             kind,
             "column"

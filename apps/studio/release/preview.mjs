@@ -6,8 +6,9 @@ import {join, resolve} from 'node:path'
 
 const studio = fileURLToPath(new URL('../', import.meta.url))
 const [flag, project, linked] = process.argv.slice(2)
-if (flag && (flag !== '--deploy' || !linked || !/^[a-z0-9-]+$/.test(project)))
-  throw Error('Usage: node release/preview.mjs [--deploy project-name linked-directory]')
+const projectOnly = flag === '--project-kit-only' && process.argv.length === 3
+if (flag && !projectOnly && (flag !== '--deploy' || !linked || !/^[a-z0-9-]+$/.test(project)))
+  throw Error('Usage: node release/preview.mjs [--project-kit-only | --deploy project-name linked-directory]')
 const json = path => JSON.parse(readFileSync(path, 'utf8'))
 const link = linked && json(resolve(linked, '.vercel/project.json'))
 if (link && (link.projectName !== project || !link.projectId?.startsWith('prj_') || !link.orgId))
@@ -28,13 +29,19 @@ env.SCHEMA_PREVIEW_REVISION = commit
 const bindgen = process.env.WASM_BINDGEN || 'wasm-bindgen'
 if (run(bindgen,['--version'],true) !== 'wasm-bindgen 0.2.129') throw Error('Expected wasm-bindgen 0.2.129')
 run(process.execPath,['release/prepare.mjs'])
-run('cargo',['+1.96.0','build','--locked','--profile','studio-release','--lib','--target','wasm32-unknown-unknown'])
+run('cargo',['+1.96.0','build','--locked','--profile','studio-release','--lib','--target','wasm32-unknown-unknown',
+  ...(projectOnly ? ['--no-default-features'] : [])])
 run(bindgen,[join(target,'wasm32-unknown-unknown/studio-release/atelier.wasm'),
   '--target','web','--out-name','studio','--out-dir','web'])
 const builds = join(target,'studio-previews')
 mkdirSync(builds,{recursive:true})
 const stage = mkdtempSync(join(builds,'stage-'))
 run(process.execPath,['release/site.mjs','preview',commit,join(stage,'site')])
+if (projectOnly) {
+  const mesh = readFileSync(join(studio,'assets/temple/temple.glb'))
+  if (readFileSync(join(studio,'web/studio_bg.wasm')).includes(mesh))
+    throw Error('Project-only build still contains the Temple mesh')
+}
 if (revision() !== commit) throw Error('Checkout changed during the build')
 const info = json(join(stage,'site/version.json'))
 const dir = join(builds,info.version+'-'+stage.slice(-6))

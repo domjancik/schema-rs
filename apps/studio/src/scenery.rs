@@ -9,6 +9,7 @@ use gltf::{
 };
 pub const LIMIT: usize = 32 * 1024 * 1024;
 type Result<T> = std::result::Result<T, String>;
+#[derive(Default)]
 pub struct Model {
     pub vertices: Vec<[f32; 12]>,
     pub indices: Vec<u32>,

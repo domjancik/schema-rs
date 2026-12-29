@@ -216,6 +216,12 @@ impl Builder {
 }
 
 fn add_object(d: &mut Doc, kind: &str, pos: [f64; 3]) -> Result<Target, String> {
+    if crate::construction::temple_mesh(kind)
+        && d.temple_pack.is_none()
+        && crate::construction::INSTALLED.is_none()
+    {
+        return Err(crate::construction::NEED_KIT.into());
+    }
     let label = KIT
         .iter()
         .find(|(k, _)| kind == *k)

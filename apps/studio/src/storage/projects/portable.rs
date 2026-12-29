@@ -1,5 +1,5 @@
 use super::*;
-use crate::construction::TEMPLE_GLB;
+use crate::construction::{INSTALLED, NEED_KIT, temple_mesh, verified_kit};
 use schema_rs::{
     bundle::Bundle,
     project_folder::{Files, archive::MAX_ARCHIVE},
@@ -7,30 +7,21 @@ use schema_rs::{
 
 const KIT: &str = "schema.builder/temple-v1.glb";
 fn requires_kit(b: &Bundle) -> bool {
-    b.project.scene.nodes.values().any(|n| {
-        matches!(
-            n.kind.as_str(),
-            "temple-original"
-                | "column"
-                | "short"
-                | "tall"
-                | "door"
-                | "panel"
-                | "corner"
-                | "lintel"
-                | "canopy"
-        )
-    })
+    b.project.scene.nodes.values().any(|n| temple_mesh(&n.kind))
 }
 pub(super) fn pack(b: &mut Bundle, doc: &Doc) -> Result<(), String> {
     if let Some(bytes) = b.resources.get(KIT) {
-        if bytes != TEMPLE_GLB {
+        if !verified_kit(bytes) {
             return Err("Conflicting Temple resource".into());
         }
     } else if requires_kit(b) || doc.temple_pack.is_some() {
         b.resources.insert(
             KIT.into(),
-            doc.temple_pack.as_deref().unwrap_or(TEMPLE_GLB).to_vec(),
+            doc.temple_pack
+                .as_deref()
+                .or(INSTALLED)
+                .ok_or(NEED_KIT)?
+                .to_vec(),
         );
     }
     Ok(())
@@ -38,7 +29,7 @@ pub(super) fn pack(b: &mut Bundle, doc: &Doc) -> Result<(), String> {
 pub(super) fn unpack(b: &mut Bundle) -> Result<Option<Arc<[u8]>>, String> {
     match b.resources.remove(KIT) {
         None => Ok(None),
-        Some(bytes) if bytes == TEMPLE_GLB => Ok(Some(bytes.into())),
+        Some(bytes) if verified_kit(&bytes) => Ok(Some(bytes.into())),
         Some(_) => Err("Unrecognized Temple kit revision".into()),
     }
 }
@@ -100,7 +91,7 @@ impl Studio {
         }
         let (mut folder, repaired) = Folder::from_archive(
             raw,
-            Some(("resources/schema.builder/temple-v1.glb", TEMPLE_GLB)),
+            INSTALLED.map(|pack| ("resources/schema.builder/temple-v1.glb", pack)),
         )?;
         let extras = std::mem::take(&mut folder.extras);
         self.open_engine_bundle(folder.into_bundle()?, extras, true, repaired)
@@ -115,7 +106,7 @@ impl Studio {
         b.project.output.enabled = false;
         map_art::check_images(&b.project)?;
         let kit = unpack(&mut b)?;
-        if portable && kit.is_none() && requires_kit(&b) {
+        if (portable || INSTALLED.is_none()) && kit.is_none() && requires_kit(&b) {
             return Err("Project is missing its Temple kit".into());
         }
         let mut d = Doc::new(std::mem::replace(&mut b.project, seed()));
@@ -144,11 +135,11 @@ fn portable_temple_reopens_and_repairs_only_the_known_kit() {
     let raw = s.portable_project().unwrap();
     let mut t = Studio::new();
     t.open_portable(&raw).unwrap();
-    assert_eq!(t.doc.temple_pack.as_deref(), Some(TEMPLE_GLB));
+    assert_eq!(t.doc.temple_pack.as_deref(), INSTALLED);
     t.refresh_geometry().unwrap();
     assert_eq!(t.scenery.model.as_ref().unwrap().indices.len(), count);
     let mut data: Value = serde_json::from_str(&raw).unwrap();
-    let key = project_folder::archive::digest(TEMPLE_GLB);
+    let key = project_folder::archive::digest(INSTALLED.unwrap());
     let objects = data["objects"].as_array_mut().unwrap();
     objects.retain(|o| o[0] != key);
     let repaired = serde_json::to_string(&data).unwrap();

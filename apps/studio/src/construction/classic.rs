@@ -162,7 +162,7 @@ fn convert(mut input: Value) -> Result<Import, String> {
         serde_json::from_value(extra.remove("templeAngles").unwrap_or(json!({})))
             .map_err(|_| "Invalid Classic cone angles")?;
     let mut notes = Vec::new();
-    let kit = Kit::read(TEMPLE_GLB)?;
+    let kit = Kit::read(INSTALLED.ok_or(NEED_KIT)?)?;
     p.scene
         .extensions
         .insert("schema.builder".into(), json!({"floor":-1.25}));

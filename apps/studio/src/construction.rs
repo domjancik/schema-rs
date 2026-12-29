@@ -21,6 +21,7 @@ struct Piece {
     pivot: V,
     size: V,
 }
+#[derive(Default)]
 struct Kit {
     source: Model,
     original: Vec<Piece>,
@@ -42,11 +43,35 @@ impl Piece {
         self.size = (hi - lo).max(V::splat(0.015));
     }
 }
-pub(crate) const TEMPLE_GLB: &[u8] = include_bytes!("../assets/temple/temple.glb");
+#[cfg(feature = "bundled-temple")]
+pub(crate) const INSTALLED: Option<&[u8]> = Some(include_bytes!("../assets/temple/temple.glb"));
+#[cfg(not(feature = "bundled-temple"))]
+pub(crate) const INSTALLED: Option<&[u8]> = None;
+pub(crate) const NEED_KIT: &str =
+    "Open a portable project containing the Temple kit to use Temple modules";
+pub(crate) fn verified_kit(bytes: &[u8]) -> bool {
+    bytes.len() == 2646968
+        && schema_rs::project_folder::archive::digest(bytes)
+            == "4e42d9189f79ef4c7bee938e19a4b910e83c1aa90ca2fd70c7df880c2d7ed4b9"
+}
+pub(crate) fn temple_mesh(kind: &str) -> bool {
+    matches!(
+        kind,
+        "temple-original"
+            | "column"
+            | "short"
+            | "tall"
+            | "door"
+            | "panel"
+            | "corner"
+            | "lintel"
+            | "canopy"
+    )
+}
 impl Kit {
     fn read(bytes: &[u8]) -> Result<Self, String> {
         // The slicing table below is valid only for this exact mesh.
-        if bytes != TEMPLE_GLB {
+        if !verified_kit(bytes) {
             return Err("Unsupported Temple kit revision".into());
         }
         let source = Model::read(bytes)?;
@@ -336,6 +361,7 @@ impl Studio {
             cache.viewer = None;
         }
         let doc = self.stagehand_preview_doc().unwrap_or(&self.doc);
+        let pack = doc.temple_pack.clone();
         let preview = self.dragged_mesh().map(|(id, pose)| {
             let mut tree = doc.project.scene.clone();
             if let Some(node) = tree.nodes.get_mut(&id) {
@@ -388,17 +414,15 @@ impl Studio {
             cache.generation = self.scenery.generation;
             return Ok(());
         }
-        if cache.kit.is_none() {
-            cache.kit = Some(Kit::read(
-                self.doc.temple_pack.as_deref().unwrap_or(TEMPLE_GLB),
-            )?);
+        if cache.kit.is_none() && cache.last.values().any(|n| temple_mesh(&n.kind)) {
+            cache.kit = Some(Kit::read(pack.as_deref().or(INSTALLED).ok_or(NEED_KIT)?)?);
         }
         if !cache.combined {
             cache.viewer = self.scenery.model.take();
         }
         let cache = &self.construction;
         let model = render(
-            cache.kit.as_ref().unwrap(),
+            cache.kit.as_ref().unwrap_or(&Kit::default()),
             &cache.last,
             cache.viewer.as_ref(),
         )?;
@@ -430,8 +454,9 @@ impl Studio {
             let key = project.ensure_fixture_node(&id)?;
             project.scene.nodes.get_mut(&key).unwrap().data = json!({"angle":107.718});
         }
+        let pack = INSTALLED.ok_or(NEED_KIT)?;
         if self.construction.kit.is_none() {
-            self.construction.kit = Some(Kit::read(TEMPLE_GLB)?)
+            self.construction.kit = Some(Kit::read(pack)?)
         }
         for (i, p) in self
             .construction
@@ -521,7 +546,7 @@ mod tests {
     }
     #[test]
     fn mirror_preserves_door_uvs_and_reverses_the_winding() {
-        let kit = Kit::read(TEMPLE_GLB).unwrap();
+        let kit = Kit::read(INSTALLED.unwrap()).unwrap();
         let mut d = Doc::new(seed());
         let id = d.project.scene.insert(Object::new(
             "Door",
