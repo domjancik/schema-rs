@@ -1,0 +1,59 @@
+// Capture-only smoke tests for the same browser artifact used by the preview.
+const {test,before,after}=require('node:test')
+const assert=require('node:assert/strict')
+const {once}=require('node:events')
+const {chromium}=require('playwright-core')
+const serve=require('../serve.cjs')
+let server,browser,base
+before(async()=>{
+  server=serve(0)
+  await once(server,'listening')
+  base='http://127.0.0.1:'+server.address().port+'/'
+  browser=await chromium.launch(require('./chrome.cjs'))
+})
+after(async()=>{
+  try {await browser?.close()} finally {server?.close()}
+})
+
+function exercise(name,run,options={}){
+  test(name,{timeout:180000},async t=>{
+    const context=await browser.newContext({serviceWorkers:'block',viewport:{width:1550,height:960},...options})
+    t.after(()=>context.close())
+    const page=await context.newPage()
+    const errors=[]
+    const log=message=>errors.push(message.slice(0,700))
+    page.on('pageerror',e=>log(e.stack||e.message))
+    page.on('console',m=>{if(m.type()==='error')log(m.text())})
+    await context.route('**/*',route=>{
+      const url=new URL(route.request().url())
+      if(url.origin===new URL(base).origin && !url.pathname.startsWith('/api/'))return route.continue()
+      log('Unexpected request outside the offline Studio shell')
+      return route.abort()
+    })
+    try {
+      await run(page,base)
+      assert.deepEqual(errors,[])
+    } catch(error) {
+      const summary=await page.evaluate(()=>({
+        gpu:Boolean(navigator.gpu),
+        loading:document.querySelector('#loading')?.textContent,
+        controls:document.querySelectorAll('#controls button').length
+      })).catch(()=>({closed:true}))
+      t.diagnostic(JSON.stringify({summary,errors:errors.slice(0,4)}))
+      throw error
+    }
+  })
+}
+
+async function temple(page,base){
+  await page.goto(base+'?workspace=temple&inspect=motion')
+  await page.waitForFunction(()=>{
+    const s=JSON.parse(document.querySelector('#studio')?.dataset.state||'{}')
+    return s.tick>5 && s.scene?.triangles>500 && s.hits?.some(h=>h.key==='builder:add:door')
+  })
+}
+exercise('Editor providers mount independently without hosted services',require('./test-extensions.cjs'))
+exercise('Builder places and transforms meshes and Stagehand changes evaluated lamps',async(page,base)=>{
+  await temple(page,base)
+  await require('./test-tools.cjs')(page)
+})
