@@ -200,6 +200,33 @@ fn gizmo_stems_apply_the_active_axis_tool() {
 }
 
 #[test]
+fn overlapping_tap_selects_front_but_drag_moves_selected_piece() {
+    let mut s = Studio::new();
+    s.build_layout();
+    s.action("builder:add:door");
+    let front = s.hierarchy.selected.clone().unwrap();
+    s.action("builder:add:box");
+    let selected = s.hierarchy.selected.clone().unwrap();
+    let r = rect(0., 0., 800., 500.);
+    let q = r.center();
+    s.canvas.hit(r, "orbit", "Stage");
+    s.canvas
+        .hit(r, format!("builder:drag:object:{selected}"), "Box");
+    s.canvas
+        .hit(r, format!("builder:drag:object:{front}"), "Door");
+    let old = s.doc.project.scene.clone();
+    s.down(q, false);
+    let end = q + p(80., -20.);
+    s.motion(end);
+    s.up(end);
+    assert_eq!(s.doc.project.scene.nodes[&front], old.nodes[&front]);
+    assert_ne!(s.doc.project.scene.nodes[&selected], old.nodes[&selected]);
+    s.down(q, false);
+    s.up(q);
+    assert_eq!(s.hierarchy.selected, Some(front));
+}
+
+#[test]
 fn direct_drag_previews_then_commits_one_selected_transform() {
     let mut s = Studio::new();
     s.build_layout();

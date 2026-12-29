@@ -2397,6 +2397,22 @@ impl Studio {
             d.moved = true;
             if d.key.starts_with("builder:drag:") && !self.builder.direct() {
                 d.key = "orbit".into();
+            } else if d.key.starts_with("builder:drag:object:")
+                && self.hierarchy.parent_for.is_none()
+                && let Some(selected) = &self.hierarchy.selected
+                && let Some(hit) = self.canvas.hits.iter().rev().find(|h| {
+                    h.pane == d.pane
+                        && h.key.strip_prefix("builder:drag:object:") == Some(selected.as_str())
+                        && h.r.has(d.start)
+                        && h.quad
+                            .as_ref()
+                            .is_none_or(|quad| crate::drawing::in_quad(quad, d.start))
+                })
+            {
+                // After crossing drag slop, prefer the outlined piece even if a
+                // nearer wall overlaps it. Taps still pick the frontmost piece.
+                d.key.clone_from(&hit.key);
+                d.r = hit.r;
             }
         }
         let (op, x) = d.key.split_once(':').unwrap_or((&d.key, ""));
