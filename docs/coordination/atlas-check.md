@@ -59,3 +59,26 @@ The [parent test](../../apps/studio/release/test-stage-parent.cjs) drives an unp
 In Chrome on the same desktop, an extra probe summed byte lengths passed to WebGPU writeTexture across the whole app between Stage uniform writes after three warmups. On `1fbf882` the run included 1,762 MiB over 136 submissions with a mean interval of 18.15 ms. On `46f45e9` it included 5.70 MiB over 211 submissions at 11.69 ms. These are single short runs, not GPU memory usage or display frame rates. The committed test checks the stable invariant that the initial Stage material uploads are observed and none repeat during motion.
 
 The renderer checks immutable image identity, material bindings, draw ranges and mesh buffer sizes before reuse. It rewrites geometry and invalidates the shadow cache when a caster moves. The native test also replaces an image with a distinct allocation of the same dimensions to check resource invalidation.
+
+## Classic viewport comparison
+
+Use the default unrouted test scenes above. Pass a local copy of the archived Temple web root from production 30095a4983ef, with the classic HTML saved as index.html. Supply builder, geometry, gizmo, scene-three and kit modules, temple.glb and temple-panel-0 through -2 PNGs. The test intercepts requests in the classic page and serves only these files. Each renderer runs in a separate disposable browser context.
+
+```js
+const compare = require('./apps/studio/release/compare-stage.cjs')
+await compare(browser, base, classicRoot, process.env.STAGE_BENCH_DIR, outputDirectory)
+```
+
+The runner saves cropped PNGs and comparison.json. Studio uses Full resolution and Clean view. The classic renderer receives the camera and lights reconstructed from the actual projection uniforms. Checks cover directions, camera position, stack RGB, texture availability, count and render scale. The same box and Temple are present in both views. Ambient is 0.25 with different sky and material models. The comparison uses a common field of view and an 812 × 562 viewport.
+
+The table uses 64 timestamp intervals after 16 warmups. Studio runs the entire 1550 × 960 editor with motion diagnostics and records camera buffer updates. Classic runs its viewport alone. Both intervals include browser scheduling. They measure cadence and cannot establish equivalent GPU cost. The highlight column gives the percentage of pixels with any channel at least 250, including saturated colours. Treat it as a warning about lost detail, alongside visual inspection.
+
+Windows Chrome on NVIDIA Lovelace. The prior preview was 4a74251538b5. The new one was 3f64ff71d910, served from the exact packaged site on loopback. Studio and Classic both drew 857 scene triangles after restoring the three timber frames.
+
+| Spots | Median / p95 ms Studio | Median / p95 ms Classic | Mean luma prior / Studio / Classic | Highlights % prior / Studio / Classic |
+| --- | --- | --- | --- | --- |
+| 9 | 11.6 / 12.3 | 11.55 / 12.3 | 28.2 / 27 / 28.6 | 0.01 / 0 / 0.12 |
+| 21 | 11.6 / 12.6 | 11.5 / 12.3 | 38.9 / 33.1 / 31.9 | 1.17 / 0 / 0.78 |
+| 57 | 11.6 / 12.6 | 11.7 / 12.3 | 114.3 / 70.3 / 65 | 37.22 / 0 / 5.45 |
+
+The old 57-light capture had bright overlapping cone boundaries above the building. Shift+H and disabling guides now remove those shells. Surface illumination, the patterned shadows and door surrounds remain. The new lattice is smoother at distance with filtered mip levels, while the atlas keeps the original cutout mask. The floor remains lighter near the camera than Classic at 57 lights. This measurement does not cover low-power devices, sustained loading or frames with guides enabled.

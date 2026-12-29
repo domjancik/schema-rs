@@ -84,7 +84,12 @@ test('project folders survive reload without numbered saves',{timeout:240000},as
       {name:'Red',mask:15,fade:0,follow:0,controls,items:{'fixture-1':stack}}]}
     const legacy=JSON.stringify({layout:editor.layout,doc:{fixture:'fixture-1',layer:0,selection:1,route:[],project,show},library:[flash,spatial],undo:[],history:[]})
     await page.evaluate(v=>localStorage.setItem('atelier-session-2',v),legacy)
-    await page.reload()
+    // Both the blue gain recipe and the later axis test depend on LFO phase.
+    // Sampling every sixth render can miss the bright half on software GPUs.
+    const waitForPresentation=()=>page.waitForFunction(
+      ()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').frame>=6,null,{timeout:45000})
+    await page.goto(url+'?inspect=motion')
+    await waitForPresentation()
     await tap('open:Projects')
     await wait('projects:2')
     await tap('projects:refresh')
@@ -189,6 +194,7 @@ test('project folders survive reload without numbered saves',{timeout:240000},as
     assert.equal(expr.properties['param.extraGain'],1)
     assert.equal(expr.drivers['param.gain'].behavior,'Create.Value.LFO')
     await page.reload()
+    await waitForPresentation()
     await tap('open:Projects')
     await tap('projects:2')
     await tap('projects:2')
@@ -213,12 +219,8 @@ test('project folders survive reload without numbered saves',{timeout:240000},as
     }
     delete motion.doc.show
     await page.evaluate(v=>localStorage.setItem('atelier-session-3',JSON.stringify(v)),motion)
-    // Sample every rendered frame for the moving axis. Reduced inspection
-    // samples every sixth frame and can repeatedly skip a phase on CPU GPUs.
-    await page.goto(url+'?inspect=motion')
-    // Match the first actionable frame of the other reloads. On a cold GPU
-    // the first diagnostic can precede the first presented touch target.
-    await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').frame>=6,null,{timeout:45000})
+    await page.reload()
+    await waitForPresentation()
     await tap('open:Projects')
     await wait('projects:3')
     const axisProject=(await state()).hits.find(h=>h.key.startsWith('projects:')&&h.label.includes('Axis test'))

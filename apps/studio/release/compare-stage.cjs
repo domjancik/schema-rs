@@ -146,6 +146,7 @@ module.exports=async function compare(browser,base,root,atlasDir,out,counts=[9,2
     const sample=await run(page=>studio(page,base,fixture,count,path.join(out,count+'-studio.png')))
     const prior=await run(page=>classic(page,root,sample,path.join(out,count+'-classic.png'),box))
     assert.deepEqual(errors,[])
+    assert.equal(sample.triangles,prior.triangles,'Expected the full Temple, door frames and box in both views')
     const {lamps,metrics,...view}=sample
     const row={count,view,studio:metrics,classic:prior}
     console.log(JSON.stringify(row))
