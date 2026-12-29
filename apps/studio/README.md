@@ -6,7 +6,7 @@ Schéma Studio is the primary UI for Schéma on Windows and WebGPU. Studio start
 
 [Download the latest portable build](https://github.com/domjancik/schema-studio/releases/latest) or [open Studio online](https://schema-studio.domj.net/). Extract the whole archive to a writable folder and launch **Schema-Studio**. Keep the saves folder when upgrading. The downloads are unsigned. Windows x64 is the primary target. macOS Apple Silicon and Linux x64 are experimental. Some native features such as clipboard shortcuts and image file dialogs are Windows-only.
 
-Version tags on main publish the web build and start the desktop workflow. The latter checks the engine lock, builds all three binaries, runs each engine headlessly and publishes the archives and SHA256SUMS together. A manual desktop workflow run builds and tests without publishing.
+The original release repository still publishes these downloads. See [Releases](#releases) for the migration boundary.
 
 ## Instruments and restricted remote controls
 

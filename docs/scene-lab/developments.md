@@ -1,5 +1,9 @@
 # Implementation developments for scene lab
 
+## Studio workspace candidate — fa33083
+
+The integration branch imports Studio at `e6bda8d` alongside the engine at `98ee440`. This is a review build only. Existing clients, hosted sites and physical outputs remain unchanged. For follow-up, reopen the initial batch and four-par soft rectangle in a disposable, output-disabled Studio session. Check layer order, driver links, positioning and capture before and after save and undo. Record any differences from the released Studio build. The Temple companion and timeline branches remain separate.
+
 ## Baseline: 9427a13
 
 - Studio and schémaboy now have a local fullscreen toggle. Native browser enter/exit and phone-width touch were verified. Unsupported browsers hide the control; Escape synchronizes its state.
