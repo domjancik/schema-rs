@@ -2,7 +2,7 @@
 use super::*;
 
 fn supported(kind: &str) -> bool {
-    crate::construction::temple_mesh(kind) || matches!(kind, "box" | "open-box")
+    crate::construction::temple_mesh(kind) || matches!(kind, "box" | "open-box" | "glb")
 }
 
 struct Footprint {

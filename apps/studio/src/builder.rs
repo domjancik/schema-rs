@@ -4,6 +4,7 @@ use crate::hierarchy::Target;
 use crate::*;
 use schema_rs::model::{Fixture, FixtureModel};
 use schema_rs::scene::{Node as SceneNode, Transform};
+mod import;
 mod library;
 mod panel;
 pub(crate) use panel::transform_icon;
@@ -200,6 +201,8 @@ impl Snap {
 }
 #[derive(Default)]
 pub(crate) struct Builder {
+    #[cfg(not(any(target_os = "windows", target_arch = "wasm32")))]
+    pub(crate) dropping: Option<u64>,
     library: library::Library,
     tool: Tool,
     snap: Snap,
@@ -412,6 +415,7 @@ impl Studio {
         let (op, arg) = x.split_once(':').unwrap_or((x, ""));
         match op {
             "library" => self.builder.library.action(arg),
+            "import" => self.choose_module()?,
             "add" => {
                 let pos = self.default_position(arg);
                 self.insert_at(arg, pos)?;

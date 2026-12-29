@@ -129,6 +129,7 @@ const MODULES: &[Extension] = &[
         objects: &[ObjectRule {
             kinds: &[
                 "temple-original",
+                "glb",
                 "column",
                 "short",
                 "tall",
@@ -411,6 +412,8 @@ impl Studio {
     }
     pub(crate) fn extensions_tick(&mut self) {
         #[cfg(target_arch = "wasm32")]
+        self.poll_module();
+        #[cfg(target_arch = "wasm32")]
         self.poll_portable();
         if self.extension_enabled("schema.sharing") {
             self.cloud_poll();
@@ -425,7 +428,7 @@ impl Studio {
         }
     }
     pub(crate) fn extensions_reset(&mut self) {
-        if self.doc.temple_pack.is_some() {
+        if self.doc.temple_pack.is_some() || !self.construction.imports.is_empty() {
             self.release_builder_geometry();
         }
         self.mount_extension_data();

@@ -1,6 +1,58 @@
 use super::*;
 
 #[test]
+fn glb_import_is_portable_shared_and_undoable() {
+    let mut s = Studio::new();
+    s.load_temple(true).unwrap();
+    let before = s.doc.bundle().unwrap();
+    let data = include_bytes!("../../Examples/Steps.glb");
+    let single = crate::scenery::Model::read(data).unwrap();
+    assert!(
+        s.import_module("bad.glb", data[..30].to_vec(), s.serial)
+            .is_err()
+    );
+    assert!(
+        s.import_module("Steps.glb", data.to_vec(), s.serial + 1)
+            .is_err()
+    );
+    assert_eq!(s.doc.bundle().unwrap(), before);
+    s.refresh_geometry().unwrap();
+    let base = s.scenery.model.as_ref().unwrap().indices.len();
+    s.import_module("Steps.glb", data.to_vec(), s.serial)
+        .unwrap();
+    let root = s.hierarchy.selected.clone().unwrap();
+    s.refresh_geometry().unwrap();
+    assert_eq!(
+        s.scenery.model.as_ref().unwrap().indices.len(),
+        base + single.indices.len()
+    );
+    s.action("undo");
+    assert_eq!(s.doc.bundle().unwrap(), before);
+    s.action("redo");
+    s.insert_at(&format!("reuse:{root}"), [3., 0., 0.]).unwrap();
+    let saved = s.portable_copy(false).unwrap();
+    let mut t = Studio::new();
+    t.open_portable(&saved).unwrap();
+    t.refresh_geometry().unwrap();
+    assert_eq!(
+        t.scenery.model.as_ref().unwrap().indices.len(),
+        base + 2 * single.indices.len()
+    );
+    assert_eq!(t.construction.imports.len(), 1);
+    assert_eq!(
+        t.doc
+            .engine_bundle()
+            .unwrap()
+            .resources
+            .values()
+            .filter(|v| v.as_slice() == data)
+            .count(),
+        1
+    );
+    assert!(!t.doc.project.output.enabled);
+}
+
+#[test]
 fn library_reuses_a_parented_door_with_independent_children() {
     let mut s = Studio::new();
     s.load_temple(true).unwrap();

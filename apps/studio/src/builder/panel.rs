@@ -267,17 +267,22 @@ impl Studio {
         let mut y = 8. - offset;
         let b = &self.builder;
         let project = &self.doc.project;
-        let action_width = if r.w >= 258. {
-            c.heading(r.at() + p(0., y + 5.), "Temple kit", 14., WHITE);
-            104.
+        let right = if self.panel_available("Share") {
+            62.
         } else {
-            r.w - 62.
+            0.
         };
+        let action_width = ((r.w - right) * 0.55).min(104.);
+        let import = r.part(0., y, r.w - right - action_width - 4., 27.);
+        c.btn(import, "builder:import", "+ GLB", false);
+        if import.has(c.at) {
+            c.port_hint = Some("Import a self-contained 3D module into this project".into())
+        }
         if self.panel_available("Share") {
             c.btn(r.part(r.w - 58., y, 58., 27.), "open:Share", "Share", false);
         }
         c.btn(
-            r.part(r.w - action_width - 62., y, action_width, 27.),
+            r.part(r.w - action_width - right, y, action_width, 27.),
             "native:temple",
             if action_width >= 97. {
                 "Open Temple"

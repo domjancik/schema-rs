@@ -5,9 +5,11 @@ use crate::{
 };
 use schema_rs::scene::{Node as Object, Transform};
 mod classic;
+mod imported;
 type Vertex = [f32; 12];
 #[derive(Default)]
 pub(crate) struct Geometry {
+    pub(crate) imports: BTreeMap<String, Model>,
     kit: Option<Kit>,
     last: BTreeMap<String, Object>,
     generation: u64,
@@ -420,13 +422,27 @@ impl Studio {
             }
             scene.insert(id.clone(), part);
         }
-        let cache = &mut self.construction;
-        if !changed && cache.last == scene {
+        if !changed && self.construction.last == scene {
             return Ok(());
         }
+        let missing = scene
+            .values()
+            .filter(|n| n.kind == "glb" && n.data["hidden"] != true)
+            .any(|n| {
+                n.data["resource"]
+                    .as_str()
+                    .is_none_or(|id| !self.construction.imports.contains_key(id))
+            });
+        let resources = if missing {
+            Some(doc.engine_bundle()?.resources)
+        } else {
+            None
+        };
+        let cache = &mut self.construction;
         let has_mesh = !scene.is_empty();
         cache.last = scene;
         if !has_mesh {
+            cache.imports.clear();
             if cache.combined {
                 self.scenery.model = cache.viewer.take();
                 self.scenery.generation += 1;
@@ -445,8 +461,7 @@ impl Studio {
         if !cache.combined {
             cache.viewer = self.scenery.model.take();
         }
-        let cache = &self.construction;
-        let model = render(
+        let mut model = render(
             cache.kit.as_ref().unwrap_or_else(|| {
                 static PLAIN: std::sync::OnceLock<Kit> = std::sync::OnceLock::new();
                 PLAIN.get_or_init(Kit::default)
@@ -454,10 +469,19 @@ impl Studio {
             &cache.last,
             cache.viewer.as_ref(),
         )?;
+        let issue = imported::append(
+            &mut model,
+            &cache.last,
+            &mut cache.imports,
+            resources.as_ref(),
+        );
         self.scenery.model = (!model.indices.is_empty()).then_some(model);
         self.scenery.generation += 1;
         self.construction.combined = true;
         self.construction.generation = self.scenery.generation;
+        if let Some(issue) = issue {
+            return Err(issue);
+        }
         Ok(())
     }
     pub(crate) fn temple_doc(&mut self) -> Result<Doc, String> {

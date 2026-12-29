@@ -77,6 +77,26 @@ mapImage.addEventListener('change',async()=>{
  }catch(e){if(token===mapToken)mapPending={name:'error:'+e.message,bytes:new Uint8Array()}}
 })
 const picker=document.querySelector('#scenery')
+let moduleToken=0, modulePending=null
+globalThis.chooseBuilderModule=serial=>{
+ const token=++moduleToken
+ modulePending=null
+ const input=document.createElement('input')
+ input.type='file'
+ input.accept='.glb,model/gltf-binary'
+ input.onchange=async()=>{
+   const f=input.files[0]
+   if(!f)return
+   let bytes=new Uint8Array(),error=''
+   if(f.size>8*1024*1024)error='Project resources must fit within 8 MiB'
+   else try{bytes=new Uint8Array(await f.arrayBuffer())}catch{error='Cannot read GLB'}
+   if(token===moduleToken)modulePending={info:JSON.stringify([serial,f.name,error]),bytes}
+   studio.focus()
+ }
+ input.click()
+}
+globalThis.builderModuleInfo=()=>modulePending?.info||''
+globalThis.takeBuilderModule=()=>{const b=modulePending.bytes;modulePending=null;return b}
 let fileToken=0, pending=null
 globalThis.cancelScenery=()=>{++fileToken;pending=null;picker.value=''}
 async function loadGLB(f){

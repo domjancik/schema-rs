@@ -46,9 +46,10 @@ impl Studio {
     fn reusable(node: &SceneNode) -> bool {
         node.fixture.is_none()
             && node.data["hidden"] != true
-            && KIT
-                .iter()
-                .any(|(kind, _)| *kind != "fixture" && *kind == node.kind)
+            && (node.kind == "glb"
+                || KIT
+                    .iter()
+                    .any(|(kind, _)| *kind != "fixture" && *kind == node.kind))
     }
     pub(super) fn library_source(&self, id: &str) -> Option<&SceneNode> {
         self.doc

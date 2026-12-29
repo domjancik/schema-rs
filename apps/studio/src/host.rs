@@ -442,6 +442,13 @@ pub async fn start() {
             }
             #[cfg(not(target_arch = "wasm32"))]
             WindowEvent::DroppedFile(path) => {
+                #[cfg(not(any(target_os = "windows", target_arch = "wasm32")))]
+                if let Some(serial) = s.builder.dropping.take() {
+                    if let Err(e) = s.import_module_path(path, serial) {
+                        s.say(e)
+                    }
+                    return;
+                }
                 s.request_scenery(Some(path));
                 win.request_redraw();
             }
