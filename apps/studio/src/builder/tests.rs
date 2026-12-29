@@ -1,6 +1,59 @@
 use super::*;
 
 #[test]
+fn door_finishes_keep_alpha_and_newer_metadata() {
+    let mut s = Studio::new();
+    s.build_layout();
+    s.action("builder:add:door");
+    let id = s.hierarchy.selected.clone().unwrap();
+    s.refresh_geometry().unwrap();
+    let before = s.scenery.model.as_ref().unwrap().parts[0].clone();
+    s.action("builder:finish:brass");
+    s.refresh_geometry().unwrap();
+    let after = &s.scenery.model.as_ref().unwrap().parts[0];
+    assert!(before.textures[0].is_some());
+    assert_eq!(after.textures[0], before.textures[0]);
+    assert_eq!(after.factors[2][2], before.factors[2][2]);
+    assert_eq!(after.factors[2][0], 0.82);
+    let node = s.doc.project.scene.nodes.get_mut(&id).unwrap();
+    node.data = json!({"builderFinish":{"new":"future"}});
+    assert!(finish::set(node, "original").is_err());
+    assert_eq!(node.data["builderFinish"]["new"], "future");
+}
+
+#[test]
+fn finish_is_undoable_and_survives_copy_and_portable_save() {
+    let mut s = Studio::new();
+    s.build_layout();
+    s.action("builder:add:box");
+    let id = s.hierarchy.selected.clone().unwrap();
+    let before = s.doc.project.clone();
+    s.action("builder:finish:clay");
+    assert_eq!(s.doc.project.scene.nodes[&id].data["builderFinish"], "clay");
+    s.action("undo");
+    assert_eq!(s.doc.project, before);
+    s.action("redo");
+    s.action("builder:copy");
+    let second = s.hierarchy.selected.clone().unwrap();
+    assert_ne!(second, id);
+    assert_eq!(
+        s.doc.project.scene.nodes[&second].data["builderFinish"],
+        "clay"
+    );
+    s.action("builder:finish:original");
+    assert_eq!(s.doc.project.scene.nodes[&second].data, Value::Null);
+    let saved = s.portable_copy(false).unwrap();
+    let mut t = Studio::new();
+    t.open_portable(&saved).unwrap();
+    t.refresh_geometry().unwrap();
+    let model = t.scenery.model.as_ref().unwrap();
+    assert_eq!(model.parts.len(), 2);
+    assert_eq!(model.parts[1].textures, [None; 5]);
+    assert_eq!(model.parts[1].factors[2][2], -1.);
+    assert_eq!(t.doc.project.scene.nodes[&id].data["builderFinish"], "clay");
+}
+
+#[test]
 fn glb_import_is_portable_shared_and_undoable() {
     let mut s = Studio::new();
     s.load_temple(true).unwrap();

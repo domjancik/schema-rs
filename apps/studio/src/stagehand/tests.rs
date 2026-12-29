@@ -261,6 +261,61 @@ fn action_escaping_grants_is_all_or_nothing() {
 }
 
 #[test]
+fn local_finish_previews_only_the_selected_module_and_undoes_once() {
+    let mut s = Studio::new();
+    s.build_layout();
+    s.action("builder:add:door");
+    let id = s.hierarchy.selected.clone().unwrap();
+    let before = s.doc.project.clone();
+    let history = s.undo.len();
+    s.stagehand_action("scene").unwrap();
+    s.stagehand_submit("Selected finish slate").unwrap();
+    assert_eq!(s.doc.project, before);
+    assert_eq!(
+        s.stagehand_preview_doc().unwrap().project.scene.nodes[&id].data["builderFinish"],
+        "slate"
+    );
+    s.stagehand_action("apply").unwrap();
+    assert_eq!(s.undo.len(), history + 1);
+    s.action("undo");
+    assert_eq!(s.doc.project, before);
+}
+
+#[test]
+fn finishes_use_scene_permissions_and_leave_child_lamps_alone() {
+    let mut d = Doc::new(seed());
+    let mut scope = permissions();
+    let id = d.project.scene.insert(schema_rs::scene::Node::new(
+        "Entry",
+        "door",
+        Default::default(),
+    ));
+    let lamp = d.project.fixtures[0].id.clone();
+    let child = d.project.ensure_fixture_node(&lamp).unwrap();
+    d.project.scene.reparent(&child, Some(&id), true).unwrap();
+    let a = json!({"op":"object","id":id,"finish":"brass"});
+    scope.scene = false;
+    assert!(edits::candidate(&d, std::slice::from_ref(&a), &scope).is_err());
+    scope.scene = true;
+    scope.lights = false;
+    let (edited, impact) = edits::candidate(&d, &[a], &scope).unwrap();
+    assert_eq!(impact.len(), 1);
+    assert_eq!(edited.project.fixtures, d.project.fixtures);
+    assert_eq!(
+        edited.project.scene.nodes[&id].data["builderFinish"],
+        "brass"
+    );
+    assert!(
+        edits::candidate(
+            &d,
+            &[json!({"op":"object","id":id,"finish":"unknown"})],
+            &scope
+        )
+        .is_err()
+    );
+}
+
+#[test]
 fn builder_pose_parent_and_copy_respect_permissions() {
     let mut doc = Doc::new(seed());
     let mut scope = permissions();

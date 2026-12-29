@@ -151,6 +151,11 @@ fn scene_edit(
 ) -> Result<(), String> {
     scope.allow("Scene")?;
     let op = req(v, "op")?;
+    if v.get("finish").is_some()
+        && !matches!(op, "object" | "place" | "duplicateObject" | "mirrorObject")
+    {
+        return Err("Set a finish on a Builder module.".into());
+    }
     let mut action = v.clone();
     if op == "parent" {
         let target = req(v, "id")?;
@@ -259,7 +264,14 @@ fn scene_edit(
     if v.get("name").is_some() {
         sc.nodes.get_mut(&id).unwrap().name = req(v, "name")?.to_string();
     }
-    if op != "parent" {
+    if v.get("finish").is_some() {
+        crate::builder::finish::set(sc.nodes.get_mut(&id).unwrap(), req(v, "finish")?)?;
+    }
+    if op != "parent"
+        && ["position", "rotation", "scale"]
+            .iter()
+            .any(|key| v.get(*key).is_some())
+    {
         let to = lift(v, sc.world(&id)?)?;
         sc.set_world(&id, to)?;
     }

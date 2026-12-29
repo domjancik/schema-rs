@@ -12,6 +12,26 @@ pub(super) fn plan(prompt: &str, doc: &Doc, scope: &Scope) -> Result<Plan, Strin
         .filter(|w| !w.is_empty())
         .collect::<Vec<_>>();
     let has = |keys: &[&str]| keys.iter().any(|k| words.contains(k));
+    if let ["selected", "finish", key]
+    | ["set", "selected", "finish", "to", key]
+    | ["make", "selection", key] = words.as_slice()
+    {
+        if !scope.builder {
+            return Err(BUILDER_REQUIRED.into());
+        }
+        let id = scope
+            .object
+            .as_ref()
+            .ok_or("Select a module in Builder first.")?;
+        let finish = crate::builder::finish::FINISHES
+            .iter()
+            .find(|f| f.key == *key)
+            .ok_or("Try Selected finish followed by original, chalk, clay, slate or brass.")?;
+        return Ok(Plan {
+            actions: vec![json!({"op":"object","id":id,"finish":key})],
+            reply: format!("Set the selected module’s finish to {}.", finish.label),
+        });
+    }
     let is_base = has(&["base"]);
     let destination = if is_base {
         words

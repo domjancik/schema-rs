@@ -320,86 +320,99 @@ fn render(
     if let Some(v) = viewer {
         out.images.extend(v.images.iter().cloned())
     }
-    let mut pieces = vec![];
-    let mut shapes = vec![];
+    use crate::builder::finish;
+    let mut batches = BTreeMap::<(usize, bool), Vec<&Object>>::new();
     for node in nodes.values() {
-        if node.fixture.is_some() || node.kind == "group" || node.data["hidden"] == true {
+        if !finish::supported(node) || node.kind == "glb" || node.data["hidden"] == true {
             continue;
         }
-        let world = node.local;
-        if matches!(node.kind.as_str(), "dome" | "box" | "open-box" | "shell") {
-            shapes.push((node, world));
-            continue;
-        }
-        let p = if node.kind == "temple-original" {
-            node.data["source"]
-                .as_u64()
-                .and_then(|i| kit.original.get(i as usize))
-        } else {
-            kit.parts.get(node.kind.as_str())
-        };
-        if let Some(p) = p {
-            pieces.push((
-                p,
-                mesh_matrix(node, world) * Mat4::from_translation(-p.pivot),
-            ))
-        }
+        let index = finish::current(node).unwrap_or_default();
+        let solid = index != 0 && !temple_mesh(&node.kind);
+        batches.entry((index, solid)).or_default().push(node);
     }
-    for (i, material) in kit.source.parts.iter().enumerate() {
-        let start = out.indices.len() as u32;
-        for &(piece, m) in &pieces {
-            if let Some(idx) = piece.faces.get(&i) {
-                let normal = m.inverse().transpose();
-                let reversed = m.determinant() < 0.;
-                for tri in idx.chunks_exact(3) {
-                    for i in if reversed { [0, 2, 1] } else { [0, 1, 2] } {
-                        push(&mut out, m, normal, kit.source.vertices[tri[i] as usize])
+    for ((index, solid), group) in batches {
+        let first = out.parts.len();
+        let mut pieces = vec![];
+        let mut shapes = vec![];
+        for node in group {
+            let world = node.local;
+            if matches!(node.kind.as_str(), "dome" | "box" | "open-box" | "shell") {
+                shapes.push((node, world));
+                continue;
+            }
+            let p = if node.kind == "temple-original" {
+                node.data["source"]
+                    .as_u64()
+                    .and_then(|i| kit.original.get(i as usize))
+            } else {
+                kit.parts.get(node.kind.as_str())
+            };
+            if let Some(p) = p {
+                pieces.push((
+                    p,
+                    mesh_matrix(node, world) * Mat4::from_translation(-p.pivot),
+                ))
+            }
+        }
+        for (i, material) in kit.source.parts.iter().enumerate() {
+            let start = out.indices.len() as u32;
+            for &(piece, m) in &pieces {
+                if let Some(idx) = piece.faces.get(&i) {
+                    let normal = m.inverse().transpose();
+                    let reversed = m.determinant() < 0.;
+                    for tri in idx.chunks_exact(3) {
+                        for i in if reversed { [0, 2, 1] } else { [0, 1, 2] } {
+                            push(&mut out, m, normal, kit.source.vertices[tri[i] as usize])
+                        }
                     }
                 }
             }
-        }
-        if i == 0 {
-            for &(node, t) in &shapes {
-                if out.vertices.len() > 1_450_000 {
-                    return Err("Stage geometry exceeds the preview budget".into());
+            if i == 0 {
+                for &(node, t) in &shapes {
+                    if out.vertices.len() > 1_450_000 {
+                        return Err("Stage geometry exceeds the preview budget".into());
+                    }
+                    shape(&mut out, node, t)
                 }
-                shape(&mut out, node, t)
+            }
+            if out.indices.len() as u32 > start {
+                let mut factors = material.factors;
+                factors[3][2] = 1.;
+                factors[1][3] = 0.;
+                out.parts.push(Part {
+                    range: start..out.indices.len() as u32,
+                    factors,
+                    textures: material.textures,
+                    wrap: material.wrap,
+                });
+            }
+        }
+        let start = out.indices.len() as u32;
+        for &(piece, m) in &pieces {
+            if piece.faces.contains_key(&2) {
+                door_frame(
+                    &mut out,
+                    piece.size,
+                    m * Mat4::from_translation(piece.pivot),
+                );
             }
         }
         if out.indices.len() as u32 > start {
-            let mut factors = material.factors;
-            factors[3][2] = 1.;
-            factors[1][3] = 0.;
             out.parts.push(Part {
                 range: start..out.indices.len() as u32,
-                factors,
-                textures: material.textures,
-                wrap: material.wrap,
+                factors: [
+                    [0.503, 0.250, 0.095, 1.],
+                    [0.; 4],
+                    [0., 0.85, -1., 0.],
+                    [0.; 4],
+                ],
+                textures: [None; 5],
+                wrap: [gltf::texture::WrappingMode::Repeat; 2],
             });
         }
-    }
-    let start = out.indices.len() as u32;
-    for &(piece, m) in &pieces {
-        if piece.faces.contains_key(&2) {
-            door_frame(
-                &mut out,
-                piece.size,
-                m * Mat4::from_translation(piece.pivot),
-            );
+        for part in &mut out.parts[first..] {
+            finish::apply(part, index, solid);
         }
-    }
-    if out.indices.len() as u32 > start {
-        out.parts.push(Part {
-            range: start..out.indices.len() as u32,
-            factors: [
-                [0.503, 0.250, 0.095, 1.],
-                [0.; 4],
-                [0., 0.85, -1., 0.],
-                [0.; 4],
-            ],
-            textures: [None; 5],
-            wrap: [gltf::texture::WrappingMode::Repeat; 2],
-        });
     }
     if let Some(v) = viewer {
         let offset = out.vertices.len() as u32;

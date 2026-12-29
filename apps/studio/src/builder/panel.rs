@@ -208,6 +208,43 @@ fn direct_row(c: &mut Canvas, r: Box2, direct: bool) {
     }
 }
 
+fn finish_row(c: &mut Canvas, r: Box2, selected: usize) {
+    let label = (r.w - 5. * 30.).clamp(0., 82.);
+    if label >= 48. {
+        c.caption(
+            r.part(0., 0., label, r.h),
+            finish::FINISHES[selected].label,
+            11.,
+            DIM,
+        );
+    }
+    let start = if label >= 48. { label } else { 0. };
+    let pitch = (r.w - start) / 5.;
+    for (i, f) in finish::FINISHES.iter().enumerate() {
+        let a = r.part(start + pitch * i as f32, 0., pitch, r.h);
+        let hot = a.has(c.at);
+        let center = a.center();
+        let radius = (pitch.min(r.h) * 0.5 - 2.).clamp(4., 13.);
+        if selected == i || hot {
+            c.dot(center, radius, if selected == i { MINT } else { WHITE });
+            c.dot(center, radius - 1.5, BG);
+        }
+        if i == 0 {
+            c.dot(center, radius - 3., DIM);
+            c.dot(center, radius - 4., BASE);
+            let delta = p(0.58, -0.58) * (radius - 3.);
+            c.line(center - delta, center + delta, 1.5, WHITE);
+        } else {
+            c.dot(center, radius - 3., f.color);
+        }
+        let hint = format!("Finish · {}", f.label);
+        if hot {
+            c.port_hint = Some(hint.clone());
+        }
+        c.hit(a, format!("builder:finish:{}", f.key), hint);
+    }
+}
+
 fn tool_row(c: &mut Canvas, r: Box2, selected: Tool, light: bool, is_box: bool) {
     let tools = if light {
         &[Tool::Move, Tool::Rotate][..]
@@ -498,6 +535,12 @@ impl Studio {
                 );
             }
             y += 33.;
+            if let Target::Object(id) = target
+                && let Some(index) = project.scene.nodes.get(id).and_then(finish::current)
+            {
+                finish_row(c, r.part(0., y, r.w, tool_height), index);
+                y += tool_height + 4.;
+            }
             let parent = target
                 .resolve(project)
                 .and_then(|id| project.scene.nodes.get(id))

@@ -88,11 +88,17 @@ pub(super) fn append(
                     .extend([tri[0] + base, tri[b] + base, tri[c] + base]);
             }
             for p in &model.parts {
-                out.parts.push(Part {
+                let mut part = Part {
                     range: first + p.range.start..first + p.range.end,
                     textures: p.textures.map(|t| t.map(|i| images + i)),
                     ..p.clone()
-                });
+                };
+                crate::builder::finish::apply(
+                    &mut part,
+                    crate::builder::finish::current(n).unwrap_or_default(),
+                    false,
+                );
+                out.parts.push(part);
             }
         }
     }

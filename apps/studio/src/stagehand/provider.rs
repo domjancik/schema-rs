@@ -75,6 +75,7 @@ pub(super) fn context(
         .filter(|_| scope.builder)
         .map(|(id, n)| {
             json!({"id":id,"kind":n.kind,"name":n.name,"fixture":n.fixture,"parent":n.parent,
+  "finish":crate::builder::finish::current(n).map(|i|crate::builder::finish::FINISHES[i].key),
   "world":d.project.scene.world(id).ok()})
         })
         .collect::<Vec<_>>();

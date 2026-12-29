@@ -4,6 +4,7 @@ use crate::hierarchy::Target;
 use crate::*;
 use schema_rs::model::{Fixture, FixtureModel};
 use schema_rs::scene::{Node as SceneNode, Transform};
+pub(crate) mod finish;
 mod import;
 mod library;
 mod panel;
@@ -435,6 +436,17 @@ impl Studio {
             }
             "drag" | "pick" => self.pick_target(Target::parse(arg)?)?,
             "direct" => self.builder.handles_only = !self.builder.handles_only,
+            "finish" => {
+                let Some(Target::Object(id)) = self.scene_target() else {
+                    return Err("Select a module first".into());
+                };
+                self.edit("Change finish", |d| {
+                    finish::set(
+                        d.project.scene.nodes.get_mut(&id).ok_or("Object missing")?,
+                        arg,
+                    )
+                })?;
+            }
             "tool" => {
                 self.builder.wheel_delta = 0.;
                 self.builder.tool = match arg {
