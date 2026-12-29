@@ -13,6 +13,7 @@ use winit::{
 extern "C" {
     fn touchDisplay() -> bool;
     fn appleKeyboard() -> bool;
+    fn studioGraphicsLost(project: &str, conversation_copy: &str, issue: &str);
     pub(crate) fn installStudio();
     pub(crate) fn studioInstalled() -> bool;
 }
@@ -327,6 +328,14 @@ pub async fn start() {
         config,
         device.limits()
     );
+    #[cfg(target_arch = "wasm32")]
+    {
+        // Wake even a paused renderer or one waiting on a lost submission.
+        let proxy = ev.create_proxy();
+        device.set_device_lost_callback(move |_, _| {
+            let _ = proxy.send_event(());
+        });
+    }
     let mut gpu = Gpu::new(device, queue, config);
     let mut ui = ink::Ui::new(&adapter, &gpu);
     let mut stage: Option<gpu::Stage> = None;
@@ -376,6 +385,40 @@ pub async fn start() {
         .get_element_by_id("studio")
         .unwrap();
     let go = move |ev: Event<()>, el: &ActiveEventLoop| {
+        #[cfg(target_arch = "wasm32")]
+        if let Event::UserEvent(()) = ev {
+            el.exit();
+            // Serialize only the committed document. Leave a pending drag,
+            // Stagehand proposal and local access credentials out of the copy.
+            if s.desk.open && s.desk.locked {
+                studioGraphicsLost(
+                    "",
+                    "",
+                    "Project export is unavailable while Perform is locked.",
+                );
+                return;
+            }
+            match s.portable_copy(false) {
+                Ok(project) => {
+                    let mut chat = String::new();
+                    let mut issue = String::new();
+                    if s.doc
+                        .project
+                        .scene
+                        .extensions
+                        .contains_key("schema.stagehand")
+                    {
+                        match s.portable_copy(true) {
+                            Ok(copy) => chat = copy,
+                            Err(_) => issue = "Conversation could not be included.".into(),
+                        }
+                    }
+                    studioGraphicsLost(&project, &chat, &issue)
+                }
+                Err(reason) => studioGraphicsLost("", "", &reason),
+            }
+            return;
+        }
         if matches!(
             ev,
             Event::NewEvents(winit::event::StartCause::ResumeTimeReached { .. })

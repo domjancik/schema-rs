@@ -23,6 +23,25 @@ body{overscroll-behavior:none}
 #typing::selection{background:#275953;color:#fff}
 </style>
 <canvas id=studio aria-label="Schéma Studio project editor" tabindex=0></canvas><div id=loading>Opening Schéma Studio…</div>
+<style>
+#recovery{box-sizing:border-box;width:min(420px,92vw);max-height:92dvh;background:#141e2d;color:#e3edf5;border:1px solid #364356;border-radius:12px;padding:24px;font:15px/1.5 system-ui}
+#recovery::backdrop{background:#070b12ed}
+#recovery h1{font-size:21px;margin:0}
+#recovery p{color:#bdcbd8}
+#recovery button{display:block;width:100%;padding:12px;margin-top:12px;background:#243449;color:inherit;border:none;border-radius:7px;font-weight:600;cursor:pointer}
+#recovery #recover-file{background:#72dec2;color:#0b1019}
+#recovery [hidden]{display:none}
+#recovery button:focus-visible{outline:2px solid white;outline-offset:2px}
+#recovery #recover-issue{color:#efc789;overflow-wrap:anywhere}
+</style>
+<dialog id="recovery" aria-labelledby="recover-heading" aria-describedby="recover-status">
+ <h1 id="recover-heading">Graphics connection lost</h1>
+ <p id="recover-status"></p>
+ <p id="recover-issue" hidden></p>
+ <label hidden><input type="checkbox" id="recover-chat"> Include Stagehand conversation</label>
+ <button id="recover-file" hidden>Download project</button>
+ <button id="recover-reload">Reload Studio</button>
+</dialog>
 <input id=scenery type=file accept=".glb,model/gltf-binary" hidden>
 <input id=mapImage type=file accept="image/png,image/jpeg,.jpg,.jpeg,.png" hidden>
 <input id=typing hidden autocomplete=off autocapitalize=off spellcheck=false>
@@ -293,6 +312,31 @@ window.atelierNodeRequest=async (url,body,limit,mode,credential)=>{
  }
 }
 const runtime=new Worker('capture.js',{type:'module'})
+globalThis.studioGraphicsLost=(project,chatCopy,issue)=>{
+ const dialog=document.querySelector('#recovery')
+ if(dialog.open)return
+ runtime.terminate()
+ const chat=dialog.querySelector('#recover-chat')
+ const save=dialog.querySelector('#recover-file')
+ const status=dialog.querySelector('#recover-status')
+ const warning=dialog.querySelector('#recover-issue')
+ const reload=dialog.querySelector('#recover-reload')
+ chat.parentElement.hidden=!chatCopy
+ chat.checked=false
+ warning.hidden=!issue
+ warning.textContent=issue
+ status.textContent=project
+   ? 'Download your applied edits before reloading. Drafts are excluded. Reopen the file from Projects → Open file.'
+   : 'Studio stopped rendering. Reload to return to your last saved project.'
+ save.hidden=!project
+ save.onclick=()=>downloadText('Studio recovery.schema.json',chat.checked && chatCopy ? chatCopy : project)
+ reload.onclick=()=>{
+   if(!project || confirm('Reload Studio? Any edits you have not saved or downloaded will be lost.'))location.reload()
+ }
+ dialog.oncancel=e=>e.preventDefault()
+ dialog.showModal()
+ ;(project?save:reload).focus()
+}
 const trail=[]
 runtime.onmessage=({data:[frame,points]})=>{
  sample=frame
