@@ -13,6 +13,7 @@ async function projects(p){
 }
 async function save(p){
   await projects(p)
+  await tap(p,'portablechat')
   const [f]=await Promise.all([p.waitForEvent('download'),tap(p,'export:portable')])
   return fs.readFile(await f.path())
 }
@@ -26,10 +27,15 @@ async function open(p,buffer,msg){
   return (await state(p)).scene.triangles
 }
 module.exports=async function projectKit(page,base){
+  await tap(page,'stagehand:example:1')
+  await tap(page,'stagehand:apply')
   await tap(page,'builder:add:column')
   const initial=(await state(page)).scene.triangles
   const bytes=await save(page)
   const raw=JSON.parse(bytes)
+  const files=new Map(raw.files)
+  const chat='extensions/schema.stagehand/state.json'
+  assert.ok(files.has(chat))
   const [,key]=raw.files.find(([file])=>file.endsWith('/temple-v1.glb'))
   assert.equal(key,'4e42d9189f79ef4c7bee938e19a4b910e83c1aa90ca2fd70c7df880c2d7ed4b9')
   raw.objects=raw.objects.filter(([hash])=>hash!==key)
@@ -54,7 +60,13 @@ module.exports=async function projectKit(page,base){
     const edited=(await state(p)).scene.triangles
     assert.ok(edited>initial)
     const out=await save(p)
-    assert.ok(JSON.parse(out).objects.some(([hash])=>hash===key))
+    const returned=JSON.parse(out)
+    assert.ok(returned.objects.some(([hash])=>hash===key))
+    const restored=new Map(returned.files)
+    for(const [name,digest] of files) {
+      if(name===chat||name.startsWith('content/')||name.startsWith('resources/'))
+        assert.equal(restored.get(name),digest,name)
+    }
     assert.equal(await open(page,out,'Bundle loaded'),edited)
     console.log({primitive,initial,edited,bytes:out.length})
   } finally {await ctx.close()}

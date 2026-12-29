@@ -36,3 +36,7 @@ Stage's Ambient menu changes only the workspace. Off removes environment illumin
 ## Classic import preview
 
 Studio test alias version `0.4.1-preview+7ed443323a9d.de30275f8f1d` includes the Classic file reader described in [scene](scene.md). Production stays on `30095a4983ef`. Chrome ran release/test-classic.cjs on a synthetic document based on Classic's public temple.json. Two modules and nine lamps loaded with l-002 selected. Showing originals changed 10 triangles to 24. A conflicting layout left 24 intact and the 4,399,979-byte portable archive reopened with 24. The report and custom metadata survived, and the test token and conversation were excluded. The separate hosted handoff check used the prior preview and is documented in [hosting](hosting.md).
+
+## Portable Temple kit
+
+Test alias `0.4.1-preview+264a00cb9fdb.1195394ec2eb` passed the [offline transfer](scene.md#offline-transfer-without-an-installed-temple-mesh) against local project-only build `81219c2519bf.fa98db2c92d5`. Chrome returned a 4,478,029-byte archive with matching conversation, resource and lighting content digests. Native Studio had 465 passing tests and five ignored. Production remained on `30095a4983ef`.
