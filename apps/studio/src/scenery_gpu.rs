@@ -4,9 +4,33 @@ use wgpu::{util::DeviceExt, *};
 
 struct Uploaded {
     id: u64,
+    images: Vec<Arc<image::RgbaImage>>,
+    parts: Vec<crate::scenery::Part>,
     vertices: Buffer,
     indices: Buffer,
     batches: Vec<(std::ops::Range<u32>, BindGroup, bool)>,
+}
+impl Uploaded {
+    // Motion changes geometry, but usually keeps every material binding.
+    // Compare immutable image identities so reloading a same-sized kit is safe.
+    fn update_geometry(&mut self, queue: &Queue, id: u64, model: &Model) -> bool {
+        if self.parts != model.parts
+            || self.images.len() != model.images.len()
+            || !self
+                .images
+                .iter()
+                .zip(&model.images)
+                .all(|(a, b)| Arc::ptr_eq(a, b))
+            || self.vertices.size() != std::mem::size_of_val(model.vertices.as_slice()) as u64
+            || self.indices.size() != std::mem::size_of_val(model.indices.as_slice()) as u64
+        {
+            return false;
+        }
+        queue.write_buffer(&self.vertices, 0, bytemuck::cast_slice(&model.vertices));
+        queue.write_buffer(&self.indices, 0, bytemuck::cast_slice(&model.indices));
+        self.id = id;
+        true
+    }
 }
 #[path = "stage_shadows.rs"]
 mod shadows;
@@ -227,14 +251,20 @@ impl Props {
                 usage,
             })
         };
-        let vertices = buf(bytemuck::cast_slice(&m.vertices), BufferUsages::VERTEX);
-        let indices = buf(bytemuck::cast_slice(&m.indices), BufferUsages::INDEX);
+        let vertices = buf(
+            bytemuck::cast_slice(&m.vertices),
+            BufferUsages::VERTEX | BufferUsages::COPY_DST,
+        );
+        let indices = buf(
+            bytemuck::cast_slice(&m.indices),
+            BufferUsages::INDEX | BufferUsages::COPY_DST,
+        );
         let texture = |width, height, data: &[u8]| {
             device
                 .create_texture_with_data(
                     queue,
                     &TextureDescriptor {
-                        label: None,
+                        label: Some("Stage material image"),
                         size: Extent3d {
                             width,
                             height,
@@ -304,6 +334,8 @@ impl Props {
             .collect();
         Uploaded {
             id,
+            images: m.images.clone(),
+            parts: m.parts.clone(),
             vertices,
             indices,
             batches,
@@ -322,8 +354,13 @@ impl Props {
         };
         let id = s.scenery.generation;
         if self.cached.as_ref().is_none_or(|m| m.id != id) {
-            self.cached = None;
-            self.cached = Some(self.upload(device, queue, id, model));
+            if !self
+                .cached
+                .as_mut()
+                .is_some_and(|m| m.update_geometry(queue, id, model))
+            {
+                self.cached = Some(self.upload(device, queue, id, model));
+            }
             if let Some(atlas) = &mut self.atlas {
                 atlas.invalidate()
             }
@@ -331,6 +368,10 @@ impl Props {
         self.atlas
             .get_or_insert_with(|| shadows::Atlas::new(device, &self.receiver, &self.caster))
             .sync(queue, s, beams);
+    }
+    #[cfg(test)]
+    pub(crate) fn mesh_buffer(&self) -> Buffer {
+        self.cached.as_ref().unwrap().vertices.clone()
     }
     #[cfg(test)]
     pub(crate) fn shadow_probe(&self) -> (&TextureView, &[u32], u32, u32) {

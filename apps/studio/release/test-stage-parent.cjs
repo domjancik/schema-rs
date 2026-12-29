@@ -40,6 +40,14 @@ module.exports = async function testParent(page, base, directory) {
   const {box,buffer} = movingBox(directory)
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
+  await page.addInitScript(() => {
+    window.materialUploads = 0
+    const write = GPUQueue.prototype.writeTexture
+    GPUQueue.prototype.writeTexture = function (destination) {
+      if (destination.texture.label === 'Stage material image') window.materialUploads++
+      return write.apply(this,arguments)
+    }
+  })
   await page.goto(new URL('?workspace=temple&inspect=motion', base).href)
   const tap = async key => {
     const hit = await page.waitForFunction(k =>
@@ -58,14 +66,17 @@ module.exports = async function testParent(page, base, directory) {
       await new Promise(resolve => setTimeout(resolve,100))
       const s = JSON.parse(document.querySelector('#studio').dataset.state)
       const hit = s.hits.find(h => h.key === 'builder:drag:object:'+box)
-      if (hit) rows.push([s.scene.generation,hit.r.x,s.commands])
+      if (hit) rows.push([s.scene.generation,hit.r.x,s.commands,window.materialUploads])
     }
     return rows
   },box)
   const unique = i => new Set(rows.map(r => r[i])).size
-  console.log({samples:rows.length,meshes:unique(0),pickPositions:unique(1),historyStates:unique(2)})
+  console.log({samples:rows.length,meshes:unique(0),pickPositions:unique(1),historyStates:unique(2),
+    repeatedTextureWrites:rows.at(-1)?.[3] - rows[0]?.[3]})
   assert.ok(unique(0)>5,'Animated parent must update the mesh')
   assert.ok(unique(1)>5,'Pick bounds must follow the moving mesh')
   assert.equal(unique(2),1,'Animation must not create edits')
+  assert.ok(rows[0][3] > 0,'Probe must see initial material uploads')
+  assert.equal(unique(3),1,'Moving the caster must reuse unchanged textures')
   assert.deepEqual(errors,[])
 }

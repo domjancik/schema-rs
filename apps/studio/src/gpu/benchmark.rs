@@ -298,6 +298,7 @@ fn stage_atlas_benchmark() {
             stage.paint(&s, &d, &q, None);
             assert_eq!(stage.props.shadow_probe().1.len(), count);
             assert!(different(&moved, &depth(&d, &q, &stage), size, cols).is_empty());
+            let buffer = stage.props.mesh_buffer();
             s.doc
                 .project
                 .scene
@@ -310,6 +311,7 @@ fn stage_atlas_benchmark() {
             stage.paint(&s, &d, &q, None);
             assert_eq!(stage.props.shadow_probe().1.len(), count);
             let final_map = depth(&d, &q, &stage);
+            assert_eq!(buffer, stage.props.mesh_buffer());
             assert!(!different(&moved, &final_map, size, cols).is_empty());
             let mut reopened = Studio::new();
             reopened
@@ -320,6 +322,12 @@ fn stage_atlas_benchmark() {
             let mut fresh = new_stage();
             fresh.paint(&reopened, &d, &q, None);
             assert!(different(&final_map, &depth(&d, &q, &fresh), size, cols).is_empty());
+            // A replacement pack can have identical dimensions and material slots.
+            let image = &mut s.scenery.model.as_mut().unwrap().images[0];
+            *image = Arc::new((**image).clone());
+            s.scenery.generation += 1;
+            stage.paint(&s, &d, &q, None);
+            assert_ne!(buffer, stage.props.mesh_buffer());
         }
     });
 }

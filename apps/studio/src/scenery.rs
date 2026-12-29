@@ -13,10 +13,11 @@ pub struct Model {
     pub vertices: Vec<[f32; 12]>,
     pub indices: Vec<u32>,
     pub parts: Vec<Part>,
-    pub images: Vec<image::RgbaImage>,
+    pub images: Vec<Arc<image::RgbaImage>>,
     pub min: V,
     pub max: V,
 }
+#[derive(Clone, PartialEq)]
 pub struct Part {
     pub range: std::ops::Range<u32>,
     pub factors: [[f32; 4]; 4],
@@ -123,9 +124,9 @@ impl Model {
             limits.max_image_width = Some(w);
             limits.max_image_height = Some(h);
             reader.limits(limits);
-            scene
-                .images
-                .push(reader.decode().map_err(|_| "Invalid texture")?.into_rgba8());
+            scene.images.push(Arc::new(
+                reader.decode().map_err(|_| "Invalid texture")?.into_rgba8(),
+            ));
         }
         let root = doc
             .default_scene()

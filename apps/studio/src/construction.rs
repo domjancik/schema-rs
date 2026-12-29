@@ -225,21 +225,17 @@ fn render(
     kit: &Kit,
     nodes: &BTreeMap<String, Object>,
     viewer: Option<&Model>,
-    images: Vec<image::RgbaImage>,
 ) -> Result<Model, String> {
     let mut out = Model {
         vertices: vec![],
         indices: vec![],
-        images,
+        images: kit.source.images.clone(),
         parts: vec![],
         min: V::splat(f32::INFINITY),
         max: V::splat(f32::NEG_INFINITY),
     };
-    if out.images.is_empty() {
-        out.images = kit.source.images.clone();
-        if let Some(v) = viewer {
-            out.images.extend(v.images.iter().cloned())
-        }
+    if let Some(v) = viewer {
+        out.images.extend(v.images.iter().cloned())
     }
     let mut pieces = vec![];
     let mut shapes = vec![];
@@ -399,18 +395,11 @@ impl Studio {
         if !cache.combined {
             cache.viewer = self.scenery.model.take();
         }
-        let images = self
-            .scenery
-            .model
-            .take()
-            .map(|m| m.images)
-            .unwrap_or_default();
         let cache = &self.construction;
         let model = render(
             cache.kit.as_ref().unwrap(),
             &cache.last,
             cache.viewer.as_ref(),
-            images,
         )?;
         self.scenery.model = (!model.indices.is_empty()).then_some(model);
         self.scenery.generation += 1;
@@ -549,7 +538,6 @@ mod tests {
                 &kit,
                 &BTreeMap::from([(key.to_string(), d.project.scene.nodes[key].clone())]),
                 None,
-                vec![],
             )
             .unwrap()
         };
@@ -621,7 +609,7 @@ mod tests {
         let b = doc.engine_bundle().unwrap();
         assert_eq!(b.project.scene, doc.project.scene);
         let k = studio.construction.kit.as_ref().unwrap();
-        let model = render(k, &b.project.scene.nodes, None, vec![]).unwrap();
+        let model = render(k, &b.project.scene.nodes, None).unwrap();
         assert_eq!(model.indices.len(), k.source.indices.len());
         assert_eq!(model.images.len(), 3);
         assert!(k.parts["column"].faces[&0].len() == 30);
