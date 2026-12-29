@@ -1,5 +1,15 @@
 # Stage GPU interface
 
+## Studio handoff for Temple Builder
+
+Studio's mobile Stage now uses the same Temple pieces and commands as the full Builder. The extension registration can contribute an inline kit or request a second panel alongside Stage. The visible Stage rectangle in `phone_stage.rs` is shared by scene rendering, the camera and touch. Keep that rectangle authoritative for picking and placement previews. Opening the Temple sample should show Stage with its inline kit. The full Builder and Stagehand should stay beside Stage when space permits.
+
+Keep the Studio changes together, including new files `apps/studio/src/phone_stage.rs` and `apps/studio/src/tree/inline_layers.rs`. The integration checkout at `7e31bb0` included live `origin/main` at `98ee440` when checked. Run `node docs/coordination/check-main.mjs` before every new phase and before merging or releasing. If it fails, fetch and reconcile with the latest main before relying on earlier test results.
+
+Rechecked the shared branch after the portable project update to `950ce15`. It contains GitHub main `98ee440`. The Studio library run with Rust 1.96.0 passed 445 tests, including `mobile_kit`, `mobile_temple` and `inline_layers`. Two ignored tests were left off and `attached_usb_picker` was filtered out. On an output-disabled phone browser retest kit paging, tap, drag to place, direct movement and axis transforms, pinch, resize, rotation, undo, panel replacement and extension disable. These local Studio edits do not update an existing Preview build.
+
+## Renderer contract
+
 Keep Stage::new, resize and paint signatures unchanged. Stage wiring should publish Builder geometry through Studio.scenery.model and increment scenery.generation for each geometry, texture or material change. Combine with viewer scenery upstream if both are visible. Camera and lighting changes need no generation bump.
 
 Use scenery::Model with world-space metres, Y up, CCW, position/normal/UV/RGBA vertices. Part.textures[0] holds the RGBA albedo index. For cutouts set factors[2][2] to the alpha cutoff (typically 0.5), factors[2][3] to 0, factors[3][2] to 1 for two-sided cards. Set factors[1][3] to 0 to receive light. Blended glass does not cast. Supply white vertex colors unless tinting.

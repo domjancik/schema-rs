@@ -127,11 +127,17 @@ impl Studio {
         }
     }
     pub(crate) fn keyboard_activate(&mut self) {
-        let Some(h) = self.keyboard_hit().cloned() else {
+        let Some(mut h) = self.keyboard_hit().cloned() else {
             return;
         };
         self.nav.focus = h.pane;
         self.activate_view(h.scope);
+        if h.key.starts_with("layerhit:") {
+            let Ok(key) = self.resolve_layer_hit(&h.key) else {
+                return;
+            };
+            h.key = key.into();
+        }
         self.focus = h.key.clone();
         if h.key.starts_with("inline:") {
             match self.inline_action(&h.key) {

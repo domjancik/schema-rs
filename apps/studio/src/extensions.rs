@@ -7,8 +7,18 @@ pub(crate) use references::{Links, Record};
 pub const BUILDER: &str = "Builder";
 pub const STAGEHAND: &str = "Stagehand";
 pub const SHARE: &str = "Share";
+/// An extension can lend its existing panel actions to the phone Stage.
+/// Studio owns the available space, paging and full-panel navigation.
+#[derive(Clone, Copy)]
+pub(crate) struct StageWidget {
+    pub title: &'static str,
+    pub actions: &'static [(&'static str, &'static str)],
+    pub draw: fn(&Studio, &mut Canvas, Box2, &str, &str),
+}
 #[derive(Clone, Copy)]
 struct Extension {
+    stage: Option<StageWidget>,
+    companion: bool,
     version: &'static str,
     api: (u16, u16),
     schema: u32,
@@ -23,6 +33,8 @@ struct Extension {
 }
 const HOST_API: u16 = 1;
 const BASE: Extension = Extension {
+    stage: None,
+    companion: false,
     id: "",
     title: "",
     command: "",
@@ -143,6 +155,8 @@ const MODULES: &[Extension] = &[
             },
         }],
         title: BUILDER,
+        companion: true,
+        stage: Some(crate::builder::STAGE_WIDGET),
         command: "builder",
         panel: Studio::builder_panel,
         execute: |s, x| {
@@ -155,6 +169,7 @@ const MODULES: &[Extension] = &[
         id: "schema.stagehand",
         records: crate::stagehand::RECORDS,
         title: STAGEHAND,
+        companion: true,
         command: "stagehand",
         panel: Studio::stagehand_panel,
         execute: Studio::stagehand_action,
@@ -170,6 +185,23 @@ const MODULES: &[Extension] = &[
     },
 ];
 impl Studio {
+    pub(crate) fn stage_widgets(&self) -> impl Iterator<Item = (&'static str, StageWidget)> + '_ {
+        self.providers
+            .modules
+            .iter()
+            .filter(|m| self.extension_enabled(m.id))
+            .filter_map(|m| {
+                m.stage
+                    .filter(|w| !w.actions.is_empty())
+                    .map(|w| (m.title, w))
+            })
+    }
+    pub(crate) fn stage_companion(&self, panel: &str) -> bool {
+        self.providers
+            .modules
+            .iter()
+            .any(|m| m.title == panel && m.companion && self.extension_enabled(m.id))
+    }
     pub(crate) fn extension_enabled(&self, id: &str) -> bool {
         self.providers.enabled(id)
     }
@@ -264,6 +296,9 @@ impl Studio {
                 self.dismiss_ai_invite();
             }
             self.providers.active.remove(id);
+            if self.layout.phone.stage_widget.as_deref() == Some(m.title) {
+                self.layout.phone.stage_widget = None;
+            }
         }
         self.popup = None;
         self.close_palette();
@@ -464,6 +499,10 @@ impl Studio {
             next: 6,
             ..Default::default()
         };
+        self.layout.phone.panel = "Stage".into();
+        if self.panel_available(BUILDER) {
+            self.layout.phone.stage_widget = Some(BUILDER.into());
+        }
         self.scroll.clear();
     }
     pub(crate) fn load_temple(&mut self, initial: bool) -> Result<(), String> {

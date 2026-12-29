@@ -26,6 +26,11 @@ const KIT: [(&str, &str); 14] = [
     ("group", "Group"),
     ("fixture", "Spotlight"),
 ];
+pub(crate) const STAGE_WIDGET: crate::extensions::StageWidget = crate::extensions::StageWidget {
+    title: "Build",
+    actions: &KIT,
+    draw: Studio::builder_tile,
+};
 
 // Metres, before instance scaling. Matches the face ranges of the Temple kit.
 pub(crate) fn size(kind: &str) -> V {
@@ -245,7 +250,18 @@ impl Studio {
         self.extension_enabled("schema.builder")
             && !self.desk.open
             && !self.trace_mode
-            && self.layout.items.values().any(|v| v == "Builder")
+            && if phone::compact(self.size) {
+                let phone = &self.layout.phone;
+                phone.stage_widget.as_deref() == Some(crate::extensions::BUILDER)
+                    || phone.panel == crate::extensions::BUILDER
+                    || phone.pair.is_some_and(|(a, b)| {
+                        [a, b]
+                            .iter()
+                            .any(|&id| self.layout.kind(id) == Some(crate::extensions::BUILDER))
+                    })
+            } else {
+                self.layout.items.values().any(|v| v == "Builder")
+            }
     }
     pub fn builder_transform_tool(&self) -> &'static str {
         self.builder.tool.field()
@@ -360,7 +376,17 @@ impl Studio {
             "add" => {
                 let pos = self.default_position(arg);
                 self.insert_at(arg, pos)?;
-                if !self.layout.items.values().any(|kind| kind == "Stage") {
+                if phone::compact(self.size) {
+                    if !self
+                        .layout
+                        .phone_tiles(self.size)
+                        .panes
+                        .iter()
+                        .any(|&(id, _)| self.layout.kind(id) == Some("Stage"))
+                    {
+                        self.open_stage_widget(crate::extensions::BUILDER)?;
+                    }
+                } else if !self.layout.items.values().any(|kind| kind == "Stage") {
                     self.show("Stage")
                 }
             }

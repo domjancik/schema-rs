@@ -126,6 +126,11 @@ impl Studio {
                 c.outline(q, 9., BASE, if float { 0x46647a } else { EDGE })
             }
             let b = crate::phone::body(size, q, &k, self.layout.phone.handheld);
+            let b = if is_stage && mobile {
+                self.paint_stage_widget(&mut c, b)
+            } else {
+                b
+            };
             c.clip(b);
             let inactive = scope != self.active;
             let old = (
@@ -275,7 +280,7 @@ impl Studio {
                 }
             }
             c.hit(header, format!("pane:{i}"), &format!("Change or split {k}"));
-            if k == "Stage" && h.w < 299. {
+            if k == "Stage" && !mobile && h.w < 299. {
                 let width = ((h.w - 79.) * 0.5).clamp(16., 32.);
                 c.action(
                     h.part(h.w - 42. - width * 2., 6., width, 26.),
@@ -295,7 +300,7 @@ impl Studio {
                     "Fit scene",
                     WHITE,
                 );
-            } else if k == "Stage" {
+            } else if k == "Stage" && !mobile {
                 c.btn(
                     h.part(h.w - 202., 6., 98., 26.),
                     "reference",

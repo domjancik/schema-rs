@@ -116,7 +116,14 @@ impl Surface {
                     Self::Stack(crate::tree::pivot(body.part(0., y, body.w, body.h - y)))
                 }
                 "Map" => Self::Map(map_selection::viewport(body).center()),
-                "Stage" => Self::Stage(body, id),
+                "Stage" => {
+                    let scene = s.stage_widget_region(body).0;
+                    if scene.has(q) {
+                        Self::Stage(scene, id)
+                    } else {
+                        Self::None
+                    }
+                }
                 _ => Self::List(TargetList::Panel(id)),
             };
         }
@@ -334,7 +341,7 @@ impl Contacts {
         {
             return Mode::Suppressed;
         }
-        let key = hit.key.as_str();
+        let key = crate::tree::layer_action(&hit.key);
         let vertical = delta.y.abs() > delta.x.abs() * 1.15;
         // Only a second press on empty camera space qualifies. Resolve the
         // direction once, after the normal tap slop, and retain it until lift.
@@ -366,6 +373,10 @@ impl Contacts {
             || key == "dial:turn"
             || key.starts_with("cube:")
             || key.starts_with("gizmo:")
+            || key.starts_with("builder:axis:")
+            || key.starts_with("builder:drag:")
+            || (key.starts_with("builder:add:")
+                && (held || !vertical || !matches!(self.surface, Surface::List(_))))
             || key.starts_with("stacklayer:")
             || (key.starts_with("layer:") && (!vertical || held))
             || key.starts_with("block:")
@@ -498,7 +509,7 @@ impl Contacts {
             hit.key = format!("guide:{key}");
         }
         let context = held
-            && (hit.key.starts_with("block:")
+            && (crate::tree::layer_action(&hit.key).starts_with("block:")
                 || hit.key.starts_with("slider:")
                 || hit.key.contains(":slider:")
                 || hit.key.starts_with("field:min:")

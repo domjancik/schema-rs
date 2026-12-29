@@ -640,6 +640,10 @@ impl Studio {
         }
     }
     fn execute(&mut self, k: &str, source: Option<Launch>) -> Result<(), String> {
+        if k.starts_with("layerhit:") {
+            let key = self.resolve_layer_hit(k)?;
+            return self.execute(key, source);
+        }
         if let Some(action) = k.strip_prefix("binding:") {
             return self.binding_action(action);
         }
@@ -742,6 +746,16 @@ impl Studio {
             "repatch" => self.resolve_patch(x)?,
             "phonefull" => self.layout.phone.full = !self.layout.phone.full,
             "phonestack" => self.toggle_panel(Some(self.layout.phone_id("Stack")))?,
+            "stagekit" => self.open_stage_widget(x)?,
+            "stagekits" => {
+                let rows = self
+                    .stage_widgets()
+                    .map(|(name, w)| (format!("stagekit:{name}"), w.title.into()))
+                    .collect();
+                self.menu(rows);
+            }
+            "stagekitpage" => self.layout.phone.stage_page = i,
+            "phonesplit" => self.phone_split(i as u32)?,
             "maximize" => self.toggle_panel(None)?,
             "phoneactions" => self.choices(&[
                 ("dial:hand", "Handheld mode"),
@@ -770,8 +784,10 @@ impl Studio {
                     },
                 ),
                 ("blockmenu", "Block actions"),
+                ("phonesplit", "Split view"),
                 ("fit", "Fit Stack"),
                 ("drivers", "Inline drivers"),
+                ("inlinelayers", "Inline layers"),
                 ("reduce", "Reduce motion"),
                 ("palette", "Commands"),
             ]),
@@ -1039,6 +1055,14 @@ impl Studio {
                     _ => !self.layout.square_blocks,
                 };
             }
+            "inlinelayers" => {
+                self.layer_board.toggle(
+                    &mut self.pan,
+                    &mut self.zoom,
+                    &mut self.other_view,
+                    self.inline_drivers,
+                );
+            }
             "drivers" => {
                 self.inline_drivers = !self.inline_drivers;
                 std::mem::swap(&mut self.pan, &mut self.other_view.0);
@@ -1105,7 +1129,9 @@ impl Studio {
                         .map(|a| a.center())
                         .unwrap_or(origin);
                     self.pan = (origin + self.pan - center) * (z / self.zoom);
-                    if let Some(root) = self.visible_root() {
+                    if !self.layer_board.enabled
+                        && let Some(root) = self.visible_root()
+                    {
                         let span =
                             crate::drivers::Grid::new(root, &self.folded, self.inline_drivers)
                                 .span(root);
@@ -1145,13 +1171,7 @@ impl Studio {
                 if i >= self.doc.layers().len() && i != 0 {
                     return Err("Layer unavailable".into());
                 }
-                self.doc.switch(self.doc.fixture.clone(), i);
-                self.layer_pages.clear();
-                self.folded.clear();
-                self.pan = P::ZERO;
-                self.other_view.0 = P::ZERO;
-                self.show_quick(false);
-                self.publish(false);
+                self.focus_stack_layer(i);
             }
             "director" => self.open_director()?,
             "fixturepick" if x == DIR => self.open_director()?,
@@ -1608,6 +1628,7 @@ impl Studio {
                 ("keymove", "Move with keys"),
                 ("exchange", "Exchange Block"),
                 ("drivers", "Toggle inline drivers"),
+                ("inlinelayers", "Toggle inline layers"),
                 (
                     "blockshape",
                     if self.layout.square_blocks {
@@ -2020,7 +2041,7 @@ impl Studio {
         };
         self.down_hit(q, right, h)
     }
-    pub(crate) fn down_hit(&mut self, q: P, right: bool, h: Hit) {
+    pub(crate) fn down_hit(&mut self, q: P, right: bool, mut h: Hit) {
         if self.live_open() {
             if !right && (h.key.starts_with("tx:output:") || h.key == "black") {
                 self.action(&h.key);
@@ -2122,6 +2143,12 @@ impl Studio {
             && !h.key.starts_with("compare:")
         {
             self.activate_view(h.scope);
+        }
+        if h.key.starts_with("layerhit:") {
+            let Ok(key) = self.resolve_layer_hit(&h.key) else {
+                return;
+            };
+            h.key = key.into();
         }
         if !over_quick
             && (h.key.starts_with("block:")

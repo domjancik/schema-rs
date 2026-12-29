@@ -31,7 +31,7 @@ impl Studio {
             .find(|(i, _)| *i == id)
             .ok_or("Widget no longer visible")?;
         let mobile = crate::phone::compact(self.size);
-        let wide = self.size.x >= 625. && self.size.x > self.size.y;
+        let wide = phone::side_by_side(self.size);
         let mut rows = Vec::new();
         for (d, title) in [
             (REPLACE, "Replace"),
@@ -42,7 +42,7 @@ impl Studio {
         ] {
             if mobile
                 && d != REPLACE
-                && (tiles.panes.len() > 1 || (d < 2) != wide || !wide && q.h < 452.)
+                && (tiles.panes.len() > 1 || (d < 2) != wide || !phone::can_pair(self.size))
             {
                 continue;
             }

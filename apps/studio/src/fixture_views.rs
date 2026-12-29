@@ -12,6 +12,8 @@ pub struct FixtureView {
     folded: BTreeSet<u64>,
     inline: bool,
     drivers: bool,
+    #[serde(default)]
+    layer_board: tree::LayerBoard,
     other: (P, f32),
     #[serde(skip)]
     pub(crate) group: BTreeSet<String>,
@@ -71,6 +73,7 @@ impl FixtureView {
         swap(&mut self.folded, &mut s.folded);
         swap(&mut self.inline, &mut s.inline);
         swap(&mut self.drivers, &mut s.inline_drivers);
+        swap(&mut self.layer_board, &mut s.layer_board);
         swap(&mut self.other, &mut s.other_view);
         swap(&mut self.group, &mut s.group);
         s.doc.repair();
@@ -101,6 +104,7 @@ impl Studio {
             folded: self.folded.clone(),
             inline: self.inline,
             drivers: self.inline_drivers,
+            layer_board: self.layer_board.clone(),
             other: self.other_view,
             group: self.group.clone(),
         }
@@ -262,9 +266,25 @@ impl Studio {
     pub(crate) fn stack_controls(&self, c: &mut Canvas, h: Box2, end: f32, pinned: bool) {
         let mut start = if h.w >= 236. { 95. } else { 38. };
         if end - start >= 70. {
-            let w = if end - start >= 390. { 128. } else { 31. };
+            let both = end - start >= 106.;
+            let w = if end - start >= 510. { 128. } else { 31. };
             self.drivers_button(c, h.part(start, 6., w, 26.));
             start += w + 5.;
+            if both {
+                let b = h.part(start, 6., w, 26.);
+                c.action(
+                    b,
+                    "inlinelayers",
+                    "layers",
+                    "Inline layers",
+                    if self.layer_board.enabled { MINT } else { DIM },
+                );
+                if b.has(c.at) {
+                    c.port_hint =
+                        Some("Show layers side by side · select a Block to edit its layer".into());
+                }
+                start += w + 5.;
+            }
         }
         let room = end - start - 5.;
         if room < 24. {

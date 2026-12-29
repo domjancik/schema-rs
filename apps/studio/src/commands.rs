@@ -351,6 +351,14 @@ pub fn catalog() -> &'static [Entry] {
             ),
             ("drivers", "Toggle inline drivers", "Stack", EDIT, "D", ""),
             (
+                "inlinelayers",
+                "Toggle inline layers",
+                "Stack",
+                EDIT,
+                "",
+                "",
+            ),
+            (
                 "blockshape",
                 "Toggle Wide / Square Blocks",
                 "Stack",

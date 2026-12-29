@@ -116,7 +116,7 @@ impl Doc {
 
 impl Studio {
     pub fn zoom_limit(&self) -> f32 {
-        if self.inline_drivers || self.layout.square_blocks {
+        if self.inline_drivers || self.layer_board.enabled || self.layout.square_blocks {
             2.5 / self.fit_scale.clamp(0.01, 1.)
         } else {
             2.5

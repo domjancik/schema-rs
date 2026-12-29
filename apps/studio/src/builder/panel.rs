@@ -251,6 +251,14 @@ fn tool_row(c: &mut Canvas, r: Box2, selected: Tool, light: bool, is_box: bool) 
     }
 }
 impl Studio {
+    pub(crate) fn builder_tile(&self, c: &mut Canvas, r: Box2, kind: &str, label: &str) {
+        let active = self
+            .drag
+            .as_ref()
+            .and_then(|d| d.key.strip_prefix("builder:add:"))
+            == Some(kind);
+        tile(c, r, kind, label, active)
+    }
     pub(crate) fn builder_panel(&self, c: &mut Canvas, r: Box2, offset: f32) -> f32 {
         if r.w < 90. {
             return 0.;
@@ -281,7 +289,11 @@ impl Studio {
         y += 30.;
         c.label(
             r.part(0., y, r.w, 19.),
-            "Drag onto Stage or tap to place",
+            if phone::compact(self.size) {
+                "Tap to place · hold to drag onto Stage"
+            } else {
+                "Drag onto Stage or tap to place"
+            },
             11.5,
             DIM,
         );
@@ -296,16 +308,7 @@ impl Studio {
                 45.,
             );
             if a.intersects(r) {
-                tile(
-                    c,
-                    a,
-                    kind,
-                    label,
-                    self.drag
-                        .as_ref()
-                        .and_then(|d| d.key.strip_prefix("builder:add:"))
-                        == Some(*kind),
-                )
+                self.builder_tile(c, a, kind, label)
             }
         }
         y += KIT.len().div_ceil(columns) as f32 * 49. + 4.;

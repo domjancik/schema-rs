@@ -60,6 +60,14 @@ Preview and stable have separate names, origins and storage. Complete the first 
 
 Online launches request current files. An updated offline copy takes over after all Studio windows and tabs on that origin close. Studio never forces a refresh of an active session.
 
+## Stage and split view on a phone
+
+Open **Stage → Build** for the inline kit. Temple opens here automatically when Builder is enabled. Page through the pieces with the arrows. Tap to place a piece or drag it directly onto the Stage. Use the transform handles to adjust it. **Close** hides the kit.
+
+For the full controls, choose **Panel** in the Stage header or **Widgets → Builder**. The Stage stays above the panel in portrait or to its left in landscape. Scroll through the full kit, or hold a tile before dragging. **Inline** returns to the compact kit. Stagehand also opens alongside the scene.
+
+For other combinations use **Split** in Stage or **⋯ → Split view**, then choose a widget. Drag the divider to resize. Tap the maximize icon to temporarily fill the screen with one panel, then restore it. Tap a panel title to replace it. Phones support two panels at once when space permits. The phone layout does not change the desktop dock.
+
 ## Precision wheel and Handheld mode
 
 Hold a numeric slider or a driver endpoint, or right-click it with a mouse. For the selected Block, use **W**, the dial in a wide Inspector header, or hold **Inspect** on the phone tab bar. A regular tap still opens the usual editor.
@@ -88,6 +96,14 @@ On an empty layer, tap **Start Stack** to choose the first Block. On a populated
 In Handheld, arrow keys walk the tree. With the standalone wheel, arrows nudge values. In both modes, comma and period step parameters in the editor, and minus and equals nudge. Search **Navigation** under Keyboard shortcuts for the assignable commands. Named input triggers can use the same command IDs.
 
 The dependency-free framework modules in [ui_core](src/ui_core.rs) provide the encoder, numeric scales, semantic intents and ordered tree traversal. The [Studio adapter](src/handheld.rs) resolves live selection, editor context and authoring commands. To exercise the core without Studio or a renderer, compile `rustc --edition 2024 --test src/ui_core.rs -o target/ui-core-tests` and run the resulting binary.
+
+## Inline layers
+
+Choose **Inline layers** beside **Inline drivers** in the Stack header. On narrow screens, open the Stack **•••** menu and choose **Toggle inline layers**. Both options work together.
+
+Populated layers of the current fixture or Director appear side by side, in layer order. They share pan and zoom. Tap a Block, parameter or connector to work on its layer. Select an empty layer in the strip to bring it onto the canvas. To reference a higher layer, drag its label onto a receiving Block in the active layer. Showing layers side by side does not create a connection.
+
+**Fit** frames the whole board. Switching back restores the single-layer camera. Each pinned Stack can use its own view.
 
 ## Driver ranges
 

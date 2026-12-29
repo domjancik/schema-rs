@@ -5,6 +5,8 @@ use crate::drivers::{GUTTER, Grid, LINK};
 use crate::ports::{Joint, Ports};
 use crate::*;
 mod destination;
+mod inline_layers;
+pub(crate) use inline_layers::{LayerBoard, layer_action};
 // The connector, destination and zoom tools share the space below the tree.
 // Pointer zoom must use the same pivot as layout, including in pinned panes.
 fn shared_footer(r: Box2) -> bool {
@@ -511,28 +513,44 @@ impl Studio {
         self.last_stack = pane;
         let mut motion = self.motions.remove(&pane).unwrap_or_default();
         motion.begin(self, r);
+        let base_ops = c.ops.len();
+        let mut column = self.draw_inline_layers(c, r, pane, &mut motion, lift);
+        let area = column.as_ref().map_or(r, |col| col.area.crop(r));
+        if let Some(col) = &column {
+            // Keep the label strip and the controls clear while panning.
+            c.clip(rect(r.x, col.area.y, r.w, col.area.h));
+        }
         let mut destination_bounds = None;
         if let Some(root) = self.doc.visible_root(self.inline_drivers) {
-            let grid = Grid::new(root, &self.folded, self.inline_drivers);
+            let grid = column.as_mut().map_or_else(
+                || Grid::new(root, &self.folded, self.inline_drivers),
+                |col| std::mem::take(&mut col.grid),
+            );
             let span = grid.span(root);
             let (w, h) = (span.w, span.h);
-            let scale = scale_for(
-                r,
-                w,
-                h,
-                self.zoom,
-                self.inline_drivers,
-                self.grid_cell(1., 1.),
+            let scale = column.as_ref().map_or_else(
+                || {
+                    scale_for(
+                        r,
+                        w,
+                        h,
+                        self.zoom,
+                        self.inline_drivers,
+                        self.grid_cell(1., 1.),
+                    )
+                },
+                |col| col.scale,
             );
             self.fit_scale = scale / self.zoom;
             let hand = self.hand_preview(pane);
             let [unit, rh] = self.grid_cell(scale, self.zoom).to_array();
-            let a = origin(r, self.pan, w, h, unit, rh);
+            let a = column
+                .as_ref()
+                .map_or_else(|| origin(r, self.pan, w, h, unit, rh), |col| col.root);
             let detailed = self.inline && rh >= crate::inline::MIN_H && !lift && hand.is_none();
-            if detailed && !shared_footer(r) {
+            if column.is_none() && detailed && !shared_footer(r) {
                 c.clip(r.part(0., 0., r.w, r.h - 40.));
             }
-            let base_ops = c.ops.len();
             let carried = self
                 .drag
                 .as_ref()
@@ -551,7 +569,7 @@ impl Studio {
                 drag: lift,
                 targets_only: hand.is_some()
                     || self.drag.as_ref().is_some_and(|d| d.preview.is_some()),
-                area: r,
+                area,
             };
             if let Some(pre) = hand.or_else(|| self.drag.as_ref().and_then(|d| d.preview.as_ref()))
             {
@@ -570,6 +588,7 @@ impl Studio {
                 let (w, h) = (span.w, span.h);
                 // Preview the actual post-drop scale and origin. Constrain only
                 // proposals too large for the viewport. Original sockets stay fixed.
+                let r = area;
                 let proposed = scale_for(
                     r,
                     w,
@@ -583,13 +602,21 @@ impl Studio {
                 } else {
                     0.
                 };
-                let fit = proposed.min(
-                    (((r.w - 20.) / w - gap) / pitch.x)
-                        .min((r.h - 46.) / (h * pitch.y))
-                        .max(0.01),
-                );
+                let fit = column
+                    .as_ref()
+                    .map_or(proposed, |col| proposed.min(col.scale))
+                    .min(
+                        (((r.w - 20.) / w - gap) / pitch.x)
+                            .min((r.h - 46.) / (h * pitch.y))
+                            .max(0.01),
+                    );
                 let [unit, rh] = self.grid_cell(fit, self.zoom).to_array();
-                let a = origin(r, self.pan, w, h, unit, rh)
+                let a = column
+                    .as_ref()
+                    .map_or_else(
+                        || origin(r, self.pan, w, h, unit, rh),
+                        |col| p(col.area.center().x - w * unit * 0.5, col.root.y),
+                    )
                     .min(r.end() - p(w * unit + 10., rh + 36.))
                     .max(r.at() + p(8., (h - 1.) * rh + 6.));
                 Tree {
@@ -615,28 +642,26 @@ impl Studio {
                     .position(root.id)
                     .unwrap_or_else(|| block_bounds(rect(a.x, a.y, span.w * unit, rh), self.zoom));
                 destination_bounds = motion.attachment(c, root.id, false, self.time, |c| {
-                    self.draw_destination(c, r, body, root)
+                    self.draw_destination(c, column.as_ref().map_or(r, |col| col.area), body, root)
                 });
             }
             motion.finish(c, &self.canvas, base_ops, self.time);
-            if detailed && !shared_footer(r) {
+            if column.is_none() && detailed && !shared_footer(r) {
                 c.pop();
                 c.fill(r.part(0., r.h - 40., r.w, 40.), 0., 0x101722);
             }
             self.slots.extend(t.targets);
         } else {
-            let base_ops = c.ops.len();
+            let r = area;
             if let Some(pre) = self.drag.as_ref().and_then(|d| d.preview.as_ref()) {
-                let scale = scale_for(
-                    r,
-                    1.,
-                    1.,
-                    self.zoom,
-                    self.inline_drivers,
-                    self.grid_cell(1., 1.),
-                );
+                let span = Grid::new(pre, &self.folded, self.inline_drivers).span(pre);
+                let scale = scale_for(r, span.w, span.h, self.zoom, true, self.grid_cell(1., 1.));
+                let scale = column.as_ref().map_or(scale, |col| scale.min(col.scale));
                 let [unit, rh] = self.grid_cell(scale, self.zoom).to_array();
-                let a = origin(r, self.pan, 1., 1., unit, rh);
+                let a = column.as_ref().map_or_else(
+                    || origin(r, self.pan, span.w, span.h, unit, rh),
+                    |col| p(col.area.center().x - span.w * unit * 0.5, col.root.y),
+                );
                 Tree {
                     grid: &Grid::new(pre, &self.folded, self.inline_drivers),
                     s: self,
@@ -651,7 +676,7 @@ impl Studio {
                     carried: None,
                 }
                 .paint(c, a, pre, None, &mut motion);
-            } else if !lift && !self.layout.phone.handheld {
+            } else if !lift && !self.layout.phone.handheld && column.is_none() {
                 c.label(
                     r.part(30., r.h * 0.4, r.w - 60., 36.),
                     "Click + to add a Block or drag one here",
@@ -675,6 +700,9 @@ impl Studio {
                 connection: r.center(),
                 open: true,
             })
+        }
+        if column.is_some() {
+            c.pop();
         }
         self.motions.insert(pane, motion);
         if self.hand_preview(pane).is_some() {

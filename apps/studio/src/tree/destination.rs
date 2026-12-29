@@ -153,8 +153,11 @@ impl Studio {
         let x = body.center().x;
         let y = body.end().y;
         let clip = c.clips.last().copied().unwrap_or(area);
-        let compact =
-            crate::phone::compact(self.size) || area.w < 500. || area.h < 300. || body.h < 54.;
+        let compact = self.layer_board.enabled
+            || crate::phone::compact(self.size)
+            || area.w < 500.
+            || area.h < 300.
+            || body.h < 54.;
         let room = (area.w - 16.).clamp(48., if shared_footer(area) { 180. } else { 360. });
         let touch = self.touch_input || crate::phone::compact(self.size);
         let h = if compact {

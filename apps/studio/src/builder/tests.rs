@@ -1,6 +1,169 @@
 use super::*;
 
 #[test]
+fn mobile_kit_drag_uses_the_visible_stage_and_one_undo() {
+    use winit::event::TouchPhase::*;
+    for size in [p(360., 640.), p(844., 390.), p(320., 568.)] {
+        let mut s = Studio::new();
+        s.build_layout();
+        s.frame(size);
+        let before = s.doc.project.clone();
+        let tile = s
+            .canvas
+            .hits
+            .iter()
+            .find(|h| h.key == "builder:add:column")
+            .unwrap()
+            .r;
+        let stage = s.canvas.hits.iter().find(|h| h.key == "orbit").unwrap().r;
+        assert!(!stage.intersects(tile));
+        let mut t = crate::touch::Contacts::default();
+        t.contact(&mut s, 1, Started, tile.center(), 0.);
+        t.contact(&mut s, 1, Moved, stage.center(), 0.15);
+        assert!(
+            s.drag
+                .as_ref()
+                .is_some_and(|d| d.moved && d.key == "builder:add:column")
+        );
+        assert_eq!(s.doc.project, before);
+        t.contact(&mut s, 1, Ended, stage.center(), 0.22);
+        assert_eq!(
+            s.doc.project.scene.nodes.len(),
+            before.scene.nodes.len() + 1
+        );
+        s.frame(size);
+        assert!(
+            s.canvas
+                .hits
+                .iter()
+                .any(|h| h.key.starts_with("builder:axis:"))
+        );
+        s.action("undo");
+        assert_eq!(s.doc.project, before);
+    }
+}
+
+#[test]
+fn mobile_kit_switches_between_inline_and_paired_without_changing_the_dock() {
+    let mut s = Studio::new();
+    s.frame(p(390., 760.));
+    let dock = json!(s.layout);
+    s.action("open:Builder");
+    for size in [p(390., 760.), p(844., 390.), p(320., 568.)] {
+        s.frame(size);
+        let tiles = s.layout.phone_tiles(size);
+        assert_eq!(tiles.panes.len(), 2);
+        let (_, _, _, bar) = tiles.bars[0];
+        assert!(s.canvas.find(bar.center()).unwrap().key.starts_with("bar:"));
+        for key in ["orbit", "builder:add:column", "stagekit:Builder"] {
+            assert!(s.canvas.hits.iter().any(|h| h.key == key), "{size:?} {key}");
+        }
+    }
+    s.action("stagekit:Builder");
+    s.frame(s.size);
+    assert_eq!(s.layout.phone_tiles(s.size).panes.len(), 1);
+    assert!(s.builder_object_selected());
+    let mut seen = BTreeSet::new();
+    for _ in 0..KIT.len() {
+        seen.extend(
+            s.canvas
+                .hits
+                .iter()
+                .filter_map(|h| h.key.strip_prefix("builder:add:").map(str::to_owned)),
+        );
+        let Some(next) = s
+            .canvas
+            .hits
+            .iter()
+            .find(|h| h.key.starts_with("stagekitpage:") && h.label.contains("next"))
+            .cloned()
+        else {
+            break;
+        };
+        s.down(next.r.center(), false);
+        s.up(next.r.center());
+        s.frame(s.size);
+    }
+    assert_eq!(seen.len(), KIT.len());
+    s.action("stagekit:Builder");
+    s.frame(s.size);
+    assert!(!s.builder_object_selected());
+    assert!(
+        !s.canvas
+            .hits
+            .iter()
+            .any(|h| h.key.starts_with("builder:add:"))
+    );
+    assert_eq!(json!(s.layout), dock);
+    assert!(s.undo.is_empty());
+}
+
+#[test]
+fn mobile_temple_resizes_rotates_and_replaces_the_companion() {
+    use winit::event::TouchPhase::*;
+    let mut s = Studio::new();
+    s.load_temple(true).unwrap();
+    let before = s.doc.project.clone();
+    let dock = json!(s.layout);
+    let portrait = p(360., 680.);
+    s.frame(portrait);
+    let press = |s: &mut Studio, key: &str| {
+        let q = s
+            .canvas
+            .hits
+            .iter()
+            .find(|h| h.key == key)
+            .unwrap_or_else(|| panic!("missing {key}"))
+            .r
+            .center();
+        assert_eq!(s.canvas.find(q).unwrap().key, key);
+        s.down(q, false);
+        s.up(q);
+        s.frame(s.size);
+    };
+    press(&mut s, "open:Builder");
+    let q = s
+        .canvas
+        .hits
+        .iter()
+        .find(|h| h.key == "bar:0")
+        .unwrap()
+        .r
+        .center();
+    let old = s.stage.h;
+    let mut t = crate::touch::Contacts::default();
+    t.contact(&mut s, 1, Started, q, 0.);
+    t.contact(&mut s, 1, Moved, q + p(0., 40.), 0.1);
+    t.contact(&mut s, 1, Ended, q + p(0., 40.), 0.2);
+    s.frame(portrait);
+    assert!(s.stage.h > old + 25.);
+    s.frame(p(760., 360.));
+    let tiles = s.layout.phone_tiles(s.size);
+    assert!(tiles.bars[0].1);
+    assert!(!s.stage.intersects(tiles.panes[1].1));
+    let panel = tiles.panes[1].0;
+    s.action(&format!("placewidget:{panel}:4:Hierarchy"));
+    s.frame(portrait);
+    assert!(
+        s.layout
+            .phone_tiles(s.size)
+            .panes
+            .iter()
+            .any(|&(id, _)| s.layout.kind(id) == Some("Hierarchy"))
+    );
+    assert!(!s.builder_object_selected());
+    s.action("open:Stage");
+    s.frame(portrait);
+    let stage = s.layout.phone_id("Stage");
+    press(&mut s, &format!("phonesplit:{stage}"));
+    press(&mut s, &format!("menu:placewidget:{stage}:3:Builder"));
+    assert_eq!(s.layout.phone_tiles(s.size).panes.len(), 2);
+    assert!(s.builder_object_selected());
+    assert_eq!(s.doc.project, before);
+    assert_eq!(json!(s.layout), dock);
+}
+
+#[test]
 fn gizmo_stems_apply_the_active_axis_tool() {
     let mut s = Studio::new();
     s.build_layout();

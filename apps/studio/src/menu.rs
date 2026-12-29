@@ -224,6 +224,9 @@ impl Studio {
             "dmx:source:channel" => "cable",
             "dmx:source:constant" => "diamond",
             "widgets" => widget("Widgets"),
+            "phonesplit" => "columns",
+            "stagekits" => "layers",
+            _ if key.starts_with("stagekit:") => "layers",
             "op:open" => "clapperboard",
             "showtab:3" | "op:tab:3" | "op:capture" | "look:back" => "looks",
             _ if key.starts_with("expose:") => "looks",
@@ -250,6 +253,7 @@ impl Studio {
             "reduce" => "motion",
             "one" => "git-branch",
             "drivers" => "cable",
+            "inlinelayers" => "layers",
             _ if key.starts_with("driversfor:") || key.starts_with("drive:") => "cable",
             _ if key.starts_with("recipe:") => "git-branch",
             _ if key.starts_with("undrive:") => "unplug",
@@ -327,7 +331,9 @@ impl Studio {
             let current = self.layout.phone.panel.as_str();
             mobile && (panel == current || current.is_empty() && panel == "Stack")
         } else {
-            matches!(key, "drivers" if self.inline_drivers) || key == "reduce" && self.reduced
+            matches!(key, "drivers" if self.inline_drivers)
+                || key == "inlinelayers" && self.layer_board.enabled
+                || key == "reduce" && self.reduced
         };
         if selected || hot {
             c.fill(q.inset(1.), 6., if hot { HOVER } else { 0x1a3539 });
