@@ -26,6 +26,10 @@ fn codes(d: &Doc, library: &[Stack]) -> (u64, u64) {
     let mut hash = Fingerprint(14695981039346656037);
     serde_json::to_writer(&mut hash, &(&d.project, &d.extras, library))
         .expect("serializable project");
+    // Module names are verified content digests. Avoid hashing mesh bytes per gesture.
+    for key in d.modules.keys() {
+        serde_json::to_writer(&mut hash, key).expect("module key");
+    }
     let scene = hash.0;
     serde_json::to_writer(&mut hash, &(&d.show, &d.led)).expect("serializable program");
     if let Some(groups) = d.palette() {

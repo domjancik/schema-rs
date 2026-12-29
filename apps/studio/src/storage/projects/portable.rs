@@ -112,6 +112,7 @@ impl Studio {
         let mut d = Doc::new(std::mem::replace(&mut b.project, seed()));
         d.portable_files = Arc::new(files);
         d.temple_pack = kit;
+        d.extract_modules(&mut b)?;
         d.extras = Some(serde_json::to_string(&b).map_err(err)?);
         crate::bridge::bundled(d.project.clone(), d.extras.as_deref())?;
         if self.review_patch(&d, "Import bundle", true)? {

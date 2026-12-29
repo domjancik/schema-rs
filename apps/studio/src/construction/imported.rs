@@ -6,7 +6,7 @@ pub(super) fn append(
     out: &mut Model,
     nodes: &BTreeMap<String, Object>,
     cache: &mut BTreeMap<String, Model>,
-    resources: Option<&BTreeMap<String, Vec<u8>>>,
+    resources: &BTreeMap<String, Arc<[u8]>>,
 ) -> Option<String> {
     let mut groups = BTreeMap::<&str, Vec<&Object>>::new();
     for n in nodes
@@ -24,7 +24,7 @@ pub(super) fn append(
     for (key, instances) in groups {
         if !cache.contains_key(key) {
             let read = || {
-                let bytes = resources.and_then(|r| r.get(key)).ok_or("missing GLB")?;
+                let bytes = resources.get(key).ok_or("missing or damaged GLB")?;
                 if format!("schema.builder/{}.glb", digest(bytes)) != key {
                     return Err("GLB checksum mismatch".to_string());
                 }

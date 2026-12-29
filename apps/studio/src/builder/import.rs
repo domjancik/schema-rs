@@ -108,10 +108,9 @@ impl Studio {
         if bundle.resources.get(&key).is_some_and(|old| old != &bytes) {
             return Err("Conflicting GLB resource".into());
         }
-        bundle.resources.insert(key.clone(), bytes);
+        bundle.resources.insert(key.clone(), bytes.clone());
         schema_rs::bundle::validate_resources(&bundle.resources)?;
-        bundle.project = seed();
-        d.extras = Some(serde_json::to_string(&bundle).map_err(|e| e.to_string())?);
+        d.modules.entry(key.clone()).or_insert_with(|| bytes.into());
         let title: String = name[..name.len() - 4]
             .trim()
             .chars()

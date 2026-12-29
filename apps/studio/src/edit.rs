@@ -4,6 +4,8 @@ pub const SWATCH: [u32; 8] = [
 ];
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Doc {
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) modules: BTreeMap<String, Arc<[u8]>>,
     #[serde(skip)]
     pub(crate) temple_pack: Option<Arc<[u8]>>,
     #[serde(skip)]
@@ -63,6 +65,7 @@ impl Doc {
             led: Default::default(),
             extras: None,
             temple_pack: None,
+            modules: Default::default(),
             portable_files: Default::default(),
             project,
             fixture,
@@ -670,6 +673,7 @@ impl Studio {
             crate::transport::replaces_project(what) && what != "Checkpoint restored";
         if self.doc.project == next.project
             && self.doc.extras == next.extras
+            && self.doc.modules == next.modules
             && self.doc.led == next.led
             && self.doc.show == next.show
             && self.doc.source == next.source

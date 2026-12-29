@@ -309,6 +309,12 @@ impl Doc {
             None => EngineSession::new(seed())?.bundle(),
         };
         b.project = self.authored()?;
+        for (name, data) in &self.modules {
+            if b.resources.insert(name.clone(), data.to_vec()).is_some() {
+                return Err("Conflicting embedded module".into());
+            }
+        }
+        schema_rs::bundle::validate_resources(&b.resources)?;
         Ok(b)
     }
     pub fn navigate(&mut self, id: u64) {

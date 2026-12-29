@@ -425,19 +425,7 @@ impl Studio {
         if !changed && self.construction.last == scene {
             return Ok(());
         }
-        let missing = scene
-            .values()
-            .filter(|n| n.kind == "glb" && n.data["hidden"] != true)
-            .any(|n| {
-                n.data["resource"]
-                    .as_str()
-                    .is_none_or(|id| !self.construction.imports.contains_key(id))
-            });
-        let resources = if missing {
-            Some(doc.engine_bundle()?.resources)
-        } else {
-            None
-        };
+        let resources = doc.modules.clone();
         let cache = &mut self.construction;
         let has_mesh = !scene.is_empty();
         cache.last = scene;
@@ -469,12 +457,7 @@ impl Studio {
             &cache.last,
             cache.viewer.as_ref(),
         )?;
-        let issue = imported::append(
-            &mut model,
-            &cache.last,
-            &mut cache.imports,
-            resources.as_ref(),
-        );
+        let issue = imported::append(&mut model, &cache.last, &mut cache.imports, &resources);
         self.scenery.model = (!model.indices.is_empty()).then_some(model);
         self.scenery.generation += 1;
         self.construction.combined = true;

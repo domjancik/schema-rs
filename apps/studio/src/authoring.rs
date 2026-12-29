@@ -17,6 +17,8 @@ pub(crate) struct Cursor {
     pub project_name: String,
     extras: Option<String>,
     #[serde(skip)]
+    modules: BTreeMap<String, Arc<[u8]>>,
+    #[serde(skip)]
     portable_files: Arc<schema_rs::project_folder::Files>,
     #[serde(skip)]
     temple_pack: Option<Arc<[u8]>>,
@@ -30,6 +32,7 @@ impl Cursor {
             route: d.route.clone(),
             layer_change: d.layer_change.clone(),
             extras: d.extras.clone(),
+            modules: d.modules.clone(),
             portable_files: d.portable_files.clone(),
             temple_pack: d.temple_pack.clone(),
             project_name: d.project.name.clone(),
@@ -47,6 +50,7 @@ impl Cursor {
         d.route = self.route.clone();
         d.layer_change = self.layer_change.clone();
         d.extras = self.extras.clone();
+        d.modules = self.modules.clone();
         d.portable_files = self.portable_files.clone();
         d.temple_pack = self.temple_pack.clone();
         d.repair();
@@ -176,7 +180,8 @@ impl Studio {
             && next.show == self.doc.show
             && next.led == self.doc.led
             && next.project == self.doc.project
-            && next.extras == self.doc.extras;
+            && next.extras == self.doc.extras
+            && next.modules == self.doc.modules;
         let e = self.timeline()?;
         // Full replacement also records a change to the host bundle whose project is identical.
         let project = next.authored()?;

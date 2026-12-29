@@ -213,7 +213,9 @@ test('project folders survive reload without numbered saves',{timeout:240000},as
     }
     delete motion.doc.show
     await page.evaluate(v=>localStorage.setItem('atelier-session-3',JSON.stringify(v)),motion)
-    await page.reload()
+    // Sample every rendered frame for the moving axis. Reduced inspection
+    // samples every sixth frame and can repeatedly skip a phase on CPU GPUs.
+    await page.goto(url+'?inspect=motion')
     await tap('open:Projects')
     await wait('projects:3')
     const axisProject=(await state()).hits.find(h=>h.key.startsWith('projects:')&&h.label.includes('Axis test'))
@@ -239,7 +241,7 @@ test('project folders survive reload without numbered saves',{timeout:240000},as
       await page.screenshot({path:process.env.STUDIO_XYZ_SCREENSHOT})
   }catch(e){
     const s=await state()
-    console.error(s.notice,s.error,s.hits?.map(h=>h.key).join(' '))
+    console.error(s.notice,s.error,s.frame,s.tick,s.hits?.filter(h=>h.key==='owner:1:Position').map(h=>h.label),s.hits?.map(h=>h.key).join(' '))
     throw e
   }
 })

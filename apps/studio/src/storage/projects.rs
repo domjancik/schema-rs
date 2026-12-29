@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 const EDITOR: &str = "editor.json";
 mod attachments;
+mod modules;
 mod portable;
 
 // The current graph, Show, images, LED data and resources live only in the bundle.
@@ -12,6 +13,8 @@ mod portable;
 #[derive(Serialize, Deserialize, Default)]
 #[serde(default)]
 struct Editor {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    modules: Option<modules::History>,
     #[serde(skip_serializing_if = "Option::is_none")]
     attachments: Option<attachments::History>,
     fixture: String,
@@ -82,6 +85,7 @@ impl Save {
         // An external editor can change the current images. Pool history separately.
         self.images(false, false)?;
         let editor = Editor {
+            modules: modules::History::capture(&mut self),
             attachments: attachments::History::capture(&self),
             fixture: self.doc.fixture,
             layer: self.doc.layer,
@@ -121,6 +125,7 @@ impl Save {
         map_art::check_images(&b.project)?;
         let mut doc = Doc::new(std::mem::replace(&mut b.project, seed()));
         doc.temple_pack = portable::unpack(&mut b)?;
+        doc.extract_modules(&mut b)?;
         folder.extras.remove(EDITOR);
         doc.portable_files = Arc::new(folder.extras);
         if b.plugins != Default::default()
@@ -148,6 +153,11 @@ impl Save {
         };
         if let Some(attachments) = editor.attachments {
             attachments.restore(&mut save)?;
+        }
+        if let Some(history) = editor.modules {
+            history.restore(&mut save)?;
+        } else {
+            modules::upgrade_history(&mut save)?;
         }
         save.images(true, false)?;
         save.validate()?;
