@@ -40,3 +40,7 @@ Studio test alias version `0.4.1-preview+7ed443323a9d.de30275f8f1d` includes the
 ## Portable Temple kit
 
 Test alias `0.4.1-preview+264a00cb9fdb.1195394ec2eb` passed the [offline transfer](scene.md#offline-transfer-without-an-installed-temple-mesh) against local project-only build `81219c2519bf.fa98db2c92d5`. Chrome returned a 4,478,029-byte archive with matching conversation, resource and lighting content digests. Native Studio had 465 passing tests and five ignored. Production remained on `30095a4983ef`.
+
+## Extension compatibility
+
+The test alias at `0.4.1-preview+384e76cba1fc.d4425447a014` passed [the Chrome compatibility check](../../apps/studio/release/test-opaque.cjs) with an unknown vendor record and a version 9 Stagehand conversation. Chrome confirmed deletion was refused, the original data was preserved, and the private and opted-in copies differed as requested. The offline transfer test also passed with a readable conversation. Native Studio passed 467 tests with five ignored. All seven cloud project tests passed against disposable storage. Production stayed at `30095a4983ef`.
