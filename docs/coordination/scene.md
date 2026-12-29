@@ -14,6 +14,8 @@ Studio accepts the specific mesh revision that matches its Temple slicing table.
 
 Native project folders include the kit. Browser local saves and hosted links rely on the installed kit to fit storage limits. Projects with extra Studio files require portable transfer to preserve them.
 
+Preview `950ce151d741` passed the Chrome exercise on the public alias. The added door brought the scene from 737 to 739 triangles. Offline re-export with providers disabled preserved the GLB and restored all 739 triangles in Builder. An independent local Chrome check found Stagehand data only in the opt-in portable export. These checks used one physical computer.
+
 ## Hierarchy
 
 Open **Widgets → Hierarchy** in core Studio or choose **Group…** beside Builder’s hierarchy. Select a row to rename, move, rotate or set its parent. Use **+** to mark branches, then **Group** to create a shared pivot. Local and World control the displayed coordinates. Keep world is the default for parenting. Deleting a group keeps its children in place. With Builder off, Stage shows object pivots on the Helpers layer when Hierarchy is open.

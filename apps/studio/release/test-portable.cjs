@@ -5,6 +5,7 @@ module.exports = async function portable(page) {
   const base = new URL(page.url())
   const state = () => page.evaluate(() => JSON.parse(document.querySelector('#studio').dataset.state))
   const tap = async key => {
+    await page.waitForFunction(k=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key===k),key,{timeout:10000})
     const hit = (await state()).hits.find(h => h.key === key)
     assert.ok(hit, key)
     const {x,y,w,h} = hit.r
@@ -39,7 +40,7 @@ module.exports = async function portable(page) {
       await tap('open:Projects')
       const [picker]=await Promise.all([page.waitForEvent('filechooser'),tap('import:portable')])
       await picker.setFiles({name:'scene.schema.json',mimeType:'application/json',buffer:bytes})
-      await page.waitForTimeout(1800)
+      await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).notice==='Bundle loaded',null,{timeout:12000})
       const s=await state()
       console.log({providers,notice:s.notice,triangles:s.scene?.triangles,size:bytes.length})
       if (!providers) assert.equal(s.scene.triangles,triangles)
