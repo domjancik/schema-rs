@@ -20,6 +20,8 @@ Preview `950ce151d741` passed the Chrome exercise on the public alias. The added
 
 ### Deletion and extension references
 
+Preview `a25fb5a4e3d0` passed the opaque record check on the shared preview URL in Chrome. The full copy retained the simulated vendor payload and version 5, and the reduced export kept 15 fixtures. The native Studio run passed 443 tests with three ignored, including mixed Stagehand rejection, an unrelated Notes provider and cross-project attachment history.
+
 Studio checks removed or relinked scene IDs and removed fixture IDs before preview and commit. Registered modules declare versioned record readers in [the extension host](../../apps/studio/src/extensions.rs). Readers classify records as independent, per-fixture rows, or required fixture and scene references. The reader is pure and can inspect links with its panel off. Removing an owned row requires its provider to be enabled. Missing or ambiguous readers, newer versions and opaque project files block identity removal. Independent transforms and color edits remain available. **Projects → Export lighting only** creates a separate reduced document for lighting work.
 
 Undo, redo and checkpoints retain extra Studio files by reference. Project folders store older file sets once in editor history. Portable exports omit this history. The [opaque record check](../../apps/studio/release/test-opaque.cjs) imports a simulated unavailable provider, tests a blocked deletion and checks both full and reduced exports. This guard covers scene and fixture identities. It does not yet cover arbitrary graph block IDs or remap all third-party links on duplication.

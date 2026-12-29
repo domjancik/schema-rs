@@ -31,7 +31,9 @@ module.exports=async function opaque(page){
   assert.match(after.notice,/vendor\.notes v5/)
   assert.equal(after.commands,before.commands)
   assert.equal(after.scene.triangles,before.scene.triangles)
-  await tap('open:Projects')
+  if(!(await state()).hits.some(h=>h.key==='projects:copy')) await tap('open:Projects')
+  // The original is still in the browser library. Give the import its own ID.
+  await tap('projects:copy')
   const saved=await download('saveexport')
   assert.deepEqual(saved.project.scene.extensions['vendor.notes'],data)
   assert.equal(saved.project.scene.extension_versions['vendor.notes'],5)
