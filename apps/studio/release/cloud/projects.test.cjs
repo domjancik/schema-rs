@@ -15,7 +15,7 @@ function setup() {
     async get(key, options) {
       assert.equal(options.access, 'private')
       assert.equal(options.useCache, false)
-      return {blob:{etag:JSON.stringify(objects.get(key).etag)},stream: new Response(objects.get(key).bytes).body}
+      return {blob:{etag:"transport-encoding"},stream: new Response(objects.get(key).bytes).body}
     },
     async put(key, bytes, options) {
       assert.ok(key.startsWith('studio/projects/v1/'))

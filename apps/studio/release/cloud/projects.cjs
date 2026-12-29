@@ -64,9 +64,10 @@ function createHandler(blob) {
     try {meta=await blob.head(key)}
     catch(e) {if(e instanceof blob.BlobNotFoundError)return null;throw e}
     if(!meta.etag) throw Error('Missing version')
+    // Compare storage revisions. HTTP tags may describe a compressed representation.
     const item=await blob.get(key,{access:'private',useCache:false})
     if(!item) return null
-    if(item.blob?.etag && opaqueTag(item.blob.etag)!==opaqueTag(meta.etag))fail(409,conflict)
+    if((await blob.head(key)).etag!==meta.etag)fail(409,conflict)
     const bytes=await new Response(item.stream).arrayBuffer()
     return {etag:meta.etag,data:JSON.parse(gunzipSync(bytes,{maxOutputLength:limit*5+65536}))}
   }
@@ -135,6 +136,3 @@ function createHandler(blob) {
 }
 module.exports=(req,res)=>createHandler(require('@vercel/blob'))(req,res)
 module.exports.createHandler=createHandler
-
-// HTTP GET quotes the same opaque entity tag returned bare by Blob HEAD.
-function opaqueTag(value){ return String(value).replace(/^"(.+)"$/,'$1') }

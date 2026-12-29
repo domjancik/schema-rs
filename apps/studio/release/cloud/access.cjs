@@ -22,9 +22,10 @@ function createHandler(blob,env=process.env,planner=plan){
   if(!apiKey||apiKey==='REPLACE_ME'||!(env.COMMANDER_ADMIN_CODE?.trim().length>=12))fail(503,'Stagehand AI is waiting for host configuration.')
   const path='invites/'+createHash('sha256').update(invite).digest('hex')+'.bin'
   const meta=await blob.head(path)
-  const row=await blob.get(path,{access:'private',useCache:false})
+  // Compare storage revisions. HTTP tags may describe a compressed representation.
+    const row=await blob.get(path,{access:'private',useCache:false})
   if(!row)fail(403,'Invalid or expired Stagehand invite.')
-  if(!meta?.etag||row.blob?.etag&&opaqueTag(row.blob.etag)!==opaqueTag(meta.etag))fail(409,conflict)
+  if(!meta?.etag||(await blob.head(path)).etag!==meta.etag)fail(409,conflict)
   const data=JSON.parse(gunzipSync(await new Response(row.stream).arrayBuffer(),{maxOutputLength:8192}))
   if(!Number.isSafeInteger(data.expires)||data.expires<=Date.now())fail(403,'Invalid or expired Stagehand invite.')
   if(data.remaining!=='unlimited'){
@@ -52,6 +53,3 @@ function createHandler(blob,env=process.env,planner=plan){
 }
 module.exports=(req,res)=>createHandler(require('@vercel/blob'))(req,res)
 module.exports.createHandler=createHandler
-
-// HTTP GET quotes the same opaque entity tag returned bare by Blob HEAD.
-function opaqueTag(value){ return String(value).replace(/^"(.+)"$/,'$1') }
