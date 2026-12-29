@@ -356,29 +356,43 @@ impl Studio {
             self.hierarchy.local,
         );
         y += 30.;
-        let prefix = if r.w >= 248. { 40. } else { 0. };
+        let prefix = if r.w >= 300. { 40. } else { 0. };
         if prefix > 0. {
             c.label(r.part(0., y, prefix, 26.), "Snap", 11.5, DIM);
         }
-        let pitch = (r.w - prefix + 4.) / 4.;
+        let wrap_snap = r.w < 238.;
         for (i, (key, snap)) in [
             ("60", Snap::Bay),
             ("30", Snap::Half),
             ("15", Snap::Fine),
+            ("edges", Snap::Edges),
             ("free", Snap::Free),
         ]
         .into_iter()
         .enumerate()
         {
-            let cell = r.part(prefix + i as f32 * pitch, y, pitch - 4., 26.);
-            let text = if pitch < 52. && snap != Snap::Free {
+            let (column, count) = if wrap_snap && i >= 3 {
+                if i == 3 {
+                    y += 30.;
+                }
+                (i - 3, 2)
+            } else {
+                (i, if wrap_snap { 3 } else { 5 })
+            };
+            let pitch = (r.w - prefix + 4.) / count as f32;
+            let cell = r.part(prefix + column as f32 * pitch, y, pitch - 4., 26.);
+            let text = if pitch < 52. && snap.step() > 0. {
                 key
             } else {
                 snap.label()
             };
             c.btn(cell, &format!("builder:snap:{key}"), text, b.snap == snap);
             if cell.has(c.at) {
-                c.port_hint = Some(format!("Grid snap  ·  {}", snap.label()));
+                c.port_hint = Some(if snap == Snap::Edges {
+                    "Drag near a parallel edge at the same level · 20 cm reach".into()
+                } else {
+                    format!("Grid snap  ·  {}", snap.label())
+                });
             }
         }
         y += 30.;

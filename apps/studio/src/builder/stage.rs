@@ -1,4 +1,5 @@
 use super::*;
+mod edges;
 mod guide;
 
 pub(super) fn ground(cam: Camera, r: Box2, q: P, height: f32) -> Option<V> {
@@ -80,7 +81,7 @@ fn snapped(x: f64, active: bool, step: f64) -> f64 {
 }
 fn on_grid(pos: V, snap: Snap) -> [f64; 3] {
     let mut result = d3(pos);
-    if snap != Snap::Free {
+    if snap.step() > 0. {
         for i in [0, 2] {
             result[i] = snapped(result[i], true, snap.step());
         }
@@ -158,7 +159,7 @@ impl Studio {
     pub(crate) fn builder_grid(&self) -> Option<(f32, f32, bool)> {
         self.building().then(|| {
             let b = &self.builder;
-            let step = if b.snap == Snap::Free {
+            let step = if b.snap.step() == 0. {
                 0.6
             } else {
                 b.snap.step() as f32
@@ -194,7 +195,15 @@ impl Studio {
     }
     fn drop_position(&self, kind: &str, r: Box2, q: P) -> Option<[f64; 3]> {
         let point = ground(self.camera, r, q, self.build_plane())?;
-        Some(self.placement(kind, point))
+        let position = self.placement(kind, point);
+        let pose = Transform {
+            position,
+            ..Default::default()
+        };
+        Some(
+            self.edge_contact(kind, pose, size(kind), None)
+                .map_or(position, |c| c.position),
+        )
     }
     pub(super) fn default_position(&self, kind: &str) -> [f64; 3] {
         let center = self.camera.center();
@@ -252,6 +261,13 @@ impl Studio {
             if delta.y.abs() < 1e-4 {
                 t.position[1] = world.position[1];
             }
+            if self.builder.snap == Snap::Edges
+                && let Target::Object(id) = target
+                && let Some(node) = project.scene.nodes.get(id)
+                && let Some(hit) = self.edge_contact(&node.kind, t, dims(node), Some(id))
+            {
+                t.position = hit.position;
+            }
             return Ok(t);
         }
         let i = op
@@ -280,8 +296,12 @@ impl Studio {
                     0.
                 };
                 let step = if i == 1 { 0.15 } else { b.snap.step() };
-                t.position[i] =
-                    origin + snapped(t.position[i] - origin + (delta / factor) as f64, snap, step);
+                t.position[i] = origin
+                    + snapped(
+                        t.position[i] - origin + (delta / factor) as f64,
+                        b.snap.step() > 0.,
+                        step,
+                    );
             }
             Tool::Rotate => {
                 t.rotation[i] = snapped(t.rotation[i] + (delta / 360.) as f64, snap, 1. / 24.)
@@ -596,6 +616,17 @@ impl Studio {
                 angle,
             },
         );
+        let contact = if op == "axis" {
+            None
+        } else {
+            self.edge_contact(kind, pose, extent, arg.strip_prefix("object:"))
+        };
+        if let Some(hit) = &contact
+            && let Some(pt) = screen(cam, r, hit.point)
+        {
+            c.dot(pt, 7., BG);
+            c.dot(pt, 5., MINT);
+        }
         let values = match label {
             "Rotate" => pose.rotation.map(|n| n * 360.),
             "Scale" | "Stretch" => pose.scale,
@@ -604,7 +635,11 @@ impl Studio {
         let note = format!(
             "{}   ·   {}    X {:.2}    Y {:.2}    Z {:.2}",
             label,
-            if self.builder.snap == Snap::Free {
+            if contact.is_some() {
+                "Aligned"
+            } else if self.builder.snap == Snap::Free
+                || self.builder.snap == Snap::Edges && matches!(label, "Move" | "Place")
+            {
                 "Free"
             } else {
                 match label {

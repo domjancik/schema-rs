@@ -42,7 +42,7 @@ impl Studio {
         let point = |local: V| view(pos + rot * (local * f3(g.pose.scale)));
         let snap = self.builder.snap;
         let tone = if snap == Snap::Free { GOLD } else { MINT };
-        let step = if snap == Snap::Free {
+        let step = if snap.step() == 0. {
             0.6
         } else {
             snap.step() as f32
@@ -53,7 +53,7 @@ impl Studio {
                 let half = (cam.distance * 0.18 / step).clamp(3., 14.).ceil() as i32;
                 let end = axis * half as f32 * step;
                 strip(c, &[view(plane - end), view(plane + end)], 1.5, color);
-                if snap != Snap::Free {
+                if snap.step() > 0. {
                     for i in -half..=half {
                         let q = plane + axis * i as f32 * step;
                         let tick = perp * step * if i % 2 == 0 { 0.15 } else { 0.08 };

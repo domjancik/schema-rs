@@ -175,6 +175,7 @@ enum Snap {
     Bay,
     Half,
     Fine,
+    Edges,
     Free,
 }
 impl Snap {
@@ -183,7 +184,7 @@ impl Snap {
             Self::Bay => 0.60,
             Self::Half => 0.30,
             Self::Fine => 0.15,
-            Self::Free => 0.,
+            Self::Free | Self::Edges => 0.,
         }
     }
     fn label(self) -> &'static str {
@@ -191,6 +192,7 @@ impl Snap {
             Self::Bay => "60 cm",
             Self::Half => "30 cm",
             Self::Fine => "15 cm",
+            Self::Edges => "Edges",
             Self::Free => "Free",
         }
     }
@@ -428,6 +430,7 @@ impl Studio {
                     "60" => Snap::Bay,
                     "30" => Snap::Half,
                     "15" => Snap::Fine,
+                    "edges" => Snap::Edges,
                     "free" => Snap::Free,
                     _ if self.builder.snap == Snap::Free => Snap::Bay,
                     _ => Snap::Free,
