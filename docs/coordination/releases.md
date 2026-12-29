@@ -52,3 +52,11 @@ The public test alias at `0.4.1-preview+6429ffee9db3.e74d72256fce` passed the Ch
 Run `node --test release/workspace.test.cjs` in apps/studio with Chrome and playwright-core available. The default uses web/. Set `STUDIO_TEST_SITE` to the packaged site directory to check that artifact. A live device failure fails the test even if input controls still respond. The three tests passed on the packaged Windows Chrome hardware path. No cloud API requests are allowed in these profiles.
 
 For software adapter diagnostics set `STUDIO_TEST_SWIFTSHADER=1`. SwiftShader lost its device during a full desktop Temple render on the Windows test machine, including when stationary. Lower resolution and Vello CPU preparation did not resolve it. A preview build with CPU preparation was discarded. The Linux job uses Mesa Vulkan for Stage checks and SwiftShader for the smaller phone and offline checks. Treat these as separate results and keep hardware verification.
+
+## Recovering applied edits after graphics loss
+
+Preview [92a266c](https://schema-temple-builder-gept6f02x-domjanciks-projects.vercel.app) keeps the Stage and Builder transform controls icon-only. Hover for W, E and R. Direct dragging moves the object independently of the active handle mode.
+
+If WebGPU reports a lost device while editing, download a local project before reloading. Open it via Projects → Open file. Conversation history requires a fresh opt-in. Pending drafts stay out of the file and recovery never updates the shared link. Recovery depends on the tab and WASM runtime staying alive.
+
+Verified with a real Chrome device destroyed in an isolated page after placing a column and applying a Stagehand wash. Both local and preview runs restored the edited geometry. The workspace suite checks project bytes, conversation inclusion, draft exclusion and a synthetic session token. Native tests passed with 467 successes and five ignored.

@@ -81,3 +81,4 @@ exercise('Builder places and transforms meshes and Stagehand changes evaluated l
   await temple(page,base)
   await require('./test-tools.cjs')(page)
 })
+exercise('Device loss preserves applied edits with conversation opt-in',require('./test-device-recovery.cjs'))
