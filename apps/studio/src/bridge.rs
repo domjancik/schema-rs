@@ -284,6 +284,8 @@ extern "C" {
     pub fn editingPhone() -> bool;
     fn editorInput() -> String;
     fn downloadText(name: &str, text: &str);
+    fn chooseProject(serial: &str);
+    fn takeProject() -> Option<String>;
 }
 pub fn bundled(mut project: Project, extra: Option<&str>) -> Result<EngineSession, String> {
     project.output.enabled = false;
@@ -405,6 +407,8 @@ impl Studio {
                 instance,
             )?;
             serde_json::from_str(&instrument.encode()?).map_err(|e| e.to_string())?
+        } else if k == "portable" {
+            Value::Null
         } else if k == "bundle" {
             self.transfer_bundle()?
         } else if k == "lighting" {
@@ -412,12 +416,16 @@ impl Studio {
         } else {
             self.read(k)
         };
-        let text = if k == "script" {
+        let text = if k == "portable" {
+            self.portable_project()?
+        } else if k == "script" {
             v.as_str().unwrap_or_default().to_owned()
         } else {
             serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?
         };
-        let name = if k == "controller-profile" {
+        let name = if k == "portable" {
+            format!("project-{}.schema.json", crate::storage::new_id()?)
+        } else if k == "controller-profile" {
             format!("controller-{}.json", crate::storage::new_id()?)
         } else if package.is_some() {
             format!("instrument-{}.json", crate::storage::new_id()?)
@@ -445,7 +453,31 @@ impl Studio {
         });
         Ok(())
     }
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn poll_portable(&mut self) {
+        if let Some(payload) = takeProject() {
+            let result = match payload.split_once('\n') {
+                Some((s, raw)) if s == self.serial.to_string() => self.open_portable(raw),
+                Some(_) => Err("Project changed · choose the file again".into()),
+                None => Err(payload),
+            };
+            if let Err(e) = result {
+                self.say(e)
+            }
+        }
+    }
     pub fn import(&mut self, k: &str) -> Result<(), String> {
+        if k == "portable" {
+            #[cfg(target_arch = "wasm32")]
+            chooseProject(&self.serial.to_string());
+            #[cfg(not(target_arch = "wasm32"))]
+            self.begin(
+                "portable_path",
+                "Open portable project · path",
+                String::new(),
+            );
+            return Ok(());
+        }
         #[cfg(target_arch = "wasm32")]
         {
             self.begin(k, "Paste document and apply", String::new());

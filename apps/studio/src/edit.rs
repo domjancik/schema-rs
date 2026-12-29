@@ -4,6 +4,10 @@ pub const SWATCH: [u32; 8] = [
 ];
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Doc {
+    #[serde(skip)]
+    pub(crate) temple_pack: Option<Arc<[u8]>>,
+    #[serde(skip)]
+    pub(crate) portable_files: Arc<schema_rs::project_folder::Files>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) layer_change: Option<crate::layers::LayerChange>,
     #[serde(default, deserialize_with = "crate::storage::compat::show")]
@@ -58,6 +62,8 @@ impl Doc {
             show: Default::default(),
             led: Default::default(),
             extras: None,
+            temple_pack: None,
+            portable_files: Default::default(),
             project,
             fixture,
             layer: 0,

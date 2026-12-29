@@ -1,0 +1,155 @@
+use super::*;
+use crate::construction::TEMPLE_GLB;
+use schema_rs::{
+    bundle::Bundle,
+    project_folder::{Files, archive::MAX_ARCHIVE},
+};
+
+const KIT: &str = "schema.builder/temple-v1.glb";
+fn requires_kit(b: &Bundle) -> bool {
+    b.project.scene.nodes.values().any(|n| {
+        matches!(
+            n.kind.as_str(),
+            "temple-original"
+                | "column"
+                | "short"
+                | "tall"
+                | "door"
+                | "panel"
+                | "corner"
+                | "lintel"
+                | "canopy"
+        )
+    })
+}
+pub(super) fn pack(b: &mut Bundle, doc: &Doc) -> Result<(), String> {
+    if let Some(bytes) = b.resources.get(KIT) {
+        if bytes != TEMPLE_GLB {
+            return Err("Conflicting Temple resource".into());
+        }
+    } else if requires_kit(b) || doc.temple_pack.is_some() {
+        b.resources.insert(
+            KIT.into(),
+            doc.temple_pack.as_deref().unwrap_or(TEMPLE_GLB).to_vec(),
+        );
+    }
+    Ok(())
+}
+pub(super) fn unpack(b: &mut Bundle) -> Result<Option<Arc<[u8]>>, String> {
+    match b.resources.remove(KIT) {
+        None => Ok(None),
+        Some(bytes) if bytes == TEMPLE_GLB => Ok(Some(bytes.into())),
+        Some(_) => Err("Unrecognized Temple kit revision".into()),
+    }
+}
+
+impl Studio {
+    pub(crate) fn portable_project(&self) -> Result<String, String> {
+        let mut bundle = self.doc.engine_bundle()?;
+        include_stacks(&mut bundle, &self.library);
+        if !self.projects.portable_chat {
+            bundle
+                .project
+                .scene
+                .remove_extension("schema.stagehand", 1)?;
+        }
+        pack(&mut bundle, &self.doc)?;
+        let id = if !self.projects.id.is_empty() {
+            self.projects.id.clone()
+        } else if let Some(id) = project_folder::project_id(&bundle.project) {
+            id.to_owned()
+        } else {
+            new_id()?
+        };
+        Folder {
+            id,
+            bundle,
+            extras: (*self.doc.portable_files).clone(),
+        }
+        .archive()
+    }
+    pub(crate) fn open_portable(&mut self, raw: &str) -> Result<(), String> {
+        if raw.len() > MAX_ARCHIVE {
+            return Err("Project exceeds 32 MiB".into());
+        }
+        if self.output_state().busy()
+            || self.drag.is_some()
+            || self.preview
+            || self.stagehand_preview_doc().is_some()
+            || self.cloud.pending
+            || self.desk.open && self.desk.locked
+        {
+            return Err("Finish editing, unlock Perform and stop output before opening".into());
+        }
+        #[derive(Deserialize)]
+        struct Header {
+            format: Option<String>,
+        }
+        if serde_json::from_str::<Header>(raw)
+            .map_err(err)?
+            .format
+            .is_none()
+        {
+            return self.write("bundle", serde_json::from_str(raw).map_err(err)?);
+        }
+        let (mut folder, repaired) = Folder::from_archive(
+            raw,
+            Some(("resources/schema.builder/temple-v1.glb", TEMPLE_GLB)),
+        )?;
+        let extras = std::mem::take(&mut folder.extras);
+        self.open_engine_bundle(folder.into_bundle()?, extras, true, repaired)
+    }
+    pub(crate) fn open_engine_bundle(
+        &mut self,
+        mut b: Bundle,
+        files: Files,
+        portable: bool,
+        repaired: bool,
+    ) -> Result<(), String> {
+        b.project.output.enabled = false;
+        map_art::check_images(&b.project)?;
+        let kit = unpack(&mut b)?;
+        if portable && kit.is_none() && requires_kit(&b) {
+            return Err("Project is missing its Temple kit".into());
+        }
+        let mut d = Doc::new(std::mem::replace(&mut b.project, seed()));
+        d.portable_files = Arc::new(files);
+        d.temple_pack = kit;
+        d.extras = Some(serde_json::to_string(&b).map_err(err)?);
+        crate::bridge::bundled(d.project.clone(), d.extras.as_deref())?;
+        if self.review_patch(&d, "Import bundle", true)? {
+            return Ok(());
+        }
+        self.commit(d, "Bundle loaded")?;
+        if repaired {
+            self.say("Recovered Temple geometry from a verified local copy · save a new file")
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn portable_temple_reopens_and_repairs_only_the_known_kit() {
+    let mut s = Studio::new();
+    s.load_temple(true).unwrap();
+    s.action("builder:add:door");
+    s.refresh_geometry().unwrap();
+    let count = s.scenery.model.as_ref().unwrap().indices.len();
+    let raw = s.portable_project().unwrap();
+    let mut t = Studio::new();
+    t.open_portable(&raw).unwrap();
+    assert_eq!(t.doc.temple_pack.as_deref(), Some(TEMPLE_GLB));
+    t.refresh_geometry().unwrap();
+    assert_eq!(t.scenery.model.as_ref().unwrap().indices.len(), count);
+    let mut data: Value = serde_json::from_str(&raw).unwrap();
+    let key = project_folder::archive::digest(TEMPLE_GLB);
+    let objects = data["objects"].as_array_mut().unwrap();
+    objects.retain(|o| o[0] != key);
+    let repaired = serde_json::to_string(&data).unwrap();
+    t.open_portable(&repaired).unwrap();
+    assert!(t.doc.temple_pack.is_some());
+    let serial = t.serial;
+    data["objects"][0][1] = json!("AA==");
+    assert!(t.open_portable(&data.to_string()).is_err());
+    assert_eq!(serial, t.serial);
+}

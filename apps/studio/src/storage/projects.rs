@@ -4,6 +4,7 @@ use schema_rs::project_folder::{self, Folder};
 use std::path::{Path, PathBuf};
 
 const EDITOR: &str = "editor.json";
+mod portable;
 
 // The current graph, Show, images, LED data and resources live only in the bundle.
 // Navigation and undo still belong to the Studio document.
@@ -66,6 +67,14 @@ impl Save {
         mut extras: BTreeMap<String, Vec<u8>>,
     ) -> Result<Folder, String> {
         let mut bundle = self.doc.engine_bundle()?;
+        extras.extend(
+            self.doc
+                .portable_files
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone())),
+        );
+        #[cfg(not(target_arch = "wasm32"))]
+        portable::pack(&mut bundle, &self.doc)?;
         let stack_order = include_stacks(&mut bundle, &self.library);
         // An external editor can change the current images. Pool history separately.
         self.images(false, false)?;
@@ -86,7 +95,7 @@ impl Save {
         Ok(Folder { id, bundle, extras })
     }
 
-    fn from_folder(folder: Folder) -> Result<Self, String> {
+    fn from_folder(mut folder: Folder) -> Result<Self, String> {
         let editor: Editor = folder
             .extras
             .get(EDITOR)
@@ -107,6 +116,9 @@ impl Save {
         b.project.output.enabled = false;
         map_art::check_images(&b.project)?;
         let mut doc = Doc::new(std::mem::replace(&mut b.project, seed()));
+        doc.temple_pack = portable::unpack(&mut b)?;
+        folder.extras.remove(EDITOR);
+        doc.portable_files = Arc::new(folder.extras);
         if b.plugins != Default::default()
             || !b.resources.is_empty()
             || json!(b.assets) != json!(schema_rs::bundle::Assets::default())
@@ -156,6 +168,8 @@ struct Entry {
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Projects {
+    #[serde(skip)]
+    pub(crate) portable_chat: bool,
     pub(crate) id: String,
     pub(crate) path: PathBuf,
     pub(crate) root: PathBuf,
@@ -167,6 +181,7 @@ pub struct Projects {
 impl Default for Projects {
     fn default() -> Self {
         Self {
+            portable_chat: false,
             #[cfg(not(test))]
             root: PathBuf::from("saves"),
             #[cfg(test)]
@@ -384,6 +399,7 @@ impl Studio {
             .unwrap_or_default();
     }
     fn detach_project(&mut self) {
+        self.projects.portable_chat = false;
         self.projects.baseline = None;
         self.projects.id.clear();
         self.projects.path.clear();

@@ -41,9 +41,14 @@ impl Piece {
         self.size = (hi - lo).max(V::splat(0.015));
     }
 }
+pub(crate) const TEMPLE_GLB: &[u8] = include_bytes!("../assets/temple/temple.glb");
 impl Kit {
-    fn read() -> Result<Self, String> {
-        let source = Model::read(include_bytes!("../assets/temple/temple.glb"))?;
+    fn read(bytes: &[u8]) -> Result<Self, String> {
+        // The slicing table below is valid only for this exact mesh.
+        if bytes != TEMPLE_GLB {
+            return Err("Unsupported Temple kit revision".into());
+        }
+        let source = Model::read(bytes)?;
         let mut original = Vec::<Piece>::new();
         let mut keys = BTreeMap::new();
         for (part, mat) in source.parts.iter().enumerate() {
@@ -385,7 +390,9 @@ impl Studio {
             return Ok(());
         }
         if cache.kit.is_none() {
-            cache.kit = Some(Kit::read()?);
+            cache.kit = Some(Kit::read(
+                self.doc.temple_pack.as_deref().unwrap_or(TEMPLE_GLB),
+            )?);
         }
         if !cache.combined {
             cache.viewer = self.scenery.model.take();
@@ -432,7 +439,7 @@ impl Studio {
             project.scene.nodes.get_mut(&key).unwrap().data = json!({"angle":107.718});
         }
         if self.construction.kit.is_none() {
-            self.construction.kit = Some(Kit::read()?)
+            self.construction.kit = Some(Kit::read(TEMPLE_GLB)?)
         }
         for (i, p) in self
             .construction

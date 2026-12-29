@@ -185,6 +185,24 @@ globalThis.syncControls=data=>{
  }))
 }
 globalThis.editorInput=()=>commands.shift()||''
+let projectSelection=0, pendingProject
+globalThis.chooseProject=serial=>{
+  const n=++projectSelection, input=document.createElement('input')
+  pendingProject=undefined
+  input.type='file'
+  input.accept='.json'
+  input.onchange=async()=>{
+    const file=input.files[0]
+    if(!file)return
+    let result
+    try {
+      result=file.size>32*1024*1024?'Project exceeds 32 MiB':serial+'\n'+await file.text()
+    } catch { result='Could not read project file' }
+    if(n===projectSelection)pendingProject=result
+  }
+  input.click()
+}
+globalThis.takeProject=()=>{const file=pendingProject;pendingProject=undefined;return file}
 globalThis.downloadText=(filename,text)=>{
  const a=document.createElement('a')
  a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download=filename;a.click()

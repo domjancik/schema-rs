@@ -164,6 +164,12 @@ impl Studio {
             request = json!({"action":"version","index":index});
         }
         if op == "create" || op == "save" {
+            if !self.doc.portable_files.is_empty() {
+                return Err(
+                    "This project includes extra files · use Projects → Save portable to keep them"
+                        .into(),
+                );
+            }
             self.sync_view();
             let mut b = self.doc.engine_bundle()?;
             b.project.output.enabled = false;

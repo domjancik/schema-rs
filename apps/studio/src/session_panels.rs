@@ -221,6 +221,21 @@ impl Studio {
                 }
             }
         }
+        let [a, b] = halves(next!(36.));
+        c.action(a, "export:portable", "save", "Save portable", MINT);
+        c.action(b, "import:portable", "folder-open", "Open file", WHITE);
+        let chat = self.projects.portable_chat;
+        c.action(
+            next!(31.),
+            "portablechat",
+            "message-square",
+            if chat {
+                "Portable file · include chat"
+            } else {
+                "Portable file · omit chat"
+            },
+            if chat { MINT } else { DIM },
+        );
         c.action(
             next!(39.).part(0., 0., w, 33.),
             "saveexport",

@@ -4,6 +4,18 @@ The [integration plan](../studio-integration-plan.md) sets the target. This note
 
 ## Editing
 
+Drag the body of an object to move it on the ground plane. Switch the handles with **W** for Move, **E** for Rotate and **R** for Stretch on boxes or Scale on other meshes. Alt + wheel over Stage cycles the available tools. The Drag to move switch leaves the handles active when body dragging is off.
+
+## Portable projects
+
+**Projects → Save portable** writes a versioned `.schema.json` file. **Open file** accepts these files and existing JSON bundles. The portable file includes the engine project folder, saved stacks, scene, extension data and any required Temple GLB with its textures. The chat toggle defaults to off. Machine output targets and Studio undo history stay local. Treat opaque extension files as data you share with the recipient. The archive allows 24 MiB expanded and 32 MiB encoded, subject to the bundle resource limit of 8 MiB.
+
+Studio accepts the specific mesh revision that matches its Temple slicing table. If only the known GLB is corrupt or missing and the inventory still has its exact digest, Studio recovers it from the installed copy and displays a warning. Save a fresh file after recovery. Other failed content checks abort the import. The [Chrome exercise](../../apps/studio/release/test-portable.cjs) opens the file offline with providers disabled, exports it again and opens it with Builder.
+
+Native project folders include the kit. Browser local saves and hosted links rely on the installed kit to fit storage limits. Projects with extra Studio files require portable transfer to preserve them.
+
+## Hierarchy
+
 Open **Widgets → Hierarchy** in core Studio or choose **Group…** beside Builder’s hierarchy. Select a row to rename, move, rotate or set its parent. Use **+** to mark branches, then **Group** to create a shared pivot. Local and World control the displayed coordinates. Keep world is the default for parenting. Deleting a group keeps its children in place. With Builder off, Stage shows object pivots on the Helpers layer when Hierarchy is open.
 
 The shared selection and editing methods live in [hierarchy.rs](../../apps/studio/src/hierarchy.rs). The engine's `Scene::group` keeps selected descendants under their selected ancestors and uses one centroid pivot for the outer branches. It retains a common immediate parent when possible. On failure Studio discards the whole edit, including newly allocated fixture links.

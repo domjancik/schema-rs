@@ -13,6 +13,8 @@ use std::{
 };
 
 pub type Files = BTreeMap<String, Vec<u8>>;
+#[path = "project_folder/archive.rs"]
+pub mod archive;
 const VERSION: u32 = 1;
 const MAX_BYTES: usize = 256 * 1024 * 1024;
 #[derive(Clone)]

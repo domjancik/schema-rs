@@ -357,6 +357,20 @@ impl Studio {
         }
     }
     pub fn write(&mut self, k: &str, v: Value) -> Result<(), String> {
+        #[cfg(not(target_arch = "wasm32"))]
+        if k == "portable_path" {
+            use std::io::Read;
+            let file = std::fs::File::open(v.as_str().unwrap_or_default().trim().trim_matches('"'))
+                .map_err(|e| e.to_string())?;
+            if !file.metadata().map_err(|e| e.to_string())?.is_file() {
+                return Err("Select a project file".into());
+            }
+            let mut raw = String::new();
+            file.take(schema_rs::project_folder::archive::MAX_ARCHIVE as u64 + 1)
+                .read_to_string(&mut raw)
+                .map_err(|e| e.to_string())?;
+            return self.open_portable(&raw);
+        }
         if let Some(x) = k.strip_prefix("hierarchy:") {
             return self.hierarchy_write(x, v);
         }
@@ -475,18 +489,9 @@ impl Studio {
             return self.write("project", json!(package.editable_pair()?));
         }
         if op == "bundle" {
-            let mut b: schema_rs::bundle::Bundle =
+            let b: schema_rs::bundle::Bundle =
                 serde_json::from_value(v).map_err(|e| e.to_string())?;
-            b.project.output.enabled = false;
-            map_art::check_images(&b.project)?;
-            let mut d = Doc::new(b.project.clone());
-            b.project = seed();
-            d.extras = Some(serde_json::to_string(&b).unwrap());
-            if self.review_patch(&d, "Import bundle", true)? {
-                return Ok(());
-            }
-            crate::bridge::bundled(d.project.clone(), d.extras.as_deref())?;
-            return self.commit(d, "Bundle loaded");
+            return self.open_engine_bundle(b, Default::default(), false, false);
         }
         if op == "project" {
             let p = serde_json::from_value(v).map_err(|e| e.to_string())?;
@@ -994,6 +999,7 @@ impl Studio {
             }
             "save" => self.save()?,
             "saveexport" => self.save_export()?,
+            "portablechat" => self.projects.portable_chat = !self.projects.portable_chat,
             "revisiondetails" => self.revisions.details = !self.revisions.details,
             "load" => self.load()?,
             "projects" => self.project_action(x)?,
