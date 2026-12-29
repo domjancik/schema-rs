@@ -1667,6 +1667,12 @@ impl Engine {
                         dimming * gain,
                     );
                     if let Ok(spans) = crate::output_patch::spans(&self.project, fixture) {
+                        if spans.is_empty() {
+                            self.last
+                                .unpatched_preview
+                                .insert(fixture.id.clone(), bytes);
+                            continue;
+                        }
                         let universes = if fixture.output.is_empty() {
                             &mut self.last.universes
                         } else {
@@ -2005,6 +2011,9 @@ impl Engine {
                         .map_or(1., |gain| gain.value(self.time)),
             );
             match crate::output_patch::spans(&self.project, fixture) {
+                Ok(spans) if spans.is_empty() => {
+                    snap.unpatched_preview.insert(fixture.id.clone(), bytes);
+                }
                 Ok(spans) => {
                     let universes = if fixture.output.is_empty() {
                         &mut snap.universes

@@ -79,6 +79,31 @@ impl Light {
                 .map(|_| f.pixel_positions.clone()),
             ..Default::default()
         };
+        // Only explicitly authored spotlights may preview an unrouted bank.
+        // Helpers and missing patched destinations must remain dark.
+        if f.output == output_patch::NO_OUTPUT {
+            if !s.blackout
+                && project
+                    .scene
+                    .fixture_node(&f.id)
+                    .and_then(|id| project.scene.nodes.get(id))
+                    .is_some_and(|node| node.data["angle"].is_number())
+                && let Some(bytes) = s.unpatched_preview.get(&f.id)
+            {
+                let model = f
+                    .dmx_model
+                    .as_ref()
+                    .and_then(|id| project.dmx_models.get(id));
+                let stride = model.map_or(f.model.channels(), |m| m.slots.len());
+                if stride > 0 && bytes.len() == stride * f.pixel_positions.len() {
+                    out.rgb = bytes
+                        .chunks_exact(stride)
+                        .map(|pixel| decode(f, model, pixel))
+                        .collect();
+                }
+            }
+            return out;
+        }
         let Some(universes) = (if f.output.is_empty() {
             Some(&s.universes)
         } else {
@@ -186,7 +211,7 @@ impl Studio {
             local: sample
                 .and_then(|l| l.map.as_deref())
                 .unwrap_or(&f.pixel_positions),
-            light: sample.filter(|l| l.captured && !self.black),
+            light: sample.filter(|l| (l.captured || !l.rgb.is_empty()) && !self.black),
         }
     }
 }
@@ -261,6 +286,41 @@ mod tests {
         assert_eq!(Light::read(&p, &s, &x, None).rgb, [[30; 3]]);
         x.fixture.dmx_model = Some("uv-cob".into());
         assert_eq!(Light::read(&p, &s, &x, None).rgb, [[30; 3]]);
+    }
+    #[test]
+    fn unpatched_spotlight_previews_engine_gain_without_claiming_capture() {
+        let mut s = Studio::new();
+        let id = crate::builder::add_spot(&mut s.doc, [0., 3., 0.]).unwrap();
+        let p = &mut s.doc.project;
+        let mut color = scenic::new_node("Create.Color", 1).unwrap();
+        color.properties.insert("Color".into(), json!("#ff8000"));
+        p.content.get_mut(&id).unwrap()[0].as_mut().unwrap().root = color;
+        p.fixtures.last_mut().unwrap().dimmer = 0.5;
+        p.dimming.master = 0.5;
+        let mut session = EngineSession::new(p.clone()).unwrap();
+        let mut frame = session.advance(1. / 60.).unwrap().snapshot;
+        assert!(
+            !frame
+                .destination_universes
+                .contains_key(output_patch::NO_OUTPUT)
+        );
+        assert_eq!(frame.unpatched_preview[&id], [64, 32, 0]);
+        assert!(
+            serde_json::to_value(&frame)
+                .unwrap()
+                .get("unpatched_preview")
+                .is_none()
+        );
+        let x = frame.fixtures.last().unwrap();
+        let light = Light::read(p, &frame, x, None);
+        assert!(!light.captured && light.slots.is_empty());
+        assert_eq!(light.rgb, [[64, 32, 0]]);
+        frame.blackout = true;
+        assert_eq!(Light::read(p, &frame, x, None).color(0), V::ZERO);
+        frame.blackout = false;
+        let node = p.scene.fixture_node(&id).unwrap().to_owned();
+        p.scene.nodes.get_mut(&node).unwrap().data = json!({});
+        assert_eq!(Light::read(p, &frame, x, None).color(0), V::ZERO);
     }
     #[test]
     fn real_capture_master_test_override_and_blackout() {

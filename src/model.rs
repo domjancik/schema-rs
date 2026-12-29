@@ -673,6 +673,9 @@ pub struct Snapshot {
     pub paused: bool,
     pub blackout: bool,
     pub fixtures: Vec<FixtureSnapshot>,
+    /// In-process preview for fixtures with no patch. Never routed or serialized.
+    #[serde(skip)]
+    pub unpatched_preview: BTreeMap<String, Vec<u8>>,
     pub universes: BTreeMap<u16, Vec<u8>>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub destination_universes: BTreeMap<String, BTreeMap<u16, Vec<u8>>>,
