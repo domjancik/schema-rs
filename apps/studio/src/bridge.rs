@@ -452,10 +452,13 @@ impl Studio {
         if k == "bundle" {
             self.revisions.last_bundle = self.revisions().0;
         }
+        if k == "portable" {
+            self.projects.portable_chat = false;
+        }
         self.say(if cfg!(target_arch = "wasm32") {
             format!("Download requested    /    {name}")
         } else {
-            format!("Exported    /    {name}")
+            format!("Exported    /    saves/{name}")
         });
         Ok(())
     }

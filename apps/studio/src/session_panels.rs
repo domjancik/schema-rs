@@ -265,7 +265,7 @@ impl Studio {
             "portablechat",
             "message-square",
             if chat {
-                "Portable file · include chat"
+                "Include chat once"
             } else {
                 "Portable file · omit chat"
             },
@@ -291,6 +291,7 @@ impl Studio {
             11.,
             DIM,
         );
+        y += self.compatibility_rows(c, r.part(12., y, w, 36.));
         self.revision_rows(c, next!(92.));
         if self.revisions.previous {
             c.action(

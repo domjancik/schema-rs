@@ -135,8 +135,20 @@ impl Studio {
         };
         c.label(row(), "Project sharing", 15., WHITE);
         if !cfg!(target_arch = "wasm32") {
-            c.label(row(), "Share via a portable bundle", 12., DIM);
-            c.btn(row(), "export:bundle", "Export bundle", false);
+            c.label(row(), "Send the file from the saves folder", 12., DIM);
+            let chat = self.projects.portable_chat;
+            c.btn(
+                row(),
+                "portablechat",
+                if chat {
+                    "Include chat once"
+                } else {
+                    "Omit chat"
+                },
+                chat,
+            );
+            c.btn(row(), "export:portable", "Save portable file", false);
+            c.btn(row(), "open:Projects", "Open Projects", false);
             return y;
         }
         let h = &self.cloud;

@@ -594,6 +594,7 @@ impl Studio {
     }
     pub(crate) fn project_action(&mut self, k: &str) -> Result<(), String> {
         match k {
+            "check" => self.check_compatibility(),
             "copy" => self.save_folder(true, None),
             "refresh" => {
                 self.refresh_names();

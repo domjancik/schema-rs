@@ -42,6 +42,11 @@ module.exports=async function opaque(page){
   const lighting=await download('export:lighting')
   assert.ok(!lighting.project.scene.extensions)
   assert.equal(lighting.project.fixtures.length,original.project.fixtures.length)
+  const edits=(await state()).commands
+  await tap('projects:check')
+  assert.match((await state()).notice,/review warnings/)
+  assert.equal((await state()).commands,edits)
+  await tap('projects:check')
   console.log('Opaque extension preserved and deletion refused. Lighting copy exported.')
   // An unsupported conversation must never be decoded and overwritten.
   // A shareable copy can omit it without changing the original project.
@@ -65,5 +70,7 @@ module.exports=async function opaque(page){
   const keyForChat=new Map(complete.files).get(path)
   assert.deepEqual(JSON.parse(Buffer.from(new Map(complete.objects).get(keyForChat),'base64')),chat)
   assert.ok(contains(complete,privateText))
+  const next=await download('export:portable')
+  assert.ok(!contains(next,privateText),'Chat consent must expire after one export')
   console.log('Newer Stagehand record protected, excluded by default, and retained on opt-in.')
 }

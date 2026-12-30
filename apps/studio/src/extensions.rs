@@ -1,5 +1,6 @@
 //! Registered, trusted editor modules. These functions are shared by native and WASM.
 use crate::*;
+mod compatibility;
 mod objects;
 mod references;
 use objects::ObjectRule;
@@ -49,6 +50,7 @@ const BASE: Extension = Extension {
 };
 
 pub(crate) struct Host {
+    check: Option<compatibility::Report>,
     modules: Vec<Extension>,
     errors: BTreeMap<&'static str, String>,
     incompatible: BTreeMap<&'static str, String>,
@@ -63,6 +65,7 @@ impl Default for Host {
 impl Host {
     fn discover(modules: &[Extension]) -> Self {
         let mut host = Self {
+            check: None,
             modules: modules.to_vec(),
             errors: BTreeMap::new(),
             incompatible: BTreeMap::new(),
@@ -257,6 +260,7 @@ impl Studio {
             }
         }
         self.providers.active = active;
+        self.providers.check = None;
         self.stagehand_extensions_changed();
     }
     pub(crate) fn set_extension_enabled(&mut self, id: &str, on: bool) -> Result<(), String> {
@@ -304,6 +308,7 @@ impl Studio {
             }
         }
         self.popup = None;
+        self.providers.check = None;
         self.close_palette();
         self.focus.clear();
         if matches!(id, "schema.builder" | "schema.stagehand") {
@@ -442,6 +447,7 @@ impl Studio {
     }
     pub(crate) fn mount_extension_data(&mut self) {
         let host = &mut self.providers;
+        host.check = None;
         host.incompatible.clear();
         host.protected.clear();
         let scene = &self.doc.project.scene;

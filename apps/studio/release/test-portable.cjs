@@ -78,7 +78,6 @@ module.exports.conversation = async function conversation(page) {
   const without=await save()
   await tap('portablechat')
   const included=await save()
-  await tap('portablechat')
   const removed=await save()
   const chat='extensions/schema.stagehand/state.json'
   const turn=JSON.parse(included.files.get(chat)).messages.at(-1)
