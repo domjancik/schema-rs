@@ -48,7 +48,7 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
     await p.waitForFunction(k=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').hits?.some(h=>h.key===k),key,{timeout:15000})
     const {x,y,w,h}=(await state(p)).hits.find(hit=>hit.key===key).r
     await p.mouse.click(x+w/2,y+h/2)
-    if(!duringSave && !stale && !legacy && !localCopy && !conflict && !large)return p.waitForTimeout(650)
+    if(!privacy && !duringSave && !stale && !legacy && !localCopy && !conflict && !large)return p.waitForTimeout(650)
     // Software WebGPU may present less than one frame per second. Let
     // Studio consume the pointer event and paint the resulting control set.
     const {frame}=await state(p)
@@ -396,15 +396,28 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
     await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).notice==='Report deleted')
     assert.deepEqual(actions,['preview','submit','delete'])
     const label=async key=>(await state(page)).hits.find(h=>h.key===key)?.label
+    // The click can be painted before the project handler finishes. Wait for
+    // this write and for Studio to consume its result before the next edit.
+    const write=async (p,action)=>{
+      const [response]=await Promise.all([
+        p.waitForResponse(r=>new URL(r.url()).pathname==='/api/projects' &&
+          r.request().method()==='POST' && r.request().postDataJSON().action===action),
+        tap(p,'cloud:'+action)
+      ])
+      assert.equal(response.status(),200)
+      assert.equal(await response.finished(),null)
+      const {frame}=await state(p)
+      await p.waitForFunction(n=>JSON.parse(document.querySelector('#studio').dataset.state).frame>n+1,frame)
+    }
     assert.match(await label('cloud:view'),/includes chat/)
     assert.match(await label('cloud:chat'),/No chat/)
-    await tap(page,'cloud:save')
+    await write(page,'save')
     assert.equal(calls[1].body.includeChat,false)
     assert(!JSON.stringify(calls[1].body.document).includes(prompt))
     assert.deepEqual(calls[1].data.history.map(v=>v.chat),[false,true])
     assert.match(await label('cloud:edit'),/includes chat/)
     assert.match(await label('cloud:create'),/without chat/)
-    await tap(page,'cloud:create')
+    await write(page,'create')
     const copy=calls[2]
     assert(!JSON.stringify(copy.body).includes(testInvite))
     assert.equal(copy.body.action,'create')
@@ -416,7 +429,7 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
     assert.equal(await label('cloud:edit'),'Copy edit link')
     // Removing AI access must leave the project link and its permissions intact.
     await page.evaluate(()=>sessionStorage.removeItem('temple.invite'))
-    await tap(page,'cloud:save')
+    await write(page,'save')
     assert.equal(calls[3].code,200)
     assert.equal(calls[3].body.id,copy.data.id)
     // Simulate a different user with no cookies, local project or AI invite.
@@ -432,7 +445,7 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
       assert(!JSON.stringify(calls[4].data).includes('schema.stagehand'))
       assert(!JSON.stringify(calls[4].data).includes(first.data.token))
       await tap(recipient,'open:Share')
-      await tap(recipient,'cloud:save')
+      await write(recipient,'save')
       assert.equal(calls[5].code,200)
       assert.equal(calls[5].body.id,copy.data.id)
       assert.deepEqual(calls[5].data.history.map(v=>v.chat),[false,false,false])
