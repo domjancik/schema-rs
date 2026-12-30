@@ -222,3 +222,9 @@ Stage checks placement bounds before redrawing shadows for a moving module. The 
 [Studio provider activation](../../crates/studio-extensions/README.md) is a separate Rust package. Dispatch and panel lookup exclude rejected declarations. Project remounts recheck dependencies against session choices. Third-party binary loading remains deferred.
 
 Verified three package tests, 505 Studio tests with five ignored, 52 browser and service checks and the extracted Windows build. The public preview passed four browser activation profiles. No cloud API calls were needed to edit lighting, create a group or restore geometry after toggling Builder.
+
+## 0.4.1-preview+0482a2f1b86f.dde925de7868
+
+[Studio preview](https://schema-temple-builder-studio-preview.vercel.app/) moved to [this deployment](https://schema-temple-builder-arsxi9bk9-domjanciks-projects.vercel.app) at `0482a2f`. Production remained at `30095a4`. [Stagehand workflow discovery](stagehand.md#discovering-studio-workflows) adds scoped command help, per-block editable properties, driver identities and typed color insertion in an additive mix.
+
+Windows passed 506 Studio library tests with five ignored. The Windows x64 ZIP passed archive and extracted workspace checks with 883 triangles, three textures, 15 fixtures and output disabled. The combined local Chrome and host suite passed 55 tests. A separate run on the public alias exercised the WASM client and intercepted the Stagehand endpoint to run the matching host planner with a simulated provider. This did not test paid AI or grant preview access to production credentials.

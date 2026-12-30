@@ -48,3 +48,15 @@ The precision tests use 18 lights under two scene parents with Builder disabled.
 Open [Stagehand alone](https://schema-temple-builder-studio-preview.vercel.app/?workspace=build&extensions=stagehand). Enable **Scene** and **Lights** before starting a draft. With Entire scene active, choose **Add group**. Follow up with **Parent to Group 01** using the group name from the reply. Only the current selection is reparented. Original and Preview compare the complete change. Apply creates one Studio history entry. **Clear parent** detaches the selection without moving it in world space. Selected scope permits reparenting to existing groups but excludes group creation.
 
 The provider request advertises `context.hierarchy` independently of `permissions.builder`. With Builder disabled the service exposes groups and linked fixtures only. Older clients still require Builder for Scene. Rust audits each step and the complete proposal, including world transforms of indirect descendants. Geometry, finish edits and placing a lamp on a module require Builder. Changing Builder availability cancels pending drafts and resets Scene consent.
+
+## Discovering Studio workflows
+
+The hosted planner receives an index in `availableWorkflows`. Lighting enables `blocks` and `drivers`. Lighting plus Emitters enables `spatial`. Scene offers `hierarchy` when the client implements core parenting or has Builder. A client without Builder can still work with groups and fixtures on a hierarchy-capable host.
+
+Ask for help alone or combine it with the exact tree in the existing inspection round. For example, request `{"inspect":[{"workflow":"blocks","id":"wash-1","layer":1},{"workflow":"drivers"}],"actions":[],"reply":"Inspect the wash"}`. The service keeps the two-pass limit. Selection limits tree access. The client still sends scoped trees to the service up front. The model receives requested trees on the second pass.
+
+The command labels come from the current Studio catalog. They explain equivalent manual steps. No arbitrary command dispatch is available. The per-node `edits` map lists un-driven properties, numeric animation targets, exact driver identities for range changes and detach, and structural operations. Driver subtrees and receiver nodes omit structural actions. Compatibility with a proposed destination and validation of the resulting project still run in Rust.
+
+For an existing additive mix, use `{"op":"block","action":"insertColor","ids":["wash-1"],"layer":1,"node":8,"behavior":"Combine.Add","index":1,"value":"#112233"}` only after inspecting that node. The index is zero-based. Use `edits.insertColor.maxIndex` to append. A new ID is assigned locally. Apply records the whole proposal once.
+
+Run `node --test --test-name-pattern=workflows release/workspace.test.cjs` from a built Studio checkout. The browser test uses the actual WASM editor, intercepts the Stagehand request and calls the host planner with a deterministic model transport. It requires no live credentials. Rust coverage lives in `src/stagehand/driver_tests.rs`.
