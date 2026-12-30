@@ -52,7 +52,7 @@
   window.studioCloudTake=()=>{const value=result;result='';return value}
   let closeInvite=()=>{}
   window.studioCloudCloseInvite=()=>closeInvite()
-  window.studioCloudReset=()=>{closeInvite();active=null;classicSource=null;result='';epoch++}
+  window.studioCloudReset=()=>{closeInvite();document.querySelector('dialog.sh-review')?.close();active=null;classicSource=null;result='';epoch++}
   // Keep administrator credentials and bearer links out of the Rust document,
   // inspection data, command history and rendered scene. This panel is non-modal.
   function invitePanel() {
@@ -122,11 +122,6 @@
     unlimited.onchange=()=>{
       quota.disabled=unlimited.checked
       status.textContent=unlimited.checked?'Anyone with the link can spend without a draft limit until it expires.':''
-    }
-    if(location.hostname==='schema-temple-builder-studio-preview.vercel.app'){
-      status.textContent='AI invites are available on the main Temple Builder site.'
-      for(const input of form.elements)if(input!==panel.querySelector('header button'))input.disabled=true
-      return
     }
     mode.onclick=()=>{
       revoking=!revoking
@@ -250,6 +245,7 @@
   window.studioCloud=async raw=>{
     const r=JSON.parse(raw)
     const {action}=r
+    if(action==='review'){window.stagehandReview(r.rows);return}
     if(action==='invite'){invitePanel();return}
     if(action==='accept'){active=pending;pending=null;return}
     if(action==='discard'){pending=null;return}

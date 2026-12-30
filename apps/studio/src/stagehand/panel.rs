@@ -222,6 +222,7 @@ impl Studio {
 
     pub(crate) fn stagehand_controls_menu(&mut self) {
         let st = &self.stagehand;
+        let (scope, _) = scope_readout(self);
         let mut rows = Vec::new();
         if st.transcript.iter().any(Turn::publishable) {
             rows.push((
@@ -237,17 +238,19 @@ impl Studio {
         ] {
             rows.push((
                 format!("stagehand:{key}"),
-                if on {
+                if on && matches!(key, "all" | "selected") {
+                    format!("✓ {label} · {scope}")
+                } else if on {
                     format!("{label} · Active")
                 } else {
                     label.into()
                 },
             ));
         }
-        for (key, _, label, on) in toggles(st) {
+        for (key, _, label, on, detail) in toggles(st) {
             rows.push((
                 format!("stagehand:{key}"),
-                format!("Allow {label} · {}", if on { "On" } else { "Off" }),
+                permission_label(label, on, detail),
             ));
         }
         for (key, label) in [("undo", "Studio undo"), ("redo", "Studio redo")] {
@@ -615,13 +618,58 @@ fn change_count(n: usize) -> String {
     }
 }
 
-type Toggle = (&'static str, &'static str, &'static str, bool);
+// Show the eligible lights, independently of which kinds of edits are enabled.
+// A focused fixture must not look like a selection restriction in Entire scene.
+fn scope_readout(s: &Studio) -> (String, String) {
+    let scope = Scope::from_studio(s);
+    if scope.selected_only && scope.object.is_some() {
+        return ("Selected object".into(), "Object".into());
+    }
+    let total = s
+        .doc
+        .project
+        .fixtures
+        .iter()
+        .filter(|f| !f.pixel_positions.is_empty())
+        .count();
+    let unit = if total == 1 { "light" } else { "lights" };
+    let short = if scope.selected_only {
+        format!("{} of {total}", scope.targets(&s.doc).len())
+    } else {
+        format!("All {total}")
+    };
+    (format!("{short} {unit}"), short)
+}
+
+fn permission_label(label: &str, on: bool, detail: &str) -> String {
+    format!("{label} · {} · {detail}", if on { "On" } else { "Off" })
+}
+
+type Toggle = (&'static str, &'static str, &'static str, bool, &'static str);
 fn toggles(st: &Stagehand) -> [Toggle; 4] {
     [
-        ("lighting", "sun", "Lighting", st.lighting),
-        ("emitters", "axis-3d", "Emitters", st.emitters),
-        ("lights", "lamp-ceiling", "Lights", st.lights),
-        ("scene", "box", "Scene", st.scene),
+        (
+            "lighting",
+            "sun",
+            "Lighting",
+            st.lighting,
+            "Color and animation",
+        ),
+        (
+            "emitters",
+            "axis-3d",
+            "Emitters",
+            st.emitters,
+            "Spatial effects",
+        ),
+        (
+            "lights",
+            "lamp-ceiling",
+            "Lights",
+            st.lights,
+            "Fixture setup and placement",
+        ),
+        ("scene", "box", "Scene", st.scene, "Objects and parenting"),
     ]
 }
 
@@ -673,29 +721,113 @@ impl Dock {
     fn feed(&self, r: Box2) -> Box2 {
         r.part(0., 0., r.w, (self.top - self.review_height - r.y).max(0.))
     }
+    fn mode_switch(&self, c: &mut Canvas, r: Box2, ai: bool) {
+        c.fill(r, 6., 0x172132);
+        let w = r.w * 0.5;
+        for (i, (key, icon, short, name, active)) in [
+            ("stagehand:local", "workflow", "Local", "Local recipes", !ai),
+            ("stagehand:ai", "spark", "AI", "AI assistant", ai),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let b = r.part(i as f32 * w, 0., w, r.h);
+            let hot = b.has(c.at) && c.clips.last().is_none_or(|clip| clip.has(c.at));
+            if active || hot {
+                c.fill(
+                    b.part(1., 1., b.w - 2., b.h - 2.),
+                    5.,
+                    if active {
+                        panel_kit::blend(BASE, LILAC, 22)
+                    } else {
+                        HOVER
+                    },
+                );
+            }
+            let tone = if active {
+                LILAC
+            } else if hot {
+                WHITE
+            } else {
+                DIM
+            };
+            let label = if w >= 114. { name } else { short };
+            let width = panel_kit::width(label, 12.5);
+            let show_label = w >= width + 9.;
+            let show_icon = !show_label || w >= width + 28.;
+            let total = if show_label {
+                width + if show_icon { 20. } else { 0. }
+            } else {
+                15.
+            };
+            let mut x = (w - total) * 0.5;
+            if show_icon {
+                c.icon(b.at() + p(x, 8.), icon, 15., tone);
+                x += 20.;
+            }
+            if show_label {
+                c.text(b.at() + p(x, 8.), label, 12.5, tone);
+            }
+            c.hit(b, key, name);
+            if hot {
+                c.port_hint = Some(name.into());
+            }
+        }
+    }
     fn paint(&self, s: &Studio, c: &mut Canvas, r: Box2, review: Box2, away_from_end: bool) {
         let st = &s.stagehand;
         let controls_y = self.editor.map_or(self.top, |editor| editor.end().y) + 5.;
         let mut line = rect(r.x + 7., controls_y, r.w - 14., 31.);
         c.line(p(r.x, self.top), p(r.end().x, self.top), 1., EDGE);
+        let attached = self.toolbar == 3 && self.editor.is_some();
+        if let Some(editor) = self.editor {
+            let frame = editor.part(0., 0., editor.w, editor.h + if attached { 36. } else { 0. });
+            let hot = st.composing || editor.has(c.at);
+            c.outline(frame, 9., BG, if hot { MINT } else { EDGE });
+        }
         if self.toolbar > 0 {
             let compact = self.toolbar == 1;
-            if !compact {
-                let scope = Scope::from_studio(s);
-                let n = scope.targets(&s.doc).len();
-                let target = if scope.selected_only && scope.object.is_some() {
-                    "Selected object".into()
-                } else if n == 1 {
-                    "1 light".into()
-                } else {
-                    format!("{n} lights")
-                };
-                c.section(
-                    line.part(0., 0., line.w - 74., line.h),
+            let mode_width = if compact {
+                ((line.w - 51.) * 0.46).round()
+            } else {
+                line.w
+            };
+            let pad = if attached { 5. } else { 0. };
+            let mode = line.part(pad, 0., mode_width - 2. * pad, line.h);
+            self.mode_switch(c, mode, st.ai);
+            let (target, short) = scope_readout(s);
+            let pair = if compact {
+                c.action(
+                    line.part(line.w - 36., 0., 36., 31.),
+                    "stagehand:controls",
                     "sliders-horizontal",
-                    "Allow changes",
-                    &target,
+                    "Controls",
+                    WHITE,
                 );
+                line.part(mode_width + 10., 0., line.w - mode_width - 51., line.h)
+            } else {
+                line.y += 36.;
+                let start = if line.w >= 345. {
+                    124.
+                } else if line.w >= 293. {
+                    95.
+                } else {
+                    24.
+                };
+                if start > 24. {
+                    c.section(
+                        line.part(0., 0., start - 4., line.h),
+                        "",
+                        if start >= 124. {
+                            "Allow changes"
+                        } else {
+                            "Allow"
+                        },
+                        "",
+                    );
+                } else {
+                    c.icon(line.at() + p(0., 8.), "sliders-horizontal", 15., MINT);
+                }
                 for (i, (key, icon, label)) in [
                     ("undo", "undo-2", "Studio undo"),
                     ("redo", "redo-2", "Studio redo"),
@@ -705,39 +837,10 @@ impl Dock {
                 {
                     let b = line.part(line.w - 65. + i as f32 * 35., 0., 30., 31.);
                     c.action(b, format!("stagehand:{key}"), icon, label, DIM);
-                    if b.has(c.at) {
-                        c.port_hint = Some(label.into());
-                    }
                 }
-                line.y += 36.;
-                for (i, (key, icon, label, on)) in toggles(st).into_iter().enumerate() {
-                    let b = cell(line, i, 4);
-                    c.action(
-                        b,
-                        format!("stagehand:{key}"),
-                        icon,
-                        label,
-                        if on { MINT } else { DIM },
-                    );
-                    if b.has(c.at) {
-                        c.port_hint = Some(format!(
-                            "Allow {label} changes · {}",
-                            if on { "On" } else { "Off" }
-                        ));
-                    }
-                }
-                line.y += 36.;
-            }
-            let width = if compact { line.w - 41. } else { line.w };
-            // Keep the two mutually exclusive pairs visually separate.
-            let left = ((width - 14.) * 0.45).round();
-            let pair = [
-                line.part(0., 0., left, line.h),
-                line.part(left + 14., 0., width - left - 14., line.h),
-            ];
+                line.part(start, 0., line.w - 75. - start, line.h)
+            };
             for (i, (key, icon, label, on, hint)) in [
-                ("local", "workflow", "Local", !st.ai, "Local recipes"),
-                ("ai", "spark", "AI", st.ai, "AI assistant"),
                 ("all", "layers", "All", !st.selected_only, "Entire scene"),
                 (
                     "selected",
@@ -750,24 +853,43 @@ impl Dock {
             .into_iter()
             .enumerate()
             {
-                let b = cell(pair[i / 2], i % 2, 2);
+                let b = cell(pair, i, 2);
+                let show_count = on && panel_kit::width(&short, 12.5) + 10. <= b.w;
                 c.named_action(
                     b,
                     format!("stagehand:{key}"),
                     icon,
-                    label,
+                    if show_count { &short } else { label },
                     hint,
-                    if on { LILAC } else { DIM },
+                    if on { MINT } else { DIM },
                 );
+                if on {
+                    c.fill(b.part(8., b.h - 3., b.w - 16., 2.), 1., MINT);
+                }
+                if b.has(c.at) {
+                    c.port_hint = Some(if on {
+                        format!("{hint} · {target}")
+                    } else {
+                        format!("{hint} · Keeps current permissions")
+                    });
+                }
             }
-            if compact {
-                c.action(
-                    line.part(line.w - 36., 0., 36., 31.),
-                    "stagehand:controls",
-                    "sliders-horizontal",
-                    "Controls",
-                    WHITE,
-                );
+            if !compact {
+                line.y += 36.;
+                for (i, (key, icon, label, on, detail)) in toggles(st).into_iter().enumerate() {
+                    let b = cell(line, i, 4);
+                    c.named_action(
+                        b,
+                        format!("stagehand:{key}"),
+                        icon,
+                        label,
+                        &permission_label(label, on, detail),
+                        if on { MINT } else { DIM },
+                    );
+                    if on {
+                        c.fill(b.part(8., b.h - 3., b.w - 16., 2.), 1., MINT);
+                    }
+                }
             }
         }
         let line = review;

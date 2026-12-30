@@ -7,7 +7,7 @@ license = "MIT"
 description = "Headless ScenicScript engine with scene editing, web and terminal clients"
 
 [workspace]
-members = ["crates/schema-audio", "crates/schema-web", "crates/studio-extensions", "apps/studio"]
+members = ["crates/schema-audio", "crates/schema-web", "crates/studio-extensions", "apps/studio", "extensions/builder", "extensions/stagehand"]
 default-members = ["."]
 
 [features]

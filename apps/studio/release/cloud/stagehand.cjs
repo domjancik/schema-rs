@@ -69,6 +69,7 @@ async function plan(payload,{apiKey,model,fetchImpl=globalThis.fetch}={}) {
  const graph=context.permissions.lighting&&payload.blockCatalog&&typeof payload.blockCatalog==='object'&&!Array.isArray(payload.blockCatalog)
  if(graph)flows.set('catalog',{blocks:payload.blockCatalog})
  const instructions=guide(builder,hierarchy,allowOnce,draftRefs,topSides)+`
+${context.aimAt===true?`Use "aimAt":[x,y,z] on light or addLight to aim once at a world point. Omit rotation when using aimAt. Authored beamDirection is the world unit direction before animation. Positions are metres with Y up. A positive dot product with the direction to the target alone does not prove alignment. ${builder?'grid.floorY is ground, grid.planeY includes offsetY. Do not add offsetY twice. Use placementBounds.center for the center of a module, not its base pivot. Bounds are world placement estimates. For ground lights around a raised object, put lights on floorY outside its footprint and aim at its center.':''}`:''}
 Current permissions and lightingTargets supersede all earlier messages. When selected_only is false, Entire scene is active. selection, active and focusedFixtures describe UI focus only, never a write restriction. For "all lights" use ids:"all" or the complete lightingTargets list, not just the focused light. "These lights" means selection. When selected_only is true, only the selection is allowed. Never claim a permission is missing because a light is not focused.
 ${graph?`General lighting graph editing is available. Use inspect:[{"workflow":"catalog"},{"id":"lamp","layer":1}] to discover all creatable lighting blocks with defaults, property driver channels and I/O, together with the exact affected stacks. Batch the catalog and all needed stacks in one inspection. Use the true blocks the user requested, not a different preset.
 Use op "block", ids, layer and action. Except for createTree, include inspected node and behavior with edits.graph=true. No arbitrary code, scripts, external commands or guessed node IDs. A tree is {"behavior":"...","properties":{},"inputs":[],"drivers":{}}. All except behavior are optional. Use catalog defaults for omitted properties. Inputs are ordered child trees. Drivers map exact compatible property names to trees. Max 128 new blocks, 20 levels.
@@ -130,7 +131,14 @@ For block animations inspect the exact owner first. Only use keys listed in nume
    if(result.status!=='completed'||!text)throw Error('Incomplete AI draft. Try a more focused request.')
    let answer
    try{answer=JSON.parse(text)}catch{throw Error('Invalid AI response. No changes applied.')}
-   if(Array.isArray(answer?.actions))checkReferences(answer.actions,draftRefs,topSides)
+   if(Array.isArray(answer?.actions)){
+    checkReferences(answer.actions,draftRefs,topSides)
+    for(const a of answer.actions)if(a?.aimAt!==undefined){
+     if(context.aimAt!==true||!['light','addLight'].includes(a.op)||a.rotation!==undefined||
+        !Array.isArray(a.aimAt)||a.aimAt.length!==3||!a.aimAt.every(x=>Number.isFinite(x)&&Math.abs(x)<=10000))
+      throw Error('Invalid or unsupported aimAt. No changes applied.')
+    }
+   }
    if(!builder&&Array.isArray(answer?.actions))for(const action of answer.actions){
     if(requiresBuilder(action,core))throw Error('Builder is disabled. Enable it in Manage extensions. No changes applied.')
     if(sceneOps.has(action?.op)&&!context.permissions.scene&&!allowOnce)

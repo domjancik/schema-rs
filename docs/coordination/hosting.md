@@ -1,5 +1,22 @@
 # Hosted Studio projects
+
+## Invite-gated AI on Temple Builder previews
+
+The owner approved invite-gated AI on all Temple Builder previews on 30 December 2026. Keep the provider key and administrator code in the server environment. The host checks both configuration and authorization. Open **Share → Create AI invite…** and enter the administrator code there. The default is 50 drafts. Unlimited invites can incur charges until expiry or revocation. Project editing is a separate opt-in. Use the public testing site when creating links for people without Vercel accounts.
+
+The browser test in `apps/studio/release/test-invite-admin.cjs` uses the public Preview origin with intercepted requests, a disposable store and a simulated planner. It checks the full issue, use and revoke sequence. The test must never send its administrator code to a live endpoint. No model credentials or invite URLs belong in the release record.
+
+## Send selected Stagehand messages
+
+On desktop, open **Share → Share chat only…** after a completed exchange. The newest exchange starts selected. Review the messages, choose **Include** or **Included** to toggle an exchange, then choose **Save selected text**. Studio writes a new UTF-8 file named `stagehand-<id>.txt` in the saves folder. Send that file to share only the selected prompts, replies and statuses in conversation order. Saving text does not upload anything or change your next portable export. If the conversation changes, open the picker again.
+
+In the web Builder, open **Share → Share chat only…**. The latest completed exchange starts checked. Review the text, select any other exchanges and choose **Copy chat link**. For a long conversation, select fewer messages or choose **Copy text**. This works without saving or granting access to the project.
+
+The link contains readable text in its URL fragment. Anyone with the link can read, change or forward the snapshot. It cannot be revoked. Check for private details even though the picker masks common access links. The viewer treats messages as plain text and does not verify the sender. It does not load the project or call the model. A snapshot cannot recover a conversation omitted from a previous save.
+
 ## Browser recovery
+
+Stagehand masks common pasted Schéma access links and key-shaped strings in outgoing AI context and supported conversation records on shared projects and portable copies. Local history keeps the original text. Check for private details before sharing. This filter cannot recognize every credential or inspect arbitrary attachments, unknown extension formats or previous saves.
 
 If saving stalls, keep the current tab open. In **Share**, choose whether the file should include chat, then select **Download backup**. The download works while the upload is still waiting. It creates an independent portable project with the applied scene and effects. To check the file without losing your current work, open Studio in another tab, go to **Projects** and import the downloaded `.schema.json` file. After Studio has loaded, this also works offline.
 

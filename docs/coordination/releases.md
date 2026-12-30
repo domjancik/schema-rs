@@ -2,6 +2,16 @@
 
 The Temple Builder site has two entry points in the integrated deployment. The root serves the Rust Studio using WASM and WebGPU. The classic editor at `/classic.html` and its original `/api/cloud` remain available to readers of older projects and for issuing invites. When the new store cannot find a project, the production client forwards its fragment to the classic editor on the same origin. Do not treat that fallback as a format converter. Preview URLs use the new store only.
 
+## Preview b90c82ef18fa
+
+[Open Temple](https://schema-temple-builder-studio-preview.vercel.app/?workspace=temple) · [Check version](https://schema-temple-builder-studio-preview.vercel.app/version.json)
+
+The public test alias serves `b90c82ef18fa.e599f45eaf69` after the merges of #11 and #12. The previous Preview is `5df52c532c69.f1c7ea34f0e6`. Production remained on `30095a4983ef.5b3bf2a9f24f`. Standard Studio Preview opens Studio. The Temple deployment sets `SCHEMA_TEMPLE_DEFAULT=1` at build time. Explicit workspace links continue to work.
+
+Chrome verified the public alias without sign-in. Select a light on Stage and edit **Cone °** below the Builder rotation fields. The browser check set it to 47°. Stagehand review actions stay above the composer and mode and scope controls sit below it. The test refined nine pulse clocks, preserved block IDs and unknown data, undid the change and verified conversation export defaults. No live AI call or hardware output was used.
+
+The offline restart check can observe the old history count before Apply finishes. Waiting for the command count to increase and then asserting exactly one new command confirmed the edit, independent export and undo. Full-size Windows SwiftShader lost its graphics device repeatedly on this revision. [PR #13](https://github.com/domjancik/schema-rs/pull/13) tests a separate fix.
+
 ## Preview 5df52c532c69
 
 [Open Temple](https://schema-temple-builder-studio-preview.vercel.app/?workspace=temple) · [Browser storage](hosting.md#browser-storage-limits) · [Pulse refinement](graph.md#refining-a-managed-effect)

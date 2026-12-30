@@ -19,9 +19,10 @@ jobs:
   verify:
     if: github.event_name != 'push'
     runs-on: ubuntu-24.04
-    # SwiftShader alone needed 31 minutes for the first 21 browser journeys.
-    # Leave room for the remaining journeys, playback and the Mesa atlas.
-    timeout-minutes: 75
+    # On a slow hosted runner 36 of 45 journeys took 57 minutes, on top
+    # of 16 minutes of build and pairing. Allow playback and atlas checks
+    # to complete even when Chromium falls back to SwiftShader.
+    timeout-minutes: 120
     env:
       RUSTUP_TOOLCHAIN: 1.96.0
       CARGO_BUILD_JOBS: 2
@@ -36,7 +37,7 @@ jobs:
       - name: Check the engine dependency boundary
         run: |
           cargo tree --locked -p schema-rs --no-default-features -e normal --prefix none > "$RUNNER_TEMP/core.txt"
-          if grep -E '^(atelier|schema-studio-adapter|schema-studio-extensions|wgpu|winit) ' "$RUNNER_TEMP/core.txt"; then
+          if grep -E '^(atelier|schema-studio-adapter|schema-studio-extensions|schema-builder|schema-stagehand|wgpu|winit) ' "$RUNNER_TEMP/core.txt"; then
             echo "Headless engine depends on Studio or graphics packages"
             exit 1
           fi
@@ -73,7 +74,7 @@ jobs:
           node apps/studio/release/prepare.mjs
           export STUDIO_TEST_WINDOWS_COPY="$RUNNER_TEMP/windows.schema.json"
           node apps/studio/release/test-transfer.cjs "$STUDIO_TEST_WINDOWS_COPY"
-          cargo test --locked -p schema-studio-extensions
+          cargo test --locked -p schema-studio-extensions -p schema-builder -p schema-stagehand
           cargo test --locked -p schema-rs --no-default-features --lib --test studio_authoring --test map_images --test unpatched
           cargo test --locked -p schema-audio --lib
           cargo test --locked -p atelier --lib

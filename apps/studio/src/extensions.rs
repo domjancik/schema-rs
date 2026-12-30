@@ -4,10 +4,10 @@ use schema_studio_extensions::{BOTH, Manifest, Platform, Registry};
 mod compatibility;
 mod objects;
 mod references;
-use objects::ObjectRule;
 pub(crate) use references::{Links, Record};
-pub const BUILDER: &str = "Builder";
-pub const STAGEHAND: &str = "Stagehand";
+use schema_studio_extensions::ObjectRule;
+pub const BUILDER: &str = schema_builder::MANIFEST.title;
+pub const STAGEHAND: &str = schema_stagehand::MANIFEST.title;
 pub const SHARE: &str = "Share";
 /// An extension can lend its existing panel actions to the phone Stage.
 /// Studio owns the available space, paging and full-panel navigation.
@@ -35,6 +35,19 @@ struct Extension {
     execute: fn(&mut Studio, &str) -> Result<(), String>,
 }
 impl Extension {
+    const fn bind(m: Manifest) -> Self {
+        Self {
+            id: m.id,
+            title: m.title,
+            command: m.command,
+            version: m.version,
+            platforms: m.platforms,
+            api: m.api,
+            schema: m.schema,
+            requires: m.requires,
+            ..BASE
+        }
+    }
     fn manifest(&self) -> Manifest {
         Manifest {
             id: self.id,
@@ -107,58 +120,27 @@ impl Host {
 }
 const MODULES: &[Extension] = &[
     Extension {
-        id: "schema.builder",
-        objects: &[ObjectRule {
-            kinds: &[
-                "temple-original",
-                "glb",
-                "column",
-                "short",
-                "tall",
-                "door",
-                "panel",
-                "corner",
-                "lintel",
-                "canopy",
-                "box",
-                "open-box",
-                "dome",
-                "shell",
-            ],
-            node_fields: &[],
-            fixture_fields: &[],
-            reflect_mesh: true,
-        }],
+        objects: schema_builder::OBJECTS,
         records: &[Record {
-            id: "schema.builder",
-            version: 1,
-            links: |v| {
-                let obj = v.as_object()?;
-                obj.iter()
-                    .all(|(k, x)| k == "floor" && x.is_number())
-                    .then_some(Links::Independent)
-            },
+            id: schema_builder::MANIFEST.id,
+            version: schema_builder::MANIFEST.schema,
+            links: |v| schema_builder::readable(v).then_some(Links::Independent),
         }],
-        title: BUILDER,
         companion: true,
         stage: Some(crate::builder::STAGE_WIDGET),
-        command: "builder",
         panel: Studio::builder_panel,
         execute: |s, x| {
             s.builder_action(x);
             Ok(())
         },
-        ..BASE
+        ..Extension::bind(schema_builder::MANIFEST)
     },
     Extension {
-        id: "schema.stagehand",
         records: crate::stagehand::RECORDS,
-        title: STAGEHAND,
         companion: true,
-        command: "stagehand",
         panel: Studio::stagehand_panel,
         execute: Studio::stagehand_action,
-        ..BASE
+        ..Extension::bind(schema_stagehand::MANIFEST)
     },
     Extension {
         id: "schema.sharing",
@@ -280,6 +262,7 @@ impl Studio {
         if !on {
             if close_invite {
                 self.dismiss_ai_invite();
+                self.dismiss_chat_review();
             }
             if self.layout.phone.stage_widget.as_deref() == Some(m.title) {
                 self.layout.phone.stage_widget = None;

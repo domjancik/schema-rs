@@ -138,6 +138,46 @@ fn inline_chat_keeps_the_stage_open_and_reuses_messages() {
 }
 
 #[test]
+fn scope_readout_tracks_the_rig_independently_of_edit_permissions() {
+    let mut s = Studio::new();
+    s.load_temple(true).unwrap();
+    s.group = Scope::from_studio(&s)
+        .targets(&s.doc)
+        .into_iter()
+        .take(2)
+        .collect();
+    let paint = |s: &Studio, height| {
+        let mut c = Canvas::default();
+        s.stagehand_panel(&mut c, rect(0., 0., 340., height), 0.);
+        c
+    };
+    let shown = |s: &Studio, height, text: &str| {
+        paint(s, height)
+            .ops
+            .iter()
+            .any(|op| matches!(op, Shape::Text(_, t, ..) if t == text))
+    };
+    assert!(shown(&s, 800., "All 9"));
+    assert!(shown(&s, 270., "All 9"));
+    s.stagehand_action("selected").unwrap();
+    assert!(shown(&s, 800., "2 of 9"));
+    assert!(shown(&s, 270., "2 of 9"));
+    s.stagehand_action("lighting").unwrap();
+    assert!(shown(&s, 800., "2 of 9"));
+    let c = paint(&s, 800.);
+    assert!(c.hits.iter().any(
+        |h| h.key == "stagehand:lighting" && h.label == "Lighting · Off · Color and animation"
+    ));
+    s.stagehand_action("all").unwrap();
+    assert!(!s.stagehand.lighting);
+    assert!(shown(&s, 800., "All 9"));
+    s.hierarchy.selected = Some("door".into());
+    s.stagehand_action("selected").unwrap();
+    assert!(shown(&s, 800., "Object"));
+    assert!(shown(&s, 270., "Object"));
+}
+
+#[test]
 fn chat_places_controls_below_the_editor_and_animates_into_a_tool_preview() {
     let mut s = Studio::new();
     let pane = rect(10., 20., 370., 800.);
@@ -164,7 +204,26 @@ fn chat_places_controls_below_the_editor_and_animates_into_a_tool_preview() {
     ] {
         assert!(hit(&format!("stagehand:{control}")).y >= prompt.end().y + 5.);
     }
-    assert!(hit("stagehand:local").end().y >= pane.end().y - 16.);
+    let local = hit("stagehand:local");
+    assert_eq!(local.y, prompt.end().y + 5.);
+    assert_eq!(hit("stagehand:ai").y, local.y);
+    assert!(hit("stagehand:all").y > local.end().y);
+    assert!(hit("stagehand:scene").end().y >= pane.end().y - 16.);
+    for label in ["Local recipes", "AI assistant"] {
+        assert!(
+            initial
+                .ops
+                .iter()
+                .any(|op| matches!(op, Shape::Text(_, text, ..) if text == label))
+        );
+    }
+    s.stagehand.set_prompt("keep this draft".into());
+    s.stagehand_action("ai").unwrap();
+    assert!(s.stagehand.ai);
+    assert_eq!(s.stagehand.prompt, "keep this draft");
+    s.stagehand_action("local").unwrap();
+    assert!(!s.stagehand.ai);
+    assert_eq!(s.stagehand.prompt, "keep this draft");
     s.stagehand.set_prompt("Full width text ".repeat(40));
     assert!(
         paint(&s)
@@ -289,6 +348,8 @@ fn chat_scroll_keeps_the_latest_turn_and_separates_the_fixed_actions() {
     let at = |key: &str| latest.hits.iter().find(|h| h.key == key).unwrap().r;
     assert!(at("stagehand:apply").end().y < at("stagehand:prompt").y);
     assert!(at("stagehand:controls").y > at("stagehand:prompt").end().y);
+    assert_eq!(at("stagehand:local").y, at("stagehand:prompt").end().y + 5.);
+    assert_eq!(at("stagehand:local").y, at("stagehand:ai").y);
     assert!(latest.scroll_limits[&id] > 0.);
     assert_eq!(s.scroll[&id], latest.scroll_limits[&id]);
     s.canvas = latest;
@@ -305,6 +366,98 @@ fn chat_scroll_keeps_the_latest_turn_and_separates_the_fixed_actions() {
         let pos = |c: &Canvas| c.hits.iter().find(|h| h.key == key).unwrap().r.center();
         assert_eq!(pos(&top), pos(latest));
         assert_eq!(latest.find(pos(latest)).unwrap().key, key);
+    }
+}
+
+#[test]
+fn four_lights_aim_at_the_raised_cube_on_an_offset_grid() {
+    let mut s = Studio::new();
+    s.builder_write("level", json!(1.5)).unwrap();
+    let grid = s.builder_grid_context();
+    assert_eq!(grid["offsetY"], 1.5);
+    let y = grid["planeY"].as_f64().unwrap();
+    let floor = grid["floorY"].as_f64().unwrap();
+    assert!((y - floor - 1.5).abs() < 1e-5);
+    let target = [2., y + 1.2, -3.];
+    let mut actions = vec![
+        json!({"op":"place","kind":"box","name":"Raised cube","position":[2.,y,-3.],"scale":[2.,2.,2.]}),
+    ];
+    for (x, z) in [(4., 0.), (-4., 0.), (0., 4.), (0., -4.)] {
+        actions
+            .push(json!({"op":"addLight","position":[2.+x,floor,-3.+z],"aimAt":target,"angle":34}));
+    }
+    let scope = Scope {
+        lights: true,
+        scene: true,
+        ..permissions()
+    };
+    let (next, _) = edits::candidate(&s.doc, &actions, &scope).unwrap();
+    let data = provider::context(&next, "check", &scope, &[], true);
+    let context = &data["context"];
+    let cube = context["objects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["name"] == "Raised cube")
+        .unwrap();
+    let center: [f64; 3] =
+        serde_json::from_value(cube["placementBounds"]["center"].clone()).unwrap();
+    for i in 0..3 {
+        assert!((center[i] - target[i]).abs() < 1e-5);
+    }
+    assert_eq!(
+        next.project.fixtures.len(),
+        s.doc.project.fixtures.len() + 4
+    );
+    for light in context["fixtures"].as_array().unwrap().iter().rev().take(4) {
+        let vec3 = |key: &str| V::from_array(serde_json::from_value(light[key].clone()).unwrap());
+        let dir = vec3("beamDirection");
+        assert!(dir.y > 0.);
+        assert!(
+            dir.distance((V::from_array(target.map(|n| n as f32)) - vec3("position")).normalize())
+                < 1e-5
+        );
+    }
+    assert!(edits::candidate(&s.doc, &actions, &permissions()).is_err());
+    for invalid in [
+        json!({"op":"addLight","position":target,"aimAt":target}),
+        json!({"op":"addLight","rotation":[0,0,0],"aimAt":target}),
+    ] {
+        assert!(edits::candidate(&s.doc, &[invalid], &scope).is_err());
+    }
+}
+
+#[test]
+fn world_aim_uses_the_final_axis_even_when_angle_links_a_legacy_fixture() {
+    let d = Doc::new(seed());
+    let f = d
+        .project
+        .fixtures
+        .iter()
+        .find(|f| !f.pixel_positions.is_empty() && d.project.scene.fixture_node(&f.id).is_none())
+        .unwrap();
+    let scope = Scope {
+        lights: true,
+        ..permissions()
+    };
+    for linked in [false, true] {
+        for target in [[2., 3., -4.], [0., 3., 0.], [0., -3., 0.]] {
+            let mut action = json!({"op":"light","id":f.id,"position":[0,0,0],"aimAt":target});
+            if linked {
+                action["angle"] = json!(40);
+            }
+            let (result, _) = edits::candidate(&d, &[action], &scope).unwrap();
+            assert_eq!(result.project.scene.fixture_node(&f.id).is_some(), linked);
+            let fixture = result
+                .project
+                .fixtures
+                .iter()
+                .find(|l| l.id == f.id)
+                .unwrap();
+            let q = crate::capture::rotation(V::from_array(fixture.rotation.map(|x| x as f32)));
+            let (dir, _) = crate::gpu::beam_axis(q, linked.then_some(40.));
+            assert!(dir.distance(V::from_array(target).normalize()) < 1e-5);
+        }
     }
 }
 
@@ -946,4 +1099,29 @@ fn temple_recipes_use_existing_physical_lamps() {
         assert_eq!(s.doc.project, before);
         s.stagehand_action("cancel").unwrap();
     }
+}
+#[test]
+fn review_only_exports_visible_finished_text() {
+    let mut s = Studio::new();
+    let turn = |status: &str, prompt: &str| Turn {
+        status: status.into(),
+        prompt: prompt.into(),
+        reply: "Done".into(),
+        applied: None,
+    };
+    s.stagehand.transcript = vec![
+        turn("Discarded", "omit"),
+        turn("Answer", "What changed?"),
+        turn("Draft", "omit"),
+        turn("Draft answer", "omit"),
+        turn("Applied", "Blue"),
+    ];
+    s.stagehand.set_prompt("unsent".into());
+    assert_eq!(
+        s.review_turns(),
+        vec![
+            ["What changed?", "Done", "Answer"],
+            ["Blue", "Done", "Applied"],
+        ]
+    );
 }

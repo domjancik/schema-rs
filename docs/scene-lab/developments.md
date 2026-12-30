@@ -1,5 +1,27 @@
 # Implementation developments for scene lab
 
+## Preview invite administration · release candidate
+
+An old hostname check blocked the administrator form on the shared testing site after the host was configured. Let the server enforce access for every Preview hostname. Verify that the public testing site exposes both creation and revocation after release. Preview AI still requires an invite, and a project edit link alone never grants AI access. No transport or production changes.
+
+## Firefox redraw recovery · local artifact 4b0e635
+
+The single-frame startup guard could keep Stage at the rate of isolated WebGPU completions. The browser now retries pipelining after three inexpensive draws and caps the queue at two. Compare the Temple layout before and after a spotlight edit using the [Firefox checks](../coordination/verification.md#firefox-stage-and-keyboard-checks). The change does not alter capture, scene data or hardware output. The public Preview remains on the earlier artifact until a verified rollout.
+
+## Native Stagehand text sharing · desktop review candidate
+
+In a capture preview, apply two local recipes, leave a third pending, then open Share → Share chat only. Save the newest exchange and check the new text file in saves. The pending proposal and earlier exchange must be absent. Select both completed exchanges and save again. The first file must remain intact. Portable project inclusion, undo history and output remain unchanged.
+
+## Selected chat links · candidate following Temple Preview b715180
+
+In the web Builder, apply two local recipes and open Share → Share chat only. Check the latest exchange alone opens in a private window. Verify that adding the earlier exchange updates the copied text and leaves the next project save preference unchanged. No hardware, project format or cloud write changes. See [hosting](../coordination/hosting.md) for privacy and recovery.
+
+## Stagehand targeting and conversation review · f86016f
+
+Local integration candidate on top of the Temple Preview at `6bc1eba`. The active scope shows the targeted light count or Object, and the permission labels distinguish lighting edits from fixture placement. The Local and AI controls stay next to the composer. Native Studio tests and desktop and 390 × 844 simulated phone checks passed with capture enabled and physical output disabled.
+
+Retest the warm nine-light Temple with Entire scene and two selected lamps. Compare the scope counts, independently toggle lighting and fixture access, refine a proposal and undo once. In the web Builder use Share, choose With chat for the next save, then copy the view link to review the project. Old revisions can contain conversations. Use a separate copy for a clean history. No project format or output routing changed.
+
 ## Studio workspace candidate — fa33083
 
 The integration branch imports Studio at `e6bda8d` alongside the engine at `98ee440`. This is a review build only. Existing clients, hosted sites and physical outputs remain unchanged. For follow-up, reopen the initial batch and four-par soft rectangle in a disposable, output-disabled Studio session. Check layer order, driver links, positioning and capture before and after save and undo. Record any differences from the released Studio build. The Temple companion and timeline branches remain separate.

@@ -415,6 +415,25 @@ test('import a mixed layout, change its address and match its declared name', {t
   assert.deepEqual(errors,[])
 })
 
+test('parameter navigation follows the exposed binding from Inspector to Surface without another edit', {timeout:90000}, async t=>{
+  const {state,find,tap,errors}=await session(t,false)
+  await tap('event:surface:page:0')
+  await tap('event:surface:generate')
+  await find('instrument:widget:')
+  const count=(await state()).commands
+  await tap('instrument:parameter:','Breathing speed')
+  const inspect=await find('menu:event:surface:inspect:')
+  await tap(inspect.key)
+  const token=inspect.key.slice('menu:event:surface:inspect:'.length)
+  await tap('instrument:menu:'+token)
+  await find('menu:instrument:reveal:','Show in Stack')
+  const open=await find('menu:instrument:reveal:','Open on Surface')
+  await tap(open.key)
+  await find('event:surface:add:slider')
+  assert.equal((await state()).commands,count)
+  assert.deepEqual(errors,[])
+})
+
 test('Inspector exposes a default oscillator period in one click and one undo', {timeout:60000}, async t=>{
   const {page,state,find,tap,errors}=await session(t,false,true)
   const action='instrument:expose:Period'

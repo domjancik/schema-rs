@@ -303,6 +303,66 @@ fn draft_answers_follow_the_proposal_and_discarded_text_never_reaches_a_later_co
 }
 
 #[test]
+fn outgoing_chat_masks_access_links_without_mutating_the_editor() {
+    let mut s = Studio::new();
+    let token = "z_1-".repeat(8);
+    let prompt = format!("אור #project={token}&edit={token} 🌕");
+    let reply = format!(
+        "#classic={token} INVITE={token} sk-proj-{token} mytoken={}",
+        "a".repeat(32)
+    );
+    s.stagehand_finish(
+        prompt.clone(),
+        Scope::from_studio(&s),
+        Plan {
+            actions: vec![],
+            reply: reply.clone(),
+        },
+    )
+    .unwrap();
+    let request = provider::context(
+        &s.doc,
+        &prompt,
+        &Scope::from_studio(&s),
+        &s.stagehand.transcript,
+        false,
+    );
+    assert!(!request.to_string().contains(&token));
+    assert_eq!(request["prompt"], "אור #project=[hidden]&edit=[hidden] 🌕");
+    assert_eq!(
+        request["history"][0]["reply"],
+        format!(
+            "#classic=[hidden] INVITE=[hidden] [hidden] mytoken={}",
+            "a".repeat(32)
+        )
+    );
+    let mut recipient = Studio::new();
+    recipient
+        .open_portable(&s.portable_copy(true).unwrap())
+        .unwrap();
+    assert_eq!(recipient.stagehand.transcript[0].prompt, request["prompt"]);
+    assert_eq!(
+        recipient.stagehand.transcript[0].reply,
+        request["history"][0]["reply"]
+    );
+    assert_eq!(s.stagehand.transcript[0].prompt, prompt);
+    assert_eq!(s.stagehand.transcript[0].reply, reply);
+    let mut restored = s.doc.project.clone();
+    s.copy_session_chat(&mut restored).unwrap();
+    s.stagehand.transcript.clear();
+    s.include_session_chat(&mut restored).unwrap();
+    assert!(
+        !restored
+            .scene
+            .extension(KEY, 1)
+            .unwrap()
+            .unwrap()
+            .to_string()
+            .contains(&token)
+    );
+}
+
+#[test]
 fn explicit_chat_save_includes_answers_after_the_last_edit() {
     let mut s = Studio::new();
     let before = s.doc.project.clone();

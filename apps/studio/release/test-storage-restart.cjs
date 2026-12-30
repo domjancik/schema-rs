@@ -113,6 +113,8 @@ async function verify(base,profile){
     const depth=(await state()).commands
     await tap('stagehand:example:1')
     await tap('stagehand:apply')
+    // A fast GPU can present two frames before the queued click commits.
+    await page.waitForFunction(before=>JSON.parse(document.querySelector('#studio').dataset.state).commands>before,depth)
     assert.equal((await state()).commands,depth+1)
     const recipient=await archive(true)
     assert(!recipient.rows.get(stacks).equals(copy.rows.get(stacks)))

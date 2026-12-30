@@ -167,7 +167,9 @@ dependencies = [
  "qrcode",
  "rustybuzz",
  "schema-audio",
+ "schema-builder",
  "schema-rs",
+ "schema-stagehand",
  "schema-studio-extensions",
  "serde",
  "serde_json",
@@ -2823,6 +2825,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "schema-builder"
+version = "0.1.0"
+dependencies = [
+ "schema-studio-extensions",
+ "serde_json",
+]
+
+[[package]]
 name = "schema-rs"
 version = "0.1.0"
 dependencies = [
@@ -2840,6 +2850,15 @@ dependencies = [
  "tokio",
  "tower",
  "web-time",
+]
+
+[[package]]
+name = "schema-stagehand"
+version = "0.1.0"
+dependencies = [
+ "schema-studio-extensions",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

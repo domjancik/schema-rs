@@ -1,6 +1,8 @@
 use crate::*;
 use std::sync::Arc;
 use wgpu::*;
+#[cfg(any(test, target_arch = "wasm32"))]
+mod pacing;
 #[cfg(target_arch = "wasm32")]
 mod recovery;
 use winit::{
@@ -378,6 +380,8 @@ pub async fn start() {
     // queue, while still allowing input events and the capture worker to run.
     #[cfg(target_arch = "wasm32")]
     let mut inflight = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    #[cfg(target_arch = "wasm32")]
+    let mut pacing = pacing::Pacing::default();
     #[cfg(target_os = "windows")]
     let mut access = access::Access::new(&win);
     #[cfg(target_os = "windows")]
@@ -417,6 +421,7 @@ pub async fn start() {
                 // Late completions on the old queue must never decrement the
                 // new device's in-flight count or block its first frame.
                 inflight = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+                pacing = pacing::Pacing::default();
                 let scale = gpu.scale;
                 gpu = Gpu::new(device, queue, gpu.config.clone());
                 gpu.scale = scale;
@@ -505,7 +510,7 @@ pub async fn start() {
             }
             WindowEvent::RedrawRequested => {
                 #[cfg(target_arch = "wasm32")]
-                if inflight.load(std::sync::atomic::Ordering::Relaxed) >= 2 {
+                if inflight.load(std::sync::atomic::Ordering::Relaxed) >= pacing.limit() {
                     win.request_redraw();
                     return;
                 }
@@ -530,6 +535,12 @@ pub async fn start() {
                 // starts after surface acquisition and message processing,
                 // so using it here omits time spent waiting for the GPU.
                 let redraw = now();
+                #[cfg(target_arch = "wasm32")]
+                let interval = redraw - last_redraw;
+                #[cfg(target_arch = "wasm32")]
+                if dirty {
+                    pacing = pacing::Pacing::default();
+                }
                 let dt = if s.paused || dirty || s.mode == "idle" {
                     0.
                 } else {
@@ -675,6 +686,8 @@ pub async fn start() {
                 win.pre_present_notify();
                 frame.present();
                 let t5 = now();
+                #[cfg(target_arch = "wasm32")]
+                pacing.presented(interval, t5 - redraw);
                 if !s.mode.is_empty() && s.tick % 30 == 1 {
                     eprintln!(
                         "acquire/update/stage/UI/present ms {:.2?}",

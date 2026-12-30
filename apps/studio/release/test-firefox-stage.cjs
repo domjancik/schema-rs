@@ -11,9 +11,14 @@ async function sample(page){
   return page.evaluate(async()=>{
     const state=()=>JSON.parse(document.querySelector('#studio').dataset.state)
     const start=state(),now=performance.now()
+    window.queueStats.times.length=0
+    window.queueStats.peak=window.queueStats.pending
     await new Promise(resolve=>setTimeout(resolve,10000))
     const end=state()
+    const {times,peak}=window.queueStats
+    times.sort((a,b)=>a-b)
     return {fps:+(1000*(end.frame-start.frame)/(performance.now()-now)).toFixed(2),
+      maxPending:peak,medianQueueMs:times[Math.floor(times.length/2)]??null,
       ticks:end.tick-start.tick,fixtures:end.scene.fixtures.length,
       triangles:end.scene.triangles,scale:end.display.scene}
   })
@@ -27,6 +32,17 @@ async function check(browser,site){
     const base='http://127.0.0.1:'+server.address().port+'/'
     const page=await browser.newPage({viewport:{width:1550,height:960},serviceWorkers:'block'})
     const errors=[]
+    await page.addInitScript(()=>{
+      const stats=window.queueStats={pending:0,peak:0,times:[]}
+      const done=GPUQueue.prototype.onSubmittedWorkDone
+      GPUQueue.prototype.onSubmittedWorkDone=function(){
+        const start=performance.now()
+        const work=done.call(this)
+        stats.peak=Math.max(stats.peak,++stats.pending)
+        work.then(()=>{stats.pending--;stats.times.push(performance.now()-start)},()=>{stats.pending--})
+        return work
+      }
+    })
     page.on('pageerror',error=>errors.push(error.message))
     try{
       await page.goto(base+'?workspace=temple&inspect=motion')
@@ -44,6 +60,11 @@ async function check(browser,site){
       assert(edited.ticks>0 && edited.fps>0)
       assert.deepEqual(errors,[])
       console.log(JSON.stringify({version,edited}))
+      for(const result of [baseline,edited]){
+        assert(result.maxPending>=1 && result.maxPending<=2,'Unexpected WebGPU queue depth')
+        if(process.env.STUDIO_TEST_MIN_UPDATES)
+          assert(result.fps>=Number(process.env.STUDIO_TEST_MIN_UPDATES),'Below requested Studio updates per second')
+      }
     }finally{await page.close()}
   }finally{server.close()}
 }

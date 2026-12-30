@@ -156,6 +156,9 @@ impl Studio {
     fn build_plane(&self) -> f32 {
         self.floor_level() + self.builder.elevation as f32
     }
+    pub(crate) fn builder_grid_context(&self) -> Value {
+        json!({"floorY":self.floor_level(),"offsetY":self.builder.elevation,"planeY":self.build_plane(),"snapMetres":self.builder.snap.step()})
+    }
     pub(crate) fn builder_grid(&self) -> Option<(f32, f32, bool)> {
         self.building().then(|| {
             let b = &self.builder;

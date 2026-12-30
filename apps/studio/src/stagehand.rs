@@ -13,6 +13,9 @@ mod lifecycle_tests;
 mod local;
 mod managed;
 mod panel;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use privacy::mask_text;
+use schema_stagehand::{Turn, privacy};
 mod provider;
 mod slash;
 mod spatial;
@@ -21,7 +24,7 @@ mod tests;
 mod transcript;
 use cue::Cue;
 use edits::Scope;
-const KEY: &str = "schema.stagehand";
+const KEY: &str = schema_stagehand::MANIFEST.id;
 
 /// Omit the entire conversation partition from an outgoing copy even when
 /// the local reader cannot interpret its version. Never touch the source.
@@ -33,12 +36,9 @@ pub(crate) fn omit_conversation(copy: &mut Project) {
 pub(crate) const RECORDS: &[crate::extensions::Record] = &[
     crate::extensions::Record {
         id: KEY,
-        version: 1,
+        version: schema_stagehand::MANIFEST.schema,
         links: |data| {
-            (data.as_object()?.len() == 2
-                && data["version"] == 1
-                && Vec::<Turn>::deserialize(data.get("messages")?).is_ok())
-            .then_some(crate::extensions::Links::Independent)
+            schema_stagehand::readable(data).then_some(crate::extensions::Links::Independent)
         },
     },
     crate::extensions::Record {
@@ -47,27 +47,9 @@ pub(crate) const RECORDS: &[crate::extensions::Record] = &[
         links: |data| managed::readable(data).then_some(crate::extensions::Links::FixtureRows),
     },
 ];
-const BUILDER_ID: &str = "schema.builder";
+const BUILDER_ID: &str = schema_builder::MANIFEST.id;
 const BUILDER_REQUIRED: &str = "Enable Builder to edit geometry.";
 
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Turn {
-    prompt: String,
-    reply: String,
-    status: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    applied: Option<history::Applied>,
-}
-impl Turn {
-    fn pending(&self) -> bool {
-        matches!(self.status.as_str(), "Draft" | "Draft answer")
-    }
-
-    fn publishable(&self) -> bool {
-        !self.pending() && self.status != "Discarded"
-    }
-}
 #[derive(Deserialize)]
 struct Plan {
     actions: Vec<Value>,
@@ -199,9 +181,32 @@ impl Studio {
         self.stagehand_cancel();
         self.stagehand_restore();
     }
+    // Export only the three text fields shown in the conversation. Never
+    // serialize the applied action receipt or any project data for a review.
+    pub(crate) fn review_turns(&self) -> Vec<[&str; 3]> {
+        self.stagehand
+            .transcript
+            .iter()
+            .filter(|t| t.publishable())
+            .map(|t| [t.prompt.as_str(), t.reply.as_str(), t.status.as_str()])
+            .collect()
+    }
     // A reply can arrive after the last Apply. Capture it on explicit chat
     // exports without turning a conversation into a lighting history entry.
     pub(crate) fn include_session_chat(&self, project: &mut Project) -> Result<(), String> {
+        self.copy_session_chat(project)?;
+        // An imported chat may still be present when its panel is disabled.
+        // Preserve opaque versions without interpreting or rewriting them.
+        if let Ok(Some(record)) = project.scene.extension(KEY, 1)
+            && record["version"] == 1
+            && record.as_object().is_some_and(|o| o.len() == 2)
+            && Vec::<Turn>::deserialize(&record["messages"]).is_ok()
+        {
+            privacy::mask(&mut project.scene.extension_mut(KEY, 1)?["messages"]);
+        }
+        Ok(())
+    }
+    fn copy_session_chat(&self, project: &mut Project) -> Result<(), String> {
         if !self.extension_enabled(KEY) || self.stagehand.transcript.is_empty() {
             return Ok(());
         }
@@ -360,7 +365,7 @@ impl Studio {
                 );
             }
             let title = short(&prompt, 70);
-            let effect = history::Effect::changed(base, &doc);
+            let effect = history::changed(base, &doc);
             let once = review.review.unwrap().into_inner();
             let awaiting = !once.is_empty();
             if awaiting && self.stagehand_preview_doc().is_some() {
@@ -459,6 +464,7 @@ impl Studio {
             .unwrap_or(&self.doc);
         if self.stagehand.ai && !local_only {
             let rx = provider::start(
+                self,
                 base,
                 &prompt,
                 &scope,

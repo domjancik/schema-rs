@@ -29,6 +29,25 @@ Open the preview on a desktop browser with WebGPU. Use `?workspace=studio` to st
 
 ## Handoffs
 
+### Opening a parameter from another panel
+
+The shared Stagehand package is `schema-stagehand` 0.1.0, introduced in `f3c18c0` and included in Temple Preview `65b103e`. Interaction owns the composer, slash discovery, conversational components and transcript actions. Studio owns navigation and validates destinations against the active document.
+
+Use `Studio::reveal_parameter(&reference, destination)` with the exact `schema_rs::parameters::ParameterRef { instance, parameter }` from a live descriptor. A label, row number or block ID alone cannot identify an exposed parameter. The Studio adapter accepts `crate::instruments::ParameterDestination` with these choices.
+
+* Stack opens the source block, including nested drivers. Inspector opens the owner that exposes the parameter. The current descriptor supplies the fixture and zero-based layer.
+* Surface uses the tab root ID, widget node ID and axis key (`Target`, `X` or `Y`). The stored binding must still match. Multiple matching controls are separate choices.
+
+Generate choices locally and invoke them on a user click. Keep raw menu actions out of planner responses. A missing reference, changed binding or pending Stagehand edit requires a fresh choice. Opening an existing control must leave the project, output state and undo depth unchanged.
+
+### Stagehand spatial requests
+
+Temple Builder owns the grid, placement bounds, light targeting, package integration, invite gate and Preview release. Stagehand Interaction owns conversational refinement, validation recovery and tests for large proposals. Keep one disposable proposal and one Studio history entry per Apply. Coordinate shared record changes in [the provider packages](../../extensions/README.md).
+
+When the client advertises `context.aimAt`, a light or addLight action may supply a world point in metres as `aimAt` instead of a rotation. Studio resolves it once using the final fixture convention. It creates no persistent tracking relationship. `beamDirection` describes the authored fixture before animation. With Builder enabled, `grid.floorY` is the ground level and `grid.planeY` already includes the elevation. Visible modules expose approximate world placement bounds where measurements are available. These bounds describe the placement envelope, including openings.
+
+For a regression check, place a raised box, put four lamps on the ground around it, then aim all four at its center. Check the direction of each lamp in a follow-up and undo the whole edit. The browser scenario in [test-world-aim.cjs](../../apps/studio/release/test-world-aim.cjs) intercepts only the planner. The native test also covers an elevated placement grid and legacy fixtures.
+
 ### Extension activation
 
 In Commands, search for **Manage extensions**, or open the display percentage menu at the bottom and choose **Manage extensions**. These switches last for the session. A disabled panel retains its place and offers to re-enable the tool. Disabling Builder removes its Stage meshes and kit actions, including Stagehand's geometry tools. Lighting and generic fixture actions remain available. Switching off Stagehand drops pending work. Applied edits and saved conversation data remain in the project. Share can pause only after a pending transfer finishes.

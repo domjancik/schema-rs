@@ -15,7 +15,10 @@ after(async()=>{
   try {await browser?.close()} finally {server?.close()}
 })
 
-function exercise(name,run,{expectSaveConflict=false,isolatedGPU=false,timeout=180000,...options}={}){
+// A complete extension round trip requires several software-rendered
+// project loads. Keep hardware budgets unchanged on development machines.
+const journeyTimeout=process.env.STUDIO_TEST_MESA?360000:180000
+function exercise(name,run,{expectSaveConflict=false,isolatedGPU=false,timeout=journeyTimeout,...options}={}){
   test(name,{timeout},async t=>{
     // Destroying multiple devices in one Chrome GPU process affects later
     // software-renderer sessions, even in fresh browser contexts.
@@ -92,6 +95,7 @@ exercise('Editor providers mount independently without hosted services',require(
 exercise('Assembly import previews a parented lamp and preserves the destination',
   require('./test-assembly.cjs'),{timeout:process.env.STUDIO_TEST_MESA?360000:180000})
 exercise('Stagehand discovers Studio workflows before drafting a block edit',require('./test-studio-workflow.cjs'))
+exercise('Stagehand aims four ground lights at a raised box in one edit',require('./test-world-aim.cjs'))
 exercise('Stagehand driver replacement preserves mapping and undoes exactly',require('./test-driver-replacement.cjs'))
 exercise('Stagehand inspects and edits a late branch of a large mix',
   (page,base)=>require('./test-driver-replacement.cjs')(page,base,{deep:true}))
@@ -165,6 +169,10 @@ exercise('Classic channel review retains the saved view only after approval',asy
 })
 exercise('Stage switches between editing and presentation views per pane',require('./test-stage-modes.cjs'))
 exercise('Stage shortcuts persist across reloads and update both toolbars',require('./test-stage-keys.cjs'))
+exercise('Chat review shares only selected text without project access',async(page,base)=>{
+  await temple(page,base)
+  await require('./test-chat-review.cjs')(page,base)
+})
 exercise('Unknown extensions survive editing and private history stays opt-in',async(page,base)=>{
   await temple(page,base)
   await require('./test-opaque.cjs')(page)
@@ -189,6 +197,32 @@ exercise('Builder places and transforms meshes and Stagehand changes evaluated l
   await temple(page,base)
   await require('./test-tools.cjs')(page)
 })
+exercise('Frame queue waits for a slow first submission before drawing again',async(page,base)=>{
+  await page.addInitScript(()=>{
+    const done=GPUQueue.prototype.onSubmittedWorkDone
+    window.queuedFrames=0
+    GPUQueue.prototype.onSubmittedWorkDone=function(...args){
+      const work=done.apply(this,args)
+      if(++window.queuedFrames>2)return work
+      const gate=new Promise(resolve=>{window.releaseFrame=resolve})
+      return Promise.all([work,gate]).then(()=>{})
+    }
+  })
+  await page.goto(base+'?workspace=temple&inspect=motion')
+  for(const expected of [1,2]){
+    await page.waitForFunction(n=>window.queuedFrames>=n,expected)
+    // Delay only the completion callback. The browser must keep processing
+    // animation frames without submitting another copy of the scene.
+    await page.evaluate(async()=>{
+      await new Promise(resolve=>setTimeout(resolve,100))
+      for(let i=0;i<4;i++)await new Promise(requestAnimationFrame)
+    })
+    assert.equal(await page.evaluate(()=>window.queuedFrames),expected)
+    await page.evaluate(()=>window.releaseFrame())
+  }
+  await page.waitForFunction(()=>window.queuedFrames>=5)
+})
+
 exercise('Device loss preserves applied edits with conversation opt-in',require('./test-device-recovery.cjs'))
 for(const failure of ['unavailable','unresponsive']){
  exercise('Device replacement offers a recovery file when '+failure,async(page,base)=>{

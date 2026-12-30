@@ -81,7 +81,17 @@ The Stagehand command and driver discovery checks use `src/stagehand/driver_test
 
 Review [versioned checks](releases.md) for platform and revision details. Package success from another commit cannot certify this candidate. No live AI call or physical output is required for the local commands above.
 
+### Conversation exports and pasted links
+
+The native test `desktop_review_exports_only_the_visible_selection` renders a narrow Share panel, saves selected text to a temporary folder, checks chronological order and pending proposal exclusion, and checks that a changed transcript or disabled provider cancels the old selection. The browser and desktop use the same completed exchange filter.
+
+For G12, run the stalled upload check above. It applies an offline animation, switches to AI for a simulated follow-up and supplies synthetic credentials in both directions. The request must mask the pasted link while preserving the independent authentication field. Check the hosted document, unpacked backup and offline reopen. The Rust test `outgoing_chat_masks_access_links_without_mutating_the_editor` also verifies that the prompt and reply in local memory stay intact. No live model or user records are needed.
+
 ## Firefox Stage and keyboard checks
+
+On the Windows RTX 4070 Laptop test host, Firefox 144.0.2 ran the public `112ee57` artifact at 9.20 and 9.30 Studio updates per second at 40% Stage resolution. The earlier `6bc1eba` artifact measured 9.28 and 9.29. Both used one outstanding frame. A separate instrumented run of `112ee57` measured 86 ms median queue completion despite 83 browser animation callbacks per second. The earlier `b90c82e` build allowed two frames and measured 17 ms median completion on the same machine.
+
+The local `4b0e635` candidate starts at one frame, permits a second after three inexpensive draws and drops back on expensive draws, prolonged stalls or consecutive late frames. During the two ten-second samples it reached 56.25 and 60.41 updates per second at full Stage resolution. Peak pending completions were two and medians were 17 and 16 ms. These are local measurements. Set `STUDIO_TEST_MIN_UPDATES=40` to repeat the local threshold on comparable hardware. The default test reports update rates and checks the queue bound independently of machine speed. The Chrome frame queue test deliberately holds the first two completion callbacks. The native pacing tests cover recovery and repeated overload.
 
 Run `node release/test-firefox-stage.cjs candidate/site previous/site` from `apps/studio` with a matching Playwright Firefox and WebGPU. Each package receives a fresh browser and profile. The test opens the full Temple workspace at 1550 × 960 on loopback, samples Studio frames for ten seconds, then runs the keyboard proposal and permission journey in a new document. It samples ten more seconds after adding a spotlight and checks that capture evaluation continues. The frame counts measure Studio updates, not display refreshes.
 
