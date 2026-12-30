@@ -14,9 +14,11 @@ mod local;
 mod managed;
 mod panel;
 mod provider;
+mod slash;
 mod spatial;
 #[cfg(test)]
 mod tests;
+mod transcript;
 use cue::Cue;
 use edits::Scope;
 const KEY: &str = "schema.stagehand";
@@ -92,6 +94,7 @@ struct Pending {
 }
 pub(crate) struct Stagehand {
     suspended: bool,
+    parameters_open: bool,
     pub prompt: String,
     pub composing: bool,
     sent_at: Option<f32>,
@@ -114,6 +117,7 @@ impl Default for Stagehand {
     fn default() -> Self {
         Self {
             suspended: false,
+            parameters_open: false,
             prompt: String::new(),
             composing: false,
             sent_at: None,
@@ -420,7 +424,11 @@ impl Studio {
         }
         self.stagehand_reveal();
         self.stagehand.error.clear();
-        let result = self.stagehand_request(prompt);
+        let result = if let Some(command) = prompt.strip_prefix('/') {
+            self.slash(command)
+        } else {
+            self.stagehand_request(prompt, false)
+        };
         if let Err(e) = &result {
             self.stagehand.error = e.clone()
         } else {
@@ -428,7 +436,7 @@ impl Studio {
         }
         result
     }
-    fn stagehand_request(&mut self, prompt: String) -> Result<(), String> {
+    fn stagehand_request(&mut self, prompt: String, local_only: bool) -> Result<(), String> {
         self.stagehand_check()?;
         self.stagehand_validate_context()?;
         if self.stagehand.draft.as_ref().is_some_and(|d| d.awaiting) {
@@ -449,7 +457,7 @@ impl Studio {
             .as_ref()
             .map(|d| &d.doc)
             .unwrap_or(&self.doc);
-        if self.stagehand.ai {
+        if self.stagehand.ai && !local_only {
             let rx = provider::start(
                 base,
                 &prompt,
@@ -521,6 +529,17 @@ impl Studio {
         result
     }
     fn stagehand_do(&mut self, key: &str) -> Result<(), String> {
+        if key == "copy-transcript" {
+            return self.copy_conversation();
+        }
+        if key == "close-parameters" {
+            self.stagehand.parameters_open = false;
+            return Ok(());
+        }
+        if let Some(name) = key.strip_prefix("slash:") {
+            self.stagehand_reveal();
+            return self.slash(name);
+        }
         if key == "controls" {
             self.stagehand_controls_menu();
             return Ok(());

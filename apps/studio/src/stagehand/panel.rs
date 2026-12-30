@@ -223,6 +223,12 @@ impl Studio {
     pub(crate) fn stagehand_controls_menu(&mut self) {
         let st = &self.stagehand;
         let mut rows = Vec::new();
+        if st.transcript.iter().any(Turn::publishable) {
+            rows.push((
+                "stagehand:copy-transcript".to_string(),
+                "Copy transcript".to_string(),
+            ));
+        }
         for (key, label, on) in [
             ("local", "Local recipes", !st.ai),
             ("ai", "AI assistant", st.ai),
@@ -277,6 +283,15 @@ impl Studio {
                 DIM,
             );
         }
+        if st.transcript.iter().any(Turn::publishable) {
+            c.action(
+                rows.row(28.),
+                "stagehand:copy-transcript",
+                "copy",
+                "Copy transcript",
+                WHITE,
+            );
+        }
         for (index, turn) in st.transcript.iter().enumerate().skip(start) {
             rows.message(
                 c,
@@ -294,7 +309,11 @@ impl Studio {
         if let Some(pending) = &st.pending {
             rows.bubble(c, &pending.prompt, travel);
         }
-        if st.draft.is_none() && st.pending.is_none() {
+        if st.draft.is_none()
+            && st.pending.is_none()
+            && !st.parameters_open
+            && !st.prompt.trim_start().starts_with('/')
+        {
             if st.transcript.is_empty() && body.h >= 198. {
                 rows.y += 8.;
                 let title = rows.row(30.);
@@ -348,6 +367,114 @@ impl Studio {
         }
         if let Some(draft) = &st.draft {
             rows.proposal(c, draft, body.h);
+        }
+        if st.parameters_open && st.pending.is_none() {
+            let doc = st
+                .draft
+                .as_ref()
+                .filter(|d| !d.awaiting && d.revision == self.serial)
+                .map(|d| &d.doc)
+                .unwrap_or(&self.doc);
+            let source = if std::ptr::eq(doc, &self.doc) {
+                "Selection"
+            } else {
+                "Draft"
+            };
+            let heading = rows.row(26.);
+            c.label(
+                heading.part(0., 0., heading.w - 32., 26.),
+                source,
+                12.,
+                MINT,
+            );
+            c.action(
+                heading.part(heading.w - 30., 0., 30., 26.),
+                "stagehand:close-parameters",
+                "x",
+                "Close parameters",
+                DIM,
+            );
+            if let Some(node) = doc.node() {
+                rows.note(
+                    c,
+                    &format!(
+                        "{} · Layer {} · {}",
+                        doc.fixture,
+                        doc.layer + 1,
+                        node.behavior
+                    ),
+                    WHITE,
+                    2,
+                );
+                let mut count = 0;
+                for (key, value) in crate::select_block::parameters(node) {
+                    if !crate::select_block::active(node, &key)
+                        || !(value.is_number()
+                            || value.is_boolean()
+                            || value
+                                .as_str()
+                                .is_some_and(|v| v.starts_with('#') && v.len() <= 9))
+                    {
+                        continue;
+                    }
+                    let display = if let Some([lo, hi]) = node.driver_ranges.get(&key) {
+                        format!("{lo} – {hi} · driven")
+                    } else if node.drivers.contains_key(&key) {
+                        "Driven".into()
+                    } else {
+                        value.to_string()
+                    };
+                    rows.note(c, &format!("{key}   {display}"), WHITE, 2);
+                    count += 1;
+                    if count == 8 {
+                        break;
+                    }
+                }
+                if count == 0 {
+                    rows.note(c, "No numeric, switch or color parameters.", DIM, 2);
+                }
+            } else {
+                rows.note(c, "Select a block in Stack.", DIM, 2);
+            }
+            rows.note(c, "Open the current selection in Studio", DIM, 2);
+            for (key, label) in [
+                ("stack", "Stack"),
+                ("inspector", "Inspector"),
+                ("surface", "Surface"),
+            ] {
+                c.action(
+                    rows.row(27.),
+                    format!("stagehand:slash:{key}"),
+                    "arrow-up-right",
+                    label,
+                    WHITE,
+                );
+            }
+        }
+        if let Some(query) = st.prompt.trim_start().strip_prefix('/')
+            && st.pending.is_none()
+        {
+            let query = query.trim().to_ascii_lowercase();
+            let mut found = false;
+            for &(cmd, id, label) in slash::COMMANDS {
+                if !id.starts_with(&query) && !label.to_ascii_lowercase().contains(&query) {
+                    continue;
+                }
+                if cmd == slash::Command::Copy && !st.transcript.iter().any(Turn::publishable) {
+                    continue;
+                }
+                found = true;
+                c.action(
+                    rows.row(28.),
+                    format!("stagehand:slash:{id}"),
+                    "chevron-right",
+                    &format!("/{id}   {label}"),
+                    WHITE,
+                );
+            }
+            if !found && !query.contains(' ') {
+                rows.note(c, "No local command matches. Type / to see all.", DIM, 2);
+            }
         }
         if !st.error.is_empty() {
             rows.note(c, &st.error, DANGER, usize::MAX)

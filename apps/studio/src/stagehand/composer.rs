@@ -19,9 +19,9 @@ impl Stagehand {
         let placeholder = if self.draft.is_some() {
             "Refine this draft…"
         } else if self.ai {
-            "Ask Stagehand…"
+            "Ask Stagehand or type /"
         } else {
-            "Describe a lighting edit…"
+            "Describe an edit or type /"
         };
         if self.composing {
             self.editor
@@ -157,6 +157,9 @@ impl Studio {
                 let st = &mut self.stagehand;
                 if st.editor.key(&mut st.prompt, k, ctrl, shift, 2000, true) {
                     st.error.clear();
+                    if st.prompt.trim_start().starts_with('/') {
+                        self.stagehand_reveal();
+                    }
                 }
             }
         }
