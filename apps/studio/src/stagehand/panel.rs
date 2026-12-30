@@ -367,7 +367,7 @@ impl Studio {
             rows.note(
                 c,
                 if allowed {
-                    "AI receives scene and stack details and recent messages with your request."
+                    "AI receives scene, stack and recent chat. Animation checks can use two extra drafts. Each repair uses another."
                 } else {
                     "Open an invite link or choose Local recipes."
                 },

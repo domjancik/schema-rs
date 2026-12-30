@@ -47,6 +47,36 @@ impl Studio {
         if self.serial != pending.revision || Scope::from_studio(self) != pending.scope {
             return Err("Project or selection changed while planning. Try again.".into());
         }
+        if plan.actions.iter().any(|op| op["op"] == "inspectAnimation") {
+            self.stagehand_check()?;
+            let st = &self.stagehand;
+            let base = st.draft.as_ref().map(|d| &d.doc).unwrap_or(&self.doc);
+            let op = &plan.actions[0];
+            if !st.ai
+                || plan.actions.len() != 1
+                || st.windows.len() >= 2
+                || st.draft.as_ref().is_some_and(|d| d.awaiting)
+                || st.window_target != Some((base.fixture.clone(), base.layer, base.selection))
+                || st.windows.iter().any(|m| m["window"] == *op)
+            {
+                return Err("Animation inspection unavailable or repeated. Try /trace.".into());
+            }
+            let measured = capture::measure(base, &pending.scope, op)?;
+            self.stagehand.windows.push(measured);
+            let st = &self.stagehand;
+            let base = st.draft.as_ref().map(|d| &d.doc).unwrap_or(&self.doc);
+            pending.rx = start(
+                self,
+                base,
+                &pending.prompt,
+                &pending.scope,
+                &st.transcript,
+                st.draft.is_some(),
+            )?;
+            self.stagehand.pending = Some(pending);
+            self.say("Inspecting animation…");
+            return Ok(());
+        }
         let mut issue = None;
         let Err(error) = self.finish_checked(
             pending.prompt.clone(),

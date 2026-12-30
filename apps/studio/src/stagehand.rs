@@ -84,6 +84,8 @@ struct Pending {
 }
 pub(crate) struct Stagehand {
     suspended: bool,
+    windows: Vec<Value>,
+    window_target: Option<(String, usize, u64)>,
     capture: Option<capture::Capture>,
     parameters_open: bool,
     pub prompt: String,
@@ -109,6 +111,8 @@ impl Default for Stagehand {
     fn default() -> Self {
         Self {
             suspended: false,
+            windows: Vec::new(),
+            window_target: None,
             capture: None,
             parameters_open: false,
             prompt: String::new(),
@@ -358,6 +362,7 @@ impl Studio {
         }
         let editing = !plan.actions.is_empty();
         if editing {
+            self.stagehand.capture = None;
             let base = self
                 .stagehand
                 .draft
@@ -502,6 +507,8 @@ impl Studio {
             .unwrap_or(&self.doc);
         if self.stagehand.ai && !local_only {
             self.stagehand.repair_hints.clear();
+            self.stagehand.windows.clear();
+            self.stagehand.window_target = Some((base.fixture.clone(), base.layer, base.selection));
             let rx = provider::start(
                 self,
                 base,

@@ -4,6 +4,10 @@
 
 ## Current checkpoint
 
+The planner now chooses up to two distinct animation windows on the selected block per request. [Examples and costs](../../apps/studio/STAGEHAND.md#time-window-inspection). Original or draft measurements are read-only. An inspection cannot accompany edits. Selection, revision, permissions, duplicate requests and bounds are checked before resubmitting. Five local Chrome checks passed including a 60-second survey and a 40 ms close-up after 41.5 seconds through the loopback server with simulated model replies. Studio library 602 passed with six ignored. The Node suite covers malformed windows and capability gating. No live inference or deployment.
+
+## Integration checkpoint
+
 Active goal — complete the P0–P3 gates below. Local implementation 44eb784 on codex/stagehand-interactive-components integrates clean-room and Temple Builder b9545a0 via a2337ae, including 8c5f400 and the main revision 845797e. Revert 44eb784 to retain the base and previous controls. No release.
 
 - [Planner configuration](../../apps/studio/STAGEHAND.md) covers local Codex app-server, local or hosted API-key planning and dedicated Responses endpoints. Browser and native clients share the loopback planner. Model and credentials stay under server control. Local slash descriptions reach the model for discovery only.

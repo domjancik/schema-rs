@@ -390,3 +390,12 @@ test('reject oversized responses, impossible totals and unsupported batch client
  }
  await assert.rejects(plan(input,provider(segment(0,64)).options),/Incomplete/)
 })
+
+test('animation windows require client support, valid bounds and no simultaneous edits',async()=>{
+ const op={op:'inspectAnimation',start:51.2,duration:0.05,count:17}
+ const run=(actions,remaining=1)=>plan({prompt:'inspect',context:{permissions:{lighting:true},animation:{remaining}}},{apiKey:'test',model:'test',fetchImpl:async()=>({ok:true,json:async()=>({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({actions,reply:'inspect'})}]}]})})})
+ assert.deepEqual((await run([op])).actions,[op])
+ for(const invalid of [{start:-1},{duration:100},{duration:0},{count:34},{count:1.5},{id:'outside'}])await assert.rejects(run([{...op,...invalid}]))
+ await assert.rejects(run([op],0))
+ await assert.rejects(run([op,op]))
+})

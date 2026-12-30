@@ -652,3 +652,35 @@ test('Stagehand scrubs the offline block trace without editing',{timeout:120000}
   assert.equal((await state()).commands,before)
   assert.deepEqual(errors,[])
 })
+
+test('Stagehand investigates a long interval then zooms in before answering',{timeout:120000},async t=>{
+  const {plan}=require('./cloud/stagehand.cjs')
+  const {localPlanner}=require('../local-planner.cjs')
+  const env={STAGEHAND_INVITE:'e'.repeat(32),OPENAI_API_KEY:'mock-key',STAGEHAND_PROVIDER:'openai'}
+  const observations=[]
+  const planner=localPlanner(env,async(input,settings)=>{
+    const data=input.context.animation
+    observations.push(data)
+    const actions=observations.length===1?[{op:'inspectAnimation',start:0,duration:60,count:17}]:
+       observations.length===2?[{op:'inspectAnimation',start:41.5,duration:0.04,count:9}]:[]
+    const text=JSON.stringify({actions,reply:'Checked the transition'})
+    return plan(input,{...settings,fetchImpl:async()=>({ok:true,json:async()=>({status:'completed',output:[{type:'message',content:[{type:'output_text',text}]}]})})})
+  })
+  const {page,state,find,tap,errors}=await session(t,false,false,true,planner)
+  await page.evaluate(token=>sessionStorage.setItem('temple.invite',token),env.STAGEHAND_INVITE)
+  await tap('stagehand:ai')
+  const before=(await state()).commands
+  await tap('stagehand:prompt')
+  await page.keyboard.type('Where is the fastest transition?')
+  await tap('stagehand:send')
+  await find('stagehand:copy-transcript')
+  assert.deepEqual(observations.map(o=>o.remaining),[2,1,0])
+  const [overview,detail]=observations[2].measurements
+  assert.equal(overview.time.length,17)
+  assert.ok(Math.abs(overview.time.at(-1)-60)<1e-6)
+  assert.ok(Math.abs(detail.time[0]-41.5)<1e-6)
+  assert.ok(Math.abs(detail.time.at(-1)-41.54)<1e-6)
+  assert.equal(detail.block.length>0,true)
+  assert.equal((await state()).commands,before)
+  assert.deepEqual(errors,[])
+})

@@ -256,6 +256,12 @@ pub(super) fn start(
     pending: bool,
 ) -> Result<Response, String> {
     let mut data = context(d, prompt, scope, history, pending);
+    if capture::allowed(d, scope)
+        && studio.stagehand.window_target == Some((d.fixture.clone(), d.layer, d.selection))
+    {
+        data["context"]["animation"] = json!({"fixture":d.fixture,"layer":d.layer+1,"block":d.selection,"remaining":2usize.saturating_sub(studio.stagehand.windows.len()),"measurements":studio.stagehand.windows});
+        privacy::mask(&mut data["context"]["animation"]);
+    }
     if scope.builder {
         data["context"]["grid"] = studio.builder_grid_context();
     }

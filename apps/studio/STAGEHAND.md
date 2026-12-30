@@ -29,3 +29,9 @@ Local serving without STAGEHAND_PROVIDER serves static files only. Hosted use re
 Codex uses a new ephemeral app-server session per response, isolated from existing chats. It requires an executable that confirms tool isolation, read-only sandbox and disabled approvals. Windows uses codex.exe. Check the installed executable without sending a model request with the isolation probe in release/cloud/codex-provider.test.cjs. Timeouts, protocol errors and unsupported versions leave the project unchanged. There is no automatic provider fallback.
 
 The local invite is independent of hosted grants. Hosted plans can include inspection and multiple action responses for one debit. Each new repair request can consume another debit.
+
+## Time-window inspection
+
+Use /trace 0.04 9 41.5 to take nine offline samples spanning 41.50 to 41.54 seconds, or /sample 60 17 for an overview of the first minute. Arguments are duration in seconds, count and optional start in seconds. Both endpoints are included. The range is 0–120 seconds, minimum duration 0.01 s, with 2–33 samples. Local commands do not contact a planner.
+
+With Lighting enabled, AI may request two distinct read-only windows on the selected block per user request. A second window can follow up on the first. Each returned measurement requires another planner request and may consume another hosted invite credit. Local measurements use the engine on a disposable copy, bounded to 512 warm-up ticks and 512 interval ticks. Stateful signals can differ from playback at another step size. A denser window improves temporal resolution inside that window only. Measurements exclude rendered frames and device output.
