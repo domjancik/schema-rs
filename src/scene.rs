@@ -27,6 +27,69 @@ impl Default for Transform {
 }
 
 type V = [f64; 3];
+
+/// Position references observe banks in fixture order. An ancestor may have
+/// published its current pose while another still has the preceding sample.
+/// Resolve from those explicit channels, never from an already composed offset.
+pub(crate) struct LivePoses<'a> {
+    tree: &'a Scene,
+    children: BTreeMap<&'a str, &'a str>,
+    channels: BTreeMap<&'a str, (Option<V>, Option<V>)>,
+}
+
+impl<'a> LivePoses<'a> {
+    pub(crate) fn new(tree: &'a Scene, previous: &'a crate::model::Snapshot) -> Self {
+        let children = tree
+            .nodes
+            .iter()
+            .filter_map(|(id, node)| {
+                node.parent.as_ref()?;
+                Some((node.fixture.as_deref()?, id.as_str()))
+            })
+            .collect();
+        let mut frame = Self {
+            tree,
+            children,
+            channels: BTreeMap::new(),
+        };
+        for sample in &previous.fixtures {
+            frame.publish(&sample.fixture.id, &sample.result);
+        }
+        frame
+    }
+
+    pub(crate) fn publish(&mut self, id: &'a str, bank: &crate::model::Bank) {
+        if bank.position.is_some() || bank.rotation.is_some() {
+            self.channels.insert(id, (bank.position, bank.rotation));
+        } else {
+            self.channels.remove(id);
+        }
+    }
+
+    pub(crate) fn inherited(&self, fixture: &Fixture) -> Option<Transform> {
+        if self.channels.is_empty() {
+            return None;
+        }
+        let id = self.children.get(fixture.id.as_str())?;
+        self.tree
+            .evaluated_world(id, |key| {
+                if key == fixture.id {
+                    (None, None)
+                } else {
+                    self.channels.get(key).copied().unwrap_or_default()
+                }
+            })
+            .ok()
+    }
+
+    pub(crate) fn position(&self, fixture: &Fixture) -> V {
+        self.channels
+            .get(fixture.id.as_str())
+            .and_then(|c| c.0)
+            .or_else(|| self.inherited(fixture).map(|t| t.position))
+            .unwrap_or(fixture.position)
+    }
+}
 fn dot(a: V, b: V) -> f64 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
 }

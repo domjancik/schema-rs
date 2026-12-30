@@ -1873,21 +1873,7 @@ impl Engine {
         // Match the native live-object ordering: earlier fixtures publish this tick;
         // later fixtures retain their previous evaluated Position, with setup fallback.
         let mut pixel_budget = crate::pixel_extension::Budget::default();
-        let mut live_positions: BTreeMap<String, [f64; 3]> = self
-            .project
-            .fixtures
-            .iter()
-            .map(|f| {
-                let position = self
-                    .last
-                    .fixtures
-                    .iter()
-                    .find(|s| s.fixture.id == f.id)
-                    .and_then(|s| s.result.position)
-                    .unwrap_or(f.position);
-                (f.id.clone(), position)
-            })
-            .collect();
+        let mut live_positions = crate::scene::LivePoses::new(&self.project.scene, &self.last);
         let mut live_layers: BTreeMap<String, Vec<Bank>> = self
             .last
             .fixtures
@@ -1995,10 +1981,7 @@ impl Engine {
                     }
                 }
             }
-            live_positions.insert(
-                fixture.id.clone(),
-                result.position.unwrap_or(fixture.position),
-            );
+            live_positions.publish(&self.project.fixtures[index].id, &result);
             let bytes = crate::output_design::encode(
                 &self.project,
                 fixture,
@@ -2685,7 +2668,7 @@ struct Context<'a> {
     lighting: &'a crate::lighting::Frame,
     spatial: &'a crate::spatial::Frame,
     fixtures: &'a [Fixture],
-    live_positions: &'a BTreeMap<String, [f64; 3]>,
+    live_positions: &'a crate::scene::LivePoses<'a>,
     live_layers: &'a BTreeMap<String, Vec<Bank>>,
     time: f64,
     higher: &'a [Bank],
@@ -3274,8 +3257,7 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                 c.fixture.position
             } else {
                 bank.position
-                    .or_else(|| c.live_positions.get(&c.fixture.id).copied())
-                    .unwrap_or(c.fixture.position)
+                    .unwrap_or_else(|| c.live_positions.position(c.fixture))
             };
             if reference.is_empty()
                 && n.behavior == "Spatial.Distance"
@@ -3289,11 +3271,7 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
                 .find(|f| f.id == reference)
                 .or_else(|| c.fixtures.iter().find(|f| f.name == reference))
             {
-                let position = c
-                    .live_positions
-                    .get(&target.id)
-                    .copied()
-                    .unwrap_or(target.position);
+                let position = c.live_positions.position(target);
                 bank.value = Some(distance(source, position));
             } else {
                 bank.value = None;

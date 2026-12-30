@@ -36,11 +36,22 @@ fn main() -> Result<(), String> {
         }
         for (left, right) in x.snapshot.fixtures.iter().zip(&y.snapshot.fixtures) {
             let (f, g) = (&left.fixture, &right.fixture);
-            if f.id != g.id || f.position != g.position || f.rotation != g.rotation {
+            if f.id != g.id
+                || left.result.position.unwrap_or(f.position)
+                    != right.result.position.unwrap_or(g.position)
+                || left.result.rotation.unwrap_or(f.rotation)
+                    != right.result.rotation.unwrap_or(g.rotation)
+            {
                 return Err(format!("Fixture {} pose mismatch at frame {frame}", f.id));
             }
         }
-        if x.snapshot.universes.is_empty() || x.snapshot.universes != y.snapshot.universes {
+        if x.snapshot.emitters != y.snapshot.emitters {
+            return Err(format!("Emitter mismatch at frame {frame}"));
+        }
+        if x.snapshot.universes.is_empty()
+            || x.snapshot.universes != y.snapshot.universes
+            || x.snapshot.destination_universes != y.snapshot.destination_universes
+        {
             return Err(format!("Empty or unequal capture at frame {frame}"));
         }
         if previous

@@ -24,6 +24,64 @@ fn spatial_distance_can_select_a_fixture_and_follows_its_motion() {
     assert_eq!(e.snapshot().fixtures[0].result.value, Some(10.));
 }
 #[test]
+fn distance_uses_animated_ancestors_without_overriding_setup_or_fixture_order() {
+    use schema_rs::scene::Node;
+    let mut p = Project::demo();
+    // Early observer, parent, child, late observer. Only the parent emits a
+    // bank position. The nested child starts two metres to its right.
+    for f in &mut p.fixtures {
+        f.position = [0.; 3];
+    }
+    p.fixtures[2].position = [2., 0., 0.];
+    let parent = p.ensure_fixture_node("fixture-2").unwrap();
+    let child = p.ensure_fixture_node("fixture-3").unwrap();
+    let pivot = p
+        .scene
+        .insert(Node::new("Pivot", "group", Default::default()));
+    p.scene.reparent(&pivot, Some(&parent), true).unwrap();
+    p.scene.reparent(&child, Some(&pivot), true).unwrap();
+    for id in ["fixture-1", "fixture-4"] {
+        p.content.get_mut(id).unwrap()[0] = Some(
+            scenic::parse("name: Distance\nstack:\n  Spatial.Distance: {Fixture: fixture-3}")
+                .unwrap(),
+        );
+    }
+    p.content.get_mut("fixture-3").unwrap()[0]=Some(scenic::parse("name: Source\nstack:\n  Create.Value.Distance: {Fixture: fixture-4, Auto/Setup: false}").unwrap());
+    p.content.get_mut("fixture-3").unwrap()[1] = Some(
+        scenic::parse(
+            "name: Setup\nstack:\n  Create.Value.Distance: {Fixture: fixture-4, Auto/Setup: true}",
+        )
+        .unwrap(),
+    );
+    let mut engine = Engine::new(p).unwrap();
+    engine.apply(Command::ReplaceLayer {
+        fixture:"fixture-2".into(),layer:0,
+        stack:Some(scenic::parse("name: Pose\nstack:\n  Combine.Merge:\n    in:\n      - Create.Position.XYZ: {X: 3, Y: 0, Z: 0}\n      - Create.Rotation.XYZ: {Z: 0.25}").unwrap())
+    }).unwrap();
+    for n in 0..2 {
+        engine.tick(1. / 60.);
+        let snap = engine.snapshot();
+        let f = &snap.fixtures[2];
+        assert!(f.result.position.is_none() && f.result.rotation.is_none());
+        let moved = 13f64.sqrt();
+        assert!((f.fixture.position[0] - 3.).abs() < 1e-8);
+        assert!((f.fixture.position[1] - 2.).abs() < 1e-8);
+        assert_eq!(f.layers[1].value, Some(2.));
+        for (sample, expected) in [
+            (&snap.fixtures[0], if n == 0 { 2. } else { moved }),
+            (f, moved),
+            (&snap.fixtures[3], moved),
+        ] {
+            let got = sample.result.value.unwrap();
+            assert!(
+                (got - expected).abs() < 1e-8,
+                "{} tick {n}: {got} vs {expected}",
+                sample.fixture.id
+            );
+        }
+    }
+}
+#[test]
 fn native_reference_child_overrides_selector_and_is_consumed() {
     let mut e=engine("name: Referenced\nstack:\n  Create.Value.Distance:\n    Fixture: missing-selector\n    in:\n      - Create.Reference.Fixture: {Fixture: 'Wash 02'}\n");
     e.tick(0.);

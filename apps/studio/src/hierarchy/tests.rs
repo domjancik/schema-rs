@@ -59,6 +59,86 @@ fn core() -> Studio {
 }
 
 #[test]
+fn animated_parent_matches_headless_capture_and_stage_without_extensions() {
+    use schema_rs::{runtime::EngineSession, scene::Node, scenic};
+    let mut s = core();
+    let mut p = Project::demo();
+    p.output.enabled = false;
+    for f in &mut p.fixtures {
+        f.position = [0.; 3];
+    }
+    p.fixtures[1].position = [2., 0., 0.];
+    p.fixtures[2].position = [1., 0., 0.];
+    p.fixtures[2].output = crate::map_add::NO_OUTPUT;
+    p.fixtures[3].position = [4., 0., 0.];
+    let parent = p.ensure_fixture_node("fixture-1").unwrap();
+    let lamp = p.ensure_fixture_node("fixture-2").unwrap();
+    let emitter = p.ensure_fixture_node("fixture-3").unwrap();
+    let pivot = p
+        .scene
+        .insert(Node::new("Pivot", "group", Default::default()));
+    for (child, base) in [(&pivot, &parent), (&emitter, &pivot), (&lamp, &emitter)] {
+        p.scene.reparent(child, Some(base), true).unwrap();
+    }
+    for (id, stack) in [
+        (
+            "fixture-1",
+            "Combine.Merge:
+    in:
+      - Create.Position.XYZ:
+          X:
+            Create.Value.LFO: {Period: 2, Type: 2}
+          Y: 3
+          Z: 2
+      - Create.Rotation.XYZ: {Z: 0.25}",
+        ),
+        (
+            "fixture-3",
+            "Light.Emitter: {Range: 10, Falloff: 1, Color: '#ff0000'}",
+        ),
+        ("fixture-4", "Light.Receiver: {Fixture: fixture-3}"),
+        ("fixture-5", "Spatial.Distance: {Fixture: fixture-2}"),
+    ] {
+        p.content.get_mut(id).unwrap()[0] =
+            Some(scenic::parse(&format!("name: Test\nstack:\n  {stack}")).unwrap());
+    }
+    p.project_scene().unwrap();
+    s.doc = Doc::new(p);
+    let before = s.doc.project.clone();
+    let history = s.undo.len();
+    let mut headless = EngineSession::new(seed()).unwrap();
+    headless
+        .import_bundle(
+            serde_json::from_value(s.lighting_bundle().unwrap()).unwrap(),
+            None,
+        )
+        .unwrap();
+    let mut mixer = Mixer::new(s.doc.playback_project());
+    let mut reds = std::collections::BTreeSet::new();
+    for _ in 0..120 {
+        s.rig = mixer.frame(None, 0.).clone();
+        s.rig.revision = s.serial.max(s.scenery.capture_floor);
+        let frame = headless.advance(1. / 60.).unwrap();
+        let snap = &frame.snapshot;
+        let x = snap.fixtures[0].result.position.unwrap()[0];
+        for (i, y) in [(1, 5.), (2, 4.)] {
+            let world = snap.fixtures[i].fixture.position;
+            let expected = glam::Vec3::new(x as f32, y, 2.);
+            assert!(glam::Vec3::from_array(world.map(|v| v as f32)).distance(expected) < 1e-5);
+            assert!(s.pose(i).origin.distance(expected) < 1e-5);
+            assert!((s.pose(i).rotated * glam::Vec3::X).distance(glam::Vec3::Y) < 1e-5);
+        }
+        assert!((snap.fixtures[4].result.value.unwrap() - (x * x + 29.).sqrt()).abs() < 1e-6);
+        let rgb = &snap.universes[&0][9..12];
+        assert_eq!(s.rig.lights[3].rgb[0], rgb);
+        reds.insert(rgb[0]);
+    }
+    assert!(reds.len() > 1);
+    assert_eq!(before, s.doc.project);
+    assert_eq!(history, s.undo.len());
+}
+
+#[test]
 fn group_operations_without_providers_are_atomic_and_keep_world_poses() {
     let mut s = core();
     let first = s.doc.project.fixtures[0].clone();

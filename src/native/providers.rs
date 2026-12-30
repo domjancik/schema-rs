@@ -9,7 +9,7 @@ pub(crate) struct Context<'a> {
     pub fixture: &'a Fixture,
     pub fixtures: &'a [Fixture],
     pub live_layers: &'a BTreeMap<String, Vec<Bank>>,
-    pub positions: &'a BTreeMap<String, [f64; 3]>,
+    pub positions: &'a crate::scene::LivePoses<'a>,
     pub rotations: &'a BTreeMap<String, [f64; 3]>,
     pub host: &'a Inputs,
     pub prior: &'a Snapshot,
