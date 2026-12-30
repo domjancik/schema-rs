@@ -7,7 +7,7 @@ fn mixed() -> (Studio, String, String, String) {
     modules.push(Extension {
         id: "example.signage",
         title: "Signs",
-        command: "signs",
+        command: "example.signage",
         objects: &[ObjectRule {
             kinds: &["sign"],
             node_fields: &["support"],

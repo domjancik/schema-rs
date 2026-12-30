@@ -57,7 +57,7 @@ impl Studio {
             if node.fixture.is_some() || node.kind == "group" {
                 continue;
             }
-            let mut owners = self.providers.modules.iter().filter(|m| {
+            let mut owners = self.providers.registered().filter(|m| {
                 m.objects
                     .iter()
                     .any(|r| r.kinds.contains(&node.kind.as_str()))

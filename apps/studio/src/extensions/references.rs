@@ -277,7 +277,7 @@ mod tests {
         let door = s.hierarchy.selected.clone().unwrap();
         let module = Extension {
             id: "vendor.note",
-            command: "notes",
+            command: "vendor.note",
             title: "Notes",
             records: &[Record {
                 id: "vendor.note",

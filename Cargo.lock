@@ -144,6 +144,7 @@ dependencies = [
  "qrcode",
  "rustybuzz",
  "schema-studio-adapter",
+ "schema-studio-extensions",
  "serde",
  "serde_json",
  "ttf-parser",
@@ -2568,6 +2569,10 @@ dependencies = [
  "tokio",
  "web-time",
 ]
+
+[[package]]
+name = "schema-studio-extensions"
+version = "0.1.0"
 
 [[package]]
 name = "schema-web"

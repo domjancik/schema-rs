@@ -1,5 +1,6 @@
 //! Registered, trusted editor modules. These functions are shared by native and WASM.
 use crate::*;
+use schema_studio_extensions::{BOTH, Manifest, Platform, Registry};
 mod compatibility;
 mod objects;
 mod references;
@@ -21,6 +22,7 @@ struct Extension {
     stage: Option<StageWidget>,
     companion: bool,
     version: &'static str,
+    platforms: &'static [Platform],
     api: (u16, u16),
     schema: u32,
     records: &'static [Record],
@@ -32,7 +34,20 @@ struct Extension {
     panel: fn(&Studio, &mut Canvas, Box2, f32) -> f32,
     execute: fn(&mut Studio, &str) -> Result<(), String>,
 }
-const HOST_API: u16 = 1;
+impl Extension {
+    fn manifest(&self) -> Manifest {
+        Manifest {
+            id: self.id,
+            title: self.title,
+            command: self.command,
+            version: self.version,
+            platforms: self.platforms,
+            api: self.api,
+            schema: self.schema,
+            requires: self.requires,
+        }
+    }
+}
 const BASE: Extension = Extension {
     stage: None,
     companion: false,
@@ -40,6 +55,7 @@ const BASE: Extension = Extension {
     title: "",
     command: "",
     version: env!("CARGO_PKG_VERSION"),
+    platforms: BOTH,
     api: (1, 1),
     schema: 1,
     records: &[],
@@ -52,10 +68,8 @@ const BASE: Extension = Extension {
 pub(crate) struct Host {
     check: Option<compatibility::Report>,
     modules: Vec<Extension>,
-    errors: BTreeMap<&'static str, String>,
-    incompatible: BTreeMap<&'static str, String>,
+    registry: Registry,
     protected: Vec<String>,
-    active: BTreeSet<&'static str>,
 }
 impl Default for Host {
     fn default() -> Self {
@@ -64,66 +78,31 @@ impl Default for Host {
 }
 impl Host {
     fn discover(modules: &[Extension]) -> Self {
-        let mut host = Self {
+        let platform = if cfg!(target_arch = "wasm32") {
+            Platform::Browser
+        } else {
+            Platform::Desktop
+        };
+        let manifests = |ms: &[Extension]| ms.iter().map(Extension::manifest).collect::<Vec<_>>();
+        let registry =
+            Registry::discover(&manifests(modules), platform, &KINDS, &manifests(MODULES));
+        Self {
             check: None,
             modules: modules.to_vec(),
-            errors: BTreeMap::new(),
-            incompatible: BTreeMap::new(),
-            protected: Vec::new(),
-            active: BTreeSet::new(),
-        };
-        for m in modules {
-            let error = if m.id.is_empty()
-                || m.title.is_empty()
-                || m.command.is_empty()
-                || m.command.contains(':')
-                || m.version.is_empty()
-                || m.schema == 0
-            {
-                "Incomplete extension descriptor"
-            } else if KINDS.contains(&m.title)
-                && !MODULES.iter().any(|n| n.id == m.id && n.title == m.title)
-            {
-                "Panel name reserved by Studio"
-            } else if !(m.api.0..=m.api.1).contains(&HOST_API) {
-                "Update this extension for Studio API 1"
-            } else if modules
-                .iter()
-                .filter(|n| n.id == m.id || n.command == m.command || n.title == m.title)
-                .count()
-                > 1
-            {
-                "Duplicate extension ID, panel or command"
-            } else {
-                continue;
-            };
-            host.errors.insert(m.id, error.into());
+            registry,
+            protected: vec![],
         }
-        loop {
-            let count = host.active.len();
-            for m in modules {
-                if !host.errors.contains_key(m.id) && m.requires.iter().all(|id| host.enabled(id)) {
-                    host.active.insert(m.id);
-                }
-            }
-            if count == host.active.len() {
-                break;
-            }
-        }
-        for m in modules {
-            if !host.enabled(m.id) {
-                host.errors.entry(m.id).or_insert_with(|| {
-                    format!("Missing or cyclic dependency · {}", m.requires.join(", "))
-                });
-            }
-        }
-        host
+    }
+    fn registered(&self) -> impl Iterator<Item = &Extension> {
+        self.modules
+            .iter()
+            .filter(|m| self.registry.registered(m.id))
     }
     fn enabled(&self, id: &str) -> bool {
-        self.active.contains(id) && !self.incompatible.contains_key(id)
+        self.registry.enabled(id)
     }
     fn issue(&self, id: &str) -> Option<&String> {
-        self.errors.get(id).or_else(|| self.incompatible.get(id))
+        self.registry.issue(id)
     }
 }
 const MODULES: &[Extension] = &[
@@ -221,8 +200,7 @@ impl Studio {
     }
     pub(crate) fn panel_available(&self, kind: &str) -> bool {
         self.providers
-            .modules
-            .iter()
+            .registered()
             .find(|m| m.title == kind)
             .map_or_else(
                 || !MODULES.iter().any(|m| m.title == kind),
@@ -230,7 +208,7 @@ impl Studio {
             )
     }
     pub(crate) fn has_extension_command(&self, op: &str) -> bool {
-        self.providers.modules.iter().any(|m| m.command == op)
+        self.providers.registered().any(|m| m.command == op)
     }
     fn configure_extensions(&mut self, list: &str) {
         let mut active = BTreeSet::new();
@@ -241,25 +219,14 @@ impl Studio {
                 .iter()
                 .find(|m| m.id == token || m.id.strip_prefix("schema.") == Some(token))
             {
-                if !self.providers.errors.contains_key(m.id) {
+                if self.providers.registry.registered(m.id) {
                     active.insert(m.id);
                 }
             } else if token != "none" && !token.is_empty() {
                 self.say("Unknown extension · Check Manage extensions");
             }
         }
-        loop {
-            let count = active.len();
-            for m in &self.providers.modules {
-                if m.requires.iter().any(|id| !active.contains(id)) {
-                    active.remove(m.id);
-                }
-            }
-            if count == active.len() {
-                break;
-            }
-        }
-        self.providers.active = active;
+        self.providers.registry.select(active);
         self.providers.check = None;
         self.stagehand_extensions_changed();
     }
@@ -285,24 +252,11 @@ impl Studio {
                 "Finish the current action and unlock Perform before switching extensions".into(),
             );
         }
-        if on {
-            if let Some(dep) = m.requires.iter().find(|d| !self.extension_enabled(d)) {
-                return Err(format!("Enable {dep} first"));
-            }
-            self.providers.active.insert(m.id);
-        } else {
-            if let Some(dep) = self
-                .providers
-                .modules
-                .iter()
-                .find(|d| self.extension_enabled(d.id) && d.requires.contains(&id))
-            {
-                return Err(format!("Disable {} first", dep.title));
-            }
+        self.providers.registry.set(id, on)?;
+        if !on {
             if matches!(id, "schema.sharing" | "schema.stagehand") {
                 self.dismiss_ai_invite();
             }
-            self.providers.active.remove(id);
             if self.layout.phone.stage_widget.as_deref() == Some(m.title) {
                 self.layout.phone.stage_widget = None;
             }
@@ -365,7 +319,7 @@ impl Studio {
         r: Box2,
         offset: f32,
     ) -> Option<f32> {
-        let module = self.providers.modules.iter().find(|m| m.title == kind)?;
+        let module = self.providers.registered().find(|m| m.title == kind)?;
         if !self.extension_enabled(module.id) {
             let r = r.inset(10.);
             c.label(
@@ -406,9 +360,9 @@ impl Studio {
         }
         let module = self
             .providers
-            .modules
-            .iter()
+            .registered()
             .find(|m| m.command == op)
+            .copied()
             .ok_or("Unknown extension command")?;
         if !self.extension_enabled(module.id) {
             return Err(format!("Enable {} in Manage extensions", module.title));
@@ -448,12 +402,12 @@ impl Studio {
     pub(crate) fn mount_extension_data(&mut self) {
         let host = &mut self.providers;
         host.check = None;
-        host.incompatible.clear();
+        let mut incompatible = BTreeMap::new();
         host.protected.clear();
         let scene = &self.doc.project.scene;
-        for m in &host.modules {
+        for m in host.registered() {
             if let Err(msg) = scene.extension(m.id, m.schema) {
-                host.incompatible.insert(m.id, msg);
+                incompatible.insert(m.id, msg);
             }
             // A module may own additional namespaces with independent schemas.
             for record in m.records {
@@ -465,27 +419,11 @@ impl Studio {
                     _ => None,
                 };
                 if let Some(msg) = issue {
-                    host.incompatible.entry(m.id).or_insert(msg);
+                    incompatible.entry(m.id).or_insert(msg);
                 }
             }
         }
-        loop {
-            let count = host.incompatible.len();
-            for m in &host.modules {
-                if let Some(dep) = m
-                    .requires
-                    .iter()
-                    .find(|id| host.incompatible.contains_key(*id))
-                {
-                    host.incompatible
-                        .entry(m.id)
-                        .or_insert_with(|| format!("Unavailable dependency · {dep}"));
-                }
-            }
-            if host.incompatible.len() == count {
-                break;
-            }
-        }
+        host.registry.mount(incompatible);
         for id in scene.extensions.keys() {
             let version = scene.extension_versions.get(id).copied().unwrap_or(1);
             let owners = host
@@ -668,13 +606,13 @@ mod tests {
         static NOTE: Extension = Extension {
             id: "test.note",
             title: "Notes",
-            command: "notes",
+            command: "test.note",
             execute: |s, x| {
                 s.say(x);
                 Ok(())
             },
             panel: |_, c, r, _| {
-                c.btn(r, "notes:hello", "Hello", false);
+                c.btn(r, "test.note:hello", "Hello", false);
                 28.
             },
             ..BASE
@@ -690,7 +628,7 @@ mod tests {
         );
         s.action("open:Notes");
         assert!(s.layout.items.values().any(|k| k == "Notes"));
-        s.action("notes:hello");
+        s.action("test.note:hello");
         assert_eq!(s.info, "hello");
         s.set_extension_enabled("test.note", false).unwrap();
         assert!(
@@ -698,10 +636,79 @@ mod tests {
                 .iter()
                 .any(|item| item.0 == "open:Notes")
         );
-        assert!(s.extension_command("notes", "stale").is_err());
+        assert!(s.extension_command("test.note", "stale").is_err());
         s.set_extension_enabled("test.note", true).unwrap();
-        s.action("notes:again");
+        s.action("test.note:again");
         assert_eq!(s.info, "again");
+    }
+    #[test]
+    fn rejected_provider_cannot_capture_core_controls_or_shadow_a_valid_provider() {
+        let mut s = Studio::new();
+        let invalid = Extension {
+            id: "example.hijack",
+            title: "Stack",
+            command: "undo",
+            ..BASE
+        };
+        let impostor = Extension {
+            id: "example.copy",
+            title: "Builder",
+            command: "builder",
+            ..BASE
+        };
+        s.providers = Host::discover(&[invalid, impostor, MODULES[0]]);
+        assert!(s.panel_available("Stack") && s.panel_available("Builder"));
+        assert!(!s.has_extension_command("undo"));
+        assert!(
+            s.extension_panel(
+                "Stack",
+                &mut Canvas::default(),
+                rect(0., 0., 300., 300.),
+                0.
+            )
+            .is_none()
+        );
+        let before = s.doc.project.clone();
+        s.action("builder:add:box");
+        assert_ne!(s.doc.project, before);
+        s.action("undo");
+        assert_eq!(s.doc.project, before);
+    }
+    #[test]
+    fn remounting_a_dependent_cannot_bypass_a_disabled_dependency() {
+        let mut s = Studio::new();
+        let dep = Extension {
+            id: "vendor.notes",
+            title: "Notes",
+            command: "vendor.notes",
+            requires: &["schema.builder"],
+            ..BASE
+        };
+        s.providers = Host::discover(&[dep, MODULES[0]]);
+        assert!(s.set_extension_enabled("schema.builder", false).is_err());
+        *s.doc
+            .project
+            .scene
+            .extension_mut("vendor.notes", 8)
+            .unwrap() = json!({});
+        s.extensions_reset();
+        assert!(!s.panel_available("Notes"));
+        s.set_extension_enabled("schema.builder", false).unwrap();
+        s.doc
+            .project
+            .scene
+            .remove_extension("vendor.notes", 8)
+            .unwrap();
+        s.extensions_reset();
+        assert!(!s.panel_available("Notes"));
+        assert!(
+            s.set_extension_enabled("vendor.notes", true)
+                .unwrap_err()
+                .contains("schema.builder")
+        );
+        s.set_extension_enabled("schema.builder", true).unwrap();
+        s.set_extension_enabled("vendor.notes", true).unwrap();
+        assert!(s.panel_available("Notes"));
     }
     #[test]
     fn broken_modules_are_isolated_before_dispatch() {
@@ -709,44 +716,50 @@ mod tests {
             MODULES[0],
             MODULES[1],
             Extension {
-                id: "bad",
+                id: "vendor.bad",
                 api: (2, 3),
-                command: "bad",
+                command: "vendor.bad",
                 title: "Bad",
                 ..BASE
             },
             Extension {
                 id: "cycle.a",
                 requires: &["cycle.b"],
-                command: "aa",
+                command: "cycle.a",
                 title: "A",
                 ..BASE
             },
             Extension {
                 id: "cycle.b",
                 requires: &["cycle.a"],
-                command: "bb",
+                command: "cycle.b",
                 title: "B",
                 ..BASE
             },
             Extension {
-                id: "duplicate",
+                id: "vendor.duplicate",
                 title: "Other",
                 command: "builder",
                 ..BASE
             },
             Extension {
-                id: "missing",
+                id: "vendor.missing",
                 title: "Missing",
-                command: "cc",
+                command: "vendor.missing",
                 requires: &["absent"],
                 ..BASE
             },
         ]);
         assert!(h.enabled("schema.stagehand"));
-        assert!(!h.enabled("schema.builder"));
-        for id in ["cycle.a", "cycle.b", "bad", "duplicate", "missing"] {
-            assert!(h.errors.contains_key(id), "{id}");
+        assert!(h.enabled("schema.builder"));
+        for id in [
+            "cycle.a",
+            "cycle.b",
+            "vendor.bad",
+            "vendor.duplicate",
+            "vendor.missing",
+        ] {
+            assert!(h.issue(id).is_some(), "{id}");
         }
     }
     #[test]
