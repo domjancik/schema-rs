@@ -599,6 +599,10 @@ impl Studio {
         }
         if copy {
             self.stop_output("Project copy created");
+            // A fork must not be able to publish to the source link. Wait
+            // for readback so a failed Save As retains the original grant.
+            self.fork_sharing();
+            self.projects.portable_chat = false;
         }
         self.projects.baseline = Some(baseline(&check)?);
         self.bind_folder(id, path, previous);

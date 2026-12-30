@@ -86,6 +86,8 @@ exercise('Studio explains an unavailable WebGPU adapter without a blank canvas',
   await page.waitForFunction(()=>document.querySelector('#loading')?.textContent.includes('No WebGPU adapter'))
   assert.equal(await page.locator('#controls button').count(),0)
 })
+exercise('Local fork detaches the hosted editor while ordinary Save keeps it',
+  (page,base)=>require('./test-recovery.cjs')(page,base,{localCopy:true}))
 exercise('Editor providers mount independently without hosted services',require('./test-extensions.cjs'))
 exercise('Stagehand discovers Studio workflows before drafting a block edit',require('./test-studio-workflow.cjs'))
 exercise('Stagehand drafts stay private until Apply',require('./test-preview-isolation.cjs'))

@@ -1,7 +1,7 @@
 // Fresh Chrome context with service workers blocked. Real handler, disposable Blob store.
 const assert = require('node:assert/strict')
 const {createHandler} = require('./cloud/projects.cjs')
-module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=false,large=false,stale=false,duringSave=false,legacy=false}={}) {
+module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=false,large=false,stale=false,duringSave=false,legacy=false,localCopy=false}={}) {
   const context=page.context(), files=new Map(), calls=[]
   class BlobNotFoundError extends Error {}
   class BlobPreconditionFailedError extends Error {}
@@ -41,7 +41,7 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
     await p.waitForFunction(k=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').hits?.some(h=>h.key===k),key,{timeout:15000})
     const {x,y,w,h}=(await state(p)).hits.find(hit=>hit.key===key).r
     await p.mouse.click(x+w/2,y+h/2)
-    if(!duringSave && !stale && !legacy)return p.waitForTimeout(650)
+    if(!duringSave && !stale && !legacy && !localCopy)return p.waitForTimeout(650)
     // Software WebGPU may present less than one frame per second. Let
     // Studio consume the pointer event and paint the resulting control set.
     const {frame}=await state(p)
@@ -89,6 +89,44 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
   await page.goto(base+'?workspace=temple&inspect=motion')
   await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').scene?.triangles>500)
   await page.waitForTimeout(1000)
+  if(localCopy){
+    const ready=()=>page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state)
+      .hits.some(h=>h.key==='cloud:edit'))
+    const close=async()=>{
+      const panel=(await state(page)).hits.find(h=>['cloud:create','projects:copy'].includes(h.key))
+      await tap(page,'close:'+panel.pane)
+      await page.waitForFunction(()=>!JSON.parse(document.querySelector('#studio').dataset.state)
+        .hits.some(h=>['cloud:create','projects:copy'].includes(h.key)))
+    }
+    await tap(page,'open:Share')
+    await tap(page,'cloud:create')
+    await ready()
+    const original=calls.at(-1).data
+    await tap(page,'cloud:chat')
+    await close()
+    await tap(page,'open:Projects')
+    await tap(page,'save')
+    await close()
+    await tap(page,'open:Share')
+    await ready()
+    await close()
+    await tap(page,'open:Projects')
+    await tap(page,'projects:copy')
+    await close()
+    await tap(page,'open:Share')
+    const {hits}=await state(page)
+    assert.equal(hits.find(h=>h.key==='cloud:create')?.label,'Create shared project')
+    assert.match(hits.find(h=>h.key==='cloud:chat')?.label,/No chat/)
+    assert(!hits.some(h=>/^cloud:(edit|view|save|rotate|version)/.test(h.key)))
+    await tap(page,'cloud:create')
+    await ready()
+    const fork=calls.at(-1).data
+    assert(fork.id && fork.id!==original.id)
+    assert(fork.token && fork.token!==original.token)
+    assert.equal(calls.at(-1).body.includeChat,false)
+    assert(!calls.some(c=>c.body.action==='save'))
+    return
+  }
   if(legacy){
     await tap(page,'open:Share')
     await tap(page,'cloud:create')

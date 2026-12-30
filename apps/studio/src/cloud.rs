@@ -253,6 +253,15 @@ impl Studio {
         }
         self.cloud = Default::default();
     }
+    pub(crate) fn fork_sharing(&mut self) {
+        // Ordinary project installation can be the middle of accepting
+        // a hosted link. An explicit local copy must also drop that handoff.
+        #[cfg(target_arch = "wasm32")]
+        if self.cloud.pending {
+            studioCloud("{\"action\":\"discard\"}");
+        }
+        self.reset_cloud();
+    }
     pub(crate) fn cloud_start(&mut self) {
         #[cfg(target_arch = "wasm32")]
         if studioCloudStart() {
@@ -581,6 +590,36 @@ fn hosted_records_merge_once_or_leave_the_source_untouched() {
         raw["project"]["scene"]["extensions"]["vendor.notes"]["items"],
         json!([2, 5])
     );
+}
+
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn local_copy_forgets_write_authority_only_after_success() {
+    let mut s = Studio::new();
+    s.cloud = Cloud {
+        linked: true,
+        write: true,
+        include_chat: true,
+        versions: vec!["original".into()],
+        ..Default::default()
+    };
+    s.projects.portable_chat = true;
+    s.save().unwrap();
+    assert!(s.cloud.linked && s.cloud.write);
+    s.doc.portable_files = std::sync::Arc::new(Files::from([("../outside".into(), vec![1])]));
+    assert!(s.project_action("copy").is_err());
+    assert!(s.cloud.linked && s.cloud.write && s.cloud.include_chat && s.projects.portable_chat);
+    s.doc.portable_files = Default::default();
+    s.cloud.pending = true;
+    s.cloud.uploading = Some(s.revision_codes().1);
+    let before = s.doc.project.clone();
+    s.project_action("copy").unwrap();
+    assert_eq!(s.doc.project, before);
+    assert!(!s.cloud.pending && !s.cloud.linked && !s.cloud.write);
+    assert!(!s.cloud.include_chat && !s.projects.portable_chat);
+    assert!(s.cloud.versions.is_empty());
+    s.finish_cloud_save(true);
+    assert!(s.cloud.shared.is_none());
 }
 
 #[test]
