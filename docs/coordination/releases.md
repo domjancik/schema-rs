@@ -2,6 +2,16 @@
 
 The Temple Builder site has two entry points in the integrated deployment. The root serves the Rust Studio using WASM and WebGPU. The classic editor at `/classic.html` and its original `/api/cloud` remain available to readers of older projects and for issuing invites. When the new store cannot find a project, the production client forwards its fragment to the classic editor on the same origin. Do not treat that fallback as a format converter. Preview URLs use the new store only.
 
+## Preview 10a27de264ef
+
+[Open Temple](https://schema-temple-builder-studio-preview.vercel.app/?workspace=temple) · [First-save recovery](hosting.md#when-a-save-reply-is-lost)
+
+The browser now checks for a lost first publication using a temporary receipt. The public preview moved from `424e7bae3dee` to `6d2dc1f69a9e` and then `10a27de264ef.e5719d2e7f0e` with guarded alias changes. Production stayed unchanged. The Windows package is unaffected.
+
+On 6d2dc1f, nine Chrome sharing journeys passed with disposable storage. The single and multipart interrupted creations passed on SwiftShader in a fresh browser after an earlier device loss during compilation. The 2,101,324-byte geometry file came back unchanged. The packaged upgrade, rollback and offline restore passed against 424e7ba. Two live projects exposed HTTP 500 responses on a stale save and a recovery read. The browser code and WASM are byte-identical on 10a27de. Its handler retries interrupted storage reads, leaving revision conflicts and writes single-attempt. Use 424e7ba for a rollback that predates the new receipt protocol.
+
+On 10a27de, 54 hosted and deployment tests passed. A third synthetic project passed the live handoff including a deliberately lost create response, edit, stale writer, viewer, snapshot and fresh editor. All three samples remain in the preview store. See [live evidence](hosting.md#live-preview-handoff). No hardware output, AI call or customer project was used.
+
 ## Preview 424e7bae3dee
 
 [Open Temple](https://schema-temple-builder-studio-preview.vercel.app/?workspace=temple) · [Lost save replies](hosting.md#when-a-save-reply-is-lost)

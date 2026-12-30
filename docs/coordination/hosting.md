@@ -42,6 +42,10 @@ The packaged 769d971 and 424e7ba previews passed the Chrome rehearsal. The live 
 
 ### Live preview handoff
 
+On 10a27de, the browser deliberately received incomplete JSON after a successful creation. Recovery returned the same project, edit credential and first revision. An independent editor opened 883 triangles, added a column and saved 893. The stale tab received HTTP 409, refreshed history and kept its local 883-triangle document. The latest snapshot opened read-only without an editor token. Fresh viewer, first-version and editor sessions reopened 893, 883 and 893 triangles respectively. Four storage read retries were logged during the live exercise. The provider-level cause remains unknown.
+
+The handler retries a failed storage read after 200 ms and 600 ms. Each attempt repeats the revision checks. Only receipt recovery retries a missing record. A conflict, authorization failure or failed write is never automatically replayed. If the service stays unavailable, save a portable backup.
+
 The [30 December preview](https://schema-temple-builder-7m01x2zeb-domjanciks-projects.vercel.app) at `b099e5b` passed the handoff using public Chrome sessions and the matching handler backed by disposable storage. An editor added a column after a 883-triangle scene was shared. The original tab received HTTP 409 and kept its 883 triangles. View latest opened the listed 893-triangle revision without a writer token or opener. Separate viewer, snapshot and editor contexts recovered the expected 893, 883 and 893 triangles. No project was retained on the live service. [Previous preview](https://schema-temple-builder-o1ckews9x-domjanciks-projects.vercel.app).
 
 The loopback conflict test in `release/test-recovery.cjs` also publishes another version after the conflict, refreshes, opens that specific revision and saves the local door edit under a fresh project ID. It checks that the original history and local undo count survive and that no request silently advances the local save point.
