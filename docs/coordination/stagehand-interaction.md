@@ -4,6 +4,16 @@
 
 ## Current checkpoint
 
+Local revision 600b815 includes typed controls, automatic parameter exposure, temporary pins, session recipe recall, paged planner discovery, trace navigation and a timed isolation renderer. [Commands and limits](../../apps/studio/STAGEHAND.md#working-in-chat). No deployment. Revert 600b815 to restore the earlier control and sampling behavior. Current fetched main and Temple Builder progress tips were ancestors at verification.
+
+- P1 supports numeric input, bool, enum and RGB using the current descriptor. Expose and Generate changes are previewed. Command search and inspection reference permitted operations only. Studio still validates and commits.
+- P2 uses the exact time sample for the fixture and layer renders. The UI offers four views and three raster widths. Current Stage geometry, depth, a ground grid and approximate beams are supported. Shadow maps, calibration, live input and animated mesh transforms are excluded. Original and draft comparisons remain schematic.
+- P3 includes trace links to evaluated driver nodes and session-only named control recipes. Recall rechecks permission, references, node IDs, types, options and bounds against a disposable engine copy. The active stack contributes up to 32 pinned values per recipe.
+- Studio library passed 616 tests with six ignored. All 79 Node tests passed. Eight Chrome journeys passed with software rendering, including trace-to-driver navigation, changed enum selection and a pixel comparison between a masked blue layer and the fixture output. Local model responses were simulated. Studio formatting passed. Strict all-target Studio Clippy still reports 104 errors on the test target including previously existing warnings. No physical output or production checks.
+- Next audit should exercise all stated spatial and lifecycle edge cases, reopen generated instrument bindings, compare trace samples with independently evaluated masked and spatial signals, and check mobile, offline and keyboard flows on the final integrated build. Check against the full roadmap before declaring completion.
+
+## Reporting checkpoint
+
 Local revision e53db86 on top of 644c0cb. Activation and rollback are local only. No deployment. [Setup, examples and staff retrieval](../../apps/studio/STAGEHAND.md).
 
 - P0.1 now shows the outgoing browser conversation before saving, the local eligible count and known truncation. A separate editor-approved report can be downloaded in JSON or Markdown by staff using a dedicated secret and opaque ID. Expiry is enforced at seven days. Physical deletion is explicit or lazy after expiry. Do not enable collection without a configured secret. Revert the report endpoint, UI and packaging together. Keep deletion available for any previously collected reports.
