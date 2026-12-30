@@ -83,10 +83,13 @@ async function temple(page,base){
     return s.tick>5 && s.scene?.triangles>500 && s.hits?.some(h=>h.key==='builder:add:door')
   })
 }
+exercise('Studio symbol waits for first presentation on cold and warm startup',require('./test-studio-start.cjs').handoff)
+exercise('Studio symbol stops on a failed download and supports reload',require('./test-studio-start.cjs').failure)
 exercise('Studio explains an unavailable WebGPU adapter without a blank canvas',async(page,base)=>{
   await page.addInitScript(()=>Object.defineProperty(navigator.gpu,'requestAdapter',{value:async()=>null}))
   await page.goto(base+'?inspect=motion')
   await page.waitForFunction(()=>document.querySelector('#loading')?.textContent.includes('No WebGPU adapter'))
+  assert(await page.getByRole('button',{name:'Reload Studio'}).isVisible())
   assert.equal(await page.locator('#controls button').count(),0)
 })
 exercise('Local fork detaches the hosted editor while ordinary Save keeps it',

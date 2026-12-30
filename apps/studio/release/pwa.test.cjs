@@ -48,6 +48,7 @@ test('Studio is installable and can open its captured editor offline', { timeout
   await context.setOffline(true)
   await page.reload()
   await page.waitForSelector('#controls button', {state:'attached'})
+  await page.waitForSelector('#loading', {state:'detached'})
   // The preview opens on Stage. Shift+H there hides overlays. Handheld
   // uses the same shortcut in the standard editor.
   const controls=()=>page.locator('#controls button').allTextContents()

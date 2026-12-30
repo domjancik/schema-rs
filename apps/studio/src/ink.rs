@@ -9,8 +9,7 @@ pub struct Ui {
     fonts: [FontData; 3],
     faces: [rustybuzz::Face<'static>; 3],
     icons: HashMap<String, Vec<BezPath>>,
-    logo_px: u32,
-    image: Option<ImageBrush>,
+    symbol: BezPath,
     scale: Affine,
     runs: HashMap<(String, u32, u8), Vec<Glyph>>,
 }
@@ -60,8 +59,16 @@ impl Ui {
                 .into_iter()
                 .map(|(k, v)| (k, v.iter().map(|d| BezPath::from_svg(d).unwrap()).collect()))
                 .collect(),
-            image: None,
-            logo_px: 0,
+            symbol: BezPath::from_svg(
+                include_str!("../assets/schema-symbol.svg")
+                    .split_once(" d=\"")
+                    .unwrap()
+                    .1
+                    .split('"')
+                    .next()
+                    .unwrap(),
+            )
+            .expect("Studio symbol path"),
             scale: Affine::IDENTITY,
             runs: HashMap::new(),
         }
@@ -73,7 +80,6 @@ impl Ui {
         let screen = p(g.config.width as f32, g.config.height as f32);
         let raster = (screen * s.display.ink).round().max(P::ONE);
         let [width, height] = [raster.x as u32, raster.y as u32];
-        let scale = g.scale * s.display.ink;
         let size = [width, height];
         if self.texture.as_ref().map(|t| t.0) != Some(size) {
             self.texture = Some((size, texture(&g.device, size)))
@@ -190,35 +196,6 @@ impl Ui {
                 crate::drawing::Shape::Reset => self.scale = base,
             }
         }
-        // Downsample once per physical logo size. A one-pixel sample of the 512px tile loses the fine mint strokes.
-        // Filtering the 512px source on a quality transition can itself
-        // cause a dropped frame. Keep one image per logical scale change.
-        let side = (38. * g.scale).round().max(1.) as u32;
-        if self.logo_px != side {
-            let source = image::RgbaImage::from_raw(512, 512, logo()).unwrap();
-            // Filter in linear light so strokes retain coverage against the dark tile.
-            let linear =
-                image::ImageBuffer::<image::Rgba<f32>, Vec<f32>>::from_fn(512, 512, |x, y| {
-                    let [r, g, b, a] = source.get_pixel(x, y).0;
-                    let decode = |v: u8| (v as f32 / 255.).powf(2.2);
-                    image::Rgba([decode(r), decode(g), decode(b), a as f32 / 255.])
-                });
-            let pixels =
-                image::imageops::resize(&linear, side, side, image::imageops::FilterType::Lanczos3);
-            let filtered = image::RgbaImage::from_fn(side, side, |x, y| {
-                let [r, g, b, a] = pixels.get_pixel(x, y).0;
-                let encode = |v: f32| (v.clamp(0., 1.).powf(1. / 2.2) * 255.).round() as u8;
-                image::Rgba([encode(r), encode(g), encode(b), (a * 255.) as u8])
-            });
-            self.image = Some(ImageBrush::new(ImageData {
-                data: Blob::new(std::sync::Arc::new(filtered.into_raw())),
-                width: side,
-                height: side,
-                format: ImageFormat::Rgba8,
-                alpha_type: ImageAlphaType::Alpha,
-            }));
-            self.logo_px = side;
-        }
         let logo_at = p(13., 9.);
         let covered = s
             .selector
@@ -230,12 +207,15 @@ impl Ui {
                     .iter()
                     .any(|h| h.key == "body" && h.r.x < 51. && h.r.y < 47.);
         if !covered {
-            self.scene.draw_image(
-                self.image.as_ref().unwrap(),
-                Affine::translate((
-                    (logo_at.x * scale).round() as f64,
-                    (logo_at.y * scale).round() as f64,
-                )) * Affine::scale(s.display.ink as f64),
+            // Keep the canonical 544-unit padded viewBox at any DPI.
+            self.scene.stroke(
+                &Stroke::new(22.).with_join(Join::Round),
+                base * Affine::translate((logo_at.x as f64, logo_at.y as f64))
+                    * Affine::scale(38. / 544.)
+                    * Affine::translate((16., 16.)),
+                rgb(MINT),
+                None,
+                &self.symbol,
             );
         }
         let dst = &self.texture.as_ref().unwrap().1;
