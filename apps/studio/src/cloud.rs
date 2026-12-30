@@ -56,6 +56,8 @@ fn hosted_resources_round_trip_at_the_bundle_limit() {
     assert!(unpack_files(&mut b, &request).is_err());
 }
 use crate::*;
+#[cfg(not(target_arch = "wasm32"))]
+mod review;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use schema_rs::project_folder::{Files, validate_paths};
 
@@ -207,6 +209,8 @@ fn unpack_files(b: &mut schema_rs::bundle::Bundle, r: &Value) -> Result<Files, S
 }
 #[derive(Default)]
 pub(crate) struct Cloud {
+    #[cfg(not(target_arch = "wasm32"))]
+    review: Option<review::Review>,
     pub pending: bool,
     linked: bool,
     write: bool,
@@ -250,6 +254,12 @@ impl Studio {
         #[cfg(target_arch = "wasm32")]
         studioCloudCloseInvite();
     }
+    pub(crate) fn dismiss_chat_review(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.cloud.review = None;
+        }
+    }
     pub(crate) fn reset_cloud(&mut self) {
         #[cfg(target_arch = "wasm32")]
         if self.extension_enabled("schema.sharing") || self.cloud.linked || self.cloud.pending {
@@ -276,6 +286,10 @@ impl Studio {
     }
     pub(crate) fn cloud_panel(&self, c: &mut Canvas, r: Box2, offset: f32) -> f32 {
         let r = r.inset(11.);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(review) = &self.cloud.review {
+            return review.panel(c, r, offset);
+        }
         let mut y = -offset;
         let mut row = || {
             let q = r.part(0., y, r.w, 32.);
@@ -297,6 +311,9 @@ impl Studio {
                 chat,
             );
             c.btn(row(), "export:portable", "Save portable file", false);
+            if self.extension_enabled("schema.stagehand") && !self.review_turns().is_empty() {
+                c.btn(row(), "cloud:review", "Share chat only…", false);
+            }
             c.btn(row(), "open:Projects", "Open Projects", false);
             return y;
         }
@@ -491,15 +508,19 @@ impl Studio {
         Ok(request)
     }
     pub(crate) fn cloud_action(&mut self, op: &str) -> Result<(), String> {
+        #[cfg(not(target_arch = "wasm32"))]
+        if op == "review" || op.starts_with("review:") {
+            return self.desktop_chat_review(op);
+        }
+        #[cfg(target_arch = "wasm32")]
         if op == "review" {
-            if !cfg!(target_arch = "wasm32") || !self.extension_enabled("schema.stagehand") {
-                return Err("Open Stagehand in the browser to share a chat".into());
+            if !self.extension_enabled("schema.stagehand") {
+                return Err("Enable Stagehand first".into());
             }
             let rows = self.review_turns();
             if rows.is_empty() {
                 return Err("No completed exchanges to share".into());
             }
-            #[cfg(target_arch = "wasm32")]
             studioCloud(&json!({"action":"review","rows":rows}).to_string());
             return Ok(());
         }

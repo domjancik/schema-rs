@@ -1,5 +1,9 @@
 # Implementation developments for scene lab
 
+## Native Stagehand text sharing · desktop review candidate
+
+In a capture preview, apply two local recipes, leave a third pending, then open Share → Share chat only. Save the newest exchange and check the new text file in saves. The pending proposal and earlier exchange must be absent. Select both completed exchanges and save again. The first file must remain intact. Portable project inclusion, undo history and output remain unchanged.
+
 ## Selected chat links · candidate following Temple Preview b715180
 
 In the web Builder, apply two local recipes and open Share → Share chat only. Check the latest exchange alone opens in a private window. Verify that adding the earlier exchange updates the copied text and leaves the next project save preference unchanged. No hardware, project format or cloud write changes. See [hosting](../coordination/hosting.md) for privacy and recovery.

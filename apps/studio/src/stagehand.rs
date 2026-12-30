@@ -14,6 +14,8 @@ mod local;
 mod managed;
 mod panel;
 mod privacy;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use privacy::mask_text;
 mod provider;
 mod spatial;
 #[cfg(test)]
