@@ -102,6 +102,7 @@ exercise('Stagehand change lists are included only with an opted-in conversation
 exercise('Stagehand receives Stage Shift, box, circle and lasso fixture selections',require('./test-selection-stage.cjs'))
 exercise('Stagehand narrows a local recipe to these lights in Entire scene',require('./test-recipe-target.cjs'))
 exercise('Stagehand keyboard review keeps focus through comparison, cancel and apply',require('./test-review-keys.cjs'),{timeout:process.env.STUDIO_TEST_MESA?360000:180000})
+exercise('Share downloads a recoverable backup during a stalled upload',require('./test-stalled-backup.cjs'))
 exercise('Shared projects preserve attached files and library stacks',require('./test-share-files.cjs'))
 exercise('Hosted extensions keep their original wire format, migrate on copy and reject conflicts',
   (page,base)=>require('./test-recovery.cjs')(page,base,{legacy:true}))

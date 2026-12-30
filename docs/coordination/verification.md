@@ -4,6 +4,12 @@ Use this index alongside the [release gates](../studio-integration-plan.md#12-re
 
 ## Repeatable checks
 
+### Session recovery and matching desktop package
+
+The capture preview at `28db0d2ed11d` passed 549 Windows Studio library tests (5 ignored) and 82 browser and hosted-handler checks. The additional Chrome check in `release/test-stalled-backup.cjs` passed separately on that same WASM artifact. Run it with `node --test --test-name-pattern=stalled release/workspace.test.cjs` in `apps/studio`. The test holds a project upload open, downloads the backup, verifies the Trigger, Hold and Attack/Decay chain on each of nine physical fixtures, then returns an unusable response. A separate browser context imports the backup offline and checks the content, extension files, resources, scene and chat choices. No hosted storage is involved.
+
+The matching local Windows x64 ZIP has SHA-256 `7fbb6487e355d19676fbe7dc6cf3fbced66bb8d1188b4b54be2e33f96f345c4d`. The headless check reached tick 4213. Both launchers presented frames with the capture revision in their titles. The extracted binary passed the output guard, assembly check and the two-light browser round trip described below. This is same-machine evidence. The earlier [three-platform package run](https://github.com/domjancik/schema-rs/actions/runs/52706165568) and its Linux receiver passed on `99b8a82`.
+
 Classic imports with overlapping channels are exercised by `classic_opening_view_follows_only_an_accepted_patch_review` and the Chrome workspace test “Classic channel review”. The source uses two lamps on channel 1. Cancel keeps the open scene. A resolved draft must pass engine validation before restoring the saved camera and selection. Native coverage includes leaving the conflicting lamp unpatched. Assembly inspection still requires a valid source without installing it.
 
 Run from the repository root using Rust 1.96.0. The release workflow builds the browser artifact before running the Chrome tests. Run the browser commands from `apps/studio` with the dependencies described in its README.

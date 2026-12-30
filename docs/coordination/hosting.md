@@ -1,6 +1,10 @@
 # Hosted Studio projects
 ## Browser recovery
 
+If saving stalls, keep the current tab open. In **Share**, choose whether the file should include chat, then select **Download backup**. The download works while the upload is still waiting. It creates an independent portable project with the applied scene and effects. To check the file without losing your current work, open Studio in another tab, go to **Projects** and import the downloaded `.schema.json` file. After Studio has loaded, this also works offline.
+
+The backup has no edit link. Downloading does not acknowledge a server save or cancel an upload. When the connection returns, check the original link before attempting another save. Each link keeps the last five successful versions. Keep portable copies of milestones you want to retain longer.
+
 Choose **Share → Refresh saved versions** to check for newer saves, chat disclosure and changes to your edit permission. The check reads the revision list without loading anyone else's document, writing the clipboard or changing your undo history. It keeps the version you started from as the basis of your local edits.
 
 If another editor saved first, Studio rechecks that list after a conflict. **View latest in a new tab** opens the latest listed version as a read-only snapshot. The original tab keeps your draft. **Create separate copy** saves your work to its own link. If previous versions contain chat, the default button reads **Create copy without chat**. The original edit link still leads to the other editor's saved project. Studio never automatically merges the drafts or retries a conflicting save.
@@ -13,7 +17,7 @@ The snapshot fragment contains project and revision only. It confers read access
 
 ## Sharing conversation history
 
-**Next save · No chat** is the default. Choose **With chat** to include the Stagehand conversation once. A successful save returns the switch to No chat. The switch affects the next upload only. Anyone who can read the link can still read any chat left in older versions. The Share panel marks affected links and versions using the last server response. Another editor can change the shared history after that response.
+**Next save · No chat** is the default. Choose **With chat** to include the Stagehand conversation, including answers since the last applied edit. Pending previews and discarded proposals stay private. The switch applies to both server saves and Share downloads. Downloading leaves the switch unchanged. A successful server save resets it to No chat. Anyone who can read the link can still read any chat left in older versions. The Share panel marks affected links and versions using the last server response. Another editor can change the shared history after that response.
 
 For a new audience, choose **Create copy without chat**. This saves the current project under new view and edit capabilities, without the prior history. Share the new link. The original link retains its permissions. AI invites are separate. Never include credentials in authored fields, custom extensions or conversations.
 
