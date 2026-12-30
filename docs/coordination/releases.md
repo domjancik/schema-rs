@@ -1,5 +1,22 @@
 # Studio pilot release notes
 
+## Temple Preview 0.4.1-preview+22c6e11d3f5c.1083c1e0269b
+
+Use the [public Temple Preview](https://schema-temple-builder-studio-preview.vercel.app/?workspace=temple) for testing. This link opens the sample without a project credential or an AI invite. Use Share in Studio to send edits. On 30 December 2026 the public alias returned the matching version without sign-in. Vercel required authentication on both deployment-specific URLs.
+
+Temple Builder integration owns rollback for this capture-only pilot. Engine and Studio both use [22c6e11](https://github.com/domjancik/schema-rs/commit/22c6e11d3f5c6d214ed327d5db251a7bcc069b8b). Builder and Stagehand are bundled packages at 0.1.0 with state schema 1. The project folder uses version 1 and the engine bundle uses version 2. The sample is Midburn Temple Apex with nine physical lamps and six virtual helpers. No hardware output is authorized by this record.
+
+| Check | Evidence and limits |
+| --- | --- |
+| Authoring and extensions | The local candidate passed 623 native tests with six ignored, plus 157 browser and service checks. See [G1–G9 and G11–G13](verification.md) for individual cases. Later CI exposed a timing failure in the chat-free copy test. The fix is in [PR 29](https://github.com/domjancik/schema-rs/pull/29). |
+| G7 transfer | [Offline handoffs](verification.md#desktop-to-offline-browser-and-back) from all three desktop packages retained all 27 files in a Chrome round trip and reopened without installed assets on Windows. [PR 31](https://github.com/domjancik/schema-rs/pull/31) adds the three-platform receiver matrix. Check each receiver separately. |
+| G10 rendering | [Two matched views](render-comparison.md) verified lamp inputs and camera projections. On NVIDIA Lovelace, Chrome 159, 812 × 562, the 57-light drag measured a median 11.5 ms interval and redrew 2.41% of tiles. This single-device measurement cannot establish performance on other GPUs. |
+| G12 sharing and AI | Share chat only and Copy transcript are available. Developer reports are disabled on this host. The local invite test uses a simulated planner. No paid provider response or real handset acceptance is claimed. |
+
+The [candidate deployment](https://schema-temple-builder-90ko0vnqf-domjanciks-projects.vercel.app) uses worker `9a72f1a20c4f` and WASM SHA-256 `89ff962c007dc042d524814bb1884728cc5dfc610b070058f06e22c6d311e1b9`. The [prior deployment](https://schema-temple-builder-2t73yupx2-domjanciks-projects.vercel.app) at 3d8a57ec6f08 uses worker `0372ed7613d4`. Local Chrome installed both packaged workers in sequence. The prior build opened the candidate save with its door, lighting and conversation unchanged. Returning to the candidate retained the local files offline. Follow the [rollback procedure](hosting.md) before changing the alias.
+
+This rollout covers the Preview reader and independent copies only. Keep existing Classic links and writers available. Production cutover, retirement of the old writer and publication of downloadable desktop builds remain separate decisions.
+
 ## Desktop capture downloads
 
 Run `node apps/studio/release/desktop-preview.mjs` from a clean checkout for a local build. The script prints the verified archive path and leaves the checksum and version beside it. Windows uses ZIP. Linux x64 and macOS arm64 use tar.gz so launchers keep their executable permissions.
