@@ -166,14 +166,14 @@ impl Atlas {
         self.cached.fill(None);
         self.reset = true;
     }
-    pub(super) fn invalidate_motion(&mut self, previous: &[Projection], model: &Model) {
+    pub(super) fn invalidate_motion(
+        &mut self,
+        previous: &[Projection],
+        model: &Model,
+        mut changed: usize,
+    ) {
         // Slots are immutable for one geometry identity. Check cached dark
         // lights too, since they may come back without a projection change.
-        let mut changed = previous
-            .iter()
-            .zip(&model.instances)
-            .filter(|(a, b)| a != b)
-            .count();
         for item in model.motion.items.values() {
             if changed == 0 {
                 break;

@@ -408,6 +408,14 @@ fn render(
     nodes: &BTreeMap<String, Object>,
     viewer: Option<&Model>,
 ) -> Result<Model, String> {
+    render_with_motion(kit, nodes, viewer, &BTreeSet::new())
+}
+fn render_with_motion(
+    kit: &Kit,
+    nodes: &BTreeMap<String, Object>,
+    viewer: Option<&Model>,
+    moving: &BTreeSet<String>,
+) -> Result<Model, String> {
     let mut out = Model {
         motion: Default::default(),
         instances: vec![Mat4::IDENTITY.to_cols_array_2d()],
@@ -462,7 +470,10 @@ fn render(
         let mut singles = vec![];
         let mut groups = vec![];
         for nodes in sets.into_values() {
-            if nodes.len() == 1 && (!individual || !nodes[0].1.data["source"].is_null()) {
+            if nodes.len() == 1
+                && (!individual || !nodes[0].1.data["source"].is_null())
+                && !moving.contains(nodes[0].0)
+            {
                 singles.push(nodes[0]);
             } else {
                 groups.push((nodes, true));
@@ -707,6 +718,26 @@ impl Studio {
             return Ok(());
         }
         let has_mesh = !scene.is_empty();
+        // Unique original sections normally share a static batch. On the
+        // first movement split out just the moving pieces. Later frames use
+        // move_instances, including during undo and multi-object drags.
+        let mut moving = BTreeSet::new();
+        if !changed && cache.combined {
+            for (id, node) in &scene {
+                if cache
+                    .last
+                    .get(id)
+                    .is_some_and(|old| old.local != node.local)
+                {
+                    moving.insert(id.clone());
+                    if moving.len() > 8 {
+                        // Bound the extra draw calls for large group edits.
+                        moving.clear();
+                        break;
+                    }
+                }
+            }
+        }
         cache.last = scene;
         if !has_mesh {
             cache.imports.clear();
@@ -728,13 +759,14 @@ impl Studio {
         if !cache.combined {
             cache.viewer = self.scenery.model.take();
         }
-        let mut model = render(
+        let mut model = render_with_motion(
             cache.kit.as_ref().unwrap_or_else(|| {
                 static PLAIN: std::sync::OnceLock<Kit> = std::sync::OnceLock::new();
                 PLAIN.get_or_init(Kit::default)
             }),
             &cache.last,
             cache.viewer.as_ref(),
+            &moving,
         )?;
         let issue = imported::append(&mut model, &cache.last, &mut cache.imports, &resources);
         self.scenery.model = (!model.indices.is_empty()).then_some(model);
@@ -940,6 +972,38 @@ mod tests {
             samples.push(right.snapshot.universes.clone());
         }
         assert!(samples.windows(2).any(|w| w[0] != w[1]));
+    }
+    #[test]
+    fn dragging_an_original_section_reuses_geometry_after_the_first_move() {
+        let mut studio = Studio::new();
+        studio.load_temple(true).unwrap();
+        studio.refresh_geometry().unwrap();
+        let original = studio.scenery.model.as_ref().unwrap();
+        let triangles = original.triangles();
+        let id = studio
+            .doc
+            .project
+            .scene
+            .nodes
+            .iter()
+            .find(|(id, n)| n.kind == "temple-original" && !original.motion.items.contains_key(*id))
+            .unwrap()
+            .0
+            .clone();
+        let start = studio.doc.project.scene.nodes[&id].local;
+        let mut geometry = None;
+        for offset in [0.5, 1., 2., -1., 0.] {
+            let node = studio.doc.project.scene.nodes.get_mut(&id).unwrap();
+            node.local.position[0] = start.position[0] + offset;
+            let expected = kit_pose(node);
+            studio.refresh_geometry().unwrap();
+            let model = studio.scenery.model.as_ref().unwrap();
+            let slot = model.motion.items[&id].slot;
+            assert_eq!(model.instances[slot], expected.to_cols_array_2d());
+            assert_eq!(model.triangles(), triangles);
+            let baseline = geometry.get_or_insert_with(|| model.motion.geometry.clone());
+            assert!(Arc::ptr_eq(baseline, &model.motion.geometry));
+        }
     }
     #[test]
     fn temple_roundtrip_keeps_individual_bays_and_captured_lamps() {

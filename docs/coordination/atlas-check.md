@@ -14,9 +14,14 @@ For a browser run, use a Playwright Chromium browser with WebGPU enabled and pas
 const check = require('./apps/studio/release/test-stage-atlas.cjs')
 await check(browser, base, process.env.STAGE_BENCH_DIR)
 await check(browser, base, process.env.STAGE_BENCH_DIR, { suffix: '-patched' })
+await check(browser, base, process.env.STAGE_BENCH_DIR, { motion: true, suffix: '-patched' })
 ```
 
 ## Test scenes
+
+The optional motion run closes Projects, selects free placement, drags a new box into Stage and moves it with real pointer events. It checks the captured light count, nonempty shadow updates, one transform transaction and undo. After eight warmup steps it expects each mesh upload to update just one 64-byte matrix, at a stable offset in the instance buffer. The reported intervals measure time between moving mesh uploads and include Chrome pointer scheduling. They do not measure input-to-display latency. The tile count includes warmup. The stationary and front views still check captured values and verify that switching cameras reuses the atlas.
+
+Original Temple sections share a static batch until moved. When up to eight objects change pose together, the renderer can separate them into instances on the first update. Subsequent moves reuse the vertex and index buffers. The native test `dragging_an_original_section_reuses_geometry_after_the_first_move` checks this on the original kit. For larger groups, rebuilding the batch limits draw calls.
 
 Each project has the Temple kit, its six helpers and nine physical lamps, a box caster, and 0, 12 or 48 added spots. The test arranges the lights above the Temple and sets their actual stacks to a constant #402010 to make byte comparisons meaningful. The paired files differ in the routing of added lights. Default files retain Builder's No output setting. The patched copies use separate addresses on universe 2. Neither enables transmission.
 

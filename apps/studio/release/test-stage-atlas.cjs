@@ -23,6 +23,11 @@ function probe() {
   }
   const write = GPUQueue.prototype.writeBuffer
   GPUQueue.prototype.writeBuffer = function (buffer, offset, data, start = 0, size) {
+    if (stats.motion && buffer.label === 'Stage mesh') {
+      const unit = data.BYTES_PER_ELEMENT || 1
+      const bytes = size === undefined ? data.byteLength - start * unit : size * unit
+      stats.motion.push({time:performance.now(), bytes, offset, capacity:buffer.size})
+    }
     if (buffer.label === 'Stage camera and spotlights' && offset === 0) {
       const unit = data.BYTES_PER_ELEMENT || 1
       const frame = new Float32Array(data.buffer ?? data, (data.byteOffset || 0) + start * unit,
@@ -52,7 +57,62 @@ function probe() {
   }
 }
 
-async function run(page, base, directory, lights, suffix, samples, warmup, timeout) {
+async function dragBox(page,tap,lights,samples,warmup) {
+  const state=()=>page.evaluate(()=>JSON.parse(document.querySelector('#studio').dataset.state))
+  const center=({r})=>[r.x+r.w/2,r.y+r.h/2]
+  const projects=(await state()).hits.find(h=>h.key==='import:portable')
+  if(projects)await tap('close:'+projects.pane)
+  await tap('builder:snap:free')
+  const start=await state()
+  const [x,y]=center(start.hits.find(h=>h.key==='orbit'))
+  await page.mouse.move(...center(start.hits.find(h=>h.key==='builder:add:box')))
+  await page.mouse.down()
+  await page.mouse.move(x+155,y+108,{steps:10})
+  const frame=(await state()).frame
+  await page.waitForFunction(n=>JSON.parse(document.querySelector('#studio').dataset.state).frame>n+1,frame)
+  await page.mouse.up()
+  await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key.startsWith('builder:axis:0:object:')),null,{timeout:3000})
+    .catch(async()=>{throw Error('Box placement failed: '+(await state()).notice)})
+  const placed=await state()
+  const id=placed.hits.find(h=>h.key.startsWith('builder:axis:0:object:')).key.split(':').pop()
+  const box=s=>s.hits.filter(h=>h.key==='builder:drag:object:'+id).sort((a,b)=>b.r.w*b.r.h-a.r.w*a.r.h)[0]
+  const [a,b]=center(box(placed))
+  await page.mouse.move(a,b)
+  await page.mouse.down()
+  await page.mouse.move(a-12,b,{steps:3})
+  await page.evaluate(async()=>{
+    await window.atlas.queue.onSubmittedWorkDone()
+    Object.assign(window.atlas,{motion:[],tiles:[],times:[]})
+  })
+  // Use real pointer events. Intervals include Chromium input scheduling.
+  await page.mouse.move(a-250,b-45,{steps:samples+warmup})
+  const result=await page.evaluate(async()=>{
+    const {queue,motion,tiles,times}=window.atlas
+    await queue.onSubmittedWorkDone()
+    window.atlas.motion=null
+    return {motion,tiles:tiles.length,counts:[...new Set(times.map(t=>t[1]))]}
+  })
+  await page.mouse.up()
+  await page.waitForFunction(n=>JSON.parse(document.querySelector('#studio').dataset.state).commands>n,placed.commands)
+  const moved=await state()
+  assert.equal(moved.commands,placed.commands+1)
+  assert.notDeepEqual(center(box(moved)),[a,b])
+  assert.deepEqual(result.counts,[lights])
+  assert.ok(result.tiles>0,'Caster never changed shadows')
+  const writes=result.motion.slice(warmup)
+  assert.ok(writes.length>=samples/2,'Insufficient moving frames: '+writes.length)
+  assert.ok(writes.every(w=>w.bytes===64 && w.offset===writes[0].offset &&
+    w.offset%64===0 && w.offset+w.bytes<=w.capacity),'Expected just the moving box matrix')
+  const dt=writes.map((w,i)=>w.time-result.motion[i+warmup-1].time).sort((a,b)=>a-b)
+  const percentile=p=>+dt[Math.ceil(dt.length*p)-1].toFixed(2)
+  await tap('stagehand:undo')
+  await page.waitForFunction(({id,a,b})=>JSON.parse(document.querySelector('#studio').dataset.state).hits
+    .some(h=>h.key==='builder:drag:object:'+id && h.r.x+h.r.w/2===a && h.r.y+h.r.h/2===b),{id,a,b})
+  return {updates:writes.length,medianMs:percentile(.5),p95Ms:percentile(.95),tiles:result.tiles,
+    writeBytes:[...new Set(writes.map(w=>w.bytes))],capacity:writes[0].capacity}
+}
+
+async function run(page, base, directory, lights, suffix, samples, warmup, timeout, motion) {
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
   page.on('console', m => {
@@ -123,27 +183,29 @@ async function run(page, base, directory, lights, suffix, samples, warmup, timeo
   // reversing capture::Light::color's conversion to normalized shader values.
   for (const c of first.rgb) assert.deepEqual(c.map(v => Math.round(v * 255)), [64,32,16])
   assert.equal(new Set(first.slots.map(t => t.join(','))).size, lights)
+  const drag=motion ? await dragBox(page,tap,lights,samples,warmup) : undefined
+  const settled=motion ? await sample() : first
   await tap('cube:front')
   await page.waitForFunction(camera=>camera.some((v,i)=>v!==window.atlas.frame[i]),first.camera,{timeout:15000})
   const front = await sample()
   assert.ok(front.stable)
   assert.equal(front.count, lights)
   assert.notDeepEqual(front.camera, first.camera)
-  assert.equal(front.passes, first.passes, 'Camera movement redrew shadows')
+  assert.equal(front.passes, settled.passes, 'Camera movement redrew shadows')
   assert.deepEqual(front.slots, first.slots)
   assert.deepEqual(front.rgb, first.rgb)
   assert.deepEqual(errors, [])
   const summary = ({medianMs,p95Ms,jsHeapMiB}) => ({medianMs,p95Ms,jsHeapMiB})
   return {lights, samples, warmup, adapter:first.adapter, viewport:first.viewport, tile:side,
-    initial:summary(first), front:summary(front)}
+    initial:summary(first), front:summary(front),drag}
 }
 
-module.exports = async function stageAtlas(browser, base, directory, {counts = [9,21,57], suffix = '', samples=32, warmup=8, timeout=60000, viewport={width:1550,height:960}} = {}) {
+module.exports = async function stageAtlas(browser, base, directory, {counts = [9,21,57], suffix = '', samples=32, warmup=8, timeout=60000, viewport={width:1550,height:960},motion=false} = {}) {
   assert(Number.isInteger(samples) && samples>=2 && Number.isInteger(warmup) && warmup>=1)
   for (const lights of counts) {
     const page = await browser.newPage({viewport, serviceWorkers:'block'})
     try {
-      const result = await run(page, base, directory, lights, suffix, samples, warmup, timeout)
+      const result = await run(page, base, directory, lights, suffix, samples, warmup, timeout,motion)
       console.log(JSON.stringify(result))
     } finally {
       await page.close()

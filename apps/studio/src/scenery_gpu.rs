@@ -39,6 +39,34 @@ fn material_mips_keep_thin_and_odd_images_and_average_cutouts() {
     }
 }
 
+// One queue write for a drag, even if a parent moves several descendants.
+// Keep the exact count separate for selective shadow invalidation.
+fn motion_span<T: PartialEq>(before: &[T], after: &[T]) -> Option<(std::ops::Range<usize>, usize)> {
+    debug_assert_eq!(before.len(), after.len());
+    let mut changes = before
+        .iter()
+        .zip(after)
+        .enumerate()
+        .filter_map(|(i, (a, b))| (a != b).then_some(i));
+    let first = changes.next()?;
+    let mut last = first;
+    let mut count = 1;
+    for index in changes {
+        last = index;
+        count += 1;
+    }
+    Some((first..last + 1, count))
+}
+
+#[test]
+fn motion_tracks_exact_caster_count_and_single_upload_range() {
+    let prior = [0; 5];
+    assert_eq!(motion_span(&prior, &prior), None);
+    assert_eq!(motion_span(&prior, &[0, 0, 1, 0, 0]), Some((2..3, 1)));
+    assert_eq!(motion_span(&prior, &[1, 0, 0, 0, 1]), Some((0..5, 2)));
+    assert_eq!(motion_span(&prior, &[0, 1, 0, 1, 1]), Some((1..5, 3)));
+}
+
 struct Uploaded {
     poses: Vec<[[f32; 4]; 4]>,
     edges: Option<(Buffer, Vec<std::ops::Range<u32>>)>,
@@ -75,6 +103,7 @@ impl Uploaded {
         {
             return false;
         }
+        let changes = motion_span(&self.poses, &model.instances);
         if !Arc::ptr_eq(&self.geometry, &model.motion.geometry) {
             if let Some(atlas) = atlas {
                 atlas.invalidate();
@@ -83,11 +112,15 @@ impl Uploaded {
             queue.write_buffer(&self.vertices, 0, bytemuck::cast_slice(&model.vertices));
             queue.write_buffer(&self.indices, 0, bytemuck::cast_slice(&model.indices));
             self.geometry = model.motion.geometry.clone();
-        } else if let Some(atlas) = atlas {
-            atlas.invalidate_motion(&self.poses, model);
+        } else if let (Some(atlas), Some((_, count))) = (atlas, &changes) {
+            atlas.invalidate_motion(&self.poses, model, *count);
         }
-        self.poses.clone_from(&model.instances);
-        queue.write_buffer(&self.instances, 0, bytemuck::cast_slice(&model.instances));
+        if let Some((range, _)) = changes {
+            let offset = std::mem::size_of_val(&model.instances[..range.start]) as u64;
+            let matrices = &model.instances[range.clone()];
+            queue.write_buffer(&self.instances, offset, bytemuck::cast_slice(matrices));
+            self.poses[range].copy_from_slice(matrices);
+        }
         self.id = id;
         true
     }
