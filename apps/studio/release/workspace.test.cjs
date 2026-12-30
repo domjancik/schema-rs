@@ -100,6 +100,10 @@ exercise('Stagehand change lists are included only with an opted-in conversation
 // The full keyboard journey waits through dozens of rendered focus changes.
 // Keep the individual Playwright deadlines, even on software WebGPU.
 exercise('Stagehand receives Stage Shift, box, circle and lasso fixture selections',require('./test-selection-stage.cjs'))
+exercise('Touch Stage selection, placement, pinch, chat review and stack editing',async(page,base)=>{
+  await temple(page,base)
+  await require('./test-mobile-stage.cjs')(page,undefined,base)
+},{hasTouch:true,isMobile:true,viewport:{width:390,height:844},deviceScaleFactor:2,timeout:300000})
 exercise('Stagehand narrows a local recipe to these lights in Entire scene',require('./test-recipe-target.cjs'))
 exercise('Stagehand keyboard review keeps focus through comparison, cancel and apply',require('./test-review-keys.cjs'),{timeout:process.env.STUDIO_TEST_MESA?360000:180000})
 exercise('Share downloads a recoverable backup during a stalled upload',require('./test-stalled-backup.cjs'))

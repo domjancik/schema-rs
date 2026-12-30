@@ -16,6 +16,22 @@ module.exports=async (page,snap=async()=>{},url)=>{
  }
  const start=await state()
 
+ const stage=await hit('orbit')
+ await tap('stagearea:box')
+ const sweep=await hit('stagesweep')
+ const lo=[stage.x+60,stage.y+100],hi=[stage.x+stage.w-55,stage.y+stage.h-70]
+ assert(sweep.w>=hi[0]-lo[0])
+ const expected=start.hits.filter(h=>/^builder:drag:light:l(-\d+)?$/.test(h.key))
+   .filter(({r})=>[r.x+r.w/2,r.y+r.h/2].every((v,i)=>v>=lo[i]&&v<=hi[i]))
+   .map(h=>h.key.split(':').at(-1)).sort()
+ assert(expected.length>1)
+ await drag(lo,hi)
+ const selected=await state()
+ assert.deepEqual(selected.group,expected)
+ assert.deepEqual(selected.orbit,start.orbit)
+ assert.equal(selected.commands,start.commands)
+ assert(!selected.hits.some(h=>h.key==='stagesweep'))
+
  await tap('builder:add:door')
  assert.equal((await state()).commands,start.commands+1)
  assert((await state()).scene.triangles>start.scene.triangles)
