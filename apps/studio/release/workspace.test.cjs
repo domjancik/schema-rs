@@ -1,13 +1,13 @@
 // Capture-only smoke tests for the same browser artifact used by the preview.
 const {test,before,after}=require('node:test')
 const assert=require('node:assert/strict')
-const {once}=require('node:events')
+const browserPort = require('./browser-port.cjs')
 const {chromium}=require('playwright-core')
 const serve=require('../serve.cjs')
 let server,browser,base
 before(async()=>{
   server=serve(0,process.env.STUDIO_TEST_SITE)
-  await once(server,'listening')
+  await browserPort(server)
   base='http://127.0.0.1:'+server.address().port+'/'
   browser=await chromium.launch(require('./chrome.cjs'))
 })

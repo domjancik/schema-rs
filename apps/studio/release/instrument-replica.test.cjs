@@ -2,7 +2,7 @@
 // local origin is allowed. No browser profiles, real projects or device ports.
 const {test} = require('node:test')
 const assert = require('node:assert/strict')
-const {once} = require('node:events')
+const browserPort = require('./browser-port.cjs')
 const fs = require('node:fs')
 const path = require('node:path')
 const {chromium} = require('playwright-core')
@@ -27,15 +27,8 @@ function captureProject() {
 
 async function session(t, touch, inspector = false) {
   assert.ok(fs.existsSync(path.join(web,'studio_bg.wasm')), 'Stage the integrated Studio WASM in STUDIO_REPLICA_WEB')
-  let server = serve(0,web)
-  await once(server,'listening')
-  // Windows can assign Chrome's reserved SANE port in the ephemeral range.
-  if (server.address().port === 6566) {
-    const alternate = serve(0,web)
-    await once(alternate,'listening')
-    server.close()
-    server = alternate
-  }
+  const server = serve(0,web)
+  await browserPort(server)
   t.after(() => server.close())
   const origin = 'http://127.0.0.1:' + server.address().port
   const browser = await chromium.launch(require('./chrome.cjs'))

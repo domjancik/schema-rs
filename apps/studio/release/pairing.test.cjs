@@ -2,7 +2,7 @@
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const {chromium}=require('playwright-core')
-const {once}=require('node:events')
+const browserPort = require('./browser-port.cjs')
 const serve=require('../serve.cjs')
 // The engine tests its real router against private listeners. Replay that 307
 // on loopback here so we can also check the browser's fragment handling
@@ -10,7 +10,7 @@ const serve=require('../serve.cjs')
 for(const entry of ['QR link','typed desktop address']) test('Phone pairing via '+entry+' requires an explicit sign-in', {timeout:45000}, async t=>{
  const server=serve(0)
  t.after(()=>server.close())
- await once(server,'listening')
+ await browserPort(server)
  const url='http://127.0.0.1:'+server.address().port+'/'
  const pairing=url+'?inspect=1#connect=192.168.12.34:8787'
  let start=pairing
@@ -19,7 +19,7 @@ for(const entry of ['QR link','typed desktop address']) test('Phone pairing via 
      res.writeHead(307,{Location:pairing,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}).end()
    }).listen(0,'127.0.0.1')
    t.after(()=>desktop.close())
-   await once(desktop,'listening')
+   await browserPort(desktop)
    start='http://127.0.0.1:'+desktop.address().port+'/'
  }
  const browser=await chromium.launch(require('./chrome.cjs'))

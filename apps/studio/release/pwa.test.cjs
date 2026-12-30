@@ -4,7 +4,7 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { chromium } = require('playwright-core')
-const { once } = require('node:events')
+const browserPort = require('./browser-port.cjs')
 const { assets } = require('./shell.cjs')
 const serve = require('../serve.cjs')
 const fs = require('node:fs/promises')
@@ -20,7 +20,7 @@ test('Studio is installable and can open its captured editor offline', { timeout
     fs.copyFile(path.join(__dirname,'../web',name), path.join(dir,name))))
   const server = serve(0, dir)
   t.after(() => server.close())
-  await once(server, 'listening')
+  await browserPort(server)
   const url = 'http://127.0.0.1:' + server.address().port + '/'
   const context = await chromium.launchPersistentContext('', {
     ...require('./chrome.cjs'), hasTouch: true, viewport: {width: 360, height: 640}
@@ -48,6 +48,20 @@ test('Studio is installable and can open its captured editor offline', { timeout
   await context.setOffline(true)
   await page.reload()
   await page.waitForSelector('#controls button', {state:'attached'})
+  // The preview opens on Stage. Shift+H there hides overlays. Handheld
+  // uses the same shortcut in the standard editor.
+  const controls=()=>page.locator('#controls button').allTextContents()
+  const hasKit=labels=>labels.some(label=>label.startsWith('Place Column'))
+  if(hasKit(await controls())){
+    await page.keyboard.press('Shift+H')
+    await page.waitForFunction(()=>!document.querySelector('#controls').textContent.includes('Place Column'))
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(()=>document.querySelector('#controls').textContent.includes('Place Column'))
+  }
+  const studio=await page.goto(url+'?workspace=studio')
+  assert(studio.fromServiceWorker())
+  await page.waitForSelector('#controls button', {state:'attached'})
+  assert(!hasKit(await controls()))
   await page.keyboard.press('Shift+H')
   await page.waitForFunction(() => document.querySelector('#controls').textContent.includes('Edit Block'))
   assert.equal(await page.evaluate(async () => {

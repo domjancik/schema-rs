@@ -2,13 +2,13 @@
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const {chromium}=require('playwright-core')
-const {once}=require('node:events')
+const browserPort = require('./browser-port.cjs')
 const serve=require('../serve.cjs')
 
 test('concurrent Studio tabs keep independent drafts and lock save before export',{timeout:150000},async t=>{
   const server=serve(0)
   t.after(()=>server.close())
-  await once(server,'listening')
+  await browserPort(server)
   const url='http://127.0.0.1:'+server.address().port+'/'
   const browser=await chromium.launch(require('./chrome.cjs'))
   t.after(()=>browser.close())
@@ -20,7 +20,7 @@ test('concurrent Studio tabs keep independent drafts and lock save before export
 test('save a copy keeps local edits separate from external attachments',{timeout:120000},async t=>{
   const server=serve(0)
   t.after(()=>server.close())
-  await once(server,'listening')
+  await browserPort(server)
   const url='http://127.0.0.1:'+server.address().port+'/'
   const browser=await chromium.launch(require('./chrome.cjs'))
   t.after(()=>browser.close())
@@ -32,7 +32,7 @@ test('save a copy keeps local edits separate from external attachments',{timeout
 test('project folders survive reload without numbered saves',{timeout:240000},async t=>{
   const server=serve(0)
   t.after(()=>server.close())
-  await once(server,'listening')
+  await browserPort(server)
   const url='http://127.0.0.1:'+server.address().port+'/'
   const browser=await chromium.launch(require('./chrome.cjs'))
   t.after(()=>browser.close())

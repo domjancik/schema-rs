@@ -169,3 +169,17 @@ Performance came from a separate public run without depth readback. Each column 
 | 57 | 256 | 11.70 / 14.20 | 11.65 / 12.60 | 11.70 / 24.80 | 10.6 / 59.1 | `3633188a002e` |
 
 This path intersects all beams. The 57-light run recorded 2,280 tile updates over 40 drag steps. The slower p95 warrants investigation on additional adapters. The native isolated-tile test covers sparse changes.
+
+## Moving shadow regions, 30 December 2026
+
+[Preview c388d72](https://schema-temple-builder-o1ckews9x-domjanciks-projects.vercel.app) · [previous build](https://schema-temple-builder-afjhl2tzt-domjanciks-projects.vercel.app). Production stayed at `30095a4`.
+
+The same device, viewport, sample counts and patched scenes passed the offline check with the exact three digests above. During a drag the probe checks that every scissor stays inside its tile and that moving a box causes no projection buffer writes. The percentage is the sum of scissor areas divided by the sum of the touched tile areas. Draw calls and vertex processing still occur for each intersecting light.
+
+| Lights | Area redrawn | Light matrix uploads | Public drag median / p95 ms | Packaged drag median / p95 ms |
+| --- | --- | --- | --- | --- |
+| 9 | 2.02% | 0 | 11.7 / 12.8 | 11.4 / 12.4 |
+| 21 | 2.19% | 0 | 11.5 / 12.4 | 11.6 / 12.4 |
+| 57 | 2.41% | 0 | 11.7 / 13.0 | 11.7 / 16.8 |
+
+The depth reads happen before and after the timed moves. Browser event scheduling varies between runs. Native Vulkan on RTX 4070 Laptop, driver 617.42, also matched fresh renders through repeated casts, exit and reentry at each count. Sparse exit redrew 4, 6 and 17 tiles respectively. Moving farther outside redrew none.
