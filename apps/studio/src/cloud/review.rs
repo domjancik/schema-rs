@@ -83,16 +83,6 @@ impl Review {
             GOLD,
         );
         c.label(row(22.), "Plain text in the saves folder", 12., DIM);
-        c.btn(
-            row(32.),
-            "cloud:review:all",
-            if count == self.rows.len() {
-                "Clear all"
-            } else {
-                "Select all"
-            },
-            false,
-        );
         if count > 0 {
             c.btn(
                 row(32.),
@@ -103,6 +93,16 @@ impl Review {
         } else {
             c.label(row(32.), "Select an exchange to save", 12., DIM);
         }
+        c.btn(
+            row(32.),
+            "cloud:review:all",
+            if count == self.rows.len() {
+                "Clear all"
+            } else {
+                "Select all"
+            },
+            false,
+        );
         for (i, text) in self.rows.iter().enumerate().rev() {
             let on = self.selected[i];
             let state = if on { "Included" } else { "Include" };
@@ -115,7 +115,9 @@ impl Review {
             for line in
                 ui_core::interaction::wrap(text, (r.w - 6.).max(32.), |s| panel_kit::width(s, 12.))
             {
-                c.label(row(16.), &line, 12., if on { WHITE } else { DIM });
+                // Already wrapped by glyph width. A label would shorten it
+                // again by character count and hide part of the export.
+                c.text(row(16.).at(), line, 12., if on { WHITE } else { DIM });
             }
         }
         y
@@ -168,6 +170,27 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn picker_shows_every_word_even_for_narrow_glyphs() {
+        let text = "iii ".repeat(40);
+        let mut canvas = Canvas::default();
+        Review {
+            rows: vec![text.clone()],
+            selected: vec![true],
+        }
+        .panel(&mut canvas, rect(0., 0., 320., 800.), 0.);
+        let shown = canvas
+            .ops
+            .iter()
+            .filter_map(|op| match op {
+                Shape::Text(_, line, _, _, _) if line.starts_with("iii") => Some(line.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert_eq!(shown, text.trim());
+    }
 
     #[test]
     fn desktop_review_exports_only_the_visible_selection() {
