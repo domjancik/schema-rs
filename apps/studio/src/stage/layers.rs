@@ -4,6 +4,7 @@ use super::*;
 /// modifies the project, capture, selection, camera or undo stack.
 #[derive(Default, Clone, Copy)]
 pub(crate) struct Layers {
+    pub area: crate::map_selection::Tool,
     pub clean: bool,
     mode: Shading,
     presenting: bool,

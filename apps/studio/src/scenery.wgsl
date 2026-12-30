@@ -30,7 +30,7 @@ fn placed(t:Placement,p:vec3f)->vec4f{
 }
 @fragment fn cutout(i:ShadowOut,@builtin(front_facing) front:bool) {
     var alpha=i.alpha;
-    if (mat.surface.z >= 0.) {
+    if (mat.surface.z >= 0. && (u32(mat.extra.w) & 1u) != 0u) {
         alpha *= textureSampleLevel(albedo,samp,i.uv,0.).a;
     }
     if (hidden(alpha,front)) { discard; }
@@ -74,12 +74,18 @@ struct StudyOut { @builtin(position) pos:vec4f, @location(0) world:vec3f, @locat
   return vec4f(.42,.76,.82,1.);
 }
 @fragment fn fs(i:Out,@builtin(front_facing) front:bool)->@location(0) vec4f{
-  let tex=textureSample(albedo,samp,i.uv);
+  let maps = u32(mat.extra.w);
+  var tex = vec4f(1.);
+  if ((maps & 1u) != 0u) { tex=textureSample(albedo,samp,i.uv); }
   let base=mat.base*i.color*vec4f(pow(tex.rgb,vec3f(2.2)),tex.a);
-  let mr=textureSample(rough,samp,i.uv).bg*mat.surface.xy;
-  let em=pow(textureSample(glow,samp,i.uv).rgb,vec3f(2.2))*mat.emission.xyz;
-  let bump=textureSample(normals,samp,i.uv).xyz*2.-1.;
-  let ao=mix(1.,textureSample(occlusion,samp,i.uv).r,mat.extra.y);
+  var mr=mat.surface.xy;
+  var em=mat.emission.xyz;
+  var bump=vec3f(1.);
+  var ao=1.;
+  if ((maps & 2u) != 0u) { mr*=textureSample(rough,samp,i.uv).bg; }
+  if ((maps & 4u) != 0u) { em*=pow(textureSample(glow,samp,i.uv).rgb,vec3f(2.2)); }
+  if ((maps & 8u) != 0u) { bump=textureSample(normals,samp,i.uv).xyz*2.-1.; }
+  if ((maps & 16u) != 0u) { ao=mix(1.,textureSample(occlusion,samp,i.uv).r,mat.extra.y); }
   let dx=dpdx(i.world);let dy=dpdy(i.world);let u=dpdx(i.uv);let v=dpdy(i.uv);
   if (hidden(base.a,front)){discard;}
   var n=normalize(select(cross(dy,dx),i.n*select(-1.,1.,front),dot(i.n,i.n)>0.0001));

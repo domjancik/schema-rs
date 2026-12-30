@@ -561,6 +561,7 @@ impl Studio {
                 })?;
             }
             "tool" => {
+                self.stage_layers.area = crate::map_selection::Tool::Move;
                 self.builder.wheel_delta = 0.;
                 self.builder.tool = match arg {
                     "r" => Tool::Rotate,

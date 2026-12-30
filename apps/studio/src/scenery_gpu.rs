@@ -471,7 +471,17 @@ impl Props {
             .parts
             .iter()
             .map(|p| {
-                let material = buf(bytemuck::cast_slice(&p.factors), BufferUsages::UNIFORM);
+                // Use the spare uniform lane to skip sampling fallback white
+                // textures. The Temple kit primarily uses albedo cutouts.
+                let mut factors = p.factors;
+                let mut mask = 0u32;
+                for (i, slot) in p.textures.iter().enumerate() {
+                    if slot.is_some_and(|j| j < images.len()) {
+                        mask |= 1 << i;
+                    }
+                }
+                factors[3][3] = mask as f32;
+                let material = buf(bytemuck::cast_slice(&factors), BufferUsages::UNIFORM);
                 let wrap = |x| match x {
                     gltf::texture::WrappingMode::ClampToEdge => AddressMode::ClampToEdge,
                     gltf::texture::WrappingMode::MirroredRepeat => AddressMode::MirrorRepeat,

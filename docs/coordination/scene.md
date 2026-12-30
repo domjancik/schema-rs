@@ -4,6 +4,8 @@ The [integration plan](../studio-integration-plan.md) sets the target. This note
 
 ## Editing
 
+**Stage selection** — Click a lamp, then Shift-click other lamps to add or remove them. Use the box, circle or lasso icons in the Stage strip to select projected lamp centres. For a circle, drag from its centre to its edge. Hold Shift while starting a stroke to add to the current set. Escape cancels. Each gesture returns to orbit and direct manipulation on release. An empty shape leaves the previous selection intact. Area selection excludes virtual helpers and stage geometry. The selected lights feed Studio’s fixture group. Choose **Selected** in Stagehand to limit proposals to that group. The selection gesture itself does not edit a project or record an undo step.
+
 Use **Commands → Shortcuts** or **Ctrl+,** (Cmd+, on Mac) and search for “Rotate tool”, “Toggle drag to move”, “Toggle grid” or “Toggle clean view”. The Stage tooltips and layer menus follow your saved choices. Bindings stay on this device and never enter the project or its undo history. Stage defaults use W/E/R for Move, Rotate and Scale or Stretch, Shift+H for clean view, Alt+1 through Alt+6 for layers and Alt+7/8/9/0 for Diagram, Solid, Lighting and Presentation. Escape restores controls.
 
 With Builder open, point at the Stage or focus the Builder panel to switch tools. The original W/E/R and Shift+H actions still work in the editor outside the Stage context. Studio asks before reassigning other occupied keys. Disable Builder to hide its tool bindings while keeping the core Stage commands. Test with `node --test --test-name-pattern=shortcuts release/workspace.test.cjs` from `apps/studio` against the packaged site.

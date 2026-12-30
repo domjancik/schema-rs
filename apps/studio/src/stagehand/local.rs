@@ -29,7 +29,11 @@ pub(super) fn plan(
     scope: &Scope,
     recent: Option<&history::Effect>,
 ) -> Result<Plan, String> {
-    let lower = prompt.to_lowercase();
+    let lower = prompt.trim().to_lowercase();
+    let unsupported = "Local recipes need one clear request. Try “Make these lights blue” or “Amber pulse”. Choose AI for more detailed edits.";
+    if lower.contains('?') {
+        return Err(unsupported.into());
+    }
     if matches!(
         lower.trim_end_matches('.'),
         "group selection" | "group the selection" | "group selected lights"
@@ -122,6 +126,10 @@ pub(super) fn plan(
     if let ["selected", "finish", key]
     | ["set", "selected", "finish", "to", key]
     | ["make", "selection", key] = words.as_slice()
+        && (words[0] != "make"
+            || crate::builder::finish::FINISHES
+                .iter()
+                .any(|f| f.key == *key))
     {
         if !scope.builder {
             return Err(BUILDER_REQUIRED.into());
@@ -149,41 +157,38 @@ pub(super) fn plan(
     } else {
         &words
     };
-    let color = destination
-        .iter()
-        .find(|s| {
-            s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
-        })
-        .copied()
-        .or_else(|| {
-            [
-                ("red", "#ff303b"),
-                ("amber", "#ff9b28"),
-                ("warm", "#ffae69"),
-                ("orange", "#ff8127"),
-                ("gold", "#ffbd31"),
-                ("yellow", "#ffe448"),
-                ("green", "#34ff78"),
-                ("mint", "#66ffbc"),
-                ("cyan", "#20eeff"),
-                ("teal", "#19d3c2"),
-                ("blue", "#366cff"),
-                ("violet", "#8b56ff"),
-                ("purple", "#a550ff"),
-                ("pink", "#ff65ae"),
-                ("magenta", "#ff249e"),
-                ("white", "#ffffff"),
-            ]
-            .into_iter()
-            .find(|(name, _)| destination.contains(name))
-            .map(|(_, value)| value)
-        });
-    let ids = if scope.selected_only || has(&["selected", "selection", "this"]) {
-        json!("selected")
-    } else {
-        json!("all")
-    };
-    let unsupported = "Local recipes support solid colors, pulses, chases, expanding spheres, adding lights and speed changes. Choose AI for more detailed edits.";
+    let palette = [
+        ("red", "#ff303b"),
+        ("amber", "#ff9b28"),
+        ("warm", "#ffae69"),
+        ("orange", "#ff8127"),
+        ("gold", "#ffbd31"),
+        ("yellow", "#ffe448"),
+        ("green", "#34ff78"),
+        ("mint", "#66ffbc"),
+        ("cyan", "#20eeff"),
+        ("teal", "#19d3c2"),
+        ("blue", "#366cff"),
+        ("violet", "#8b56ff"),
+        ("purple", "#a550ff"),
+        ("pink", "#ff65ae"),
+        ("magenta", "#ff249e"),
+        ("white", "#ffffff"),
+    ];
+    let mut colors = destination.iter().filter_map(|&word| {
+        if crate::base_colors::rgb(word) {
+            Some(word)
+        } else {
+            palette
+                .iter()
+                .find(|(name, _)| *name == word)
+                .map(|(_, value)| *value)
+        }
+    });
+    let color = colors.next();
+    if colors.next().is_some() {
+        return Err("Specify one destination color.".into());
+    }
     if !prompt.ends_with('?')
         && let ["put" | "place" | "add", "two" | "2", rest @ ..] = words.as_slice()
         && has(&["lights", "spotlights"])
@@ -267,13 +272,92 @@ pub(super) fn plan(
             ),
         });
     }
-    if prompt.ends_with('?')
-        || has(&[
-            "not", "never", "avoid", "except", "delete", "remove", "without", "don't", "replace",
-            "only", "and", "then", "if",
-        ])
+    // A color word alone must never turn an unrecognized target or negation
+    // into a whole-rig edit. Keep the local vocabulary deliberately bounded.
+    let narrowed = has(&["selected", "selection", "this", "these", "those"]);
+    let selected = scope.selected_only || narrowed;
+    if has(&["trigger"])
+        && has(&["hold"])
+        && has(&["attack"])
+        && has(&["decay"])
+        && words.iter().all(|w| {
+            matches!(
+                *w,
+                "add"
+                    | "create"
+                    | "an"
+                    | "animation"
+                    | "from"
+                    | "black"
+                    | "using"
+                    | "a"
+                    | "trigger"
+                    | "with"
+                    | "hold"
+                    | "and"
+                    | "attack"
+                    | "decay"
+                    | "on"
+                    | "all"
+                    | "lights"
+                    | "these"
+                    | "this"
+                    | "those"
+                    | "selected"
+                    | "selection"
+                    | "the"
+                    | "to"
+                    | "fixtures"
+                    | "for"
+            )
+        })
     {
-        return Err(unsupported.into());
+        return trigger_envelope(doc, scope, selected);
+    }
+    let ids = if selected {
+        json!("selected")
+    } else {
+        json!("all")
+    };
+    let placement = matches!(
+        words.as_slice(),
+        ["add" | "place" | "create", _] | ["add" | "place" | "create", "a", _]
+    ) && has(&[
+        "door",
+        "column",
+        "dome",
+        "panel",
+        "box",
+        "spotlight",
+        "light",
+    ]);
+    if !placement {
+        if (has(&["it"]) && !has(&["slower", "faster"]))
+            || (has(&["create", "add"]) && has(&["light", "spotlight"]))
+            || (has(&["slower", "faster"]) && color.is_some())
+        {
+            return Err(unsupported.into());
+        }
+        for (i, &word) in words.iter().enumerate() {
+            let known = match word {
+                "only" | "just" => narrowed,
+                "light" | "fixture" | "spotlight" => narrowed || scope.selected_only,
+                "lights" | "fixtures" | "spotlights" | "all" | "selected" | "selection"
+                | "this" | "these" | "those" | "make" | "change" | "set" | "tint" | "wash"
+                | "in" | "the" | "to" | "into" | "on" | "for" | "a" | "an" | "with" | "color"
+                | "colour" | "please" | "my" | "of" | "base" => true,
+                "layer" | "black" => is_base,
+                "1" | "2" | "3" => is_base && i > 0 && words[i - 1] == "layer",
+                "create" | "add" | "expand" | "expanding" | "growing" | "sphere" | "outward"
+                | "outwards" | "ripple" | "slower" | "faster" | "it" | "pulse" | "chase"
+                | "shimmer" | "rainbow" | "fade" | "solid" | "breathe" | "breathing"
+                | "pulsing" => !is_base,
+                _ => crate::base_colors::rgb(word) || palette.iter().any(|(name, _)| *name == word),
+            };
+            if !known {
+                return Err(unsupported.into());
+            }
+        }
     }
     let act = if is_base {
         let color = color.ok_or("Choose a destination color for the base.")?;
@@ -291,7 +375,10 @@ pub(super) fn plan(
                     "cyan" => Some("#00ffff"),
                     "magenta" => Some("#ff00ff"),
                     hex if crate::base_colors::rgb(hex) => Some(hex),
-                    _ => None,
+                    name => palette
+                        .iter()
+                        .find(|(key, _)| *key == name)
+                        .map(|(_, value)| *value),
                 })
                 .collect::<Vec<_>>();
             match sources.as_slice() {
@@ -308,17 +395,7 @@ pub(super) fn plan(
             op["layer"] = json!(layer);
         }
         op
-    } else if has(&["add", "create", "place"])
-        && has(&[
-            "column",
-            "door",
-            "dome",
-            "panel",
-            "box",
-            "spotlight",
-            "light",
-        ])
-    {
+    } else if placement {
         if has(&["spotlight", "light"]) {
             json!({"op":"addLight","position":[0,3,0]})
         } else if !scope.builder {
@@ -341,7 +418,6 @@ pub(super) fn plan(
         json!({"op":"spatial","ids":ids,"source":"new","name":"Expanding sphere","color":color.unwrap_or("#61d9ff"),"radiusFrom":0.1,"radius":10.0,"duration":6.0,"falloff":1.0,"intensity":0.95,"points":[[0,2,0],[0,2,0],[0,2,0],[0,2,0]],"ping":false})
     } else if has(&["slower", "faster"]) {
         let speed = if has(&["slower"]) { 1.5 } else { 2. / 3. };
-        let selected = scope.targets(doc);
         let mut cues = managed::cues(doc);
         let mut paths = spatial::paths(doc);
         if let Some(effect) = recent
@@ -362,9 +438,12 @@ pub(super) fn plan(
             v["ids"]
                 .as_array_mut()
                 .unwrap()
-                .retain(|id| selected.iter().any(|k| id == k));
+                .retain(|id| !selected || id.as_str().is_some_and(|k| scope.fixtures.contains(k)));
             v
         } else if let Some(path) = paths.first() {
+            if selected {
+                return Err("Changing a shared emitter’s speed requires Entire scene. Try “Slower” with Entire scene enabled.".into());
+            }
             let c = &path["curve"];
             let e = &path["emitter"];
             json!({"op":"spatial","name":path["name"],"source":path["id"],"ids":path["ids"],"color":e["Color"],"radius":e["Range"],"radiusFrom":path["range"][0],"intensity":e["Intensity"],"falloff":e["Falloff"],"duration":(c["Duration"].as_f64().unwrap_or(6.)*speed).clamp(0.5,600.),"ping":c["Ping Pong"],"points":[c["P0"],c["P1"],c["P2"],c["P3"]]})
@@ -401,7 +480,11 @@ pub(super) fn plan(
     };
     Ok(Plan {
         actions: vec![act],
-        reply: description.into(),
+        reply: if selected && !placement {
+            format!("Selected lights only. {description}")
+        } else {
+            description.into()
+        },
     })
 }
 
@@ -450,5 +533,45 @@ fn selected_block(request: &str, doc: &Doc) -> Result<Plan, String> {
             "{description} for {key} on {} in {}.",
             owner.behavior, doc.fixture
         ),
+    })
+}
+
+fn trigger_envelope(doc: &Doc, scope: &Scope, selected: bool) -> Result<Plan, String> {
+    let targets = scope.targets(doc);
+    let mut actions = vec![];
+    for id in targets
+        .iter()
+        .filter(|id| !selected || scope.fixtures.contains(*id))
+    {
+        let stack = doc
+            .project
+            .content
+            .get(id)
+            .and_then(|layers| layers.first())
+            .and_then(Option::as_ref);
+        let mut tree = json!({"behavior":"Modify.Color.Dim","drivers":{"Value":{
+            "behavior":"Modify.Value.AttackDecay","properties":{"Attack":0.12,"Decay":0.46},"inputs":[{
+                "behavior":"Modify.Value.Hold","properties":{"Time":0.32},"inputs":[{
+                    "behavior":"Create.Value.Trigger","properties":{"Interval":2.8,"Randomness":0.35}
+                }]
+            }]
+        }}});
+        let action = if let Some(s) = stack {
+            json!({"op":"block","ids":[id],"layer":1,"node":s.root.id,"behavior":s.root.behavior,"action":"wrapTree","tree":tree})
+        } else {
+            tree["inputs"] = json!([{"behavior":"Create.Color","properties":{"Color":"#ffae69"}}]);
+            json!({"op":"block","ids":[id],"layer":1,"action":"createTree","tree":tree})
+        };
+        actions.push(action);
+    }
+    if actions.is_empty() {
+        return Err("Select at least one physical light.".into());
+    }
+    Ok(Plan {
+        reply: format!(
+            "Drive layer one on {} light(s) with Trigger → Hold → Attack/Decay. Fade existing colors from black. Empty layers start warm. Other layers stay intact.",
+            actions.len()
+        ),
+        actions,
     })
 }

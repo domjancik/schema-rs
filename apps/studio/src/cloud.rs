@@ -373,6 +373,16 @@ impl Studio {
             },
             false,
         );
+        c.btn(
+            row(),
+            "cloud:backup",
+            if h.include_chat {
+                "Download backup with chat"
+            } else {
+                "Download backup without chat"
+            },
+            false,
+        );
         if h.newer_version {
             c.btn(row(), "cloud:latest", "View latest in a new tab", true);
         } else if h.write {
@@ -431,7 +441,7 @@ impl Studio {
                 if h.chat_in_history {
                     "Older chats stay visible on this link."
                 } else {
-                    "Links include all saved versions."
+                    "Links include the last 5 versions."
                 },
                 11.,
                 DIM,
@@ -445,7 +455,7 @@ impl Studio {
         }
         if !h.versions.is_empty() {
             c.btn(row(), "cloud:refresh", "Refresh saved versions", false);
-            c.label(row(), "Saved versions · open in new tab", 13., WHITE);
+            c.label(row(), "Last 5 saves · open in new tab", 13., WHITE);
             for (i, date) in h.versions.iter().enumerate() {
                 let prefix = if i == 0 { "Latest" } else { "Open" };
                 c.btn(
@@ -467,7 +477,9 @@ impl Studio {
         let mut request = json!({"action":op,"includeChat":include_chat});
         let mut b = self.hosted_bundle()?;
         b.project.output.enabled = false;
-        if !include_chat {
+        if include_chat {
+            self.include_session_chat(&mut b.project)?;
+        } else {
             crate::stagehand::omit_conversation(&mut b.project);
         }
         pack_files(&mut b, &self.doc.portable_files, &mut request)?;
@@ -475,6 +487,13 @@ impl Studio {
         Ok(request)
     }
     pub(crate) fn cloud_action(&mut self, op: &str) -> Result<(), String> {
+        if op == "backup" {
+            let previous = self.projects.portable_chat;
+            self.projects.portable_chat = self.cloud.include_chat;
+            let result = self.export("portable");
+            self.projects.portable_chat = previous;
+            return result;
+        }
         if self.cloud.pending {
             return Err("Another sharing request is in progress".into());
         }
@@ -679,6 +698,21 @@ fn local_copy_forgets_write_authority_only_after_success() {
     assert!(s.cloud.versions.is_empty());
     s.finish_cloud_save(true);
     assert!(s.cloud.shared.is_none());
+}
+
+#[test]
+fn share_keeps_pending_proposals_private() {
+    let mut s = Studio::new();
+    let before = s.doc.project.clone();
+    s.stagehand_submit("Make all lights pulse blue").unwrap();
+    let request = s.hosted_document("create", true).unwrap();
+    let p = &request["document"]["bundle"]["project"];
+    let chat = &p["scene"]["extensions"]["schema.stagehand"];
+    assert!(chat.is_null());
+    assert_eq!(p["content"], json!(before.content));
+    assert!(s.hosted_document("create", false).unwrap()["document"]["bundle"]["project"]["scene"]["extensions"]["schema.stagehand"].is_null());
+    assert_eq!(s.doc.project, before);
+    s.stagehand_action("apply").unwrap();
 }
 
 #[test]

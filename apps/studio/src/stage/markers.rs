@@ -116,7 +116,10 @@ impl Studio {
             let Some(a) = screen(setup).filter(|a| r.inset(14.).has(*a)) else {
                 continue;
             };
-            let picked = !object && (f.id == self.doc.fixture || self.group.contains(&f.id));
+            let picked = self.selection_ui.area.stage_preview(r).map_or_else(
+                || !object && (f.id == self.doc.fixture || self.group.contains(&f.id)),
+                |group| group.contains(&f.id),
+            );
             let hovered = a.distance(self.at) < 16.;
             let radius = marker_radius(pixels_per_m(m, setup, r), picked || hovered);
             let pose = self.pose(j);

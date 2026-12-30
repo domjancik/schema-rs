@@ -8,7 +8,9 @@ impl Stagehand {
     }
     pub(super) fn composer(&self, c: &mut Canvas, r: Box2) {
         let hot = self.composing || r.has(c.at);
-        c.outline(r, 8., 0x0c1420, if hot { MINT } else { 0x3b5363 });
+        if hot {
+            c.line(r.at(), r.at() + p(r.w, 0.), 2., MINT);
+        }
         let compact = r.h < 60.;
         let input = if compact {
             r.part(6., 6., (r.w - 68.).max(1.), r.h - 12.)
@@ -64,13 +66,14 @@ impl Stagehand {
         let count = self.prompt.chars().count();
         let hint = if count >= 1700 {
             format!("{count} / 2000")
-        } else if line.w > 263. {
+        } else if line.w > 292. {
             "Shift + Enter · New line".into()
         } else {
             "Enter to send".into()
         };
+        let start = if line.w > 155. { 69. } else { 2. };
         c.caption(
-            line.part(2., 0., line.w - w - 8., line.h),
+            line.part(start, 0., (line.w - w - start - 6.).max(0.), line.h),
             &hint,
             11.,
             if count >= 2000 { GOLD } else { DIM },

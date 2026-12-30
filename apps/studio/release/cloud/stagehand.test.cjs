@@ -17,6 +17,20 @@ function provider(...plans) {
   }}}
 }
 const requestData=call=>JSON.parse(call.input.slice(call.input.indexOf('{')))
+test('Entire scene separates focus from edit scope and discovers live graph tools',async()=>{
+ const context={...input.context,permissions:{...input.context.permissions,selected_only:false}}
+ const blockCatalog={'Create.Value.Trigger':{defaults:{Interval:2}}}
+ const {calls,options}=provider({inspect:[{workflow:'catalog'},{id:'wash-2',layer:2}],actions:[]},{reply:'Inspected',actions:[]})
+ await plan({...input,context,blockCatalog},options)
+ const data=requestData(calls[1])
+ assert.deepEqual(data.context.lightingTargets,['wash-1','wash-2'])
+ assert.equal(data.context.permissions.fixtures,undefined)
+ assert.deepEqual(data.context.focusedFixtures,['wash-1'])
+ assert.deepEqual(data.inspection[0].blocks,blockCatalog)
+ assert.equal(data.inspection[1].nodes[0].id,3)
+ assert.match(calls[1].instructions,/wrapTree/)
+ assert.deepEqual(context.permissions.fixtures,['wash-1'])
+})
 test('discover selected Studio workflow and exact mix inputs in one inspection',async()=>{
  const request={...input,editorCommands:{keyinsert:'Add input to selected Block',quit:'private command'},
   trees:[{id:'wash-1',layer:1,nodes:[{id:8,behavior:'Combine.Add',inputs:[7],edits:{insertColor:{maxIndex:1}}}]},input.trees[1]]}

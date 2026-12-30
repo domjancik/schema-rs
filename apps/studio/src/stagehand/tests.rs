@@ -138,6 +138,61 @@ fn inline_chat_keeps_the_stage_open_and_reuses_messages() {
 }
 
 #[test]
+fn chat_starts_with_the_editor_and_animates_into_a_tool_preview() {
+    let mut s = Studio::new();
+    let pane = rect(10., 20., 370., 800.);
+    let paint = |s: &Studio| {
+        let mut c = Canvas::default();
+        s.stagehand_panel(&mut c, pane, 0.);
+        c
+    };
+    let initial = paint(&s);
+    let hit = |key: &str| initial.hits.iter().find(|h| h.key == key).unwrap().r;
+    let prompt = hit("stagehand:prompt");
+    assert!(prompt.y < pane.y + 10. && prompt.w >= pane.w - 12.);
+    assert!(hit("stagehand:local").y >= prompt.end().y);
+    s.stagehand.set_prompt("Full width text ".repeat(40));
+    assert!(
+        paint(&s)
+            .hits
+            .iter()
+            .find(|h| h.key == "stagehand:prompt")
+            .unwrap()
+            .r
+            .h
+            > prompt.h
+    );
+    s.stagehand_submit("Blue wash").unwrap();
+    let message = |s: &Studio| {
+        let c = paint(s);
+        assert!(
+            c.ops
+                .iter()
+                .any(|op| matches!(op, Shape::Icon(_, "lamp-ceiling", ..)))
+        );
+        assert!(
+            c.ops
+                .iter()
+                .any(|op| matches!(op, Shape::Text(_, t, ..) if t == "Tint lights"))
+        );
+        c.ops
+            .iter()
+            .find_map(|op| match op {
+                Shape::Text(pos, t, ..) if t == "Blue wash" => Some(*pos),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let start = message(&s);
+    s.reduced = true;
+    let settled = message(&s);
+    assert!(settled.x > start.x);
+    s.reduced = false;
+    s.time += 0.3;
+    assert_eq!(message(&s), settled);
+}
+
+#[test]
 fn short_draft_controls_stay_inside_the_pane_and_clear_of_the_composer() {
     let mut s = Studio::new();
     s.stagehand_submit("Wash the lights in blue").unwrap();
@@ -171,7 +226,7 @@ fn short_draft_controls_stay_inside_the_pane_and_clear_of_the_composer() {
             );
             assert_eq!(c.find(r.center()).unwrap().key, key);
             if !matches!(key, "stagehand:prompt" | "stagehand:send") {
-                assert!(r.y + r.h <= prompt.y);
+                assert!(r.y >= prompt.end().y);
             }
         }
     }

@@ -66,7 +66,17 @@ async function plan(payload,{apiKey,model,fetchImpl=globalThis.fetch}={}) {
  const topSides=builder&&context.topSides===true
  const flows=workflows(context.permissions,hierarchy,payload.editorCommands,draftRefs)
  const allowOnce=context.allowOnce===true
+ const graph=context.permissions.lighting&&payload.blockCatalog&&typeof payload.blockCatalog==='object'&&!Array.isArray(payload.blockCatalog)
+ if(graph)flows.set('catalog',{blocks:payload.blockCatalog})
  const instructions=guide(builder,hierarchy,allowOnce,draftRefs,topSides)+`
+Current permissions and lightingTargets supersede all earlier messages. When selected_only is false, Entire scene is active. selection, active and focusedFixtures describe UI focus only, never a write restriction. For "all lights" use ids:"all" or the complete lightingTargets list, not just the focused light. "These lights" means selection. When selected_only is true, only the selection is allowed. Never claim a permission is missing because a light is not focused.
+${graph?`General lighting graph editing is available. Use inspect:[{"workflow":"catalog"},{"id":"lamp","layer":1}] to discover all creatable lighting blocks with defaults, property driver channels and I/O, together with the exact affected stacks. Batch the catalog and all needed stacks in one inspection. Use the true blocks the user requested, not a different preset.
+Use op "block", ids, layer and action. Except for createTree, include inspected node and behavior with edits.graph=true. No arbitrary code, scripts, external commands or guessed node IDs. A tree is {"behavior":"...","properties":{},"inputs":[],"drivers":{}}. All except behavior are optional. Use catalog defaults for omitted properties. Inputs are ordered child trees. Drivers map exact compatible property names to trees. Max 128 new blocks, 20 levels.
+- "createTree" with tree creates a root on an empty layer. "insertTree" with tree and zero-based index inserts a child of the inspected node.
+- "wrapTree" puts tree above the inspected branch, preserving that branch as an input at index (default 0) among tree.inputs. Example to modulate an existing lit branch from darkness with triggered hold and attack/decay, use tree {"behavior":"Modify.Color.Dim","drivers":{"Value":{"behavior":"Modify.Value.AttackDecay","inputs":[{"behavior":"Modify.Value.Hold","inputs":[{"behavior":"Create.Value.Trigger","properties":{"Interval":2}}]}]}}}. Use a lit color source as input for a new stack. To mix another branch wrap with Combine.Add and inputs:[new branch].
+- "replaceBehavior" uses tree with only behavior and optional properties, retaining the node ID, compatible properties, inputs and drivers. Incompatible connections reject the draft.
+- "connect" with property and either tree or from:{"layer":1,"node":7,"behavior":"Create.Value"} copies a tree to the property. Replacing any existing driver requires exact driver and driverBehavior identifiers and explicit user intent. "disconnect" requires the same identifiers and property, restoring fallback or setting optional value. Explain loss of old driver and range.
+- "copyTo" or "moveTo" sends the branch to another toLayer (1-3) of the same fixture. On empty destination omit destination and index. Otherwise include destination:{"node":8,"behavior":"Combine.Add"} and insertion index. Move removes the source. Do not move protected nodes or driver branches.`:''}
 For Studio command help include {"workflow":"blocks","id":"fixture-id","layer":1} or {"workflow":"drivers","id":"fixture-id","layer":1} in inspect. Use only names in availableWorkflows. Omit id and layer for general help. Batch workflow and tree requests in the same inspection round. Commands are references only. Use typed actions, never execute UI commands. When edits is present, only propose listed edits. Check the whole proposal against permissions.
 For block animations inspect the exact owner first. Only use keys listed in numericTargets. An owner lists existing driven keys and ranges. Find the driver root whose driverOf is [property,owner node ID]. For an existing animation prefer changing an individual driver property using set, or adjusting the range on the owner, preserving the driver tree.
 - To animate a free numeric property use {"op":"block","action":"animate","ids":["lamp"],"layer":1,"node":7,"behavior":"Modify.Color.Dim","property":"Value","period":4,"wave":"sine","range":[0.2,1]}. Period is seconds (0.05 to 3600), wave is sine, triangle or sawtooth. Never overwrite a driven property.
@@ -95,6 +105,13 @@ For block animations inspect the exact owner first. Only use keys listed in nume
   delete current.context.objects
   delete current.context.permissions.object
  }
+ const permissions={...current.context.permissions}
+ const focusedFixtures=Array.isArray(permissions.fixtures)?permissions.fixtures:[]
+ if(!permissions.selected_only)delete permissions.fixtures
+ const lightingTargets=permissions.lighting?(current.context.fixtures||[]).filter(f=>!f.virtual&&
+  (!permissions.selected_only||focusedFixtures.includes(f.id))&&
+  (!Array.isArray(context.lightingTargets)||context.lightingTargets.includes(f.id))).map(f=>f.id):[]
+ current.context={...current.context,permissions,focusedFixtures,lightingTargets}
  const signal=AbortSignal.timeout(65000)
  for(let pass=0;pass<2;pass++){
    const input=JSON.stringify(current)

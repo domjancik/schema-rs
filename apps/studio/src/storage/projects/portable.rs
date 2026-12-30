@@ -49,7 +49,9 @@ impl Studio {
     }
     pub(crate) fn portable_copy(&self, include_chat: bool) -> Result<String, String> {
         let mut bundle = self.authored_bundle()?;
-        if !include_chat {
+        if include_chat {
+            self.include_session_chat(&mut bundle.project)?;
+        } else {
             crate::stagehand::omit_conversation(&mut bundle.project);
         }
         pack(&mut bundle, &self.doc)?;

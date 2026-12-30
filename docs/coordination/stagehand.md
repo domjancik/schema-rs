@@ -4,6 +4,7 @@ Stagehand runs inside Studio on native and WASM. The `schema.stagehand` panel in
 
 ## Editing
 
+- With Entire scene active, “Make only these lights blue” and “Pulse the selected fixtures amber” use the current fixture selection for that recipe. The panel scope stays unchanged. Local recipes reject unknown targets and negations. Select named lights in Studio first. Changing a shared emitter’s speed requires Entire scene.
 - Start in local capture. Choose Lighting for stacks, Emitters for virtual sources, Lights for physical fixtures and Scene for geometry. Selected limits all downstream changes, including reparented children and disconnected receivers. Creating objects requires Entire scene.
 - A request produces a disposable candidate. Refine a draft in place, compare Preview and Original, review affected objects, then Apply for one Studio history entry. A project change invalidates a draft. Output, remote preview and locked Perform block editing.
 - Blue wash uses `tint` after the layer-one mix. A saturation-zero mask retains HSV brightness, then a multiply block applies the color. Existing driver trees and remaining layers survive. An explicit base color request uses `color` instead. In Temple the active global branch can mask that constant. A tint cannot illuminate a black input.

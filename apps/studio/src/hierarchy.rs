@@ -226,6 +226,9 @@ impl Studio {
             })?;
             self.choose_target(child);
         } else {
+            if matches!(target, Target::Light(_)) && !self.multi {
+                self.group.clear();
+            }
             self.choose_target(target)
         }
         Ok(())

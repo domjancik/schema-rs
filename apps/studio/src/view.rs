@@ -811,6 +811,7 @@ impl Studio {
         {
             self.draw_gizmo(c, r)
         }
+        self.stage_area_overlay(c, r);
         self.scene_toolbar(c, r);
         if !self.desk.open {
             self.stage_tool_strip(c, r);

@@ -714,6 +714,7 @@ impl Studio {
             "usesource" => self.edit("Linked layer source", |d| d.use_source(i))?,
             "art" => self.image_action(x)?,
             "maptool" => self.map_tool(x)?,
+            "stagearea" => self.stage_area_tool(x)?,
             "artmove" | "mapsweep" => {}
             "place" => self.place_action(x)?,
             "tx" => self.transport_action(x)?,
@@ -1734,6 +1735,7 @@ impl Studio {
         self.release_flash();
         self.stop_carry();
         self.map_selection.cancel();
+        self.selection_ui.area.cancel();
         self.text_drag = None;
         if let Some(d) = self.drag.take() {
             if d.moved && d.key.starts_with("slider:") {
@@ -1863,6 +1865,15 @@ impl Studio {
             return;
         }
         if k == "escape" {
+            if self.stage_layers.area != crate::map_selection::Tool::Move
+                && self.field.is_none()
+                && self.popup.is_none()
+                && self.drag.as_ref().is_none_or(|d| d.key == "stagesweep")
+            {
+                self.abort_drag();
+                self.stage_layers.area = crate::map_selection::Tool::Move;
+                return;
+            }
             if self.stage_layers.clean
                 && self.popup.is_none()
                 && self.field.is_none()
@@ -2246,10 +2257,26 @@ impl Studio {
             self.focus.clear();
             self.start_sweep(h.r, q);
         }
+        if key == "stagesweep" && !right {
+            self.focus.clear();
+            self.start_stage_sweep(h.r, q);
+        }
         let key = if right && matches!(key.as_str(), "map" | "mapsweep") {
             "map_pan".into()
-        } else if right && (key == "orbit" || key.starts_with("builder:drag:")) {
+        } else if right
+            && (matches!(key.as_str(), "orbit" | "stagesweep") || key.starts_with("builder:drag:"))
+        {
             "camera_pan".into()
+        } else if !right
+            && self.multi
+            && !self.desk.open
+            && self.hierarchy.parent_for.is_none()
+            && self.layout.kind(h.pane) == Some("Stage")
+            && let Some(id) = key
+                .strip_prefix("builder:drag:light:")
+                .or_else(|| key.strip_prefix("fixturepick:"))
+        {
+            format!("stagetoggle:{id}")
         } else {
             key
         };
@@ -2472,6 +2499,7 @@ impl Studio {
             }
             "pan" => self.pan = d.pan + delta,
             "mapsweep" => self.map_selection.sample(q, &self.group),
+            "stagesweep" => self.selection_ui.area.stage_sample(q),
             "map" | "map_pan" => self.map_pan += q - prev,
             "slider" => {
                 let [lo, hi] = d.bounds;
@@ -2639,6 +2667,16 @@ impl Studio {
         let id = num(x);
         if op == "mapsweep" {
             self.finish_sweep(q, !d.moved);
+            return;
+        }
+        if op == "stagesweep" {
+            self.finish_stage_sweep(q, !d.moved);
+            return;
+        }
+        if op == "stagetoggle" {
+            if !d.moved {
+                self.toggle_stage_light(x);
+            }
             return;
         }
         if d.moved {

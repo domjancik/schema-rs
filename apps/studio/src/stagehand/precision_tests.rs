@@ -108,6 +108,56 @@ fn paired_api_matches_the_two_box_inspector_and_stagehand_transaction() {
 }
 
 #[test]
+fn local_target_words_narrow_the_recipe_without_changing_the_panel_scope() {
+    let (mut s, targets) = rig();
+    s.group = targets[..2].iter().map(|(id, _)| id.clone()).collect();
+    let before = s.doc.project.clone();
+    let undo = s.undo.len();
+    for prompt in [
+        "don't make these lights blue",
+        "don’t make all lights red",
+        "only the left lights teal",
+        "make light 4 blue",
+        "make the door blue",
+        "make Box 2 amber",
+        "change amber base to blue",
+        "make these lights slower",
+    ] {
+        assert!(s.stagehand_submit(prompt).is_err(), "{prompt}");
+        assert!(s.stagehand_preview_doc().is_none());
+        assert_eq!(s.doc.project, before);
+    }
+    for prompt in [
+        "make only these lights blue",
+        "pulse those lights amber",
+        "make selection blue",
+        "tint just the selected fixtures teal",
+    ] {
+        s.stagehand_submit(prompt).unwrap();
+        let preview = &s.stagehand_preview_doc().unwrap().project;
+        for (i, (id, _)) in targets.iter().enumerate() {
+            assert_eq!(
+                preview.content[id] != before.content[id],
+                i < 2,
+                "{id} {prompt}"
+            );
+        }
+        s.stagehand_action("cancel").unwrap();
+    }
+    s.stagehand_submit("Change the red base on these lights to blue")
+        .unwrap();
+    assert_eq!(
+        s.stagehand_preview_doc().unwrap().project,
+        blue_project(&before, &targets[..2])
+    );
+    assert!(!s.stagehand.selected_only);
+    s.stagehand_action("apply").unwrap();
+    assert_eq!(s.undo.len(), undo + 1);
+    s.action("undo");
+    assert_eq!(s.doc.project, before);
+}
+
+#[test]
 fn two_boxes_only_eighteen_existing_values_change_and_reopen() {
     let (mut s, targets) = rig();
     let before = s.doc.project.clone();

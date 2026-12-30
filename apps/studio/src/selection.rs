@@ -1,6 +1,7 @@
 use crate::*;
 #[derive(Default)]
 pub(crate) struct Selection {
+    pub area: crate::map_selection::Selection,
     pub camera: u32,
     pub cameras: BTreeMap<u32, crate::stage::layers::StageView>,
     pub adjust: bool,

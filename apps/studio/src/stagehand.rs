@@ -69,6 +69,7 @@ struct Draft {
     awaiting: bool,
     revision: u64,
     impact: Vec<history::Change>,
+    tools: Vec<(&'static str, &'static str)>,
     effect: Option<history::Effect>,
     title: String,
     visible: bool,
@@ -84,6 +85,7 @@ pub(crate) struct Stagehand {
     suspended: bool,
     pub prompt: String,
     pub composing: bool,
+    sent_at: Option<f32>,
     pub editor: crate::text_edit::Editor,
     history_count: usize,
     expanded_edit: Option<usize>,
@@ -104,6 +106,7 @@ impl Default for Stagehand {
             suspended: false,
             prompt: String::new(),
             composing: false,
+            sent_at: None,
             editor: Default::default(),
             history_count: 4,
             expanded_edit: None,
@@ -180,6 +183,31 @@ impl Studio {
         // cannot invalidate a preview, pending reply or one-time approval.
         self.stagehand_cancel();
         self.stagehand_restore();
+    }
+    // A reply can arrive after the last Apply. Capture it on explicit chat
+    // exports without turning a conversation into a lighting history entry.
+    pub(crate) fn include_session_chat(&self, project: &mut Project) -> Result<(), String> {
+        if !self.extension_enabled(KEY) || self.stagehand.transcript.is_empty() {
+            return Ok(());
+        }
+        if let Some(record) = project.scene.extension(KEY, 1)?
+            && (record["version"] != 1
+                || record.as_object().is_none_or(|o| o.len() != 2)
+                || Vec::<Turn>::deserialize(&record["messages"]).is_err())
+        {
+            return Err("Cannot replace a newer chat format.".into());
+        }
+        let messages: Vec<_> = self
+            .stagehand
+            .transcript
+            .iter()
+            .filter(|m| m.status != "Draft" && m.status != "Discarded")
+            .collect();
+        if messages.is_empty() {
+            return Ok(());
+        }
+        *project.scene.extension_mut(KEY, 1)? = json!({"version":1,"messages":messages});
+        Ok(())
     }
     pub(crate) fn full_export_label(&self) -> &'static str {
         if self.doc.project.scene.extensions.contains_key(KEY) {
@@ -329,6 +357,7 @@ impl Studio {
                 awaiting,
                 revision: self.serial,
                 impact,
+                tools: panel::step_tools(&plan.actions),
                 effect,
                 title,
                 visible: false,
@@ -366,6 +395,8 @@ impl Studio {
         let result = self.stagehand_request(prompt);
         if let Err(e) = &result {
             self.stagehand.error = e.clone()
+        } else {
+            self.stagehand.sent_at = Some(self.time);
         }
         result
     }

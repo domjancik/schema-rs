@@ -198,6 +198,28 @@ fn wait_for_plan(s: &mut Studio) -> std::sync::mpsc::Sender<Result<Plan, String>
 }
 
 #[test]
+fn explicit_chat_save_includes_answers_after_the_last_edit() {
+    let mut s = Studio::new();
+    let before = s.doc.project.clone();
+    s.stagehand_finish(
+        "What can I change?".into(),
+        Scope::from_studio(&s),
+        Plan {
+            reply: "Lighting".into(),
+            actions: vec![],
+        },
+    )
+    .unwrap();
+    let mut copy = before.clone();
+    s.include_session_chat(&mut copy).unwrap();
+    let record = copy.scene.extension(KEY, 1).unwrap().unwrap();
+    assert_eq!(record["messages"][0]["status"], "Answer");
+    assert_eq!(record["messages"][0]["reply"], "Lighting");
+    assert_eq!(s.doc.project, before);
+    assert!(s.undo.is_empty());
+}
+
+#[test]
 fn fork_cancels_approved_drafts_and_late_replies_but_keeps_applied_chat() {
     let mut s = Studio::new();
     s.build_layout();

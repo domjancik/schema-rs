@@ -65,6 +65,47 @@ fn symbol(c: &mut Canvas, center: P, key: &str, color: u32) {
         }
     };
     match key {
+        "stagearea:box" => {
+            path(c, &[(-7., -5.), (7., -5.), (7., 5.), (-7., 5.), (-7., -5.)]);
+            for x in [-7., 7.] {
+                for y in [-5., 5.] {
+                    c.dot(at(x, y), 1.7, color);
+                }
+            }
+        }
+        "stagearea:circle" => {
+            for i in 0..12 {
+                let a = i as f32 * std::f32::consts::TAU / 12.;
+                c.line(
+                    center + P::from_angle(a) * 7.,
+                    center + P::from_angle(a + 0.34) * 7.,
+                    1.55,
+                    color,
+                );
+            }
+            c.dot(center, 1.55, color);
+        }
+        "stagearea:lasso" => {
+            path(
+                c,
+                &[
+                    (-4., 3.),
+                    (-7., 0.),
+                    (-7., -4.),
+                    (-3., -7.),
+                    (3., -7.),
+                    (7., -4.),
+                    (7., 0.),
+                    (4., 3.),
+                    (-4., 3.),
+                    (-2., 0.),
+                    (1., 1.),
+                    (0., 5.),
+                    (3., 7.),
+                ],
+            );
+            c.dot(at(-4., 3.), 1.8, color);
+        }
         "scene:grid" => {
             for k in [-6.75, -2.25, 2.25, 6.75] {
                 path(c, &[(k, -6.75), (k, 6.75)]);
@@ -180,7 +221,29 @@ impl Studio {
         if available < 30. {
             return;
         }
-        let tool = self.builder_transform_tool();
+        use crate::map_selection::Tool;
+        let tool = if layers.area == Tool::Move {
+            self.builder_transform_tool()
+        } else {
+            ""
+        };
+        let selectors = [
+            Button::new(
+                "stagearea:box",
+                "Box select lights · Shift adds",
+                layers.area == Tool::Rectangle,
+            ),
+            Button::new(
+                "stagearea:circle",
+                "Circle select lights · Shift adds",
+                layers.area == Tool::Circle,
+            ),
+            Button::new(
+                "stagearea:lasso",
+                "Lasso select lights · Shift adds",
+                layers.area == Tool::Lasso,
+            ),
+        ];
         let building = self.builder_object_selected();
         let grid_visible = if building {
             self.builder_grid_visible()
@@ -234,7 +297,11 @@ impl Studio {
         if tools {
             groups.push(&transforms);
         }
-        let left = space - 6. - if tools { 3. * minimum + 7. } else { 0. };
+        let mut left = space - 6. - if tools { 3. * minimum + 7. } else { 0. };
+        if left >= 4. * minimum + 7. {
+            groups.push(&selectors);
+            left -= 3. * minimum + 7.;
+        }
         if left >= 7. * minimum + 7. && !horizontal {
             groups.push(&switches);
         } else {

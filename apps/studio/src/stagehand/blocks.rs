@@ -1,5 +1,11 @@
 use super::*;
 use crate::edit::Slot;
+mod graph;
+#[cfg(test)]
+mod graph_tests;
+pub(super) fn catalog() -> Value {
+    graph::catalog()
+}
 
 // Never dispatch arbitrary UI strings. Operate on the candidate Doc so the
 // normal validation, preview and undo path covers every targeted lamp.
@@ -111,6 +117,9 @@ fn accepts_color(n: &Node) -> bool {
 // never dispatch targets. The stack and engine still validate the whole proposal.
 pub(super) fn describe(n: &Node, in_stack: bool, root: bool) -> Value {
     let mut edits = json!({"bypass":true});
+    if graph::allowed(&n.behavior) {
+        edits["graph"] = json!(true);
+    }
     let set: Vec<_> = n
         .properties
         .iter()
@@ -149,7 +158,6 @@ pub(super) fn apply(d: &mut Doc, v: &Value, ids: &[String]) -> Result<(), String
         .filter(|l| (1..=3).contains(l))
         .ok_or("Choose layer 1, 2 or 3")? as usize
         - 1;
-    let id = v["node"].as_u64().ok_or("Choose a block")?;
     let action = v["action"].as_str().ok_or("Missing block action")?;
     let saved = (d.fixture.clone(), d.layer, d.route.clone(), d.selection);
     for (index, key) in ids.iter().enumerate() {
@@ -163,10 +171,18 @@ pub(super) fn apply(d: &mut Doc, v: &Value, ids: &[String]) -> Result<(), String
             return Err("Invalid lamp target".into());
         }
         d.switch(key.clone(), layer);
-        d.selection = id;
         if d.layer != layer {
             return Err("Layer unavailable".into());
         }
+        if graph::handles(action) {
+            graph::apply(d, v, action)?;
+            if let Some(stack) = d.stack() {
+                scenic::validate(stack)?;
+            }
+            continue;
+        }
+        let id = v["node"].as_u64().ok_or("Choose a block")?;
+        d.selection = id;
         let root = d.root().ok_or("Empty layer")?;
         let n = root
             .find(id)
