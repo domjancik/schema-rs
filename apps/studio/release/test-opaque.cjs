@@ -7,7 +7,8 @@ module.exports=async function opaque(page){
     await page.waitForFunction(key=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key===key),key,{timeout:10000})
     const {x,y,w,h}=(await state()).hits.find(h=>h.key===key).r
     await page.mouse.click(x+w/2,y+h/2)
-    await page.waitForTimeout(600)
+    const {frame}=await state()
+    await page.waitForFunction(n=>JSON.parse(document.querySelector('#studio').dataset.state).frame>n+3,frame)
   }
   const download=async key=>{
     const [file]=await Promise.all([page.waitForEvent('download'),tap(key)])

@@ -78,6 +78,21 @@ exercise('Studio explains an unavailable WebGPU adapter without a blank canvas',
 })
 exercise('Editor providers mount independently without hosted services',require('./test-extensions.cjs'))
 exercise('Stage switches between editing and presentation views per pane',require('./test-stage-modes.cjs'))
+exercise('Unknown extensions survive editing and private history stays opt-in',async(page,base)=>{
+  await temple(page,base)
+  await require('./test-opaque.cjs')(page)
+})
+exercise('Lighting export keeps the edited Temple rig without optional editors',async(page,base)=>{
+  const fs=require('node:fs/promises')
+  const dir=process.env.STUDIO_CAPTURE_PAIR||await fs.mkdtemp(require('node:path').join(require('node:os').tmpdir(),'studio-pair-'))
+  try {
+    if(process.env.STUDIO_CAPTURE_PAIR)await fs.mkdir(dir)
+    await temple(page,base)
+    await require('./test-playback.cjs')(page,dir)
+  } finally {
+    if(!process.env.STUDIO_CAPTURE_PAIR)await fs.rm(dir,{recursive:true,force:true})
+  }
+})
 exercise('Builder aligns both sides of an off-grid column',require('./test-builder-edges.cjs'))
 exercise('Builder finishes and top lights persist across a Stagehand undo',require('./test-finishes.cjs'))
 exercise('Builder finds kit variants and places project copies',require('./test-library.cjs'))

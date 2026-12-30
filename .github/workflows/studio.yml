@@ -71,7 +71,14 @@ jobs:
         working-directory: apps/studio
         run: |
           export STUDIO_TEST_SITE="$RUNNER_TEMP/site"
+          export STUDIO_CAPTURE_PAIR="$RUNNER_TEMP/studio-capture-pair"
           node --test release/workspace.test.cjs
+      - name: Compare real browser downloads in the standalone engine
+        run: |
+          cargo test --locked -p schema-rs --no-default-features --lib bundle::playback
+          pair="$RUNNER_TEMP/studio-capture-pair"
+          cargo run --locked -p schema-rs --no-default-features --example compare_playback -- "$pair/full.bundle.json" "$pair/lighting.bundle.json" | tee "$RUNNER_TEMP/playback.log"
+          grep -E '^15 fixtures, 120 frames at 40 Hz, [1-9][0-9]* output changes\. Poses and universe bytes identical\.$' "$RUNNER_TEMP/playback.log"
   packages:
     if: github.event_name == 'workflow_dispatch'
     strategy:
