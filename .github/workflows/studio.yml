@@ -122,6 +122,7 @@ jobs:
           node release/prepare.mjs
           cargo build --locked --profile studio-release --bin atelier
           bash release/desktop.sh
+          node release/test-transfer.cjs windows.schema.json
           mkdir extracted
           cd extracted
           if [[ "$PLATFORM" == windows-x64 ]]; then
@@ -132,6 +133,6 @@ jobs:
             binary=Schema-Studio
           fi
           node ../release/check-desktop.mjs
-          "./Schema-Studio/$binary" --check-workspace
+          STUDIO_TEST_WINDOWS_COPY=../windows.schema.json "./Schema-Studio/$binary" --check-workspace
           tick=$("./Schema-Studio/$binary" --headless | tr -d '\r' | tail -n 1)
           [[ "$tick" =~ ^[1-9][0-9]*$ ]]
