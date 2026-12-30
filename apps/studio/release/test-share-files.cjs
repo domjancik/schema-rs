@@ -16,6 +16,7 @@ module.exports=async function shareFiles(page,base) {
   const state=p=>p.evaluate(()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}'))
   const tap=async(p,k)=>{
     const hit=await p.waitForFunction(k=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').hits?.find(h=>h.key===k),k)
+      .catch(()=>{throw Error('Missing action '+k)})
     const {x,y,w,h}=(await hit.jsonValue()).r
     await p.mouse.click(x+w/2,y+h/2)
     const frame=(await state(p)).frame
@@ -49,7 +50,12 @@ module.exports=async function shareFiles(page,base) {
     await tap(page,'savecontent')
     await page.keyboard.press('Escape')
     await page.setViewportSize({width:1550,height:960})
-    await tap(page,'open:Share')
+    // Both layouts have a Widgets trigger. Wait for the desktop hit map
+    // before clicking so the previous phone coordinates cannot win the resize.
+    await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state)
+      .hits.some(h=>h.key==='widgets'&&h.r.x>850))
+    await tap(page,'widgets')
+    await tap(page,'menu:open:Share')
     await tap(page,'cloud:create')
     await wait(page,'cloud:edit')
     assert.deepEqual(calls.map(c=>c.action),['create','upload','upload','publish'])

@@ -178,3 +178,9 @@ The Windows archive passed extraction and capture-only startup with 883 triangle
 The public preview uses [per-project browser locks](hosting.md#local-revisions-and-recovery). Two separate Chrome tabs opened one project and added different stacks. One saved and the other retained its draft for Save copy. The test verified both saved inventories, a refused download while another tab held the lock and a successful export after release. It passed locally and on the public preview in temporary profiles. Production remains at 30095a4983ef.
 
 498 native tests passed with five ignored. All 18 local Chrome project, workspace and offline tests passed. The finish and parented-light check also passed separately under SwiftShader after replacing redundant frame waits with scene generation and fixture count checks. The earlier Linux CI timeouts predate that test change. This browser update does not replace the Windows archive from d668918.
+
+## 0.4.1-preview+744e2292a453.88c23407a9c4
+
+Share now saves library stacks and attached project files. The Share panel shows the attachment count and indicates when the saved version excludes a visible Stagehand draft. See [resource limits and version compatibility](hosting.md#large-project-resources). Production remains at 30095a4983ef.
+
+499 native Studio tests passed, with five ignored. The combined local run passed all 16 workspace tests and 28 service tests. Two independent Chrome profiles exercised the public browser build against the matching API handler with disposable storage. With chat opted in, the viewer received the committed box before Apply, then the new column and applied message after Apply and Save. The file test verified an empty attachment, a binary file spanning two upload parts, one additional stack and no local editor history in the recipient's portable export. The public checks did not write to the live Blob store or call AI.
