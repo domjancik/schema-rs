@@ -19,9 +19,10 @@ jobs:
   verify:
     if: github.event_name != 'push'
     runs-on: ubuntu-24.04
-    # SwiftShader alone needed 31 minutes for the first 21 browser journeys.
-    # Leave room for the remaining journeys, playback and the Mesa atlas.
-    timeout-minutes: 75
+    # On a slow hosted runner 36 of 45 journeys took 57 minutes, on top
+    # of 16 minutes of build and pairing. Allow playback and atlas checks
+    # to complete even when Chromium falls back to SwiftShader.
+    timeout-minutes: 120
     env:
       RUSTUP_TOOLCHAIN: 1.96.0
       CARGO_BUILD_JOBS: 2

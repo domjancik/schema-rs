@@ -15,7 +15,10 @@ after(async()=>{
   try {await browser?.close()} finally {server?.close()}
 })
 
-function exercise(name,run,{expectSaveConflict=false,isolatedGPU=false,timeout=180000,...options}={}){
+// A complete extension round trip requires several software-rendered
+// project loads. Keep hardware budgets unchanged on development machines.
+const journeyTimeout=process.env.STUDIO_TEST_MESA?360000:180000
+function exercise(name,run,{expectSaveConflict=false,isolatedGPU=false,timeout=journeyTimeout,...options}={}){
   test(name,{timeout},async t=>{
     // Destroying multiple devices in one Chrome GPU process affects later
     // software-renderer sessions, even in fresh browser contexts.
