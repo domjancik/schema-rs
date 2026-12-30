@@ -143,6 +143,7 @@ pub fn decode_with_report(bytes: &[u8]) -> Result<(Session, crate::migrations::R
     Ok((session, migrated.report))
 }
 #[cfg(feature = "native")]
+#[path = "session/storage.rs"]
 mod storage;
 #[cfg(feature = "native")]
 pub use storage::{load, Status, Store};

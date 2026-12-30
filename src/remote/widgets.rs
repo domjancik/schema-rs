@@ -365,7 +365,7 @@ fn motion(e: &mut Engine, g: &Grant, owner: &str, n: &Node, v: &Event) -> Result
             return Err("Numeric edit required".into());
         };
         if matches!(v.event, Edge::End) {
-            if !e.drag(reference).is_some_and(|d| d.owner == owner) {
+            if e.drag(reference).is_none_or(|d| d.owner != owner) {
                 return Err("Inactive drag".into());
             }
             changed |= rows

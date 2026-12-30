@@ -28,11 +28,24 @@ def package(binary,output,version,commit,notices):
     pointer=output/'latest.json.tmp';pointer.write_text(json.dumps(metadata,indent=2)+'\n',encoding='utf8');pointer.replace(output/'latest.json')
     return archive
 
+def engine_dependencies(resolved):
+    """Walk package IDs so other workspace products do not leak into engine notices."""
+    graph = {node['id']: node['dependencies'] for node in resolved['nodes']}
+    root = resolved['root']
+    pending, seen = [root], set()
+    while pending:
+        package = pending.pop()
+        if package not in seen:
+            seen.add(package)
+            pending.extend(graph[package])
+    return seen - {root}
+
 def collect_notices(destination):
     metadata=json.loads(subprocess.check_output(['cargo','metadata','--locked','--offline','--format-version','1'],cwd=ROOT,text=True))
+    dependencies=engine_dependencies(metadata['resolve'])
     destination.mkdir(parents=True,exist_ok=True);index=[]
     for crate in metadata['packages']:
-        if crate['name']=='schema-rs':continue
+        if crate['id'] not in dependencies:continue
         label=crate['name']+'-'+crate['version'];folder=pathlib.Path(crate['manifest_path']).parent;files=[]
         for item in folder.iterdir():
             if item.is_file() and any(item.name.lower().startswith(prefix) for prefix in ('license','copying','notice','copyright')):files.append(item)

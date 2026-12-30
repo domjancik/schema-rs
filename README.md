@@ -1,4 +1,21 @@
-# Schéma / Rust Engine Studio
+# Schéma
+
+The [current Studio](apps/studio/README.md) and the engine share one Cargo workspace. See the [integration plan](docs/studio-integration-plan.md) for the migration sequence and review gates. The older hosted editor and CLI remain available during the transition.
+
+From the repository root, use Rust 1.96.0 with the `wasm32-unknown-unknown` target for Studio.
+
+```sh
+cargo test --locked -p schema-rs
+cargo build --locked -p schema-rs --bin schema-rs
+cargo test --locked -p atelier --lib
+cargo build --locked -p atelier --bin atelier
+node apps/studio/release/prepare.mjs
+cargo build --locked -p atelier --lib --target wasm32-unknown-unknown
+```
+
+The [Studio build instructions](apps/studio/README.md#build) cover browser bindings and serving. The root package stays the default Cargo target. Studio release builds use `--profile studio-release`. Publishing remains with the original Studio repository pending a separate migration review.
+
+## Engine and existing clients
 
 A working headless Rust engine with a hosted web editor and a remote ASCII TUI. Both clients edit the same engine-owned project through validated commands. Animation and Art-Net dispatch run independently of UI rendering.
 

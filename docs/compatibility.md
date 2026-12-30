@@ -1,5 +1,11 @@
 # ScenicScript compatibility
 
+## Studio workspace transition
+
+The Studio workspace import shares the engine source tree and preserves the existing adapter for live controls, parameter inspection, history, map images and unpatched fixtures. The CLI and older clients still use the root engine package directly. The adapter and root engine have distinct compiled behavior. Keep Studio-authored map and output data in the originating client until cross-client round trips are verified. The workspace import performs no project migration or hardware activation.
+
+## Engine behavior
+
 This engine consumes the reference `name` / `stack` envelope, one public behavior key per block declaration, ordered `in` sequences and nested property-driver declarations. Repeated behavior names remain independent children. Import and export are supported for the declared catalogue; unknown behaviors/properties and malformed values are rejected. Optional original envelope metadata is currently accepted but not retained through export.
 
 The selected source reference is `../scnq-schema/Main/Exports/src`, with contracts in `../scnq-schema/codex/blocks/records`. UI design reference: `../schema-stack-lab`, sibling chat “Analyze Schéma visual stacking and interactions.” No source application patches or sibling prototype files were modified.

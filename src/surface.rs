@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 use std::collections::HashSet;
 
 #[cfg(test)]
+#[path = "surface/tests.rs"]
 mod tests;
 
 pub const EXAMPLE: &str = include_str!("surface/example.yaml");
