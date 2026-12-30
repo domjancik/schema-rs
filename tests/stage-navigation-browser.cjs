@@ -37,7 +37,21 @@ const server = http.createServer((req,res) => {
  const camera=await stage.evaluate(n=>[n.dataset.cameraX,n.dataset.cameraZ,n.dataset.cameraZoom]);await page.reload();await stage.waitFor();await page.waitForFunction(()=>document.querySelector('#stage [data-fixture="fixture-1"]'));
  assert.deepEqual(await stage.evaluate(n=>[n.dataset.cameraX,n.dataset.cameraZ,n.dataset.cameraZoom]),camera,'camera survives reload');
  await page.evaluate(()=>{window.writes=[];const request=SchemaEngine.request.bind(SchemaEngine);SchemaEngine.request=(path,body)=>{if(path==='/api/command')writes.push(body.command);return request(path,body);};});
- const dragPoint=()=>page.locator('#stage [data-fixture="fixture-1"]').evaluate(n=>{const m=n.getScreenCTM(),p=new DOMPoint(Number(n.getAttribute('cx')),Number(n.getAttribute('cy'))).matrixTransform(m),z=Number(document.querySelector('#stage').dataset.cameraZoom);return{x:p.x,y:p.y,dx:25*z*m.a};});
+ // Stage redraws replace the circles. Resolve and measure in the same frame
+ // so a detached SVG node cannot return an identity screen transform.
+ const dragPoint=async()=>{
+   const point=await page.waitForFunction(()=>{
+     const stage=document.querySelector('#stage'),circle=stage?.querySelector('circle[data-fixture="fixture-1"]');
+     const matrix=circle?.getScreenCTM();
+     if(!matrix)return false;
+     const {x,y}=new DOMPoint(circle.cx.baseVal.value,circle.cy.baseVal.value).matrixTransform(matrix);
+     // In the crowded-handle case another fixture can cover this center.
+     const hit=document.elementFromPoint(x,y);
+     if(!stage.contains(hit)||!hit.matches('circle[data-fixture]'))return false;
+     return {x,y,dx:25*Number(stage.dataset.cameraZoom)*matrix.a};
+   });
+   try{return await point.jsonValue();}finally{await point.dispose();}
+ };
  let p=await dragPoint();await page.mouse.move(p.x,p.y);await page.mouse.down();await page.mouse.move(p.x+p.dx,p.y,{steps:5});await page.mouse.up();
  await page.waitForFunction(()=>writes.length===1);assert.deepEqual(await page.evaluate(()=>writes[0].position),[0,1,0],'fixture drag uses zoomed world units');
  await page.getByRole('button',{name:'Pan fixture view',exact:true}).click();p=await dragPoint();await page.mouse.move(p.x,p.y);await page.mouse.down();await page.mouse.move(p.x+20,p.y+10,{steps:3});await page.mouse.up();assert.equal(await page.evaluate(()=>writes.length),1,'Pan mode over fixture must not move it');
