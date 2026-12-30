@@ -370,6 +370,7 @@ pub async fn start() {
         label.remove();
     }
     let mut dirty = true;
+    let mut last_redraw = now();
     let mut reference: Option<reference::Reference> = None;
     let mut at = P::ZERO;
     let mut contacts = crate::touch::Contacts::default();
@@ -525,11 +526,16 @@ pub async fn start() {
                 }
                 let phys = p(wh.width as f32, wh.height as f32);
                 let previous = gpu.scale;
+                // Compare the same point on consecutive redraws. Studio.last
+                // starts after surface acquisition and message processing,
+                // so using it here omits time spent waiting for the GPU.
+                let redraw = now();
                 let dt = if s.paused || dirty || s.mode == "idle" {
                     0.
                 } else {
-                    (now() - s.last) as f32
+                    (redraw - last_redraw) as f32
                 };
+                last_redraw = redraw;
                 gpu.scale = s.display.update(phys, win.scale_factor() as f32, dt);
                 if gpu.scale != previous {
                     at *= previous / gpu.scale;
