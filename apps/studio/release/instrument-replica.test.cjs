@@ -25,9 +25,9 @@ function captureProject() {
   })
 }
 
-async function session(t, touch, inspector = false, chat = false) {
+async function session(t, touch, inspector = false, chat = false, planner) {
   assert.ok(fs.existsSync(path.join(web,'studio_bg.wasm')), 'Stage the integrated Studio WASM in STUDIO_REPLICA_WEB')
-  const server = serve(0,web)
+  const server = serve(0,web,planner)
   await browserPort(server)
   t.after(() => server.close())
   const origin = 'http://127.0.0.1:' + server.address().port
@@ -563,6 +563,12 @@ test('Stagehand opens an exposed driver through its typed parameter link', {time
   await tap('stagehand:prompt')
   const count=(await state()).commands
   await page.keyboard.type('/para')
+  // The unfiltered slash menu also contains this command, at another position.
+  await page.waitForFunction(()=>{
+    const hits=JSON.parse(document.querySelector('#studio').dataset.state).hits
+    const commands=hits.filter(h=>h.key.startsWith('stagehand:slash:'))
+    return commands.length===1 && commands[0].key==='stagehand:slash:parameters'
+  })
   await tap('stagehand:slash:parameters')
   const link=await find('instrument:reveal:', 'Show in Stack')
   assert.deepEqual(JSON.parse(link.key.slice('instrument:reveal:'.length)),[{instance:'wash-a',parameter:'speed'},'stack'])
@@ -600,23 +606,27 @@ test('Stagehand combines an inline edit and surface in one reversible proposal',
 })
 
 test('Stagehand batches 65 operations as a single preview and undo',{timeout:120000},async t=>{
-  const {page,state,find,tap,errors}=await session(t,false,false,true)
   const {plan}=require('./cloud/stagehand.cjs')
-  await page.evaluate(()=>sessionStorage.setItem('temple.invite','d'.repeat(32)))
+  const {localPlanner}=require('../local-planner.cjs')
+  const env={STAGEHAND_INVITE:'d'.repeat(32),STAGEHAND_MODEL:'mock-model',OPENAI_API_KEY:'mock-key',STAGEHAND_PROVIDER:'openai'}
   let calls=0,requests=0
-  await page.route('**/api/stagehand',async route=>{
+  const planner=localPlanner(env,async(input,settings)=>{
     requests++
-    const input=route.request().postDataJSON()
+    assert.equal(input.invite,undefined)
     assert.equal(input.context.actionBatches,true)
-    const answer=await plan(input,{apiKey:'mock',model:'mock',fetchImpl:async()=>{
+    const answer=await plan(input,{...settings,fetchImpl:async(url,opts)=>{
+      assert.equal(JSON.parse(opts.body).model,'mock-model')
+      assert.equal(opts.headers.Authorization,'Bearer mock-key')
       const offset=calls++===0?0:64
       const actions=Array.from({length:offset===0?64:1},(_,i)=>({op:'tint',ids:['fixture-1'],color:'#ff00'+(offset+i).toString(16).padStart(2,'0')}))
       const text=JSON.stringify({actions,batch:{offset,total:65},reply:'One wash'})
       return {ok:true,json:async()=>({status:'completed',output:[{type:'message',content:[{type:'output_text',text}]}]})}
     }})
     assert.equal(answer.actions.length,65)
-    await route.fulfill({json:answer})
+    return answer
   })
+  const {page,state,find,tap,errors}=await session(t,false,false,true,planner)
+  await page.evaluate(token=>sessionStorage.setItem('temple.invite',token),env.STAGEHAND_INVITE)
   await tap('stagehand:ai')
   const count=(await state()).commands
   await tap('stagehand:prompt')
@@ -631,5 +641,20 @@ test('Stagehand batches 65 operations as a single preview and undo',{timeout:120
   assert.equal((await state()).commands,count+1)
   await tap('stagehand:undo')
   await page.waitForFunction(()=>!JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='stagehand:copy-transcript'))
+  assert.deepEqual(errors,[])
+})
+
+test('Stagehand scrubs the offline block trace without editing',{timeout:120000},async t=>{
+  const {page,state,find,tap,errors}=await session(t,false,false,true)
+  const before=(await state()).commands
+  await tap('stagehand:prompt')
+  await page.keyboard.type('/trace')
+  await tap('stagehand:slash:trace')
+  await find('stagehand:sample:4','1.000 s')
+  await tap('stagehand:sample:4')
+  await find('stagehand:sample:close')
+  if(process.env.STAGEHAND_SHOT)await page.screenshot({path:process.env.STAGEHAND_SHOT.replace('.png','-trace.png')})
+  await tap('stagehand:sample:close')
+  assert.equal((await state()).commands,before)
   assert.deepEqual(errors,[])
 })

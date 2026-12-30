@@ -393,6 +393,12 @@ impl Studio {
             );
             rows.proposal(c, draft, body.h);
         }
+        if let Some(v) = &st.capture
+            && v.current(self)
+            && st.pending.is_none()
+        {
+            rows.capture(c, v);
+        }
         if st.parameters_open && st.pending.is_none() {
             let doc = st
                 .draft
@@ -1107,6 +1113,119 @@ impl Dock {
         // actions immediately and Tab still reaches Send.
         if let Some(editor) = self.editor {
             st.composer(c, editor, away_from_end);
+        }
+    }
+}
+
+impl Rows {
+    fn capture(&mut self, c: &mut Canvas, v: &capture::Capture) {
+        let sample = &v.samples[v.index];
+        let heading = self.row(28.);
+        let source = if v.draft { "Draft" } else { "Original" };
+        c.label(
+            heading.part(0., 0., heading.w - 34., 26.),
+            &format!("{source} · {} · Layer {}", v.fixture, v.layer + 1),
+            12.,
+            MINT,
+        );
+        c.action(
+            heading.part(heading.w - 30., 0., 30., 26.),
+            "stagehand:sample:close",
+            "x",
+            "Close samples",
+            DIM,
+        );
+        self.note(
+            c,
+            &format!(
+                "Offline · {:.3} s / {:.3} s · pixel 1",
+                sample.seconds,
+                v.samples.last().unwrap().seconds
+            ),
+            WHITE,
+            2,
+        );
+        let line = self.row(30.);
+        let w = line.w / v.samples.len() as f32;
+        for (i, s) in v.samples.iter().enumerate() {
+            let r = line.part(w * i as f32, 0., w, 26.);
+            let color = if i == v.index {
+                MINT
+            } else if r.has(c.at) {
+                HOVER
+            } else {
+                EDGE
+            };
+            c.fill(r.part(0., 1., (w - 1.).max(1.), 24.), 2., color);
+            c.hit(
+                r,
+                format!("stagehand:sample:{i}"),
+                format!("Frame {} · {:.3} s", i + 1, s.seconds),
+            );
+        }
+        for (label, level) in [("Layer", &sample.layer), ("Combined", &sample.output)] {
+            let r = self.row(24.);
+            let text = if let Some(rgb) = level.rgb {
+                let [red, green, blue] = rgb.map(|x| (x.clamp(0., 1.) * 255.).round() as u32);
+                let color = red << 16 | green << 8 | blue;
+                c.fill(r.part(0., 2., 18., 18.), 4., color);
+                format!("#{color:06X}")
+            } else {
+                "No RGB".into()
+            };
+            let value = level
+                .value
+                .map_or_else(|| "—".to_string(), |n| format!("{n:.3}"));
+            c.label(
+                r.part(24., 0., r.w - 24., 22.),
+                &format!("{label} · {text} · Value {value}"),
+                12.,
+                WHITE,
+            );
+        }
+        if let Some(series) = &v.traces {
+            if series.is_empty() {
+                self.note(c, "No numeric trace for this block.", DIM, 2);
+            }
+            for row in series {
+                let current =
+                    row.values[v.index].map_or_else(|| "—".to_string(), |x| format!("{x:.3}"));
+                let r = self.row(38.);
+                c.label(
+                    r.part(0., 0., r.w, 18.),
+                    &format!("{} · {current}", row.label),
+                    12.,
+                    WHITE,
+                );
+                let low = row
+                    .values
+                    .iter()
+                    .flatten()
+                    .copied()
+                    .fold(f64::INFINITY, f64::min);
+                let high = row
+                    .values
+                    .iter()
+                    .flatten()
+                    .copied()
+                    .fold(f64::NEG_INFINITY, f64::max);
+                c.fill(r.part(0., 19., r.w, 16.), 3., BASE);
+                for (i, x) in row.values.iter().enumerate() {
+                    if let Some(x) = x {
+                        let amount = if high > low {
+                            ((x - low) / (high - low)) as f32
+                        } else {
+                            0.5
+                        };
+                        c.fill(
+                            r.part(i as f32 * w, 31. - amount * 11., (w - 1.).max(1.), 3.),
+                            1.,
+                            if i == v.index { WHITE } else { MINT },
+                        );
+                    }
+                }
+            }
+            self.note(c,"Each trace uses its own range. Gaps mean no sample. Probe values exclude receiver filtering.",DIM,3);
         }
     }
 }

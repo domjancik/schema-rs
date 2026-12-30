@@ -4,6 +4,15 @@
 
 ## Current checkpoint
 
+Active goal — complete the P0–P3 gates below. Local implementation 44eb784 on codex/stagehand-interactive-components integrates clean-room and Temple Builder b9545a0 via a2337ae, including 8c5f400 and the main revision 845797e. Revert 44eb784 to retain the base and previous controls. No release.
+
+- [Planner configuration](../../apps/studio/STAGEHAND.md) covers local Codex app-server, local or hosted API-key planning and dedicated Responses endpoints. Browser and native clients share the loopback planner. Model and credentials stay under server control. Local slash descriptions reach the model for discovery only.
+- P0 clipboard denial offers manual selection and Markdown download. P2 /sample 4 17 and P3 /trace 4 17 take 17 offline samples across four seconds on the current selection or visible draft. Scrubbing reads a cached revision. The default window is two seconds with nine samples. The layer and combined samples measure the first pixel and available Value. Numeric block attributes and a focused or unambiguous emitter probe share this time axis. Missing measurements remain gaps.
+- Evidence includes 601 Studio library tests passed with six ignored, 65 Node tests passed, an installed Codex isolation handshake without a model turn, and local Chrome with SwiftShader. Chrome exercised typed links, combined parameter and surface preview, undo and redo, 65 edits through the local HTTP planner, trace scrubbing, repair with masked copy and clipboard denial on desktop and phone. Model responses and clipboard behavior were simulated. No live generation, device output or production verification.
+- Next gates include P0 consent and report retrieval, P1 camera comparison and recovery on later batch failures, P2 rendered time samples, P3 spatial overlays and richer parameter types. Offline cold-start measurements exclude live input and device rendering. Arbitrary protocols beyond Responses need separate adapters.
+
+## Earlier control checkpoint
+
 Local Studio and planner revision 935d1ac on codex/stagehand-interactive-components. No deployment. Revert 935d1ac to return to 0208097 while retaining transcript masking.
 
 - Open /parameters on a selected block. Adjust exposed writable numbers with the step controls. Preview, cancel or apply. Navigation uses the live typed destination.

@@ -27,8 +27,8 @@ function createHandler(blob,env=process.env){
       return {revoked:true}
     }
     if(action!=='invite')fail(400,'Unknown invite action.')
-    const provider=env.OPENAI_API_KEY?.trim()
-    if(!provider||provider==='REPLACE_ME')fail(503,'Stagehand AI is not configured.')
+    const provider=require('./providers.cjs').route(env)
+    if(!provider)fail(503,'Stagehand AI is not configured.')
     if(limit!=='unlimited'&&(!Number.isSafeInteger(limit)||limit<1))fail(400,'Choose a positive whole number or Unlimited.')
     const token=randomBytes(24).toString('base64url')
     const row={expires:Date.now()+7*86400000,remaining:limit}

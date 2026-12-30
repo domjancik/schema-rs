@@ -64,7 +64,7 @@ if (link) {
   for (const name of (await import('node:fs')).readdirSync(site)){
     if(name!=='vercel.json') copyFileSync(join(site,name),join(host,'public',name))
   }
-  for (const name of ['access','stagehand','projects','invites']) {
+  for (const name of ['access','providers','stagehand','projects','invites']) {
     copyFileSync(join(studio,'release/cloud',name+'.cjs'),join(host,'cloud',name+'.cjs'))
   }
   for (const [route,handler] of [['projects','projects'],['stagehand','access'],['invites','invites']]) {

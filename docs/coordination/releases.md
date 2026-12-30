@@ -1,5 +1,17 @@
 # Studio pilot release notes
 
+## Temple Preview checkpoints through d1a71d0
+
+| Source | What to try | Evidence |
+| --- | --- | --- |
+| b9545a0 | Watch the symbol during a cold load. Copy a completed Stagehand conversation. | Public Chrome checked stalled transfers, first presentation and recovery. Simulated repair and masked transcript tests passed. |
+| a2337ae | Use `/parameters` on an exposed number, adjust it, then use `/generate` on the stack. Apply, undo and redo. | Public Chrome verified the combined edit and navigation to the new Surface. One simulated 65-action request used two provider responses and one undo. The prior build reopened a saved project, then the candidate restored it offline. |
+| d1a71d0 | Choose a fixture and block. Type `/sample 2 9` or `/trace 2 9` and select a time in the card. | Packaged Temple in Chrome showed nine steps. Scrubbing with AI selected made no API requests or edits. The phone-width copy dialog handled a denied clipboard and offered a Markdown download. |
+
+Sample time is relative to an offline evaluation. The card follows the selected fixture, layer, block and displayed revision. Rerun after changing the selection or switching between the original and proposed scene. Trace ranges are independent. A gap indicates a missing value.
+
+The browser cannot choose the hosted provider. [Planner configuration](../../apps/studio/STAGEHAND.md) documents the separate loopback route. The local Codex isolation probe stopped before sending a model turn. The hosted package contains the provider router and excludes the local planner and Codex adapter. Validation repairs use additional invite requests. These checks used simulated model responses and capture-only projects.
+
 ## 2026-12-30 · Temple Preview and navigation
 
 Temple Preview `65b103ee7d52.029e7cf7025a` includes main `845797e`. Browser checks on the public alias confirmed anonymous startup, chat review, enabled invitation controls and denial of same-origin requests lacking an invite or administrator code. The four-lamp targeting exercise used a simulated planner. It verified the beam directions from the next request and restored the original fixture count with one undo. No paid provider call was made.
