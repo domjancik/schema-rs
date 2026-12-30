@@ -36,12 +36,13 @@ jobs:
         env:
           SCHEMA_PREVIEW: 1
         run: |
-          cargo build --locked --lib --target wasm32-unknown-unknown
+          # Use the same WASM profile as preview.mjs and desktop distribution.
+          cargo build --locked --profile studio-release --lib --target wasm32-unknown-unknown
           tool=wasm-bindgen-0.2.129-x86_64-unknown-linux-musl
           curl -fsSL --retry 3 "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.129/$tool.tar.gz" -o "$RUNNER_TEMP/tool.tar.gz"
           echo "82d12bb940e2d4e72e0d5605387fc1b8ca179044e012b620f0ce4e7440e8320e  $RUNNER_TEMP/tool.tar.gz" | sha256sum --check
           tar xzf "$RUNNER_TEMP/tool.tar.gz" -C "$RUNNER_TEMP" "$tool/wasm-bindgen"
-          "$RUNNER_TEMP/$tool/wasm-bindgen" ../../target/wasm32-unknown-unknown/debug/atelier.wasm --target web --out-name studio --out-dir web
+          "$RUNNER_TEMP/$tool/wasm-bindgen" ../../target/wasm32-unknown-unknown/studio-release/atelier.wasm --target web --out-name studio --out-dir web
           node release/site.mjs preview "$GITHUB_SHA" "$RUNNER_TEMP/site"
       - name: Exercise project persistence, offline launch, pairing and Inspector
         working-directory: apps/studio
