@@ -138,7 +138,7 @@ fn inline_chat_keeps_the_stage_open_and_reuses_messages() {
 }
 
 #[test]
-fn chat_anchors_the_editor_below_controls_and_animates_into_a_tool_preview() {
+fn chat_places_controls_below_the_editor_and_animates_into_a_tool_preview() {
     let mut s = Studio::new();
     let pane = rect(10., 20., 370., 800.);
     let paint = |s: &Studio| {
@@ -158,9 +158,13 @@ fn chat_anchors_the_editor_below_controls_and_animates_into_a_tool_preview() {
     ] {
         assert!(initial.hits.iter().any(|h| h.key == key && h.label == name));
     }
-    assert!(prompt.end().y >= pane.end().y - 16. && prompt.w >= pane.w - 88.);
-    assert!(hit("stagehand:local").end().y <= prompt.y);
-    assert!(hit("stagehand:scene").end().y <= prompt.y);
+    assert!(prompt.w >= pane.w - 88.);
+    for control in [
+        "undo", "redo", "lighting", "emitters", "lights", "scene", "local", "ai", "all", "selected",
+    ] {
+        assert!(hit(&format!("stagehand:{control}")).y >= prompt.end().y + 5.);
+    }
+    assert!(hit("stagehand:local").end().y >= pane.end().y - 16.);
     s.stagehand.set_prompt("Full width text ".repeat(40));
     assert!(
         paint(&s)
@@ -236,7 +240,7 @@ fn short_draft_controls_stay_inside_the_pane_and_clear_of_the_composer() {
             );
             assert_eq!(c.find(r.center()).unwrap().key, key);
             if !matches!(key, "stagehand:prompt" | "stagehand:send") {
-                assert!(r.end().y <= prompt.y);
+                assert!(r.y >= prompt.end().y + 5.);
             }
         }
     }

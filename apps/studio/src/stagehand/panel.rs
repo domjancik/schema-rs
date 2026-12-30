@@ -503,7 +503,7 @@ struct Dock {
 impl Dock {
     fn layout(st: &Stagehand, r: Box2) -> Self {
         let access = st.draft.as_ref().is_some_and(|d| d.awaiting);
-        let editor = if st.pending.is_some() || access {
+        let editor_height = if st.pending.is_some() || access {
             None
         } else {
             let lines = crate::ui_core::interaction::wrap(&st.prompt, (r.w - 94.).max(24.), |s| {
@@ -511,11 +511,11 @@ impl Dock {
             })
             .len();
             let h = (20. + 20. * lines.max(1) as f32).min((r.h * 0.24).clamp(40., 140.));
-            Some(r.part(7., r.h - h - 7., r.w - 14., h))
+            Some(h)
         };
         let review = st.pending.is_some() || st.draft.is_some();
-        let bottom = editor.map_or(r.end().y - 6., |v| v.y - 5.) - if review { 37. } else { 0. };
-        let space = bottom - r.y;
+        let editor_space = editor_height.map_or(0., |h| h + 5.);
+        let space = r.h - 7. - editor_space - if review { 36. } else { 0. };
         let toolbar = if space >= 320. && r.w >= 240. {
             3
         } else if space >= 80. && !review {
@@ -523,16 +523,20 @@ impl Dock {
         } else {
             0
         };
+        // Anchor the last control row to the bottom. A multiline message
+        // expands up into the conversation, keeping the controls in place.
+        let top = r.y + space - 36. * toolbar as f32;
         Self {
-            top: bottom - 36. * toolbar as f32 - 5.,
-            editor,
+            top,
+            editor: editor_height.map(|h| rect(r.x + 7., top + 5., r.w - 14., h)),
             access,
             toolbar,
         }
     }
     fn paint(&self, s: &Studio, c: &mut Canvas, r: Box2, away_from_end: bool) {
         let st = &s.stagehand;
-        let mut line = rect(r.x + 7., self.top + 5., r.w - 14., 31.);
+        let controls_y = self.editor.map_or(self.top, |editor| editor.end().y) + 5.;
+        let mut line = rect(r.x + 7., controls_y, r.w - 14., 31.);
         c.line(p(r.x, self.top), p(r.end().x, self.top), 1., EDGE);
         let compact_review = self.toolbar == 0 && (st.pending.is_some() || st.draft.is_some());
         if self.toolbar > 0 {
@@ -680,6 +684,8 @@ impl Dock {
                 DIM,
             );
         }
+        // Register the composer last so Shift+Tab still reaches review
+        // actions immediately and Tab still reaches Send.
         if let Some(editor) = self.editor {
             st.composer(c, editor, away_from_end);
         }
