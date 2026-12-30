@@ -78,3 +78,7 @@ New `schema.stagehand` messages can carry an optional `applied` record. It conta
 The local **Slower** recipe and “make it faster” check the current draft first, then the most recent applied edit when there is no draft. A single changed cue is resolved against its name and fixture IDs. A spatial effect must still have the same source and receiver set. Current selection, permissions and existing driver protection still apply. With several effects and no unique reference, the recipe asks for clarification. Earlier projects remain readable without this field. Earlier Studio builds that strictly validate message fields may keep the new chat partition opaque.
 
 Tests live in `src/stagehand/lifecycle_tests.rs`, `src/hierarchy/tests.rs`, `release/test-preview-isolation.cjs` and `release/test-portable.cjs`. The last test checks decoded archive objects for a transaction reference outside an opted-in conversation.
+
+## Closing an invite
+
+Switching off either Share or Stagehand closes their joint invite form. The browser clears the form, aborts outstanding history or issuance requests, and ignores late responses. Closing a form cannot revoke a link already issued by the server. The [lifecycle test](../../apps/studio/release/test-invite-lifecycle.cjs) switches the actual extension controls with a disposable input and simulated late response.

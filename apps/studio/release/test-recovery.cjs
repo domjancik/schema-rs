@@ -1,7 +1,7 @@
 // Fresh Chrome context with service workers blocked. Real handler, disposable Blob store.
 const assert = require('node:assert/strict')
 const {createHandler} = require('./cloud/projects.cjs')
-module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=false,large=false,stale=false,duringSave=false}={}) {
+module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=false,large=false,stale=false,duringSave=false,legacy=false}={}) {
   const context=page.context(), files=new Map(), calls=[]
   class BlobNotFoundError extends Error {}
   class BlobPreconditionFailedError extends Error {}
@@ -41,7 +41,7 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
     await p.waitForFunction(k=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').hits?.some(h=>h.key===k),key,{timeout:15000})
     const {x,y,w,h}=(await state(p)).hits.find(hit=>hit.key===key).r
     await p.mouse.click(x+w/2,y+h/2)
-    if(!duringSave && !stale)return p.waitForTimeout(650)
+    if(!duringSave && !stale && !legacy)return p.waitForTimeout(650)
     // Software WebGPU may present less than one frame per second. Let
     // Studio consume the pointer event and paint the resulting control set.
     const {frame}=await state(p)
@@ -89,6 +89,42 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
   await page.goto(base+'?workspace=temple&inspect=motion')
   await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').scene?.triangles>500)
   await page.waitForTimeout(1000)
+  if(legacy){
+    await tap(page,'open:Share')
+    await tap(page,'cloud:create')
+    await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='cloud:edit'))
+    const documentCopy=structuredClone(calls.at(-1).body.document)
+    const notes={version:7,items:[11,4]}
+    documentCopy.extensions={'vendor.notes':notes,'schema.stagehand':{version:1,messages:[]}}
+    const seed=async()=>{
+      const link=await exchange({action:'create',document:documentCopy,includeChat:true})
+      assert.equal(link.code,200)
+      await page.goto('about:blank')
+      await page.goto(base+'?inspect=motion#project='+link.data.id+'&edit='+link.data.token)
+    }
+    await seed()
+    await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').notice==='Opened for editing')
+    await tap(page,'open:Share')
+    await tap(page,'cloud:save')
+    await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).notice==='Version saved')
+    const saved=calls.at(-1).body.document
+    assert.deepEqual(saved.extensions,{'vendor.notes':notes})
+    assert(!saved.bundle.project.scene.extensions?.['vendor.notes'])
+    await tap(page,'cloud:create')
+    await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).notice==='Saved. Choose a link to copy.')
+    const fork=calls.at(-1).body.document
+    assert(!fork.extensions)
+    assert.deepEqual(fork.bundle.project.scene.extensions['vendor.notes'],notes)
+    assert(!fork.bundle.project.scene.extensions['schema.stagehand'])
+    documentCopy.bundle.project.scene.extensions??={}
+    documentCopy.bundle.project.scene.extensions['vendor.notes']={items:[99]}
+    await seed()
+    await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').notice?.includes('Conflicting copies'))
+    await tap(page,'widgets')
+    await tap(page,'menu:open:Share')
+    assert(!(await state(page)).hits.some(h=>h.key==='cloud:save'))
+    return
+  }
   if(duringSave){
     const label=async ()=>(await state(page)).hits.find(h=>h.key==='cloud:save')?.label
     const count=()=>Object.keys(calls.at(-1).body.document.bundle.project.scene.nodes).length

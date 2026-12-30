@@ -280,3 +280,11 @@ Both new Share tests also wait for the rendered controls and asynchronous result
 [WebGPU recovery](gpu.md#browser-graphics-recovery) keeps the editor open through one device replacement. On Windows, 512 Rust checks passed and five were ignored. The packaged site passed 63 Chrome and service checks on the NVIDIA GPU. In a fresh Chrome profile on the public alias the first device reset restored active rendering, camera and draft controls. The second showed portable recovery with chat off. The project reopened at 855 triangles after adding a column to the 845-triangle workspace. The archive preserved applied history on opt-in and excluded the pending proposal and test credential.
 
 Forced Windows SwiftShader still failed the Share run. Chrome reported two device losses during the first test and the next page timed out during initialization. The recovery feature does not establish support for a repeatedly failing driver. No physical output, real invite, live model or shared project was used.
+
+## 0.4.1-preview+e506827e18ba.9409aa04123e
+
+[Studio preview](https://schema-temple-builder-studio-preview.vercel.app/) runs [e506827](https://schema-temple-builder-oa8hod2p4-domjanciks-projects.vercel.app/). Rollback target 1064eb3. Production stayed at 30095a4. This browser build includes [invite cleanup](stagehand.md#closing-an-invite) and [older hosted extensions](hosting.md#reading-older-hosted-extensions).
+
+Windows passed 513 Rust tests with five ignored. All 65 packaged browser and service checks passed on NVIDIA. Tests reproduced the leftover invite form and missing portable data before their respective fixes. A revised multi-tab test waits for the deliberately held lock to finish and observes both real Web Lock promises to distinguish the new race from the earlier forced conflict.
+
+On the public preview with intercepted in-memory storage, a shared version kept its outer records on in-place save and promoted them into the bundle on copy. Conflicting records were rejected. Overlapping physical channels triggered engine validation before the repatch dialog. The starting document retained no writer controls. This did not exercise cancelling a pending repatch. No real project, invite or hardware output was used.

@@ -78,3 +78,11 @@ When including editing in an AI invite, Studio checks before submitting the admi
 In the browser, **Share → Create shared project** uploads the committed project. On an editable project **Save local changes** stores another version. The status compares the local authored revision at the start of the last successful upload or open with the current project. The check uses the same content fingerprint as folder revision labels, including library edits. Undo and redo can return to the shared save point. A change during upload stays local and a failed save leaves the previous save point intact.
 
 This indicator tracks local edits only. It does not monitor other editors or imply that private conversation, output authorization or a Stagehand preview was uploaded. New versions still check the server’s expected revision.
+
+## Reading older hosted extensions
+
+Early hosted documents can carry a map of extension records next to the engine bundle. On open, [Studio](../../apps/studio/src/cloud.rs) merges those records into the candidate scene before validation, editor activation or link acceptance. An unversioned namespace uses the existing scene default of schema 1. Provider payloads remain intact. An unreadable known record or unavailable provider follows normal project protection rules. Identical duplicates agree. Distinct values under one namespace, invalid namespace names and malformed maps stop the open. The original link is left alone.
+
+The browser retains the original locations of those fields for an in-place server save. It derives the outgoing values from Rust’s current privacy-filtered project. Independent copies and portable files use the standard scene extension partitions. A failed open discards the pending link. If a project needs channel review, it can be imported as a local copy without attaching write permission to the previously open document.
+
+[Two-profile transfer](../../apps/studio/release/test-share-files.cjs) checks portable export with and without the older conversation record, saved stacks and binary attachments. [Hosted recovery](../../apps/studio/release/test-recovery.cjs) exercises an existing editor, a new copy and conflicting records.

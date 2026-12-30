@@ -31,7 +31,7 @@ module.exports = async function race(a, base) {
     assert.equal((await state(b)).notice,'Project opened')
     // Force contention, including the save-before-export path. No write or download is allowed.
     await b.evaluate(id => new Promise(ready=>{
-      navigator.locks.request('schema-folder:'+id,()=>new Promise(release=>{
+      window.testFolderReleased=navigator.locks.request('schema-folder:'+id,()=>new Promise(release=>{
         window.unlockTestFolder=release
         ready()
       }))
@@ -43,12 +43,23 @@ module.exports = async function race(a, base) {
     await a.waitForFunction(()=>/Another tab/.test(JSON.parse(document.querySelector('#studio').dataset.state).notice))
     assert.equal((await rows())[0][1],raw)
     assert.equal(downloads,0)
-    await b.evaluate(()=>window.unlockTestFolder())
+    await b.evaluate(()=>{window.unlockTestFolder();return window.testFolderReleased})
     if(!(await state(b)).hits.some(h=>h.key==='savecontent')) await tap(b,'open:Projects')
     await tap(b,'savecontent')
     await tap(b,'savecontent')
     // Distinct local stack inventories, same original baseline.
+    // A can still be showing the previous forced conflict. Observe each
+    // real Web Lock completing before reading the outcome of this race.
+    await Promise.all(pages.map(p=>p.evaluate(()=>{
+      const request=navigator.locks.request.bind(navigator.locks)
+      navigator.locks.request=(name,...args)=>{
+        const result=request(name,...args)
+        if(name.startsWith('schema-folder:'))result.then(()=>{window.raceCompleted=true})
+        return result
+      }
+    })))
     await Promise.all(pages.map(p=>tap(p,'save')))
+    await Promise.all(pages.map(p=>p.waitForFunction(()=>window.raceCompleted===true)))
     await Promise.all(pages.map(settle))
     const results=await Promise.all(pages.map(async p=>(await state(p)).notice))
     assert.equal(results.filter(n=>n==='Project saved').length,1,JSON.stringify(results))
