@@ -499,15 +499,18 @@ impl Studio {
         let h = self.size.y;
         c.fill(rect(0., 0., w, 59.), 0., 0x101722);
         c.fill(rect(0., 58., w, 1.), 0., EDGE);
-        Self::studio_wordmark(c);
-        c.text(p(155., 20.), "/", 15., MUTED);
+        let left = Self::studio_channel(c);
         c.label(
-            rect(179., 9., (w - 800.).clamp(94., 150.), 40.),
+            rect(left, 9., (w - 800.).clamp(94., 150.) + 179. - left, 40.),
             &self.doc.project.name,
             16.,
             WHITE,
         );
-        c.hit(rect(174., 11., 145., 37.), "open:Projects", "Projects");
+        c.hit(
+            rect(10., 9., if w < 930. { 259. } else { 289. }, 40.),
+            "open:Projects",
+            "Projects",
+        );
         let mut anchor = if w < 930. { 277. } else { 306. };
         if w > 1200. {
             anchor = 550.;
@@ -872,11 +875,12 @@ impl Studio {
             DIM,
         )
     }
-    pub(crate) fn studio_wordmark(c: &mut Canvas) {
-        c.heading(p(57., 7.), "Schéma", 20., WHITE);
-        c.text(p(58., 33.), "STUDIO", 11., MINT);
+    pub(crate) fn studio_channel(c: &mut Canvas) -> f32 {
         if option_env!("SCHEMA_PREVIEW").is_some() {
-            c.text(p(106., 33.), "Preview", 10., GOLD);
+            c.text(p(62., 21.), "Preview", 12., GOLD);
+            124.
+        } else {
+            64.
         }
     }
     fn overlay(&self, c: &mut Canvas) {
