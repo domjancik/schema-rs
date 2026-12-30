@@ -2,7 +2,30 @@
 
 [Stagehand handoff](stagehand.md) · [Studio integration](README.md) · [Sharing](hosting.md) · [Verification](verification.md)
 
-## Current checkpoint
+## Local integration audit at c2de180
+
+The interaction branch includes the clean-room base and Temple progress through b9545a0. Studio owns the loader, world transforms and typed parameter navigation. Stagehand uses those interfaces and owns the composer, chat components, planner integration and inspection requests. The later Classic bookmark branch remains independent. No release. Revert c2de180 to remove this audit's header, repair-context and measurement changes. No project schema change.
+
+- P0 keeps Copy transcript visible at 242 px after scrolling. Manual copy after clipboard denial passed in Chrome. Correction requests carry the revision, draft counts and a sanitized validation issue with a zero-based action index and a known target when available. Cancellation, changed selection and revoked access discard late replies. Spatial tests cover four face hits with rotated parents and a raised guide. The existing fallback floor for negative fixtures without scene nodes remains outside this check.
+- P1 reopens a generated Surface in a portable project after manual and planner refinement, with live bindings and no session pins. Browser coverage includes one Undo for 65 operations. Large-rig coverage uses scripted planner checks and separate Rust transaction tests.
+- P2 and P3 compare offline samples with independent 32 Hz engine publications. The mask starts at its authored value, then consumes the previous tick of a periodic driver. Tests cover quarter periods, wrap and the following tick, plus a moving receiver crossing a spatial volume. Chrome exercised planner-selected 60 s and 40 ms windows in one request sequence. Each follow-up may use another credit. [Provider setup and sampling limits](../../apps/studio/STAGEHAND.md).
+- Rust 1.96 Studio library passed 623 tests with six ignored on two threads. Formatting and 79 cloud tests passed. Chrome passed eight instrument and ten workspace journeys with software rendering, including offline restore, keyboard, touch, report consent, private drafts and clipboard denial. Model replies were simulated. No live quality, device output, Windows native clipboard or production claims. Strict Clippy remains outstanding as described below.
+
+### Offline planner comparison
+
+Run `node apps/studio/release/cloud/stagehand.metrics.cjs` at repository root. The optional trusted host callback `onMetrics` receives counts and timing. No automatic telemetry. Unknown token usage stays null. The comparison uses scripted answers and the same planner with legacy or enhanced capabilities. Bytes sum outgoing provider request bodies across the task.
+
+| Scenario | Legacy bytes | Enhanced bytes | Enhanced outcome |
+| --- | ---: | ---: | --- |
+| Small edit | 12,495 | 14,088 | One target |
+| Deep driver | 44,799 | 28,438 | One target |
+| Duplicate ID | 25,451 | 28,571 | One target |
+| Unsupported command | 12,504 | 28,299 | Explanation without mutation |
+| Large rig | 22,739 | 190,429 | 300 of 300 targets over six calls including one correction |
+
+The legacy large proposal failed, so the byte totals represent different outcomes. Network latency, real token costs and undo integrity cannot be inferred from this comparison.
+
+## Earlier control and render checkpoint
 
 Local revision 600b815 includes typed controls, automatic parameter exposure, temporary pins, session recipe recall, paged planner discovery, trace navigation and a timed isolation renderer. [Commands and limits](../../apps/studio/STAGEHAND.md#working-in-chat). No deployment. Revert 600b815 to restore the earlier control and sampling behavior. Current fetched main and Temple Builder progress tips were ancestors at verification.
 
@@ -10,7 +33,6 @@ Local revision 600b815 includes typed controls, automatic parameter exposure, te
 - P2 uses the exact time sample for the fixture and layer renders. The UI offers four views and three raster widths. Current Stage geometry, depth, a ground grid and approximate beams are supported. Shadow maps, calibration, live input and animated mesh transforms are excluded. Original and draft comparisons remain schematic.
 - P3 includes trace links to evaluated driver nodes and session-only named control recipes. Recall rechecks permission, references, node IDs, types, options and bounds against a disposable engine copy. The active stack contributes up to 32 pinned values per recipe.
 - Studio library passed 616 tests with six ignored. All 79 Node tests passed. Eight Chrome journeys passed with software rendering, including trace-to-driver navigation, changed enum selection and a pixel comparison between a masked blue layer and the fixture output. Local model responses were simulated. Studio formatting passed. Strict all-target Studio Clippy still reports 104 errors on the test target including previously existing warnings. No physical output or production checks.
-- Next audit should exercise all stated spatial and lifecycle edge cases, reopen generated instrument bindings, compare trace samples with independently evaluated masked and spatial signals, and check mobile, offline and keyboard flows on the final integrated build. Check against the full roadmap before declaring completion.
 
 ## Reporting checkpoint
 
