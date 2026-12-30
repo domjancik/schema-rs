@@ -60,4 +60,8 @@ Use this directory as the open record. Before concurrent work, agree on one owne
 
 The engine lane owns scene validation and codecs. Studio dispatches authoring transactions and the shared engine session owns history. Stage owns GPU resources. Builder owns kit and input. Stagehand owns proposed edits. Hosting owns access and revision persistence. A single release owner assembles a clean commit via `apps/studio/release/preview.mjs`, verifies the deployment record, updates only the testing alias and checks anonymous access. Roll back by reassigning that alias to the previous verified deployment. Never promote a preview to production as part of this flow.
 
-Open gates include separately loadable providers, compatibility with older prototype shares, independent device performance measurements and live hosted AI. Treat the release as a capture-only pilot.
+Preview 22c6e11 includes Classic bookmark recovery as an independent copy. See the [verification matrix](verification.md) for import limits and the [renderer comparison](render-comparison.md) for single-machine measurements. The hosted report endpoint is disabled on this Preview. Share chat only and Copy transcript remain available.
+
+Run the report consent and chat-free copy journey against a disposable store with both hardware Chrome and SwiftShader. In run 52824272529 the test read the copy before the third project request arrived. The test now waits for each project response and subsequent Studio frames before inspecting history. Recheck that the original history retains the opted-in chat, the copy contains no chat or original credential, and a recipient without an invite can save.
+
+Open gates include separately loadable providers, independent device performance measurements and live hosted AI. Treat the release as a capture-only pilot.
