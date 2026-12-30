@@ -4,6 +4,17 @@
 
 ## Current checkpoint
 
+Local Studio and planner revision 935d1ac on codex/stagehand-interactive-components. No deployment. Revert 935d1ac to return to 0208097 while retaining transcript masking.
+
+- Open /parameters on a selected block. Adjust exposed writable numbers with the step controls. Preview, cancel or apply. Navigation uses the live typed destination.
+- Use /generate or Create surface from this stack to add a uniquely named tab of bound sliders for exposed writable numeric parameters. Combine it with parameter adjustments in one preview and undo. Automatic exposure and color controls remain open.
+- Clients advertise context.actionBatches. Prefer bulk commands. For larger plans, validate consecutive offsets and declared totals across up to eight responses of 64 actions each, 512 actions overall, 110,000 bytes and one 65-second deadline. Reject incomplete plans as a unit. Continuations share one invite debit. Each separate repair request consumes another.
+- Verification passed for 594 Studio library tests (6 ignored) and 34 planner/access tests. Four local Chrome checks with SwiftShader covered driver navigation, inline adjustment plus surface creation and undo/redo, 65 edits in two responses with one undo, and invalid tint repair with masked transcript copy. Model responses and clipboard were simulated. Live provider behavior remains unverified.
+
+Next steps include broader command discovery, P2 time-sampled previews and isolation, and P3 driver and emitter traces.
+
+## Previous checkpoint
+
 Local integration **b4f706c**, including Builder navigation 514f42f and backend 5945e7f (62889b5 here). This section supersedes the original baseline and first checkpoint below. No deployment. Preserve the separate mainline logo and loading changes during reconciliation.
 
 - **Interaction.** Type /parameters on a block with an exposed parameter. Follow its exact source in Stack, its owner in Inspector or a verified tab, widget and axis on Surface. With a draft pending, finish or discard before following links. Generic shortcuts open panels without retargeting. The card displays values only.

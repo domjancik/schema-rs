@@ -5,6 +5,8 @@ mod blocks;
 mod classic;
 pub(crate) use classic::import_classic;
 mod composer;
+mod control_preview;
+mod controls;
 pub(crate) mod crew;
 mod cue;
 mod edits;
@@ -14,6 +16,7 @@ mod lifecycle_tests;
 mod local;
 mod managed;
 mod panel;
+mod surfaces;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use privacy::mask_text;
 use schema_stagehand::{Turn, privacy};
@@ -376,7 +379,7 @@ impl Studio {
                     },
                 )?;
             self.guard_extension_links(&mut doc)?;
-            let impact = edits::audit(&self.doc.project, &doc.project, &review)?;
+            let impact = control_preview::impact(&self.doc, &doc, &review)?;
             if impact.is_empty() {
                 return Err(
                     "This refinement cancels out the draft. Choose Cancel to keep the original."
@@ -448,7 +451,17 @@ impl Studio {
         }
         self.stagehand_reveal();
         self.stagehand.error.clear();
-        let result = if let Some(command) = prompt.strip_prefix('/') {
+        let result = if matches!(
+            prompt.trim_end_matches('.').to_ascii_lowercase().as_str(),
+            "create a control surface"
+                | "generate a control surface"
+                | "make a control surface"
+                | "create a surface from this stack"
+                | "create a control surface for this stack"
+        ) {
+            self.control_request(None)
+                .map(|_| self.stagehand.set_prompt(String::new()))
+        } else if let Some(command) = prompt.strip_prefix('/') {
             self.slash(command)
         } else {
             self.stagehand_request(prompt, false)
@@ -550,6 +563,12 @@ impl Studio {
         result
     }
     fn stagehand_do(&mut self, key: &str) -> Result<(), String> {
+        if let Some(arg) = key.strip_prefix("adjust:") {
+            return self.control_request(Some(arg));
+        }
+        if key == "generate-controls" {
+            return self.control_request(None);
+        }
         if key == "copy-transcript" {
             return self.copy_conversation();
         }
@@ -681,7 +700,7 @@ impl Studio {
                 return Ok(());
             }
             let effective = draft.scope.approved(&draft.once);
-            let impact = edits::audit(&self.doc.project, &draft.doc.project, &effective)?;
+            let impact = control_preview::impact(&self.doc, &draft.doc, &effective)?;
             if impact != draft.impact {
                 return Err("The draft changed. Review it again.".into());
             }

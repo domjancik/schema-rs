@@ -527,6 +527,12 @@ pub(super) struct ValidationIssue {
     pub retryable: bool,
 }
 
+// Mirrors MAX_ACTIONS in the hosted planner. All segments share this one
+// disposable candidate and reference table. No intermediate commit.
+const MAX_DRAFT_ACTIONS: usize = 8 * 64;
+#[cfg(test)]
+mod batching;
+
 pub(super) fn candidate_checked(
     original: &Doc,
     actions: &[Value],
@@ -537,8 +543,8 @@ pub(super) fn candidate_checked(
     let mut action_index = None;
     let mut field = Some("actions");
     let result: Result<_, String> = (|| {
-        if !(1..=64).contains(&actions.len()) {
-            return Err("A draft needs 1–64 actions.".into());
+        if !(1..=MAX_DRAFT_ACTIONS).contains(&actions.len()) {
+            return Err(format!("A draft needs 1–{MAX_DRAFT_ACTIONS} actions."));
         }
         code = "protected_output";
         field = None;
