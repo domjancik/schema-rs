@@ -133,6 +133,44 @@ jobs:
             binary=Schema-Studio
           fi
           node ../release/check-desktop.mjs
-          STUDIO_TEST_WINDOWS_COPY=../windows.schema.json "./Schema-Studio/$binary" --check-workspace
+          STUDIO_TEST_WINDOWS_COPY=../windows.schema.json STUDIO_TEST_HANDOFF_FILE="../$PLATFORM.schema.json" \
+            "./Schema-Studio/$binary" --check-workspace
           tick=$("./Schema-Studio/$binary" --headless | tr -d '\r' | tail -n 1)
           [[ "$tick" =~ ^[1-9][0-9]*$ ]]
+      - name: Pass only the synthetic edited project to the clean receiver
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: handoff-${{ matrix.platform }}
+          path: apps/studio/${{ matrix.platform }}.schema.json
+          if-no-files-found: error
+          retention-days: 1
+  receive:
+    needs: packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: 1.96.0
+      CARGO_BUILD_JOBS: 2
+      ATELIER_CAPTURE: 1
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Compile Studio with no embedded Temple resources
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          node apps/studio/release/prepare.mjs
+          cargo build --locked -p atelier --bin atelier --no-default-features
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: handoff-*
+          path: ${{ runner.temp }}/handoffs
+      - name: Reopen each edited project in a fresh process and refine its pulse
+        run: |
+          for platform in windows-x64 macos-arm64 linux-x64; do
+            echo "Reading $platform"
+            file="$RUNNER_TEMP/handoffs/handoff-$platform/$platform.schema.json"
+            test -s "$file"
+            cd "$(mktemp -d)"
+            STUDIO_TEST_HANDOFF_INPUT="$file" "$GITHUB_WORKSPACE/target/debug/atelier" --check-workspace
+          done

@@ -7,6 +7,9 @@ fn mesh(s: &Studio) -> Result<(usize, usize), String> {
 }
 
 pub fn check_workspace() -> Result<(), String> {
+    if let Some(path) = std::env::var_os("STUDIO_TEST_HANDOFF_INPUT") {
+        return receive_transfer(&std::fs::read_to_string(path).map_err(|e| e.to_string())?);
+    }
     let mut editor = Studio::new();
     editor.load_temple(true)?;
     let initial = mesh(&editor)?;
@@ -154,6 +157,96 @@ fn check_transfer(raw: &str) -> Result<(), String> {
     }
     println!(
         "Windows transfer OK: parent and lamp edits, resources, stacks, effect links and chat restored"
+    );
+    if let Some(path) = std::env::var_os("STUDIO_TEST_HANDOFF_FILE") {
+        use std::io::Write;
+        std::fs::File::create_new(path)
+            .and_then(|mut file| file.write_all(edited.as_bytes()))
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+// Run in a fresh process without the installed kit. A successful local reopen
+// in the exporting process cannot establish independence from its assets.
+fn receive_transfer(raw: &str) -> Result<(), String> {
+    use schema_rs::project_folder::Folder;
+    if crate::construction::INSTALLED.is_some() {
+        return Err("Run the handoff receiver without the bundled-temple feature".into());
+    }
+    let incoming = Folder::from_archive(raw, None)?.0;
+    let mut recipient = Studio::new();
+    recipient.open_portable(raw)?;
+    recipient.extensions_tick();
+    let project = recipient.doc.project.clone();
+    let scene = &project.scene;
+    let light = scene.fixture_node("l").ok_or("Missing child lamp")?;
+    let parent = scene.nodes[light].parent.as_ref().ok_or("Missing parent")?;
+    let world = scene.world(light)?.position;
+    let expected = [1., 3.6491646759981977, -0.57];
+    let lamp = project
+        .fixtures
+        .iter()
+        .find(|f| f.id == "l")
+        .ok_or("Missing fixture")?;
+    if project.output.enabled
+        || project.fixtures.len() != 15
+        || mesh(&recipient)? != (883, 3)
+        || scene.nodes[parent].kind != "door"
+        || [world, lamp.position]
+            .iter()
+            .any(|pos| pos.iter().zip(expected).any(|(a, b)| (a - b).abs() > 1e-6))
+        || project.content != incoming.bundle.project.content
+        || scene != &incoming.bundle.project.scene
+        || !scene.extensions.contains_key("schema.stagehand")
+    {
+        return Err(
+            "Cold handoff lost the door, lamp edit, geometry, stacks or conversation".into(),
+        );
+    }
+    let links = scene
+        .extensions
+        .get("schema.effects")
+        .and_then(|rows| rows.as_object())
+        .filter(|rows| rows.len() == 9)
+        .ok_or("Expected nine managed lights")?;
+    let count = recipient.undo.len();
+    recipient.stagehand_submit("Make it slower")?;
+    if recipient.doc.project != project || recipient.undo.len() != count {
+        return Err("Refinement changed the project before Apply".into());
+    }
+    recipient.stagehand_action("apply")?;
+    let changed = &recipient.doc.project;
+    let refined = changed
+        .scene
+        .extensions
+        .get("schema.effects")
+        .ok_or("Missing refined effect")?;
+    if changed.output.enabled
+        || recipient.undo.len() != count + 1
+        || links.iter().any(|(id, row)| {
+            let prior = &row["Stagehand pulse"];
+            let next = &refined[id]["Stagehand pulse"];
+            prior["cue"]["period"].as_f64() != Some(3.)
+                || next["cue"]["period"].as_f64() != Some(4.5)
+                || prior["root"] != next["root"]
+                || changed.content.get(id) == project.content.get(id)
+        })
+    {
+        return Err("Refinement did not update the nine linked stacks in one edit".into());
+    }
+    recipient.history_step(false);
+    let roundtrip = Folder::from_archive(&recipient.portable_copy(true)?, None)?.0;
+    if recipient.doc.project != project
+        || roundtrip.bundle.resources != incoming.bundle.resources
+        || roundtrip.bundle.project.scene != *scene
+        || roundtrip.bundle.project.content != project.content
+        || roundtrip.extras != incoming.extras
+    {
+        return Err("Undo or re-export changed the transferred project".into());
+    }
+    println!(
+        "Offline handoff OK: 883 triangles, 3 textures, 9 linked lamps refined and undone, output disabled"
     );
     Ok(())
 }
