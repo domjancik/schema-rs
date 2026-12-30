@@ -200,3 +200,11 @@ Verified 108 engine tests, 500 Studio tests (5 ignored), 50 browser and service 
 Builder can recover missing or damaged imported geometry. Use **+ GLB** with the original model. The content address identifies all its placements even when the filename changed. Undo returns the original resource state. Archive integrity checks still run before opening.
 
 Chrome on the public alias restored both placements offline from one renamed model (384 triangles). The local suite passed 501 Studio tests with five ignored and 50 browser and service checks. Verified the extracted Windows archive with 15 fixtures and output disabled. A follow-up test for independent AI and edit access passed with the other 13 project service tests using local storage and a stub planner.
+
+## 0.4.1-preview+f11a2525fa4e.aa2e5b17a0f7
+
+[Public preview](https://schema-temple-builder-studio-preview.vercel.app/?workspace=temple) · [Deployment](https://schema-temple-builder-m11m3ncfd-domjanciks-projects.vercel.app) · source `f11a252`. Production remains on `30095a4`.
+
+Stagehand now follows keyboard focus when Original changes to Preview. Tab exits the composer on the first press. Short draft panes use an inline message field and Send button so comparison and confirmation remain accessible.
+
+The previous build left focus on a removed button and the next Tab jumped to Builder. On this preview Chrome completed comparison and cancellation without an edit, then applied a second draft once. The mobile test passed at 390 × 844 and 844 × 390 in Chromium touch emulation. Native Studio passed 502 tests with five ignored, the browser and service suite passed 52 checks, and the extracted Windows archive opened the Temple workspace with output disabled.
