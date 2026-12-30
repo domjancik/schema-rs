@@ -172,3 +172,9 @@ All three platform package jobs passed on the [earlier packaging workflow](https
 See the [verification checklist](verification.md) for storage and native results. Two additional native WGPU tests passed on Vulkan, RTX 4070 Laptop GPU, driver 617.42. Repeated and baked caster depth matched at 9, 21 and 57 lights. The two measured camera angles gave GPU queue intervals of 1.11/1.09 ms, 2.29/2.52 ms and 3.96/2.40 ms respectively. These are isolated Stage measurements, excluding the rest of the Studio UI.
 
 The Windows archive passed extraction and capture-only startup with 883 triangles, 3 textures and 15 fixtures. Local ZIP SHA-256 `68ea40e9f8023767f5ee9156305c6aeb2eb2718cea784869dd99d22180e3fa9a`.
+
+## 0.4.1-preview+c67b21fead97.1ccb2284891e
+
+The public preview uses [per-project browser locks](hosting.md#local-revisions-and-recovery). Two separate Chrome tabs opened one project and added different stacks. One saved and the other retained its draft for Save copy. The test verified both saved inventories, a refused download while another tab held the lock and a successful export after release. It passed locally and on the public preview in temporary profiles. Production remains at 30095a4983ef.
+
+498 native tests passed with five ignored. All 18 local Chrome project, workspace and offline tests passed. The finish and parented-light check also passed separately under SwiftShader after replacing redundant frame waits with scene generation and fixture count checks. The earlier Linux CI timeouts predate that test change. This browser update does not replace the Windows archive from d668918.

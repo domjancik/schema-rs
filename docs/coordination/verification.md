@@ -31,7 +31,7 @@ Paths in the table are relative to [Studio](../../apps/studio/) unless linked el
 | G6b | `src/extensions/objects/tests.rs` exercises copy and mirror with remapped provider links, deletion and undo | Check the unpatched copies before any output authorization |
 | G7 | `src/hierarchy/tests.rs` round-trips a Temple project through core. `release/test-transfer.cjs` exercises offline transfer | Repeat with the release archives on separate physical machines |
 | G8 | `src/extensions/compatibility.rs`, `src/extensions/references.rs`, `src/storage/projects/portable.rs` and Classic import tests cover newer data, opaque links, known-kit repair and migration refusal | Check diagnostic recovery with a damaged third-party asset |
-| G9 | [Engine folder tests](../../tests/project_folder.rs), `src/storage/projects.rs`, `release/test-folder-conflict.cjs` and `release/cloud/projects.test.cjs` | See [local locking and recovery limits](hosting.md#local-revisions-and-recovery) |
+| G9 | [Engine folder tests](../../tests/project_folder.rs), `src/storage/projects.rs`, `release/test-tab-save.cjs`, `release/test-folder-conflict.cjs` and `release/cloud/projects.test.cjs` | See [local locking and recovery limits](hosting.md#local-revisions-and-recovery) |
 | G10 | [Atlas measurements](atlas-check.md) and [GPU notes](gpu.md) | Compare hardware and software rendering on the candidate before Stable |
 | G11 | `release/test-playback.cjs` and [headless comparison](../../examples/compare_playback.rs) | Include missing required components in the deployment refusal checks |
 | G12 | `release/test-opaque.cjs` and cloud access and project tests cover chat copies, capabilities and history | Inspect recipient-visible saved versions and recheck invite revocation separately |

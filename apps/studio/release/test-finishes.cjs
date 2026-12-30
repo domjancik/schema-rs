@@ -4,7 +4,7 @@ module.exports=async function finishes(page,base,snap=async()=>{}){
   const state=()=>page.evaluate(()=>JSON.parse(document.querySelector('#studio').dataset.state))
   const settle=async()=>{
     const {frame}=await state()
-    await page.waitForFunction(f=>JSON.parse(document.querySelector('#studio').dataset.state).frame>f+5,frame)
+    await page.waitForFunction(f=>JSON.parse(document.querySelector('#studio').dataset.state).frame>f+1,frame)
   }
   const click=async key=>{
     const h=await page.waitForFunction(k=>JSON.parse(document.querySelector('#studio').dataset.state).hits.find(h=>h.key===k)?.r,key)
@@ -18,6 +18,7 @@ module.exports=async function finishes(page,base,snap=async()=>{}){
   await click('builder:focus')
   const box=await state()
   await click('builder:finish:clay')
+  await page.waitForFunction(previous=>JSON.parse(document.querySelector('#studio').dataset.state).scene.generation>previous,box.scene.generation)
   const clay=await state()
   assert.equal(clay.commands,box.commands+1)
   assert(clay.scene.generation>box.scene.generation)
@@ -34,6 +35,7 @@ module.exports=async function finishes(page,base,snap=async()=>{}){
   await click('stagehand:undo')
   const restored=await state()
   await click('builder:toplight:parent')
+  await page.waitForFunction(n=>JSON.parse(document.querySelector('#studio').dataset.state).scene.fixtures.length>n,box.scene.fixtures.length)
   const placed=await state()
   assert.equal(placed.commands,restored.commands+1)
   assert.equal(placed.scene.fixtures.length,box.scene.fixtures.length+1)

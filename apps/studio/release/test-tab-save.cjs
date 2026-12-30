@@ -44,6 +44,7 @@ module.exports = async function race(a, base) {
     assert.equal((await rows())[0][1],raw)
     assert.equal(downloads,0)
     await b.evaluate(()=>window.unlockTestFolder())
+    if(!(await state(b)).hits.some(h=>h.key==='savecontent')) await tap(b,'open:Projects')
     await tap(b,'savecontent')
     await tap(b,'savecontent')
     // Distinct local stack inventories, same original baseline.
