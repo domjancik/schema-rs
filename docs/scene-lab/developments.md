@@ -1,5 +1,9 @@
 # Implementation developments for scene lab
 
+## Preview invite administration · release candidate
+
+An old hostname check blocked the administrator form on the shared testing site after the host was configured. Let the server enforce access for every Preview hostname. Verify that the public testing site exposes both creation and revocation after release. Preview AI still requires an invite, and a project edit link alone never grants AI access. No transport or production changes.
+
 ## Firefox redraw recovery · local artifact 4b0e635
 
 The single-frame startup guard could keep Stage at the rate of isolated WebGPU completions. The browser now retries pipelining after three inexpensive draws and caps the queue at two. Compare the Temple layout before and after a spotlight edit using the [Firefox checks](../coordination/verification.md#firefox-stage-and-keyboard-checks). The change does not alter capture, scene data or hardware output. The public Preview remains on the earlier artifact until a verified rollout.
