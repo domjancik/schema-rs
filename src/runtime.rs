@@ -1,4 +1,6 @@
 //! Synchronous, I/O-free session host. Transports, scheduling, storage and sinks live outside it.
+#[path = "runtime_authoring.rs"]
+mod authoring;
 use crate::{
     engine::{Command, Engine},
     model::{Project, Result, Snapshot},

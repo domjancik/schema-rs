@@ -6,7 +6,7 @@ Studio and the headless engine share fixture patch validation, channel allocatio
 
 Map images and alignment are optional authoring data shared by the engine and Studio. Project and layout documents carry `map_images`. A project folder or portable archive declares `map_images: true` in `schema.json` and stores the three supported planes in `layouts/map-images.json` only when image data exists. Older folder readers reject the unfamiliar inventory. Files without images retain their prior format. Lighting-only export removes the images. Editable shares can include a floor plan, so remove sensitive images before sharing.
 
-The Studio adapter still provides live controls, parameter inspection and history. The workspace import performs no hardware activation.
+Studio and the CLI now depend on the same engine package. Desktop Studio enables `remote` and `output-drivers`. Browser Studio enables `browser`. Building a driver neither starts a sender nor arms output. Live trims are transient performance controls. Reopening a project restores the authored driver endpoints. During a Show fade, progress nodes have a `show/` prefix to distinguish them from the authored inspection tree.
 
 ## Engine behavior
 

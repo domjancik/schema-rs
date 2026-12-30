@@ -143,7 +143,7 @@ dependencies = [
  "pollster",
  "qrcode",
  "rustybuzz",
- "schema-studio-adapter",
+ "schema-rs",
  "schema-studio-extensions",
  "serde",
  "serde_json",
@@ -2551,22 +2551,6 @@ dependencies = [
  "sha2",
  "tokio",
  "tower",
- "web-time",
-]
-
-[[package]]
-name = "schema-studio-adapter"
-version = "0.1.0"
-dependencies = [
- "axum",
- "base64 0.22.1",
- "getrandom 0.3.4",
- "rhai",
- "serde",
- "serde_json",
- "serde_yaml",
- "sha2",
- "tokio",
  "web-time",
 ]
 

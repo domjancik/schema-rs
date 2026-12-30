@@ -61,7 +61,7 @@ impl Devices {
         let worker = std::thread::Builder::new()
             .name("FTDI discovery".into())
             .spawn(move || {
-                let list = schema_rs::open_dmx_devices().map(|items| {
+                let list = schema_rs::open_dmx::devices().map(|items| {
                     items
                         .into_iter()
                         .map(|d| Device {

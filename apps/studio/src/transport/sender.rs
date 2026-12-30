@@ -172,7 +172,7 @@ trait Sink {
 enum Native {
     Art(schema_rs::artnet::Sender),
     #[cfg(any(windows, target_os = "macos"))]
-    Usb(schema_rs::OpenDmxSender),
+    Usb(schema_rs::open_dmx::Sender),
 }
 impl Native {
     fn open(cfg: &OutputConfig) -> Result<Self, String> {
@@ -181,11 +181,11 @@ impl Native {
         }
         #[cfg(any(windows, target_os = "macos"))]
         {
-            let list = schema_rs::open_dmx_devices()?;
+            let list = schema_rs::open_dmx::devices()?;
             if list.iter().filter(|d| d.serial == cfg.device).count() != 1 {
                 return Err("USB device missing or ambiguous".into());
             }
-            schema_rs::OpenDmxSender::open(&cfg.device).map(Self::Usb)
+            schema_rs::open_dmx::Sender::open(&cfg.device).map(Self::Usb)
         }
         #[cfg(not(any(windows, target_os = "macos")))]
         Err("Open DMX requires Windows or macOS".into())

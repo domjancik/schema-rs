@@ -6,6 +6,7 @@ on:
   push:
     branches: [codex/native-studio-tools]
     paths:
+      - apps/studio/Cargo.toml
       - apps/studio/src/package_check.rs
       - apps/studio/release/desktop.sh
       - apps/studio/release/check-desktop.mjs
@@ -31,12 +32,32 @@ jobs:
             echo "Headless engine depends on Studio or graphics packages"
             exit 1
           fi
+          # Cargo prints the package version and absolute source path on the
+          # first line. Both builds must link that exact checkout directly.
+          core=$(head -n 1 "$RUNNER_TEMP/core.txt")
+          for target in "$(rustc -vV | sed -n 's/^host: //p')" wasm32-unknown-unknown; do
+            cargo tree --locked -p atelier --target "$target" -e normal --depth 1 --prefix none > "$RUNNER_TEMP/studio.txt"
+            if [[ "$(grep -E '^schema-(rs|studio-adapter) ' "$RUNNER_TEMP/studio.txt")" != "$core" ]]; then
+              echo "Studio must depend directly on $core for $target"
+              cat "$RUNNER_TEMP/studio.txt"
+              exit 1
+            fi
+            features=$(cargo tree --locked -p atelier --target "$target" -e features --depth 1 --prefix none |
+              awk -F'"' '/^schema-rs feature / {print $2}' | sort -u | paste -sd, -)
+            expected=output-drivers,remote
+            if [[ "$target" == wasm32-unknown-unknown ]]; then expected=browser; fi
+            if [[ "$features" != "$expected" ]]; then
+              echo "Unexpected Studio engine features on $target ($features, expected $expected)"
+              exit 1
+            fi
+          done
       - name: Test Studio and run capture from an empty directory
         run: |
           node apps/studio/release/prepare.mjs
           export STUDIO_TEST_WINDOWS_COPY="$RUNNER_TEMP/windows.schema.json"
           node apps/studio/release/test-transfer.cjs "$STUDIO_TEST_WINDOWS_COPY"
           cargo test --locked -p schema-studio-extensions
+          cargo test --locked -p schema-rs --no-default-features --lib --test studio_authoring --test map_images --test unpatched
           cargo test --locked -p atelier --lib
           cargo build --locked -p atelier --bin atelier
           cd "$(mktemp -d)"

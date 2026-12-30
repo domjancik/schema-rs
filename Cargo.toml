@@ -7,13 +7,14 @@ license = "MIT"
 description = "Headless ScenicScript engine with scene editing, web and terminal clients"
 
 [workspace]
-members = ["crates/schema-web", "crates/studio-extensions", "apps/studio", "apps/studio/engine-local"]
+members = ["crates/schema-web", "crates/studio-extensions", "apps/studio"]
 default-members = ["."]
 
 [features]
 default = ["native"]
 remote = ["dep:axum", "dep:tokio", "dep:getrandom"]
-native = ["remote", "dep:crossterm", "dep:reqwest"]
+output-drivers = []
+native = ["remote", "output-drivers", "dep:crossterm", "dep:reqwest"]
 browser = ["rhai/wasm-bindgen", "dep:web-time"]
 
 [[bin]]

@@ -50,3 +50,19 @@ Review [versioned checks](releases.md) for platform and revision details. Packag
 ## Browser release rollback
 
 From `apps/studio`, run `node release/test-rollback.cjs previous/site candidate/site` with two packaged site directories and distinct workers. The isolated Chrome profile uses only loopback. It installs the previous version, upgrades to the candidate with a simulated host toolbar, adds a door and saves. It opens that project in the prior build, reinstalls the candidate, then starts Temple offline. Each switch waits for the old tab to close and verifies cache replacement. The local project rows must match byte for byte and the offline document must exclude injected host scripts.
+
+## Shared engine
+
+The root `schema-rs` package provides the engine for Studio, the CLI and schema-web. No build script rewrites the evaluator. Run these checks from the workspace root with the pinned toolchain.
+
+~~~sh
+cargo tree --locked -p atelier --depth 1 -e features
+cargo tree --locked -p atelier --target wasm32-unknown-unknown --depth 1 -e features
+cargo test --locked -p schema-rs --no-default-features --lib --test studio_authoring --test unpatched --test map_images
+cargo test --locked -p schema-rs --test instrument_continuous -- --ignored --test-threads=1
+cargo test --locked -p atelier --lib
+~~~
+
+The isolated desktop target enables only remote control and output drivers on the engine. The browser enables browser support alone. Use the isolated package trees for this assertion because Cargo combines requested features when building multiple workspace members together.
+
+The authoring session owns history. A playback projection checks its own current engine revision, applies one validated change and creates no independent undo entry. Live overrides follow active fade branches and leave saved values untouched. The controller tests explicitly use loopback with output disabled. An arming decision remains separate from enabling driver support at compile time.

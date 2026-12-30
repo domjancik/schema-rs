@@ -248,7 +248,7 @@ Select a device to set its serial in the local draft. **Refresh devices** keeps 
 
 ## Engine
 
-Studio consumes the workspace engine source and root Cargo.lock. The temporary `schema-studio-adapter` package retains guarded edits for live controls, history, output routing and map images. See the [integration plan](../../docs/studio-integration-plan.md) for retirement criteria.
+Studio depends directly on the root `schema-rs` crate with default features disabled. Native Studio selects `remote` and `output-drivers`, while WASM selects `browser`. All targets use the root Cargo.lock. See the [shared engine checks](../../docs/coordination/verification.md#shared-engine) for history, performance and transport verification.
 
 New fixtures derive their channel offset from the patch address. Existing explicit offsets remain in effect until you choose **Fixture setup → Use patch address**.
 

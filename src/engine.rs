@@ -1,3 +1,7 @@
+#[path = "engine_authoring.rs"]
+mod authoring;
+pub use authoring::edit_parameter;
+
 use crate::{model::*, scenic};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -334,6 +338,7 @@ pub struct Engine {
     dimming_clock: crate::dimming_clock::Clock,
     performance_gains: BTreeMap<String, crate::performance::Gain>,
     performance_parameters: crate::performance::Parameters,
+    pub(crate) trims: crate::live::Trims,
     color_preview: ColorPreview,
     playback: crate::show::Playback,
     inspection_pending: Vec<DebugFocus>,
@@ -421,6 +426,7 @@ impl Engine {
             dimming_clock: self.dimming_clock.clone(),
             performance_gains: self.performance_gains.clone(),
             performance_parameters: self.performance_parameters.clone(),
+            trims: self.trims.clone(),
             gestures: Default::default(),
             color_preview: Default::default(),
             playback: Default::default(),
@@ -446,6 +452,7 @@ impl Engine {
         self.inputs = live.inputs.clone();
         self.dimming_clock = live.dimming_clock.clone();
         self.performance_gains.clone_from(&live.performance_gains);
+        self.trims.clone_from(&live.trims);
         self.performance_parameters
             .clone_from(&live.performance_parameters);
         self.paused = live.paused;
@@ -887,6 +894,7 @@ impl Engine {
             dimming_clock: crate::dimming_clock::Clock::default(),
             performance_gains: BTreeMap::new(),
             performance_parameters: BTreeMap::new(),
+            trims: Default::default(),
             gestures: Default::default(),
             color_preview: Default::default(),
             playback: Default::default(),
@@ -1007,7 +1015,7 @@ impl Engine {
             let defaults = scenic::node_defaults(n).unwrap_or_default();
             for (key, driver) in &n.drivers {
                 if let Some(bank) = trace.get(&format!("{layer}/{}", driver.id)) {
-                    latch_driver(&mut state, n, key, bank, defaults.get(key));
+                    latch_driver(&mut state, n, key, bank, defaults.get(key), &[]);
                 }
             }
             states.insert(format!("{fixture}/{layer}/{}", n.id), state);
@@ -1654,6 +1662,13 @@ impl Engine {
                     if !targets.contains(&fixture.id) || fixture.id != staged.fixture.id {
                         continue;
                     }
+                    // A cue can reuse authored node IDs. Keep its running progress
+                    // visible without overwriting the authored inspection trace.
+                    for (key, node) in &staged.nodes {
+                        if node.progress.is_some() {
+                            live.nodes.insert(format!("show/{key}"), node.clone());
+                        }
+                    }
                     live.result =
                         crate::native::actions::blend(&staged.result, &live.result, release);
                     let gain = self
@@ -1918,6 +1933,7 @@ impl Engine {
                         script_engine: &self.script_engine,
                         color_preview: &self.color_preview,
                         performance_parameters: &self.performance_parameters,
+                        trims: crate::live::bind(&self.trims, &fixture.id, layer, &stack.root),
                         plugins: self.plugins.clone(),
                         parameters: Vec::new(),
                         plugin_inputs: Vec::new(),
@@ -2076,6 +2092,7 @@ impl Engine {
                         script_engine: &self.script_engine,
                         color_preview: &self.color_preview,
                         performance_parameters: &self.performance_parameters,
+                        trims: crate::live::bind(&self.trims, &fixture.id, layer, &stack.root),
                         plugins: self.plugins.clone(),
                         parameters: Vec::new(),
                         plugin_inputs: Vec::new(),
@@ -2679,6 +2696,7 @@ struct Context<'a> {
     script_engine: &'a rhai::Engine,
     color_preview: &'a ColorPreview,
     performance_parameters: &'a crate::performance::Parameters,
+    trims: crate::live::Bound<'a>,
     plugins: Arc<crate::plugins::Registry>,
     parameters: Vec<BTreeMap<String, Value>>,
     plugin_inputs: Vec<Bank>,
@@ -2785,6 +2803,9 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
         c.sources.gestures.property(n, &mut props);
     }
     props.extend(state.driven.clone());
+    if !c.trims.is_empty() && !c.prefix.contains("@plugin/") {
+        crate::live::apply(&c.trims, n, &mut props);
+    }
     crate::recipes::apply_components(&mut props, &state.driven);
     if let Some(bindings) = c.bindings.last().and_then(|b| b.get(&n.id)) {
         for (key, name) in bindings {
@@ -3614,6 +3635,11 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
             key,
             &bank,
             defaults.as_ref().and_then(|d| d.get(key)),
+            if c.trims.is_empty() || c.prefix.contains("@plugin/") {
+                &[]
+            } else {
+                &c.trims
+            },
         );
     }
     if bank.spatial_emitters.iter().any(|e| e.validate().is_err()) {
@@ -3672,7 +3698,14 @@ fn evaluate(n: &Node, c: &mut Context<'_>) -> Bank {
     c.nodes.insert(id, state);
     bank
 }
-fn latch_driver(state: &mut NodeState, n: &Node, key: &str, bank: &Bank, default: Option<&Value>) {
+fn latch_driver(
+    state: &mut NodeState,
+    n: &Node,
+    key: &str,
+    bank: &Bank,
+    default: Option<&Value>,
+    trims: &[(u64, &crate::live::Trim)],
+) {
     let default = default.cloned().unwrap_or(json!(0.));
     let kind = crate::recipes::kind(key, &default);
     if matches!(kind, Some("position" | "rotation" | "color")) {
@@ -3699,7 +3732,7 @@ fn latch_driver(state: &mut NodeState, n: &Node, key: &str, bank: &Bank, default
         }
         return;
     }
-    let result = driver_value(n, key, bank.value.unwrap_or(0.));
+    let result = driver_value(n, key, bank.value.unwrap_or(0.), trims);
     state.driven.insert(
         key.to_owned(),
         if default.is_boolean() {
@@ -3711,8 +3744,8 @@ fn latch_driver(state: &mut NodeState, n: &Node, key: &str, bank: &Bank, default
         },
     );
 }
-fn driver_value(n: &Node, key: &str, value: f64) -> f64 {
-    if let Some([start, end]) = n.driver_ranges.get(key) {
+fn driver_value(n: &Node, key: &str, value: f64, trims: &[(u64, &crate::live::Trim)]) -> f64 {
+    if let Some([start, end]) = crate::live::range(trims, n, key) {
         let unit = if value.is_finite() {
             value.clamp(0., 1.)
         } else {
