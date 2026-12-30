@@ -19,11 +19,7 @@ impl Scope {
     pub fn from_studio(s: &Studio) -> Self {
         let st = &s.stagehand;
         let builder = s.extension_enabled(BUILDER_ID);
-        let object = if builder {
-            s.hierarchy.selected.clone()
-        } else {
-            None
-        };
+        let object = s.hierarchy.selected.clone();
         let fixtures = if object.is_some() {
             BTreeSet::new()
         } else if s.group.is_empty() {
@@ -36,7 +32,7 @@ impl Scope {
             emitters: st.emitters,
             lights: st.lights,
             builder,
-            scene: builder && st.scene,
+            scene: st.scene,
             selected_only: st.selected_only,
             fixtures,
             object,
@@ -47,7 +43,6 @@ impl Scope {
             "Lighting" => self.lighting,
             "Emitters" => self.emitters,
             "Lights" => self.lights,
-            "Scene" if !self.builder => return Err(BUILDER_REQUIRED.into()),
             "Scene" => self.scene,
             _ => false,
         } {
@@ -149,8 +144,18 @@ fn scene_edit(
     scope: &Scope,
     host: &crate::extensions::Host,
 ) -> Result<(), String> {
-    scope.allow("Scene")?;
     let op = req(v, "op")?;
+    if !scope.builder
+        && (v.get("finish").is_some()
+            || (op == "place" && v["kind"] != "group")
+            || v["parent"]
+                .as_str()
+                .and_then(|p| d.project.scene.nodes.get(p))
+                .is_some_and(|n| n.fixture.is_none() && n.kind != "group"))
+    {
+        return Err(BUILDER_REQUIRED.into());
+    }
+    scope.allow("Scene")?;
     if v.get("finish").is_some()
         && !matches!(op, "object" | "place" | "duplicateObject" | "mirrorObject")
     {
@@ -227,6 +232,9 @@ fn scene_edit(
             return Err("Edit the fixture directly using its fixture ID.".into());
         }
     } else {
+        if !scope.builder && target.kind != "group" {
+            return Err(BUILDER_REQUIRED.into());
+        }
         scope.selected_object(&id)?;
     }
     if op == "removeObject" {
@@ -237,7 +245,7 @@ fn scene_edit(
             .iter()
             .any(|k| d.project.scene.nodes[k].fixture.is_some())
         {
-            scope.allow("Lights")?;
+            // The resolved fixture diff checks Lights and Emitters separately.
             scope.allow("Lighting")?;
         }
         return crate::hierarchy::branches::remove_branch(d, &id);
@@ -288,6 +296,9 @@ fn fixture(d: &mut Doc, v: &Value, scope: &Scope, new: &mut Vec<String>) -> Resu
     let id = if op == "addLight" {
         scope.creation()?;
         let id = if v.get("topOf").is_some() {
+            if !scope.builder {
+                return Err(BUILDER_REQUIRED.into());
+            }
             scope.allow("Scene")?;
             if v.get("position").is_some() {
                 return Err("Choose topOf or an explicit position.".into());
@@ -594,6 +605,9 @@ pub(super) fn audit(a: &Project, b: &Project, scope: &Scope) -> Result<Vec<Strin
         }
         if old == new && a.scene.world(id)? == b.scene.world(id)? {
             continue;
+        }
+        if !scope.builder && node.kind != "group" {
+            return Err(BUILDER_REQUIRED.into());
         }
         scope.allow("Scene")?;
         scope.selected_object(id)?;

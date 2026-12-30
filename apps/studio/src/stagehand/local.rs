@@ -4,6 +4,48 @@ use super::*;
 
 pub(super) fn plan(prompt: &str, doc: &Doc, scope: &Scope) -> Result<Plan, String> {
     let lower = prompt.to_lowercase();
+    if matches!(
+        lower.as_str(),
+        "add a group" | "add group" | "create a group"
+    ) {
+        let name = crate::hierarchy::next_group_name(doc);
+        return Ok(Plan {
+            reply: format!(
+                "Create {name}. To include the selection, send “Parent to {name}” before applying."
+            ),
+            actions: vec![json!({"op":"place","kind":"group","name":name})],
+        });
+    }
+    if lower == "clear parent" || lower.starts_with("parent to ") {
+        let parent = if let Some(name) = lower.strip_prefix("parent to ") {
+            let groups = &doc.project.scene.nodes;
+            let mut matches = groups.iter().filter(|(id, n)| {
+                n.kind == "group"
+                    && n.fixture.is_none()
+                    && (id.to_lowercase() == name.trim() || n.name.to_lowercase() == name.trim())
+            });
+            let (id, _) = matches
+                .next()
+                .ok_or("Use the name or ID of an existing group.")?;
+            if matches.next().is_some() {
+                return Err("More than one group matches. Use a unique group ID.".into());
+            }
+            Some(id)
+        } else {
+            None
+        };
+        let actions = scope
+            .object
+            .iter()
+            .chain(&scope.fixtures)
+            .map(|id| json!({"op":"parent","id":id,"parent":parent}))
+            .collect();
+        return Ok(Plan {
+            reply: "Change the selection’s parent and keep its world position and orientation."
+                .into(),
+            actions,
+        });
+    }
     if let Some(request) = lower.strip_prefix("selected block ") {
         return selected_block(request, doc);
     }

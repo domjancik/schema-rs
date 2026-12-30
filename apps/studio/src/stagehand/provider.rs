@@ -72,15 +72,21 @@ pub(super) fn context(
         .scene
         .nodes
         .iter()
-        .filter(|_| scope.builder)
+        .filter(|(_, n)| scope.builder || n.fixture.is_some() || n.kind == "group")
         .map(|(id, n)| {
-            json!({"id":id,"kind":n.kind,"name":n.name,"fixture":n.fixture,"parent":n.parent,
-  "finish":crate::builder::finish::current(n).map(|i|crate::builder::finish::FINISHES[i].key),
-  "world":d.project.scene.world(id).ok()})
+            let mut item = json!({"id":id,"kind":n.kind,"name":n.name,"fixture":n.fixture,
+                "parent":n.parent,"world":d.project.scene.world(id).ok()});
+            if scope.builder {
+                item["finish"] = json!(
+                    crate::builder::finish::current(n)
+                        .map(|i| crate::builder::finish::FINISHES[i].key)
+                );
+            }
+            item
         })
         .collect::<Vec<_>>();
     json!({"prompt":prompt,"history":history.iter().rev().take(8).rev().collect::<Vec<_>>(),
-   "context":{"permissions":scope,"pending":pending,"fixtures":fixtures,"objects":scene,"effects":managed::cues(d),
+   "context":{"hierarchy":true,"permissions":scope,"pending":pending,"fixtures":fixtures,"objects":scene,"effects":managed::cues(d),
    "sources":spatial::paths(d),"active":{"fixture":d.fixture,"layer":d.layer+1,"node":d.selection}},
    "trees":trees})
 }

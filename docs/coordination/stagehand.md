@@ -42,3 +42,9 @@ The precision tests use 18 lights under two scene parents with Builder disabled.
 
 - `cargo test -p atelier --lib stagehand::tests` checks Temple lamp banks, undo and redo, scope boundaries, parents, effect cleanup and recipe previews.
 - `node --test apps/studio/release/cloud/access.test.cjs apps/studio/release/cloud/stagehand.test.cjs` checks quota concurrency, privacy, allowlisted actions, inspection and tint proposals. These tests use provider and storage doubles. Live API access and the deployed invite path require separate verification.
+
+## Core hierarchy in Stagehand
+
+Open [Stagehand alone](https://schema-temple-builder-studio-preview.vercel.app/?workspace=build&extensions=stagehand). Enable **Scene** and **Lights** before starting a draft. With Entire scene active, choose **Add group**. Follow up with **Parent to Group 01** using the group name from the reply. Only the current selection is reparented. Original and Preview compare the complete change. Apply creates one Studio history entry. **Clear parent** detaches the selection without moving it in world space. Selected scope permits reparenting to existing groups but excludes group creation.
+
+The provider request advertises `context.hierarchy` independently of `permissions.builder`. With Builder disabled the service exposes groups and linked fixtures only. Older clients still require Builder for Scene. Rust audits each step and the complete proposal, including world transforms of indirect descendants. Geometry, finish edits and placing a lamp on a module require Builder. Changing Builder availability cancels pending drafts and resets Scene consent.

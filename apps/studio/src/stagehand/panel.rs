@@ -78,7 +78,7 @@ impl Studio {
         let kit = if self.extension_enabled(BUILDER_ID) {
             BUILDER_EXAMPLES.as_slice()
         } else {
-            &[]
+            &[("Add group", "Add a group")]
         };
         EXAMPLES.iter().chain(kit)
     }
@@ -154,16 +154,7 @@ impl Studio {
             ("lights", "Lights", st.lights),
             ("scene", "Scene", st.scene),
         ];
-        let scopes = if self.extension_enabled(BUILDER_ID) {
-            &scopes[..]
-        } else {
-            &scopes[..3]
-        };
-        let count = if r.w >= 335. || (scopes.len() == 3 && r.w >= 256.) {
-            scopes.len()
-        } else {
-            2
-        };
+        let count = if r.w >= 335. { scopes.len() } else { 2 };
         for row in scopes.chunks(count) {
             let line = rows.row(27.);
             for (i, (key, label, on)) in row.iter().enumerate() {

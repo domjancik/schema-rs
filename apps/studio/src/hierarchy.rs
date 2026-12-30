@@ -171,6 +171,23 @@ pub(crate) fn row(
         );
     }
 }
+pub(crate) fn next_group_name(doc: &Doc) -> String {
+    let mut n = 1;
+    loop {
+        let title = format!("Group {n:02}");
+        if !doc
+            .project
+            .scene
+            .nodes
+            .values()
+            .any(|item| item.name == title)
+        {
+            return title;
+        }
+        n += 1;
+    }
+}
+
 impl Studio {
     pub(crate) fn scene_target(&self) -> Option<Target> {
         if let Some(id) = &self.hierarchy.selected {
@@ -367,20 +384,7 @@ impl Studio {
                     .iter()
                     .map(|t| t.ensure(&mut next.project))
                     .collect::<Result<Vec<_>, _>>()?;
-                let mut n = 1;
-                let name = loop {
-                    let title = format!("Group {n:02}");
-                    if !next
-                        .project
-                        .scene
-                        .nodes
-                        .values()
-                        .any(|item| item.name == title)
-                    {
-                        break title;
-                    }
-                    n += 1;
-                };
+                let name = next_group_name(&next);
                 let id = if ids.is_empty() {
                     next.project.scene.insert(schema_rs::scene::Node::new(
                         name,

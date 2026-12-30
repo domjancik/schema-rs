@@ -45,7 +45,7 @@ pub(crate) const RECORDS: &[crate::extensions::Record] = &[
     },
 ];
 const BUILDER_ID: &str = "schema.builder";
-const BUILDER_REQUIRED: &str = "Enable Builder to edit scene objects.";
+const BUILDER_REQUIRED: &str = "Enable Builder to edit geometry.";
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -159,9 +159,8 @@ impl Studio {
                 self.stagehand.error =
                     "Available tools changed. Review permissions and try again.".into();
             }
-            if !self.extension_enabled(BUILDER_ID) {
-                self.stagehand.scene = false;
-            }
+            // A grant for groups must not silently expand to kit geometry.
+            self.stagehand.scene = false;
         }
     }
     pub(crate) fn stagehand_restore(&mut self) {
@@ -412,9 +411,6 @@ impl Studio {
             key,
             "lighting" | "emitters" | "lights" | "scene" | "all" | "selected"
         ) {
-            if key == "scene" && !self.extension_enabled(BUILDER_ID) {
-                return Err(BUILDER_REQUIRED.into());
-            }
             let st = &mut self.stagehand;
             let (on, value, name) = match key {
                 "lighting" => (!st.lighting, &mut st.lighting, "Lighting"),

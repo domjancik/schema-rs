@@ -88,6 +88,48 @@ test('disabled Builder rejects entire mixed proposals, including before inspecti
   assert.equal(calls.length,1)
  }
 })
+const coreContext={...input.context,hierarchy:true,pending:true,
+ permissions:{...input.context.permissions,builder:false,lights:true,scene:true,object:'hidden-node',selected_only:false},
+ objects:[
+  {id:'hidden-node',kind:'door',name:'Secret entrance'},
+  {id:'rig',kind:'group',name:'Rig',parent:'hidden-node',finish:'clay'},
+  {id:'lamp',kind:'fixture',fixture:'wash-1',parent:'rig',metadata:{module:'hidden-node'}}
+ ]}
+test('core-only Stagehand can refine a pending group and parent exact fixtures across inspection',async()=>{
+ const actions=[
+  {op:'place',kind:'group',name:'Another'},
+  {op:'object',id:'rig',name:'Front'},
+  {op:'parent',id:'lamp',parent:null},
+  {op:'parent',id:'wash-2',parent:'rig'},
+  {op:'parent',id:'rig',parent:'wash-1'}
+ ]
+ const {calls,options}=provider({inspect:[{id:'wash-1',layer:1}],actions:[]},{actions,reply:'Edit the rig.'})
+ assert.deepEqual((await plan({...input,context:coreContext},options)).actions,actions)
+ assert.equal(calls.length,2)
+ for(const call of calls){
+  assert.match(call.instructions,/groups and fixture parenting/)
+  assert.doesNotMatch(call.instructions,/topOf|"kind":"door"/)
+  assert.match(call.input,/"scene":true/)
+  assert.match(call.input,/"parent":"rig"/)
+  assert.doesNotMatch(call.input,/hidden-node|Secret entrance|finish|clay/)
+ }
+ assert.equal(coreContext.objects[1].parent,'hidden-node')
+})
+test('core hierarchy access never grants geometry operations or module placement options',async()=>{
+ for(const action of [
+  {op:'place',kind:'door'},{op:'place',kind:'group',parent:'hidden-node'},
+  {op:'object',id:'rig',finish:'chalk'},{op:'addLight',topOf:'rig'},{op:'addLight',follow:false},
+  {op:'parent',id:'wash-1',parent:'hidden-node'},
+  ...['parent','object','removeObject','removeBranch','mirrorObject','duplicateObject'].map(op=>({op,id:'hidden-node',parent:'rig'}))
+ ]){
+  const {calls,options}=provider({inspect:[{id:'wash-1',layer:1}],actions:[{op:'place',kind:'group'},action]})
+  await assert.rejects(plan({...input,context:coreContext},options),/Builder is disabled/)
+  assert.equal(calls.length,1)
+ }
+ const context={...coreContext,permissions:{...coreContext.permissions,scene:false}}
+ const {options}=provider({reply:'Create group.',actions:[{op:'place',kind:'group'}]})
+ await assert.rejects(plan({...input,context},options),/Enable Scene/)
+})
 test('selected inspection omits other stacks and teaches numeric driver edits',async()=>{
  const context={...input.context,fixtures:[{id:'wash-1'},{id:'wash-2',layers:[{name:'private-layer'}]}]}
  const action={op:'block',ids:['wash-1'],node:7,behavior:'Modify.Color.Dim',layer:1,action:'animate',

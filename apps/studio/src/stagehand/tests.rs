@@ -24,13 +24,13 @@ fn stagehand_alone_preserves_kit_state_and_edits_lighting_and_fixtures() {
     let mut c = Canvas::default();
     s.stagehand_panel(&mut c, rect(0., 0., 400., 1000.), 0.);
     assert!(c.hits.iter().any(|h| h.key == "stagehand:example:4"));
+    assert!(c.hits.iter().any(|h| h.key == "stagehand:scene"));
     assert!(
-        !c.hits
+        c.hits
             .iter()
-            .any(|h| matches!(h.key.as_str(), "stagehand:scene" | "stagehand:example:5"))
+            .any(|h| h.key == "stagehand:example:5" && h.label == "Add group")
     );
-    assert!(s.stagehand_action("scene").is_err());
-    assert!(s.stagehand_action("example:5").is_err());
+    s.stagehand_action("scene").unwrap();
     assert!(
         s.stagehand_submit("Place a door")
             .unwrap_err()
@@ -201,6 +201,100 @@ fn protect_selected_and_disallow_implicit_receiver_cleanup() {
         .is_err()
     );
 }
+#[test]
+fn core_group_refinement_is_one_world_preserving_edit() {
+    let mut s = Studio::new();
+    s.set_extension_enabled("schema.builder", false).unwrap();
+    let before = s.doc.project.clone();
+    let history = s.undo.len();
+    assert!(
+        s.stagehand_submit("Add a group")
+            .unwrap_err()
+            .contains("Scene")
+    );
+    s.stagehand_action("scene").unwrap();
+    s.stagehand_action("example:5").unwrap();
+    assert!(
+        s.stagehand_submit("Parent to Group 01")
+            .unwrap_err()
+            .contains("Lights")
+    );
+    s.stagehand_action("lights").unwrap();
+    s.stagehand_submit("Add a group").unwrap();
+    s.stagehand_submit("Parent to Group 01").unwrap();
+    let draft = s.stagehand_preview_doc().unwrap().project.clone();
+    let tree = &draft.scene;
+    let child = tree.fixture_node(&s.doc.fixture).unwrap();
+    let parent = tree.nodes[child].parent.as_ref().unwrap();
+    assert_eq!(tree.nodes[parent].name, "Group 01");
+    assert_eq!(before.fixtures, draft.fixtures);
+    assert_eq!(before, s.doc.project);
+    s.stagehand_action("original").unwrap();
+    assert!(s.stagehand_preview_doc().is_none());
+    s.stagehand_action("preview").unwrap();
+    assert_eq!(s.stagehand_preview_doc().unwrap().project, draft);
+    s.stagehand_action("apply").unwrap();
+    assert_eq!(s.undo.len(), history + 1);
+    let applied = s.doc.project.clone();
+    assert_eq!(applied.scene.nodes, tree.nodes);
+    s.stagehand_action("undo").unwrap();
+    assert_eq!(before, s.doc.project);
+    s.stagehand_action("redo").unwrap();
+    assert_eq!(applied, s.doc.project);
+    s.stagehand_action("selected").unwrap();
+    assert!(s.stagehand_submit("Add group").is_err());
+    s.stagehand_submit("Clear parent").unwrap();
+    assert!(
+        s.stagehand_preview_doc().unwrap().project.scene.nodes[child]
+            .parent
+            .is_none()
+    );
+    s.set_extension_enabled("schema.builder", true).unwrap();
+    assert!(!s.stagehand.scene);
+    assert!(s.stagehand_preview_doc().is_none());
+}
+
+#[test]
+fn core_group_cannot_change_hidden_geometry() {
+    let mut s = Studio::new();
+    s.set_extension_enabled("schema.builder", false).unwrap();
+    s.stagehand.scene = true;
+    s.stagehand.lights = true;
+    let tree = &mut s.doc.project.scene;
+    let group = tree.insert(schema_rs::scene::Node::new(
+        "Root",
+        "group",
+        Default::default(),
+    ));
+    let door = tree.insert(schema_rs::scene::Node::new(
+        "Hidden",
+        "door",
+        Default::default(),
+    ));
+    tree.reparent(&door, Some(&group), true).unwrap();
+    let scope = Scope::from_studio(&s);
+    let data = provider::context(&s.doc, "inspect", &scope, &[], false);
+    assert_eq!(data["context"]["hierarchy"], true);
+    assert_eq!(data["context"]["objects"][0]["id"], group);
+    assert!(!data.to_string().contains("Hidden"));
+    for action in [
+        json!({"op":"object","id":group,"position":[1,0,0]}),
+        json!({"op":"duplicateObject","id":group}),
+        json!({"op":"removeBranch","id":group}),
+        json!({"op":"addLight","topOf":door}),
+        json!({"op":"parent","id":s.doc.fixture,"parent":door}),
+        json!({"op":"object","id":door,"finish":"chalk"}),
+    ] {
+        assert_eq!(
+            edits::candidate(&s.doc, std::slice::from_ref(&action), &scope)
+                .err()
+                .as_deref(),
+            Some(BUILDER_REQUIRED),
+            "{action}"
+        );
+    }
+}
+
 #[test]
 fn protected_parent_cannot_move_child_lamp() {
     let mut doc = Doc::new(seed());
