@@ -218,9 +218,7 @@ impl Studio {
     }
     pub(crate) fn dismiss_ai_invite(&self) {
         #[cfg(target_arch = "wasm32")]
-        if self.extension_enabled("schema.sharing") {
-            studioCloudCloseInvite();
-        }
+        studioCloudCloseInvite();
     }
     pub(crate) fn reset_cloud(&mut self) {
         #[cfg(target_arch = "wasm32")]

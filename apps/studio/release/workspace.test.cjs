@@ -91,6 +91,7 @@ exercise('Stagehand change lists are included only with an opted-in conversation
 })
 exercise('Stagehand keyboard review keeps focus through comparison, cancel and apply',require('./test-review-keys.cjs'))
 exercise('Shared projects preserve attached files and library stacks',require('./test-share-files.cjs'))
+exercise('Disabling Share or Stagehand closes invite controls and cancels pending issuance',require('./test-invite-lifecycle.cjs'))
 exercise('Share tracks edits during upload, subsequent save, undo and redo',
   (page,base)=>require('./test-recovery.cjs')(page,base,{duringSave:true}))
 exercise('Share rechecks chat history and rotated permissions before copying a stale link',

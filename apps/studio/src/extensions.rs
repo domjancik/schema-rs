@@ -252,9 +252,14 @@ impl Studio {
                 "Finish the current action and unlock Perform before switching extensions".into(),
             );
         }
+        // Capture availability before deregistration. Only tear down the
+        // shared invite editor if the requested switch actually succeeds.
+        let close_invite = !on
+            && matches!(id, "schema.sharing" | "schema.stagehand")
+            && self.extension_enabled("schema.sharing");
         self.providers.registry.set(id, on)?;
         if !on {
-            if matches!(id, "schema.sharing" | "schema.stagehand") {
+            if close_invite {
                 self.dismiss_ai_invite();
             }
             if self.layout.phone.stage_widget.as_deref() == Some(m.title) {

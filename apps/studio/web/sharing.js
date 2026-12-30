@@ -21,10 +21,11 @@
   // An editor in a different tab can publish chat or rotate the edit link.
   // Only refresh the disclosure. Advancing active.base would let a stale
   // document overwrite a newer version on the next Save.
-  async function checkLink(source,edit){
+  async function checkLink(source,edit,cancel){
+    const timeout=AbortSignal.timeout(15000)
     const res=await fetch('/api/projects',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({action:'history',id:source.id,token:edit?source.token:undefined}),
-      cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)})
+      cache:'no-store',redirect:'error',signal:cancel?AbortSignal.any([cancel,timeout]):timeout})
     if(!res.ok)throw Error('Cannot check this link. Try again.')
     const {history,writable}=await res.json()
     if(active!==source)throw Error('Project changed. Review sharing again.')
@@ -136,7 +137,7 @@
       status.textContent='Creating invite…'
       try{
         if(fragment.has('edit')){
-          const {history,writable}=await checkLink(active,true)
+          const {history,writable}=await checkLink(active,true,controller.signal)
           if(controller.signal.aborted)return
           if(!writable){
             project.checked=false
@@ -154,6 +155,7 @@
         }
         const response=await fetch('/api/cloud',{method:'POST',headers:{'Content-Type':'application/json'},body,signal:controller.signal,cache:'no-store',redirect:'error'})
         const data=await response.json()
+        if(controller.signal.aborted)return
         if(!response.ok||!/^[-_a-zA-Z0-9]{32}$/.test(data.invite||'')){
           status.textContent=data.error||'Could not issue invite.'
           return
