@@ -268,6 +268,10 @@ Each run assembles an isolated site under `target/studio-previews/`. Only the pr
 
 In the extracted preview folder, run `./Schema-Studio --workspace=temple` to start with the Temple kit and lighting. Use `--workspace=build` for Builder and Stagehand with the standard project. On Windows use `.\Schema-Studio.exe` in PowerShell. Launch without arguments for the usual Studio layout.
 
+For a local desktop capture preview, run `node release/desktop-preview.mjs` from a clean Studio checkout with the native build dependencies and Rust 1.96.0. Set `GIT_BASH` to the path of Git Bash on Windows if Bash on PATH belongs to WSL. The script builds for the current host, extracts the archive and verifies its revision, files, capture guard and workspace. The new folder under `target/studio-desktop/` contains the archive, SHA256SUMS and version.json in `dist/`. It uploads nothing.
+
+Extract the entire archive to a writable folder. Launch **Open Temple** or **Open Builder**. The launcher suffix is `.cmd` on Windows, `.command` on macOS and `.sh` on Linux. The title identifies the capture preview and short revision. Run the executable with `--version` for its full revision. The local output guard is compiled into these pilot binaries, including when launched directly. Use local Stagehand recipes offline. To share online, open the portable project in browser Studio. These builds are unsigned on Windows and Linux and use ad hoc signing on macOS.
+
 Run `./Schema-Studio --check-workspace` to check the bundled kit, a door placement, a local Stagehand edit, portable project recovery and lighting export. The check works in memory, keeps output disabled and requires no account or GPU. It does not test interactive rendering. The package workflow checks extracted Windows x64, Linux x64 and Apple Silicon archives, prints their SHA-256 digests and leaves publication to release review.
 
 ### Production cutover
