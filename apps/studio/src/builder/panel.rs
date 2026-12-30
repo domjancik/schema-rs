@@ -605,7 +605,7 @@ impl Studio {
                         (
                             1.,
                             "parent",
-                            "Light + parent",
+                            "Linked light",
                             "Place on top and follow this module",
                         ),
                         (
@@ -617,6 +617,15 @@ impl Studio {
                     ] {
                         let pitch = (r.w + 4.) / 3.;
                         let a = r.part(pitch * i, y, pitch - 4., 26.);
+                        let label = if a.w < 94. {
+                            match key {
+                                "place" => "On top",
+                                "parent" => "Linked",
+                                _ => "Pair",
+                            }
+                        } else {
+                            label
+                        };
                         c.btn(a, format!("builder:toplight:{key}"), label, false);
                         if a.has(c.at) {
                             c.port_hint = Some(hint.into());
