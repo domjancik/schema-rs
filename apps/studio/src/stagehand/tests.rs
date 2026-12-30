@@ -138,6 +138,46 @@ fn inline_chat_keeps_the_stage_open_and_reuses_messages() {
 }
 
 #[test]
+fn scope_readout_tracks_the_rig_independently_of_edit_permissions() {
+    let mut s = Studio::new();
+    s.load_temple(true).unwrap();
+    s.group = Scope::from_studio(&s)
+        .targets(&s.doc)
+        .into_iter()
+        .take(2)
+        .collect();
+    let paint = |s: &Studio, height| {
+        let mut c = Canvas::default();
+        s.stagehand_panel(&mut c, rect(0., 0., 340., height), 0.);
+        c
+    };
+    let shown = |s: &Studio, height, text: &str| {
+        paint(s, height)
+            .ops
+            .iter()
+            .any(|op| matches!(op, Shape::Text(_, t, ..) if t == text))
+    };
+    assert!(shown(&s, 800., "All 9 lights"));
+    assert!(shown(&s, 270., "All 9"));
+    s.stagehand_action("selected").unwrap();
+    assert!(shown(&s, 800., "2 of 9 lights"));
+    assert!(shown(&s, 270., "2 of 9"));
+    s.stagehand_action("lighting").unwrap();
+    assert!(shown(&s, 800., "2 of 9 lights"));
+    let c = paint(&s, 800.);
+    assert!(c.hits.iter().any(
+        |h| h.key == "stagehand:lighting" && h.label == "Lighting · Off · Color and animation"
+    ));
+    s.stagehand_action("all").unwrap();
+    assert!(!s.stagehand.lighting);
+    assert!(shown(&s, 800., "All 9 lights"));
+    s.hierarchy.selected = Some("door".into());
+    s.stagehand_action("selected").unwrap();
+    assert!(shown(&s, 800., "Selected object"));
+    assert!(shown(&s, 270., "Object"));
+}
+
+#[test]
 fn chat_places_controls_below_the_editor_and_animates_into_a_tool_preview() {
     let mut s = Studio::new();
     let pane = rect(10., 20., 370., 800.);

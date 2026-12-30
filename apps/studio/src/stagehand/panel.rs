@@ -222,6 +222,7 @@ impl Studio {
 
     pub(crate) fn stagehand_controls_menu(&mut self) {
         let st = &self.stagehand;
+        let (scope, _) = scope_readout(self);
         let mut rows = Vec::new();
         for (key, label, on) in [
             ("local", "Local recipes", !st.ai),
@@ -231,17 +232,19 @@ impl Studio {
         ] {
             rows.push((
                 format!("stagehand:{key}"),
-                if on {
+                if on && matches!(key, "all" | "selected") {
+                    format!("✓ {label} · {scope}")
+                } else if on {
                     format!("{label} · Active")
                 } else {
                     label.into()
                 },
             ));
         }
-        for (key, _, label, on) in toggles(st) {
+        for (key, _, label, on, detail) in toggles(st) {
             rows.push((
                 format!("stagehand:{key}"),
-                format!("Allow {label} · {}", if on { "On" } else { "Off" }),
+                permission_label(label, on, detail),
             ));
         }
         for (key, label) in [("undo", "Studio undo"), ("redo", "Studio redo")] {
@@ -488,13 +491,58 @@ fn change_count(n: usize) -> String {
     }
 }
 
-type Toggle = (&'static str, &'static str, &'static str, bool);
+// Show the eligible lights, independently of which kinds of edits are enabled.
+// A focused fixture must not look like a selection restriction in Entire scene.
+fn scope_readout(s: &Studio) -> (String, String) {
+    let scope = Scope::from_studio(s);
+    if scope.selected_only && scope.object.is_some() {
+        return ("Selected object".into(), "Object".into());
+    }
+    let total = s
+        .doc
+        .project
+        .fixtures
+        .iter()
+        .filter(|f| !f.pixel_positions.is_empty())
+        .count();
+    let unit = if total == 1 { "light" } else { "lights" };
+    let short = if scope.selected_only {
+        format!("{} of {total}", scope.targets(&s.doc).len())
+    } else {
+        format!("All {total}")
+    };
+    (format!("{short} {unit}"), short)
+}
+
+fn permission_label(label: &str, on: bool, detail: &str) -> String {
+    format!("{label} · {} · {detail}", if on { "On" } else { "Off" })
+}
+
+type Toggle = (&'static str, &'static str, &'static str, bool, &'static str);
 fn toggles(st: &Stagehand) -> [Toggle; 4] {
     [
-        ("lighting", "sun", "Lighting", st.lighting),
-        ("emitters", "axis-3d", "Emitters", st.emitters),
-        ("lights", "lamp-ceiling", "Lights", st.lights),
-        ("scene", "box", "Scene", st.scene),
+        (
+            "lighting",
+            "sun",
+            "Lighting",
+            st.lighting,
+            "Color and animation",
+        ),
+        (
+            "emitters",
+            "axis-3d",
+            "Emitters",
+            st.emitters,
+            "Spatial effects",
+        ),
+        (
+            "lights",
+            "lamp-ceiling",
+            "Lights",
+            st.lights,
+            "Fixture setup and placement",
+        ),
+        ("scene", "box", "Scene", st.scene, "Objects and parenting"),
     ]
 }
 
@@ -553,20 +601,16 @@ impl Dock {
         c.line(p(r.x, self.top), p(r.end().x, self.top), 1., EDGE);
         if self.toolbar > 0 {
             let compact = self.toolbar == 1;
+            let (target, short) = scope_readout(s);
             if !compact {
-                let scope = Scope::from_studio(s);
-                let n = scope.targets(&s.doc).len();
-                let target = if scope.selected_only && scope.object.is_some() {
-                    "Selected object".into()
-                } else if n == 1 {
-                    "1 light".into()
-                } else {
-                    format!("{n} lights")
-                };
                 c.section(
                     line.part(0., 0., line.w - 74., line.h),
                     "sliders-horizontal",
-                    "Allow changes",
+                    if line.w >= 296. {
+                        "Allow changes"
+                    } else {
+                        "Allow"
+                    },
                     &target,
                 );
                 for (i, (key, icon, label)) in [
@@ -583,20 +627,18 @@ impl Dock {
                     }
                 }
                 line.y += 36.;
-                for (i, (key, icon, label, on)) in toggles(st).into_iter().enumerate() {
+                for (i, (key, icon, label, on, detail)) in toggles(st).into_iter().enumerate() {
                     let b = cell(line, i, 4);
-                    c.action(
+                    c.named_action(
                         b,
                         format!("stagehand:{key}"),
                         icon,
                         label,
+                        &permission_label(label, on, detail),
                         if on { MINT } else { DIM },
                     );
-                    if b.has(c.at) {
-                        c.port_hint = Some(format!(
-                            "Allow {label} changes · {}",
-                            if on { "On" } else { "Off" }
-                        ));
+                    if on {
+                        c.fill(b.part(8., b.h - 3., b.w - 16., 2.), 1., MINT);
                     }
                 }
                 line.y += 36.;
@@ -624,6 +666,12 @@ impl Dock {
             .enumerate()
             {
                 let b = cell(pair[i / 2], i % 2, 2);
+                let label = if compact && on && i >= 2 && panel_kit::width(&short, 12.5) + 9. <= b.w
+                {
+                    &short
+                } else {
+                    label
+                };
                 c.named_action(
                     b,
                     format!("stagehand:{key}"),
@@ -632,6 +680,12 @@ impl Dock {
                     hint,
                     if on { LILAC } else { DIM },
                 );
+                if on {
+                    c.fill(b.part(8., b.h - 3., b.w - 16., 2.), 1., LILAC);
+                }
+                if i >= 2 && b.has(c.at) {
+                    c.port_hint = Some(format!("{hint} · Keeps current permissions"));
+                }
             }
             if compact {
                 c.action(

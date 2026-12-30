@@ -50,12 +50,25 @@ async function exercise(browser, base, mobile) {
       }
     }
     await below(['local','ai','all','selected'])
+    const label=async key=>(await read()).hits.find(h=>h.key==='stagehand:'+key).label
+    assert.equal(await label('all'),'Entire scene')
+    assert.equal(await label('selected'),'Selected only')
+    await tap('stagehand:selected')
+    await capture('selected')
+    await tap('stagehand:all')
     if(mobile) {
       await below(['controls'])
       await tap('stagehand:controls')
       await capture('controls')
       await tap('menu:stagehand:local')
     } else {
+      assert.equal(await label('lighting'),'Lighting · On · Color and animation')
+      assert.equal(await label('lights'),'Lights · Off · Fixture setup and placement')
+      await tap('stagehand:lighting')
+      await tap('stagehand:selected')
+      await tap('stagehand:all')
+      assert.equal(await label('lighting'),'Lighting · Off · Color and animation')
+      await tap('stagehand:lighting')
       await tap('stagehand:ai')
       await capture('ai')
       await below(['undo','redo','lighting','emitters','lights','scene','local','ai','all','selected'])
