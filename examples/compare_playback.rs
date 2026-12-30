@@ -25,10 +25,23 @@ fn main() -> Result<(), String> {
     let mut previous = None;
     let mut changed = 0;
     let mut count = 0;
+    let mut previews = 0;
     for frame in 1..=120 {
         let x = a.advance(0.025)?;
         let y = b.advance(0.025)?;
         count = x.snapshot.fixtures.len();
+        // Virtual helpers also have no spans, but their preview vectors are
+        // empty. Count only explicit preview fixtures with physical pixels.
+        previews = 0;
+        if x.snapshot.unpatched_preview != y.snapshot.unpatched_preview
+            || x.snapshot
+                .destination_universes
+                .contains_key(schema_rs::output_patch::NO_OUTPUT)
+        {
+            return Err(format!(
+                "Unpatched preview mismatch or invalid route at frame {frame}"
+            ));
+        }
         if count == 0 || count != y.snapshot.fixtures.len() {
             return Err(format!(
                 "Fixture count mismatch or empty rig at frame {frame}"
@@ -36,6 +49,21 @@ fn main() -> Result<(), String> {
         }
         for (left, right) in x.snapshot.fixtures.iter().zip(&y.snapshot.fixtures) {
             let (f, g) = (&left.fixture, &right.fixture);
+            if (f.output.as_str(), f.universe, f.address)
+                != (g.output.as_str(), g.universe, g.address)
+            {
+                return Err(format!("Fixture {} patch mismatch at frame {frame}", f.id));
+            }
+            if f.output == schema_rs::output_patch::NO_OUTPUT && !f.pixel_positions.is_empty() {
+                if x.snapshot
+                    .unpatched_preview
+                    .get(&f.id)
+                    .is_none_or(Vec::is_empty)
+                {
+                    return Err(format!("Missing preview for {} at frame {frame}", f.id));
+                }
+                previews += 1;
+            }
             if f.id != g.id
                 || left.result.position.unwrap_or(f.position)
                     != right.result.position.unwrap_or(g.position)
@@ -62,6 +90,6 @@ fn main() -> Result<(), String> {
         }
         previous = Some(x.snapshot.universes.clone());
     }
-    println!("{count} fixtures, 120 frames at 40 Hz, {changed} output changes. Poses and universe bytes identical.");
+    println!("{count} fixtures, 120 frames at 40 Hz, {changed} output changes. Poses and universe bytes identical. Matched {previews} unpatched fixture(s).");
     Ok(())
 }

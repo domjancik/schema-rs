@@ -194,27 +194,9 @@ pub mod engine {
     }
 }
 
-#[path = "../../../../src/output_patch.rs"]
-mod upstream_patch;
-pub mod output_patch {
-    use crate::model::{Fixture, Project, Result};
-    pub use crate::upstream_patch::*;
-
-    // ':' is illegal in destination IDs. Older engines reject the project
-    // instead of sending an unpatched fixture to the default destination.
-    pub const NO_OUTPUT: &str = ":none";
-
-    pub fn spans(project: &Project, fixture: &Fixture) -> Result<Vec<Span>> {
-        if fixture.output != NO_OUTPUT {
-            return crate::upstream_patch::spans(project, fixture);
-        }
-        if fixture.universe != 0 || fixture.address != 1 {
-            return Err("Unpatched fixture must have neutral address U0/1".into());
-        }
-        Ok(Vec::new())
-    }
-}
 #[path = "../../../../src/bindings/mod.rs"]
 pub mod bindings;
+#[path = "../../../../src/output_patch.rs"]
+pub mod output_patch;
 #[path = "../../../../src/surface.rs"]
 pub mod surface;

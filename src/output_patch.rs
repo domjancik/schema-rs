@@ -92,7 +92,20 @@ pub struct Span {
     pub offset: usize,
     pub length: usize,
 }
+/// Evaluate this fixture for preview without assigning any physical channels.
+/// A colon cannot occur in a destination ID, so older engines reject the
+/// project instead of silently routing it to the default output.
+pub const NO_OUTPUT: &str = ":none";
+
 pub fn spans(project: &Project, fixture: &Fixture) -> Result<Vec<Span>> {
+    if fixture.output == NO_OUTPUT {
+        if fixture.universe != 0 || fixture.address != 1 {
+            return Err("Unpatched fixture must have neutral address U0/1".into());
+        }
+        // Preview encoding still needs a valid DMX model.
+        project.footprint(fixture)?;
+        return Ok(Vec::new());
+    }
     let size = capacity(project, fixture)?;
     if ![510, 512].contains(&size)
         || fixture.address == 0

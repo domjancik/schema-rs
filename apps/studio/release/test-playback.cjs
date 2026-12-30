@@ -17,6 +17,9 @@ module.exports=async function exportPair(page,directory){
     return JSON.parse(fs.readFileSync(path,'utf8'))
   }
   await tap('builder:add:door')
+  await tap('builder:toplight:parent')
+  const lamp=(await state()).fixture
+  assert(lamp.startsWith('spot-'))
   await tap('stagehand:example:1')
   await tap('stagehand:apply')
   const before=await state()
@@ -34,5 +37,10 @@ module.exports=async function exportPair(page,directory){
   assert(!lighting.project.scene.extensions)
   assert(!lighting.project.output.enabled)
   assert.deepEqual(lighting.project.content,full.project.content)
-  assert.equal(lighting.project.fixtures.length,15)
+  for(const {project} of [full,lighting]){
+    assert.equal(project.fixtures.length,16)
+    assert.equal(project.fixtures.find(f=>f.id===lamp).output,':none')
+    const child=Object.values(project.scene.nodes).find(n=>n.fixture===lamp)
+    assert(child.parent && project.scene.nodes[child.parent])
+  }
 }

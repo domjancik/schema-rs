@@ -2,7 +2,9 @@
 
 ## Studio workspace transition
 
-The Studio workspace import shares the engine source tree and preserves the existing adapter for live controls, parameter inspection, history, map images and unpatched fixtures. The CLI and older clients still use the root engine package directly. The adapter and root engine have distinct compiled behavior. Keep Studio-authored map and output data in the originating client until cross-client round trips are verified. The workspace import performs no project migration or hardware activation.
+Studio and the headless engine share fixture patch validation, channel allocation and repatch planning. A fixture with `output` set to `:none` must use universe 0 and address 1. Its model is validated and its stack is evaluated. Encoded preview bytes remain in process and never occupy default or named destination slots. An empty output string still means the default destination. Older engines reject the reserved name. Never replace it with an empty string during migration.
+
+The Studio adapter still provides live controls, parameter inspection, history and map images. Keep Studio-authored map data in its originating client until cross-client round trips are verified. The workspace import performs no project migration or hardware activation.
 
 ## Engine behavior
 
