@@ -2,7 +2,12 @@
 //! network call or a destructive fallback.
 use super::*;
 
-pub(super) fn plan(prompt: &str, doc: &Doc, scope: &Scope) -> Result<Plan, String> {
+pub(super) fn plan(
+    prompt: &str,
+    doc: &Doc,
+    scope: &Scope,
+    recent: Option<&history::Effect>,
+) -> Result<Plan, String> {
     let lower = prompt.to_lowercase();
     if matches!(
         lower.as_str(),
@@ -214,7 +219,15 @@ pub(super) fn plan(prompt: &str, doc: &Doc, scope: &Scope) -> Result<Plan, Strin
         let speed = if has(&["slower"]) { 1.5 } else { 2. / 3. };
         let selected = scope.targets(doc);
         let mut cues = managed::cues(doc);
-        let paths = spatial::paths(doc);
+        let mut paths = spatial::paths(doc);
+        if let Some(effect) = recent
+            && matches!(
+                lower.trim_end_matches('.'),
+                "slower" | "faster" | "make it slower" | "make it faster"
+            )
+        {
+            effect.resolve(&mut cues, &mut paths)?;
+        }
         if paths.len() + cues.len() > 1 {
             return Err("More than one effect. Choose AI and name the effect to refine.".into());
         }

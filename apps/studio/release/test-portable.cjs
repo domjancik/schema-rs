@@ -74,6 +74,9 @@ module.exports.conversation = async function conversation(page) {
   }
   await tap('stagehand:example:1')
   await tap('stagehand:apply')
+  await tap('stagehand:changes:0')
+  await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state)
+    .hits.some(h=>h.key==='stagehand:changes:0'&&h.label==='Hide changes'))
   await tap('open:Projects')
   const without=await save()
   await tap('portablechat')
@@ -82,9 +85,12 @@ module.exports.conversation = async function conversation(page) {
   const chat='extensions/schema.stagehand/state.json'
   const turn=JSON.parse(included.files.get(chat)).messages.at(-1)
   assert(turn.prompt.length>3 && turn.reply.length>3)
+  assert.match(turn.applied.transaction,/^[a-f0-9-]{36}$/)
+  assert.equal(turn.applied.changes.length,9)
+  assert(turn.applied.changes.every(c=>c.kind==='light'&&c.id&&c.label.includes(c.id)))
   for(const copy of [without,removed]) {
     assert(!copy.files.has(chat))
-    for(const text of [turn.prompt,turn.reply,'schema.stagehand'])
+    for(const text of [turn.prompt,turn.reply,turn.applied.transaction,'schema.stagehand'])
       assert(!copy.bytes.includes(text),'Stagehand content in export without chat')
     assert.deepEqual(copy.files.get('content/init.json'),included.files.get('content/init.json'))
   }

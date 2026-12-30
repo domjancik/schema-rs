@@ -12,7 +12,14 @@ struct Rows {
     y: f32,
 }
 impl Rows {
-    fn message(&mut self, c: &mut Canvas, index: usize, turn: &Turn, can_reuse: bool) {
+    fn message(
+        &mut self,
+        c: &mut Canvas,
+        index: usize,
+        turn: &Turn,
+        can_reuse: bool,
+        expanded: bool,
+    ) {
         let label = self.row(23.);
         c.section(label, "", "You", "");
         if can_reuse {
@@ -46,6 +53,39 @@ impl Rows {
             DIM,
         );
         self.note(c, &turn.reply, WHITE, usize::MAX);
+        if let Some(edit) = &turn.applied {
+            let count = edit.changes.len();
+            let label = if expanded {
+                "Hide changes".into()
+            } else if count == 1 {
+                "View change".into()
+            } else {
+                format!("View {count} changes")
+            };
+            c.action(
+                self.row(25.),
+                format!("stagehand:changes:{index}"),
+                "",
+                &label,
+                WHITE,
+            );
+            if expanded {
+                let id = edit.transaction.chars().take(8).collect::<String>();
+                self.note(c, &format!("History · {id}"), DIM, 1);
+                for change in &edit.changes {
+                    self.note(
+                        c,
+                        &change.label,
+                        if change.label.starts_with("Delete ") {
+                            DANGER
+                        } else {
+                            DIM
+                        },
+                        4,
+                    );
+                }
+            }
+        }
         self.y += 6.;
     }
     fn row(&mut self, h: f32) -> Box2 {
@@ -216,6 +256,7 @@ impl Studio {
                 st.transcript.len() - 1,
                 last,
                 st.pending.is_none() && access.is_none(),
+                st.expanded_edit == Some(st.transcript.len() - 1),
             );
         }
         if let Some(draft) = &st.draft {
@@ -243,6 +284,7 @@ impl Studio {
                 .iter()
                 .take(if draft.expanded { usize::MAX } else { 3 })
             {
+                let change = &change.label;
                 let tone = if change.starts_with("Delete ") {
                     DANGER
                 } else {
@@ -286,7 +328,13 @@ impl Studio {
                 .skip(1)
                 .take(st.history_count)
             {
-                rows.message(c, index, turn, st.pending.is_none() && access.is_none());
+                rows.message(
+                    c,
+                    index,
+                    turn,
+                    st.pending.is_none() && access.is_none(),
+                    st.expanded_edit == Some(index),
+                );
             }
             if st.transcript.len() > st.history_count + 1 {
                 c.action(

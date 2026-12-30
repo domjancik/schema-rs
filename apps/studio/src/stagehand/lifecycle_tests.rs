@@ -1,6 +1,95 @@
 use super::*;
 
 #[test]
+fn applied_changes_follow_one_undo_and_refine_the_latest_cue_after_reopen() {
+    let mut s = Studio::new();
+    s.stagehand_submit("Make all lights pulse amber").unwrap();
+    s.stagehand_action("apply").unwrap();
+    let original = s.doc.project.clone();
+    let depth = s.undo.len();
+    s.stagehand_submit("Make all lights chase blue").unwrap();
+    s.stagehand_submit("Make it slower").unwrap();
+    s.stagehand_action("apply").unwrap();
+    assert_eq!(s.undo.len(), depth + 1);
+    let last = s
+        .stagehand
+        .transcript
+        .last()
+        .unwrap()
+        .applied
+        .as_ref()
+        .unwrap();
+    let transaction = last.transaction.clone();
+    assert!(s.undo.last().unwrap().1.contains(&transaction[..8]));
+    assert_eq!(s.stagehand.transcript[1].status, "Refined");
+    assert_eq!(
+        last.changes.len(),
+        Scope::from_studio(&s).targets(&s.doc).len()
+    );
+    let context = provider::context(
+        &s.doc,
+        "check",
+        &Scope::from_studio(&s),
+        &s.stagehand.transcript,
+        false,
+    );
+    assert!(!context.to_string().contains(&transaction));
+    assert!(context["history"][2].get("applied").is_none());
+    let applied = s.doc.project.clone();
+    s.history_step(false);
+    assert_eq!(s.doc.project, original);
+    s.history_step(true);
+    assert_eq!(s.doc.project, applied);
+    let mut restored = Studio::new();
+    restored
+        .open_portable(&s.portable_copy(true).unwrap())
+        .unwrap();
+    assert_eq!(
+        restored
+            .stagehand
+            .transcript
+            .last()
+            .unwrap()
+            .applied
+            .as_ref()
+            .unwrap()
+            .transaction,
+        transaction
+    );
+    restored.stagehand_submit("Make it slower").unwrap();
+    let cues = managed::cues(restored.stagehand_preview_doc().unwrap());
+    let period = |name: &str| {
+        cues.iter().find(|v| v["name"] == name).unwrap()["cue"]["period"]
+            .as_f64()
+            .unwrap()
+    };
+    assert_eq!(period("Stagehand pulse"), 3.);
+    assert_eq!(period("Stagehand chase"), 6.75);
+    restored.stagehand_action("cancel").unwrap();
+    restored
+        .open_portable(&s.portable_copy(false).unwrap())
+        .unwrap();
+    assert!(restored.stagehand.transcript.is_empty());
+    assert!(restored.stagehand_submit("Make it slower").is_err());
+    assert!(!restored.stagehand_busy());
+}
+
+#[test]
+fn recent_spatial_refinement_keeps_other_cues_unchanged() {
+    let mut s = Studio::new();
+    s.stagehand_submit("Make all lights pulse amber").unwrap();
+    s.stagehand_action("apply").unwrap();
+    s.stagehand_submit("Create an expanding cyan sphere")
+        .unwrap();
+    s.stagehand_action("apply").unwrap();
+    let before = managed::cues(&s.doc);
+    s.stagehand_submit("Make it slower").unwrap();
+    let preview = s.stagehand_preview_doc().unwrap();
+    assert_eq!(managed::cues(preview), before);
+    assert_eq!(spatial::paths(preview)[0]["curve"]["Duration"], 9.);
+}
+
+#[test]
 fn one_time_access_is_limited_to_one_reviewed_proposal() {
     let mut s = Studio::new();
     s.build_layout();

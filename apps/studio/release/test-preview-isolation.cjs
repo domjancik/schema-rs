@@ -33,6 +33,10 @@ module.exports=async function previewIsolation(page,base){
     if(applied){
       assert.equal(messages.length,1)
       assert.equal(messages[0].status,'Applied')
+      const {changes}=messages[0].applied
+      assert.equal(changes.length,1)
+      assert.equal(changes[0].kind,'object')
+      assert.equal(project.scene.nodes[changes[0].id].kind,'column')
       assert(JSON.stringify(messages[0]).includes(prompt))
     }else{
       assert.equal(messages.length,0)

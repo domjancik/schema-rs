@@ -269,7 +269,14 @@ fn offline_temple_round_trip_through_core_keeps_parent_lamp_and_extension_data()
         let restored = recipient.scenery.model.as_ref().unwrap();
         assert_eq!(restored.indices.len(), triangles);
         assert_eq!(restored.images.len(), 3);
-        assert_eq!(recipient.doc.project.scene, c.doc.project.scene);
+        // The pinned Windows export predates applied edit references.
+        // Compare every legacy field and verify the new receipt separately.
+        let mut expected = c.doc.project.scene.clone();
+        let turn = &mut expected.extensions.get_mut("schema.stagehand").unwrap()["messages"][0];
+        let receipt = turn.as_object_mut().unwrap().remove("applied").unwrap();
+        assert_eq!(receipt["changes"].as_array().unwrap().len(), 9);
+        assert_eq!(receipt["transaction"].as_str().unwrap().len(), 36);
+        assert_eq!(recipient.doc.project.scene, expected);
         assert_eq!(recipient.doc.project.content, c.doc.project.content);
         let edited = recipient
             .doc

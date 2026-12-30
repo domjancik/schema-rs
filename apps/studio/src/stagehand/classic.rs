@@ -70,6 +70,7 @@ fn conversation(commander: &Value) -> Result<Option<Value>, String> {
             Some("user") => {
                 if let Some(prompt) = pending.replace(text.to_owned()) {
                     turns.push(Turn {
+                        applied: None,
                         prompt,
                         reply: String::new(),
                         status: "Not applied".into(),
@@ -86,6 +87,7 @@ fn conversation(commander: &Value) -> Result<Option<Value>, String> {
                     _ => "Answer",
                 };
                 turns.push(Turn {
+                    applied: None,
                     prompt: pending.take().unwrap_or_default(),
                     reply: text.to_owned(),
                     status: status.into(),
@@ -96,6 +98,7 @@ fn conversation(commander: &Value) -> Result<Option<Value>, String> {
     }
     if let Some(prompt) = pending {
         turns.push(Turn {
+            applied: None,
             prompt,
             reply: String::new(),
             status: "Not applied".into(),

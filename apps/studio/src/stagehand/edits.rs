@@ -1,5 +1,6 @@
 //! The same disposable Doc is used for proposal validation and apply.
 //! Never route model strings through arbitrary menu actions.
+use super::history::{Change, Kind};
 use super::*;
 use schema_rs::scene::{Node as Object, Transform};
 
@@ -474,7 +475,7 @@ pub(super) fn candidate(
     original: &Doc,
     actions: &[Value],
     scope: &Scope,
-) -> Result<(Doc, Vec<String>), String> {
+) -> Result<(Doc, Vec<Change>), String> {
     candidate_with(original, actions, scope, &Default::default())
 }
 pub(super) fn candidate_with(
@@ -482,7 +483,7 @@ pub(super) fn candidate_with(
     actions: &[Value],
     scope: &Scope,
     host: &crate::extensions::Host,
-) -> Result<(Doc, Vec<String>), String> {
+) -> Result<(Doc, Vec<Change>), String> {
     if !(1..=64).contains(&actions.len()) {
         return Err("A draft needs 1–64 actions.".into());
     }
@@ -560,7 +561,7 @@ pub(super) fn candidate_with(
     Ok((d, impact))
 }
 
-pub(super) fn audit(a: &Project, b: &Project, scope: &Scope) -> Result<Vec<String>, String> {
+pub(super) fn audit(a: &Project, b: &Project, scope: &Scope) -> Result<Vec<Change>, String> {
     if a.output != b.output || a.dmx_models != b.dmx_models || a.director != b.director {
         return Err("Output and Director edits are protected.".into());
     }
@@ -595,7 +596,11 @@ pub(super) fn audit(a: &Project, b: &Project, scope: &Scope) -> Result<Vec<Strin
         if layers && old.is_some() && new.is_some() {
             scope.allow(if emitter { "Emitters" } else { "Lighting" })?
         }
-        changes.push(format!("{action} {} · {id}", f.name))
+        changes.push(Change {
+            kind: if emitter { Kind::Emitter } else { Kind::Light },
+            id: id.clone(),
+            label: format!("{action} {} · {id}", f.name),
+        })
     }
     for id in a
         .scene
@@ -617,7 +622,11 @@ pub(super) fn audit(a: &Project, b: &Project, scope: &Scope) -> Result<Vec<Strin
                     .chain(&b.fixtures)
                     .any(|f| &f.id == fixture && f.pixel_positions.is_empty());
                 scope.allow(if emitter { "Emitters" } else { "Lights" })?;
-                changes.push(format!("Change parent · {fixture}"));
+                changes.push(Change {
+                    kind: if emitter { Kind::Emitter } else { Kind::Light },
+                    id: fixture.clone(),
+                    label: format!("Change parent · {fixture}"),
+                });
             }
             continue;
         }
@@ -636,7 +645,11 @@ pub(super) fn audit(a: &Project, b: &Project, scope: &Scope) -> Result<Vec<Strin
         } else {
             "Edit"
         };
-        changes.push(format!("{action} {} · {id}", node.name))
+        changes.push(Change {
+            kind: Kind::Object,
+            id: id.clone(),
+            label: format!("{action} {} · {id}", node.name),
+        })
     }
     Ok(changes)
 }

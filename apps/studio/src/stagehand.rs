@@ -7,6 +7,7 @@ pub(crate) use classic::import_classic;
 mod composer;
 mod cue;
 mod edits;
+mod history;
 #[cfg(test)]
 mod lifecycle_tests;
 mod local;
@@ -53,6 +54,8 @@ struct Turn {
     prompt: String,
     reply: String,
     status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    applied: Option<history::Applied>,
 }
 #[derive(Deserialize)]
 struct Plan {
@@ -65,7 +68,8 @@ struct Draft {
     once: BTreeSet<&'static str>,
     awaiting: bool,
     revision: u64,
-    impact: Vec<String>,
+    impact: Vec<history::Change>,
+    effect: Option<history::Effect>,
     title: String,
     visible: bool,
     expanded: bool,
@@ -82,6 +86,7 @@ pub(crate) struct Stagehand {
     pub composing: bool,
     pub editor: crate::text_edit::Editor,
     history_count: usize,
+    expanded_edit: Option<usize>,
     lighting: bool,
     emitters: bool,
     lights: bool,
@@ -101,6 +106,7 @@ impl Default for Stagehand {
             composing: false,
             editor: Default::default(),
             history_count: 4,
+            expanded_edit: None,
             lighting: true,
             emitters: true,
             lights: false,
@@ -180,6 +186,7 @@ impl Studio {
         self.stagehand.draft = None;
         self.stagehand.pending = None;
         self.stagehand.transcript.clear();
+        self.stagehand.expanded_edit = None;
         if let Ok(Some(state)) = self.doc.project.scene.extension(KEY, 1)
             && state["version"] == 1
             && let Ok(messages) = serde_json::from_value::<Vec<Turn>>(state["messages"].clone())
@@ -296,6 +303,7 @@ impl Studio {
                 );
             }
             let title = short(&prompt, 70);
+            let effect = history::Effect::changed(base, &doc);
             let once = review.review.unwrap().into_inner();
             let awaiting = !once.is_empty();
             if awaiting && self.stagehand_preview_doc().is_some() {
@@ -308,6 +316,7 @@ impl Studio {
                 awaiting,
                 revision: self.serial,
                 impact,
+                effect,
                 title,
                 visible: false,
                 expanded: false,
@@ -316,7 +325,9 @@ impl Studio {
                 self.stagehand_render(true)
             }
         }
+        self.stagehand.expanded_edit = None;
         self.stagehand.transcript.push(Turn {
+            applied: None,
             prompt,
             reply: short(&plan.reply, 1200),
             status: if editing { "Draft" } else { "Answer" }.into(),
@@ -383,7 +394,17 @@ impl Studio {
             self.stagehand.composing = false;
             Ok(())
         } else {
-            let plan = local::plan(&prompt, base, &scope)?;
+            let recent = match &self.stagehand.draft {
+                Some(d) => d.effect.as_ref(),
+                None => self
+                    .stagehand
+                    .transcript
+                    .iter()
+                    .rev()
+                    .find(|t| t.status == "Applied")
+                    .and_then(|t| t.applied.as_ref()?.effect.as_ref()),
+            };
+            let plan = local::plan(&prompt, base, &scope, recent)?;
             self.stagehand_finish(prompt, scope, plan)
         }
     }
@@ -428,6 +449,17 @@ impl Studio {
         result
     }
     fn stagehand_do(&mut self, key: &str) -> Result<(), String> {
+        if let Some(i) = key
+            .strip_prefix("changes:")
+            .and_then(|n| n.parse::<usize>().ok())
+        {
+            let st = &mut self.stagehand;
+            if !st.transcript.get(i).is_some_and(|t| t.applied.is_some()) {
+                return Err("Change list unavailable".into());
+            }
+            st.expanded_edit = (st.expanded_edit != Some(i)).then_some(i);
+            return Ok(());
+        }
         if key == "earlier" {
             self.stagehand.history_count = (self.stagehand.history_count + 8).min(100);
             return Ok(());
@@ -537,12 +569,19 @@ impl Studio {
                 return Ok(());
             }
             let mut doc = draft.doc.clone();
-            let title = format!("Stagehand · {}", draft.title);
+            let transaction = crate::storage::new_id()?;
+            let title = format!("Stagehand · {} · {}", draft.title, &transaction[..8]);
             let mut turns = self.stagehand.transcript.clone();
-            for t in &mut turns {
-                if t.status == "Draft" {
-                    t.status = "Applied".into()
-                }
+            let mut group = turns.iter_mut().rev().filter(|t| t.status == "Draft");
+            let last = group.next().ok_or("Draft message unavailable")?;
+            last.status = "Applied".into();
+            last.applied = Some(history::Applied {
+                transaction,
+                changes: impact,
+                effect: draft.effect.clone(),
+            });
+            for t in group {
+                t.status = "Refined".into();
             }
             if doc
                 .project
