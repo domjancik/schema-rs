@@ -64,6 +64,8 @@ if (link) {
   for (const name of (await import('node:fs')).readdirSync(site)){
     if(name!=='vercel.json') copyFileSync(join(site,name),join(host,'public',name))
   }
+  // Keep the original Classic path and fragment intact for the Studio reader.
+  copyFileSync(join(site,'index.html'),join(host,'public','classic.html'))
   for (const name of ['access','providers','stagehand','projects','invites']) {
     copyFileSync(join(studio,'release/cloud',name+'.cjs'),join(host,'cloud',name+'.cjs'))
   }

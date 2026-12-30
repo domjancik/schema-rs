@@ -8,13 +8,18 @@
     else history.replaceState(null,'',location.pathname+location.search)
   })
   const opening = fragment.get('project')
-  const classic = fragment.get('classic')
   const snapshot = fragment.get('revision')
+  // Classic used #project too, but pinned versions used "version".
+  // Never reinterpret a Studio snapshot, even if its revision has expired.
+  const classic = fragment.get('classic') ?? (snapshot===null &&
+    (location.pathname==='/classic.html'||fragment.has('version')) ? opening : null)
   const editor = snapshot === null ? fragment.get('edit') : null
-  if (classic===null && fragment.has('invite') && snapshot === null) {
+  function acceptInvite(){
+    if(classic!==null||snapshot!==null||!fragment.has('invite'))return
     const invite = fragment.get('invite')
     if (/^[A-Za-z0-9_-]{32}$/.test(invite)) sessionStorage.setItem('temple.invite',invite)
   }
+  if(!opening)acceptInvite()
   if (classic!==null || opening || fragment.has('invite') || editor)
     history.replaceState(null,'',location.pathname+location.search)
   let active, pending, classicSource, result='', epoch=0
@@ -239,7 +244,8 @@
       return true
     }
     if(!opening) return false
-    window.studioCloud(JSON.stringify({action:'open',id:opening,token:editor||undefined,revision:snapshot??undefined}))
+    window.studioCloud(JSON.stringify({action:'open',id:opening,token:editor||undefined,revision:snapshot??undefined,
+      classicFallback:snapshot===null?true:undefined}))
     return true
   }
   window.studioCloud=async raw=>{
@@ -358,7 +364,7 @@
         const res=await fetch('/api/projects',{method:'POST',headers:{'Content-Type':'application/json'},
           body:JSON.stringify(body),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30000)})
         const reply=await res.json()
-        if(!res.ok && !(body.action==='open'&&res.status===404))
+        if(!res.ok)
           throw Object.assign(Error(reply.error||'Transfer failed'),{status:res.status})
         return {res,reply}
       }
@@ -393,7 +399,7 @@
         }
       }
       let {res,reply}=await commit(request)
-      if(action==='classic'){
+      if(action==='classic'||(action==='open'&&r.classicFallback&&reply.classic)){
         if(base!==epoch)return
         if(!reply.classic)throw Error('Classic reader unavailable')
         emit('Classic copy',{classic:reply.classic},null)
@@ -410,11 +416,6 @@
         if(action==='create')reply.token=ticket.token
       }
       if(base!==epoch)return
-      if(action==='open' && r.revision===undefined && res.status===404 && location.hostname==='schema-temple-builder.vercel.app'){
-        // Original Temple links use the same fragment but a separate store.
-        location.replace('/classic.html#'+fragment.toString())
-        return
-      }
       if(!res.ok||!reply.rev)throw Error(reply.error||'Version not saved')
       const history=reply.history||[]
       if(action==='open'){
@@ -431,6 +432,7 @@
           resources={files:reply.files,parts}
         }
         const legacyKeys=Object.keys(reply.document.extensions||{})
+        acceptInvite()
         const inner=reply.document.bundle.project.scene?.extensions||{}
         pending={id:r.id,token:reply.writable&&!r.revision?r.token:undefined,base:reply.rev,
           snapshot:r.revision,history,legacyKeys,mirrored:new Set(legacyKeys.filter(id=>Object.hasOwn(inner,id)))}
