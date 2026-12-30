@@ -147,7 +147,7 @@ impl Mesh {
                 );
             }
         }
-        if !props.active() {
+        if !props.active() && s.stage_layers.lit() {
             for vertex in self.data.iter_mut().take(6) {
                 for channel in &mut vertex[4..7] {
                     *channel *= s.ambient.sqrt();
@@ -212,6 +212,9 @@ impl Mesh {
             }
         }
         let solid = self.data.len() as u32;
+        if !s.stage_layers.lit() {
+            return (ground, solid);
+        }
         for j in 0..s.visible_count().min(4096) {
             let pose = s.pose(j);
             let Some((dir, slope)) = self.beams[j] else {
@@ -450,6 +453,11 @@ impl Stage {
         upload(&mut self.pixels, bytemuck::cast_slice(&self.mesh.pixels));
         let mut encoder = device.create_command_encoder(&Default::default());
         self.props.shadows(&mut encoder);
+        let sky = if s.stage_layers.lit() {
+            f64::from(s.ambient.sqrt())
+        } else {
+            1.
+        };
         {
             let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
                 color_attachments: &[Some(RenderPassColorAttachment {
@@ -458,9 +466,9 @@ impl Stage {
                     resolve_target: Some(output.unwrap_or(&self.view)),
                     ops: Operations {
                         load: LoadOp::Clear(Color {
-                            r: 0.032 * f64::from(s.ambient.sqrt()),
-                            g: 0.051 * f64::from(s.ambient.sqrt()),
-                            b: 0.092 * f64::from(s.ambient.sqrt()),
+                            r: 0.032 * sky,
+                            g: 0.051 * sky,
+                            b: 0.092 * sky,
                             a: 1.,
                         }),
                         store: StoreOp::Discard,

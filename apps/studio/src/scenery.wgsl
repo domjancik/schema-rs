@@ -36,14 +36,42 @@ fn placed(t:Placement,p:vec3f)->vec4f{
     if (hidden(alpha,front)) { discard; }
 }
 struct Out { @builtin(position) pos:vec4f, @location(0) world:vec3f, @location(1) n:vec3f, @location(2) uv:vec2f, @location(3) color:vec4f }
-@vertex fn vs(t:Placement,@location(0) p:vec3f,@location(1) n:vec3f,@location(2) uv:vec2f,@location(3) c:vec4f)->Out{
-  let world=placed(t,p);
+fn placed_normal(t:Placement,n:vec3f)->vec3f{
   // Scene rejects shear. Dividing each axis by its squared length gives
   // the inverse transpose for rotations and nonuniform scale.
   let normal=t.x.xyz*(n.x/dot(t.x.xyz,t.x.xyz))+
              t.y.xyz*(n.y/dot(t.y.xyz,t.y.xyz))+
              t.z.xyz*(n.z/dot(t.z.xyz,t.z.xyz));
-  return Out(cam.vp*world,world.xyz,normal*inverseSqrt(max(dot(normal,normal),1e-30)),uv,c);
+  return normal*inverseSqrt(max(dot(normal,normal),1e-30));
+}
+@vertex fn vs(t:Placement,@location(0) p:vec3f,@location(1) n:vec3f,@location(2) uv:vec2f,@location(3) c:vec4f)->Out{
+  let world=placed(t,p);
+  return Out(cam.vp*world,world.xyz,placed_normal(t,n),uv,c);
+}
+// Editing modes need only a camera. No material or light bindings.
+@group(0) @binding(4) var<uniform> study_camera: mat4x4f;
+struct StudyOut { @builtin(position) pos:vec4f, @location(0) world:vec3f, @location(1) n:vec3f }
+@vertex fn study(t:Placement,@location(0) p:vec3f,@location(1) n:vec3f)->StudyOut{
+  let world=placed(t,p);
+  return StudyOut(study_camera*world,world.xyz,placed_normal(t,n));
+}
+@fragment fn clay(i:StudyOut)->@location(0) vec4f{
+  let face=normalize(cross(dpdy(i.world),dpdx(i.world)));
+  let n=select(face,normalize(i.n)*select(-1.,1.,dot(face,i.n)>=0.),dot(i.n,i.n)>0.0001);
+  let key=max(0.,dot(n,normalize(vec3f(-.4,.88,.35))));
+  let rim=max(0.,dot(n,normalize(vec3f(.6,.25,-.5))));
+  return vec4f(vec3f(.21,.25,.32)+key*vec3f(.58,.56,.51)+rim*vec3f(.12,.15,.18),1.);
+}
+@fragment fn blueprint(i:StudyOut)->@location(0) vec4f{
+  return vec4f(vec3f(.075,.125,.18)+abs(i.n.y)*vec3f(.025,.05,.06),1.);
+}
+@vertex fn outline_edge(t:Placement,@location(0) p:vec3f)->@builtin(position) vec4f{
+  var clip=study_camera*placed(t,p);
+  clip.z-=0.00003*clip.w;
+  return clip;
+}
+@fragment fn ink_edge()->@location(0) vec4f{
+  return vec4f(.42,.76,.82,1.);
 }
 @fragment fn fs(i:Out,@builtin(front_facing) front:bool)->@location(0) vec4f{
   let tex=textureSample(albedo,samp,i.uv);

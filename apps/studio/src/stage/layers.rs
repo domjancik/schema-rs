@@ -5,6 +5,8 @@ use super::*;
 #[derive(Default, Clone, Copy)]
 pub(crate) struct Layers {
     pub clean: bool,
+    mode: Shading,
+    presenting: bool,
     lamps_off: bool,
     helpers_off: bool,
     labels_off: bool,
@@ -12,6 +14,37 @@ pub(crate) struct Layers {
     gizmos_off: bool,
     pub grid_off: bool,
     resolution: Resolution,
+}
+
+#[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Shading {
+    Diagram,
+    Solid,
+    #[default]
+    Lighting,
+}
+
+impl Layers {
+    pub fn shading(&self) -> Shading {
+        if self.clean && self.presenting {
+            Shading::Lighting
+        } else {
+            self.mode
+        }
+    }
+    pub fn lit(&self) -> bool {
+        self.shading() == Shading::Lighting
+    }
+    pub fn mode_name(&self) -> &'static str {
+        if self.clean && self.presenting {
+            return "Presentation";
+        }
+        match self.mode {
+            Shading::Diagram => "Diagram",
+            Shading::Solid => "Solid",
+            Shading::Lighting => "Lighting",
+        }
+    }
 }
 
 #[derive(Default, Clone, Copy)]
@@ -54,6 +87,7 @@ impl Studio {
         }
         let mut view = self.stage_view();
         view.layers.clean = true;
+        view.layers.presenting = true;
         let source = self.selection_ui.camera;
         let side = if self.stage.w >= self.stage.h { 1 } else { 3 };
         let next = self
@@ -125,6 +159,41 @@ impl Studio {
             }
         };
     }
+    pub(crate) fn stage_mode(&mut self, key: &str) {
+        if key == "mode" {
+            let current = self.stage_layers.mode_name();
+            let rows = [
+                ("diagram", "Diagram", 7),
+                ("solid", "Solid", 8),
+                ("lighting", "Lighting", 9),
+                ("presentation", "Presentation", 0),
+            ]
+            .map(|(k, label, n)| {
+                (
+                    format!("scene:{k}"),
+                    format!(
+                        "{}{label}    Alt+{n}",
+                        if label == current { "✓ " } else { "" }
+                    ),
+                )
+            });
+            self.menu(rows.to_vec());
+            return;
+        }
+        self.trace_mode = false;
+        let l = &mut self.stage_layers;
+        l.presenting = key == "presentation";
+        l.clean = l.presenting;
+        if l.presenting {
+            self.say("Presentation · Escape or Shift+H to restore");
+            return;
+        }
+        l.mode = match key {
+            "diagram" => Shading::Diagram,
+            "solid" => Shading::Solid,
+            _ => Shading::Lighting,
+        };
+    }
 }
 impl Layers {
     pub fn lamps(&self) -> bool {
@@ -146,6 +215,7 @@ impl Layers {
 impl Studio {
     pub(crate) fn layer_command(&mut self, key: &str) {
         if key == "clean" {
+            self.stage_layers.presenting = false;
             self.stage_layers.clean = !self.stage_layers.clean;
             if self.stage_layers.clean {
                 self.say("Clean Stage · Shift+H or Escape to restore")
@@ -218,7 +288,7 @@ impl Studio {
             return false;
         }
         if ((shift && k == "h")
-            || (alt && matches!(k, "1" | "2" | "3" | "4" | "5" | "6"))
+            || (alt && matches!(k, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "0"))
             || matches!(k, "w" | "e" | "r"))
             && let Some(h) = self.canvas.find(self.at)
             && self.layout.kind(h.pane) == Some("Stage")
@@ -246,6 +316,10 @@ impl Studio {
             ("4", false, true) => "scene:labels",
             ("5", false, true) => "scene:guides",
             ("6", false, true) => "scene:gizmos",
+            ("7", false, true) => "scene:diagram",
+            ("8", false, true) => "scene:solid",
+            ("9", false, true) => "scene:lighting",
+            ("0", false, true) => "scene:presentation",
             ("w" | "e" | "r", false, false)
                 if self.builder_object_selected() && !self.stage_layers.clean =>
             {
@@ -266,6 +340,46 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn editing_modes_are_per_pane_and_presentation_restores_the_editor() {
+        let mut s = Studio::new();
+        s.load_temple(true).unwrap();
+        let size = p(1640., 900.);
+        s.frame(size);
+        let baseline = s.doc.project.clone();
+        let undo = s.undo.len();
+        let camera = s.camera;
+        s.at = s.stage.center();
+        s.stage_action("dark");
+        s.stage_action("grid");
+        let grid = s.stage_layers.grid_off;
+        for (digit, label) in [
+            ("7", "Diagram"),
+            ("8", "Solid"),
+            ("9", "Lighting"),
+            ("7", "Diagram"),
+            ("0", "Presentation"),
+        ] {
+            assert!(s.layer_key(digit, false, false, true, false));
+            assert_eq!(s.stage_layers.mode_name(), label);
+            assert_eq!(s.stage_layers.clean, digit == "0");
+            assert!(s.camera == camera);
+        }
+        s.stage_action("clean");
+        assert_eq!(s.stage_layers.mode_name(), "Diagram");
+        s.stage_action("clean");
+        assert!(!s.stage_layers.lit());
+        s.stage_action("clean");
+        s.action("scene:monitor");
+        s.frame(size);
+        assert_eq!(s.stage_layers.mode_name(), "Diagram");
+        assert_eq!(s.mirrors[0].1.layers.mode_name(), "Presentation");
+        assert!(s.mirrors[0].1.layers.lit());
+        assert_eq!(s.stage_layers.grid_off, grid);
+        assert_eq!(s.ambient, 0.);
+        assert_eq!(s.undo.len(), undo);
+        assert_eq!(s.doc.project, baseline);
+    }
     #[test]
     fn split_monitor_copies_the_camera_without_replacing_the_editor() {
         let mut s = Studio::new();

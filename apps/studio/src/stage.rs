@@ -241,6 +241,7 @@ impl Studio {
     }
     pub fn stage_action(&mut self, key: &str) {
         match key {
+            "mode" | "diagram" | "solid" | "lighting" | "presentation" => self.stage_mode(key),
             "clean" | "layers" | "lamps" | "grid" | "guides" | "helpers" | "labels" | "gizmos" => {
                 self.layer_command(key)
             }
@@ -275,6 +276,7 @@ impl Studio {
                 rows.extend(
                     [
                         ("scene:fit", "Fit scene"),
+                        ("scene:mode", "View mode…"),
                         ("scene:views", "All camera views…"),
                         ("scene:ambient", "Ambient light…"),
                         ("scene:layers", "View layers…"),
@@ -331,7 +333,21 @@ impl Studio {
     }
     pub fn scene_toolbar(&self, c: &mut Canvas, r: Box2) {
         self.view_controls(c, r);
-        if let Some(b) = self.ambient_rect(r) {
+        if let Some(b) = self.mode_rect(r) {
+            c.action(
+                b,
+                "scene:mode",
+                "chevron-down",
+                self.stage_layers.mode_name(),
+                MINT,
+            );
+            if b.has(c.at) {
+                c.port_hint = Some("View mode · Alt+7 / 8 / 9 / 0".into());
+            }
+        }
+        if self.stage_layers.lit()
+            && let Some(b) = self.ambient_rect(r)
+        {
             let name = if self.ambient == 0. {
                 "Ambient Off"
             } else if self.ambient == 1. {

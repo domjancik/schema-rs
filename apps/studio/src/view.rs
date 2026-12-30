@@ -1177,7 +1177,7 @@ impl Studio {
             }
             diagnostic["performance"] = self.rig.performance.clone();
             diagnostic["stageView"] = json!({"pane":self.selection_ui.camera,"clean":self.stage_layers.clean,
-                "grid":!self.stage_layers.grid_off,"scale":self.stage_scale()});
+                "mode":self.stage_layers.mode_name(),"grid":!self.stage_layers.grid_off,"scale":self.stage_scale()});
             diagnostic["node"] = self.node.diagnostics();
             let _ = el.set_attribute("data-state", &diagnostic.to_string());
         }

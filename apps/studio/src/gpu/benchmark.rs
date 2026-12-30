@@ -277,6 +277,15 @@ fn stage_atlas_benchmark() {
             assert_eq!(updates.len(), count);
             println!("{size}px, {cols} columns, {}px tiles", size / cols);
             let baseline = depth(&d, &q, &stage);
+            for mode in ["diagram", "solid", "presentation", "lighting"] {
+                s.stage_action(mode);
+                stage.paint(&s, &d, &q, None);
+                assert_eq!(
+                    stage.props.active(),
+                    matches!(mode, "presentation" | "lighting")
+                );
+                assert!(different(&baseline, &depth(&d, &q, &stage), size, cols).is_empty());
+            }
             time_camera(&d, &q, &mut stage, &s);
             s.camera.yaw += 1.2;
             time_camera(&d, &q, &mut stage, &s);

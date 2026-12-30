@@ -158,9 +158,20 @@ impl Studio {
             None
         }
     }
+    pub(super) fn mode_rect(&self, r: Box2) -> Option<Box2> {
+        let b = self.ambient_rect(r)?;
+        if b.y > r.y + 10. || b.x - r.x < 211. {
+            return (!self.stage_layers.lit()).then_some(b);
+        }
+        Some(rect(b.x - 108., b.y, 102., b.h))
+    }
     pub(crate) fn status_rect(&self, r: Box2) -> Box2 {
         let bar = Self::view_bar(r);
-        let right = self.ambient_rect(r).filter(|b| b.y == bar.y).unwrap_or(bar);
+        let right = self
+            .mode_rect(r)
+            .or_else(|| self.ambient_rect(r))
+            .filter(|b| b.y == bar.y)
+            .unwrap_or(bar);
         r.part(12., 8., (right.x - r.x - 17.).max(0.), 29.)
     }
     pub(super) fn view_controls(&self, c: &mut Canvas, r: Box2) {

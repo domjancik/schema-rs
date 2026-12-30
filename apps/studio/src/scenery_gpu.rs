@@ -1,6 +1,9 @@
 use crate::scenery::Model;
+use crate::stage::layers::Shading;
 use crate::*;
 use wgpu::{util::DeviceExt, *};
+#[path = "diagram_edges.rs"]
+mod diagram_edges;
 
 // LayerMajor upload order. Average alpha as well as colour so distant
 // perforated surfaces sample a footprint instead of a single texel.
@@ -37,6 +40,7 @@ fn material_mips_keep_thin_and_odd_images_and_average_cutouts() {
 }
 
 struct Uploaded {
+    edges: Option<(Buffer, Vec<std::ops::Range<u32>>)>,
     geometry: Arc<()>,
     id: u64,
     images: Vec<Arc<image::RgbaImage>>,
@@ -65,6 +69,7 @@ impl Uploaded {
             return false;
         }
         if !Arc::ptr_eq(&self.geometry, &model.motion.geometry) {
+            self.edges = None;
             queue.write_buffer(&self.vertices, 0, bytemuck::cast_slice(&model.vertices));
             queue.write_buffer(&self.indices, 0, bytemuck::cast_slice(&model.indices));
             self.geometry = model.motion.geometry.clone();
@@ -78,6 +83,12 @@ impl Uploaded {
 mod shadows;
 
 pub struct Props {
+    mode: Shading,
+    study_camera: Buffer,
+    study_bind: BindGroup,
+    clay: RenderPipeline,
+    diagram: RenderPipeline,
+    lines: RenderPipeline,
     solid: RenderPipeline,
     glass: RenderPipeline,
     floor: RenderPipeline,
@@ -135,6 +146,29 @@ impl Props {
             view_dimension: TextureViewDimension::D2,
             multisampled: false,
         };
+        let study_layout = device.create_bind_group_layout(&BindGroupLayoutDescriptor {
+            label: Some("Stage geometry view"),
+            entries: &[BindGroupLayoutEntry {
+                binding: 4,
+                visibility: ShaderStages::VERTEX,
+                ty: uniform,
+                count: None,
+            }],
+        });
+        let study_camera = device.create_buffer(&BufferDescriptor {
+            label: Some("Stage geometry camera"),
+            size: 64,
+            usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let study_bind = device.create_bind_group(&BindGroupDescriptor {
+            label: Some("Stage geometry view"),
+            layout: &study_layout,
+            entries: &[BindGroupEntry {
+                binding: 4,
+                resource: study_camera.as_entire_binding(),
+            }],
+        });
         let image = texture(TextureSampleType::Float { filterable: true });
         let material = bindings(
             device,
@@ -213,7 +247,14 @@ impl Props {
                     compilation_options: Default::default(),
                     buffers,
                 },
-                primitive: Default::default(),
+                primitive: PrimitiveState {
+                    topology: if vs == "outline_edge" {
+                        PrimitiveTopology::LineList
+                    } else {
+                        PrimitiveTopology::TriangleList
+                    },
+                    ..Default::default()
+                },
                 depth_stencil: Some(DepthStencilState {
                     format: TextureFormat::Depth24Plus,
                     depth_write_enabled: blend.is_none(),
@@ -256,6 +297,26 @@ impl Props {
             alpha: BlendComponent::OVER,
         };
         Self {
+            mode: Shading::Lighting,
+            study_camera,
+            study_bind,
+            clay: pipeline("study", Some("clay"), &model, &[&study_layout], None, false),
+            diagram: pipeline(
+                "study",
+                Some("blueprint"),
+                &model,
+                &[&study_layout],
+                None,
+                false,
+            ),
+            lines: pipeline(
+                "outline_edge",
+                Some("ink_edge"),
+                &model,
+                &[&study_layout],
+                None,
+                false,
+            ),
             solid: pipeline(
                 "vs",
                 Some("fs"),
@@ -406,6 +467,7 @@ impl Props {
             })
             .collect();
         Uploaded {
+            edges: None,
             geometry: m.motion.geometry.clone(),
             id,
             images: m.images.clone(),
@@ -418,6 +480,7 @@ impl Props {
         }
     }
     pub fn sync(&mut self, device: &Device, queue: &Queue, s: &Studio, beams: &[Option<(V, f32)>]) {
+        self.mode = s.stage_layers.shading();
         let Some(model) = s
             .scenery
             .model
@@ -441,6 +504,29 @@ impl Props {
                 atlas.invalidate()
             }
         }
+        if self.mode != Shading::Lighting {
+            let (_, vp) = s.camera.frame(s.view());
+            queue.write_buffer(
+                &self.study_camera,
+                0,
+                bytemuck::bytes_of(&vp.to_cols_array()),
+            );
+            let mesh = self.cached.as_mut().unwrap();
+            if self.mode == Shading::Diagram && mesh.edges.is_none() {
+                let (lines, ranges) = diagram_edges::build(model);
+                if !lines.is_empty() {
+                    let buffer = device.create_buffer(&BufferDescriptor {
+                        label: Some("Stage diagram edges"),
+                        size: lines.len() as u64 * 4,
+                        usage: BufferUsages::INDEX | BufferUsages::COPY_DST,
+                        mapped_at_creation: false,
+                    });
+                    queue.write_buffer(&buffer, 0, bytemuck::cast_slice(&lines));
+                    mesh.edges = Some((buffer, ranges));
+                }
+            }
+            return;
+        }
         self.atlas
             .get_or_insert_with(|| shadows::Atlas::new(device, &self.receiver, &self.caster))
             .sync(queue, s, beams);
@@ -457,6 +543,9 @@ impl Props {
         self.atlas.as_ref()?.slot(j)
     }
     pub fn shadows(&mut self, encoder: &mut CommandEncoder) {
+        if !self.active() {
+            return;
+        }
         if let (Some(atlas), Some(mesh)) = (&mut self.atlas, &self.cached) {
             atlas.render(encoder, mesh, &self.shadow, &self.clear)
         }
@@ -476,9 +565,37 @@ impl Props {
         }
     }
     pub fn active(&self) -> bool {
-        self.atlas.is_some()
+        self.mode == Shading::Lighting && self.atlas.is_some()
     }
     pub fn paint(&self, p: &mut RenderPass<'_>) {
+        if self.mode != Shading::Lighting
+            && let Some(m) = &self.cached
+        {
+            p.set_vertex_buffer(0, m.vertices.slice(..));
+            p.set_vertex_buffer(1, m.instances.slice(..));
+            p.set_index_buffer(m.indices.slice(..), IndexFormat::Uint32);
+            p.set_pipeline(if self.mode == Shading::Diagram {
+                &self.diagram
+            } else {
+                &self.clay
+            });
+            p.set_bind_group(0, &self.study_bind, &[]);
+            for part in &m.parts {
+                p.draw_indexed(part.range.clone(), 0, part.instances.clone());
+            }
+            if self.mode == Shading::Diagram
+                && let Some((buffer, ranges)) = &m.edges
+            {
+                p.set_pipeline(&self.lines);
+                p.set_index_buffer(buffer.slice(..), IndexFormat::Uint32);
+                for (range, part) in ranges.iter().zip(&m.parts) {
+                    if !range.is_empty() {
+                        p.draw_indexed(range.clone(), 0, part.instances.clone());
+                    }
+                }
+            }
+            return;
+        }
         if let (Some(m), Some(atlas)) = (&self.cached, &self.atlas) {
             p.set_vertex_buffer(0, m.vertices.slice(..));
             p.set_vertex_buffer(1, m.instances.slice(..));
