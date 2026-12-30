@@ -25,6 +25,21 @@ Preview 245efa6 passed the Chrome exercise in apps/studio/release/test-recovery.
 
 ## Service contract
 
+### Switch or roll back the testing alias
+
+The integration release owner runs this from `apps/studio`. Keep both build folders from `release/preview.mjs`, including each `deployment.json` and `site`. Use the linked Temple Builder directory and authenticated Vercel CLI. Set `VERCEL_CLI` to the CLI JavaScript entry point when using Node directly on Windows.
+
+```sh
+node release/test-rollback.cjs "$PRIOR/site" "$CURRENT/site"
+node release/switch-preview.mjs "$LINKED" "$CURRENT" "$PRIOR"
+```
+
+The first command uses loopback and a disposable Chrome profile. It updates the service worker, saves a door, rolls back, reopens the project, restores the candidate offline and compares local project storage. The second command checks the packaged file digests, Vercel project, deployment IDs, commit and version metadata, readiness, production isolation and the public preview response. It does not write by default.
+
+For an authorized switch, append `--apply` to the second command. Only the fixed Studio preview alias can change. The tool rechecks its source immediately before assignment. Run one switch at a time because the alias service has no atomic compare-and-swap. If verification fails after assignment, inspect the alias and public version before retrying. To return to the newer build, reverse the two build arguments and repeat the checks. No project files or saved revisions are rewritten.
+
+The packaged 28db0d2 and 7bad1bd previews passed the Chrome rehearsal and live read-only checks. The write path was tested with simulated deployments. Run `node --test release/switch-preview.test.mjs` without credentials.
+
 ### Live preview handoff
 
 The [30 December preview](https://schema-temple-builder-7m01x2zeb-domjanciks-projects.vercel.app) at `b099e5b` passed the handoff using public Chrome sessions and the matching handler backed by disposable storage. An editor added a column after a 883-triangle scene was shared. The original tab received HTTP 409 and kept its 883 triangles. View latest opened the listed 893-triangle revision without a writer token or opener. Separate viewer, snapshot and editor contexts recovered the expected 893, 883 and 893 triangles. No project was retained on the live service. [Previous preview](https://schema-temple-builder-o1ckews9x-domjanciks-projects.vercel.app).

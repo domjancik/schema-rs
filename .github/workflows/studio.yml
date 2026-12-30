@@ -107,7 +107,7 @@ jobs:
       - name: Exercise project persistence, offline launch, pairing and Inspector
         working-directory: apps/studio
         run: |
-          node --test --test-concurrency=1 release/projects.test.cjs release/pwa.test.cjs release/pairing.test.cjs release/cloud/*.test.cjs
+          node --test --test-concurrency=1 release/switch-preview.test.mjs release/projects.test.cjs release/pwa.test.cjs release/pairing.test.cjs release/cloud/*.test.cjs
           node --test --test-name-pattern=Inspector release/instrument-replica.test.cjs
       - name: Verify browser pairing and sign-out against a disposable desktop host
         run: cargo test --locked -p atelier --lib node::sharing::tests::browser_against_desktop -- --ignored --exact --nocapture
