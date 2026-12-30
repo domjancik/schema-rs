@@ -29,6 +29,7 @@ test('Entire scene separates focus from edit scope and discovers live graph tool
  assert.deepEqual(data.inspection[0].blocks,blockCatalog)
  assert.equal(data.inspection[1].nodes[0].id,3)
  assert.match(calls[1].instructions,/wrapTree/)
+ assert.match(calls[1].instructions,/rootId/)
  assert.deepEqual(context.permissions.fixtures,['wash-1'])
 })
 test('discover selected Studio workflow and exact mix inputs in one inspection',async()=>{

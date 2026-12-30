@@ -40,6 +40,14 @@ function studio(remaining=1,expires=Date.now()+60000){
  }
  return {request,remaining:()=>data.remaining,used:()=>used,last:()=>last}
 }
+test('authorized catalog reaches the planner without consuming a draft on malformed input',async()=>{
+ const s=studio()
+ const blockCatalog={'Create.Value.Trigger':{defaults:{Interval:2}}}
+ assert.equal((await s.request({blockCatalog:[]})).code,400)
+ assert.equal((await s.request({blockCatalog})).code,200)
+ assert.deepEqual(s.last().blockCatalog,blockCatalog)
+ assert.equal(s.remaining(),0)
+})
 test('authorized Studio command labels reach the planner without unrelated request fields',async()=>{
  const s=studio()
  const editorCommands={keyinsert:'Add input to selected Block'}

@@ -6,6 +6,24 @@ fn temple_trigger_recipe_uses_one_real_envelope_per_target() {
     s.load_temple(true).unwrap();
     let before = s.doc.project.clone();
     let prompt = "add animation from black using trigger with hold and attack decay";
+    let data = provider::context(&s.doc, prompt, &Scope::from_studio(&s), &[], false);
+    assert!(data.to_string().len() + 64 < 1_800_000);
+    let context = &data["context"];
+    assert!(context.to_string().len() + data["blockCatalog"].to_string().len() + 8192 < 155_000);
+    for f in context["fixtures"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["virtual"] == false)
+    {
+        let id = f["id"].as_str().unwrap();
+        let layer = &f["layers"][0];
+        assert_eq!(
+            layer["rootId"],
+            before.content[id][0].as_ref().unwrap().root.id
+        );
+        assert_eq!(layer["graph"], true);
+    }
     for count in [9, 1] {
         if count == 1 {
             s.stagehand_action("selected").unwrap();

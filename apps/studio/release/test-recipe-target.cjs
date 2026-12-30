@@ -22,5 +22,11 @@ module.exports=async function recipeTarget(page,base){
   assert.deepEqual(blue(await state()),[before.fixture])
   assert.equal((await state()).commands,before.commands+1)
   await tap('stagehand:undo')
+  // The next evaluated capture can arrive after the UI redraw.
+  await page.waitForFunction(id=>{
+    const s=JSON.parse(document.querySelector('#studio').dataset.state)
+    const rgb=s.scene.fixtures.find(f=>f.id===id).pixels[0][1]
+    return rgb[2]<=rgb[0]*1.4
+  },before.fixture)
   assert.deepEqual(blue(await state()),[])
 }

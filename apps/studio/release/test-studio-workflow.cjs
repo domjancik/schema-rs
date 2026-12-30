@@ -19,7 +19,7 @@ module.exports=async function studioWorkflow(page,base){
  }
  const invite='test-only'.padEnd(32,'0')
  const path='invites/'+createHash('sha256').update(invite).digest('hex')+'.bin'
- const prompt='Toggle bypass on the first lamp root'
+ const prompt='Toggle bypass on the first lamp root and add a Trigger Hold Attack Decay envelope to all lights'
  let failure,passes=0,remaining=1,requests=0
  const blob={
   BlobNotFoundError:class extends Error{},BlobPreconditionFailedError:class extends Error{},
@@ -40,13 +40,28 @@ module.exports=async function studioWorkflow(page,base){
     let result
     if(++passes===1){
      assert(data.availableWorkflows.includes('blocks'))
+     assert(data.availableWorkflows.includes('catalog'))
+     assert.equal(data.context.lightingTargets.length,9)
+     assert.equal(data.context.permissions.fixtures,undefined)
      assert(!input.includes('keyinsert'))
-     result={inspect:[{workflow:'blocks',id,layer}],actions:[],reply:'Read stack'}
+     result={inspect:[{workflow:'blocks',id,layer},{workflow:'catalog'}],actions:[],reply:'Read stack'}
     }else{
      const tree=data.inspection[0],node=tree.nodes[0]
      assert.equal(tree.help.commands.bypass,'Bypass or enable Block')
      assert(node.edits.bypass)
-     result={reply:'Toggle bypass',actions:[{op:'block',ids:[id],layer,node:node.id,behavior:node.behavior,action:'bypass',value:!node.bypassed}]}
+     const catalog=data.inspection[1].blocks
+     for(const key of ['Create.Value.Trigger','Modify.Value.Hold','Modify.Value.AttackDecay','Modify.Color.Dim'])assert(catalog[key],key)
+     const actions=[{op:'block',ids:[id],layer,node:node.id,behavior:node.behavior,action:'bypass',value:!node.bypassed}]
+     for(const target of data.context.lightingTargets){
+      const root=data.context.fixtures.find(f=>f.id===target).layers.find(l=>l.layer===1)
+      assert(root.graph&&root.rootId)
+      const trigger={behavior:'Create.Value.Trigger',properties:{Interval:2}}
+      const hold={behavior:'Modify.Value.Hold',inputs:[trigger]}
+      const envelope={behavior:'Modify.Value.AttackDecay',inputs:[hold]}
+      actions.push({op:'block',ids:[target],layer:1,node:root.rootId,behavior:root.root,
+       action:'wrapTree',tree:{behavior:'Modify.Color.Dim',drivers:{Value:envelope}}})
+     }
+     result={reply:'Toggle bypass and wrap all nine lamp roots',actions}
     }
     return {ok:true,json:async()=>({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(result)}]}]})}
    }}))
