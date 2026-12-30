@@ -2,6 +2,17 @@
 
 [Stagehand handoff](stagehand.md) · [Studio integration](README.md) · [Sharing](hosting.md) · [Verification](verification.md)
 
+## Current checkpoint
+
+Local integration **b4f706c**, including Builder navigation 514f42f and backend 5945e7f (62889b5 here). This section supersedes the original baseline and first checkpoint below. No deployment. Preserve the separate mainline logo and loading changes during reconciliation.
+
+- **Interaction.** Type /parameters on a block with an exposed parameter. Follow its exact source in Stack, its owner in Inspector or a verified tab, widget and axis on Surface. With a draft pending, finish or discard before following links. Generic shortcuts open panels without retargeting. The card displays values only.
+- **Identity.** Crew cap has a single right-facing brim. Studio renders idle, working, review and error states with reduced-motion support. The separate nine-state design study is not fully implemented.
+- **Repair.** Retry selected invalid values and references from the original request using a sanitized hint, action number and field. Stop on stale context, permission changes, a repeated hint or three retries. No raw failing payload sent back. Tests use synthetic planner responses.
+- **Backend.** POST the transcript action to the projects handler with project ID, current edit token, retained revision and format json or markdown. Only explicitly chat-included revisions are eligible. No new developer role or automatic collection. Never paste credentials into a report.
+- **Evidence.** Studio library 586 passed and 6 ignored, hosted projects 21 passed on mock storage. Local Chrome exercised /parameters on the breathing-speed fixture and followed the exact link to driver 4 with unchanged command count. Browser panel suite covers desktop and touch. See [browser regression](../../apps/studio/release/instrument-replica.test.cjs), [navigation regression](../../apps/studio/src/surface/tab_tests.rs) and [repair](../../apps/studio/src/stagehand/repair.rs).
+- **Open.** Check browser clipboard fallback, live planner quality, shared registry discovery, adaptive batching beyond 64 actions, editable draft controls and temporary surfaces. P2 and P3 inspection remain proposed. For rollback use the previous interaction checkpoint e5f2e13 in isolation, retaining newer shared work when integrating.
+
 ## Objective and evidence
 
 A designer can inspect, refine and share one coherent result per request. The first milestone combines local slash discovery, a selected-block card, driver refinement and Copy transcript. It needs no server change. Start validation recovery and spatial checks in parallel.
@@ -20,7 +31,7 @@ Implementation branch `codex/stagehand-interactive-components` starts at local m
 | Stagehand Interaction | Integrate conversation behavior, panel controls, recovery, batch orchestration and acceptance tests. Start with a synthetic transcript fixture. | Agreed with Clean-room and Builder |
 | Clean-room | Local/AI selector, grid, rendering and layout primitives. Coordinate panel, composer and panel test edits before merge. | Clean-room confirmed Interaction owns the composer and cards |
 | Temple Builder | Spatial facts, operation availability, invite gate, preview integration and shared package types. Supply revision and fixture IDs. | Ownership confirmed. Builder investigating cross-stack navigation |
-| Schéma Rework | Proposed engine error contract, bulk transaction support, authorized export by revision and release integration. Confirm boundaries before backend work. | Interface review requested |
+| Schéma Rework | Proposed engine error contract, bulk transaction support, authorized export by revision and release integration. Confirm boundaries before backend work. | Delivered 5945e7f, integrated as 62889b5 |
 
 Use separate worktrees and build outputs. One writer per shared file. Interaction collects change IDs, checks and remaining gaps here. Keep the existing permission controls and mode placement with their owners.
 
@@ -78,9 +89,9 @@ Trace a selected block’s evaluated input and output, driver waveform and color
 ## Integration and rollback
 
 Run semantic tests first with synthetic data and output disabled. Verify native and browser copy paths, narrow layouts and offline behavior. Keep hosted tests on mock storage. Record each gate’s revision, tests, limitations and activation separately. No physical output or visual parity claims. Roll back independently to existing sharing, single-response validation or Original/Preview. Preserve saved schema v1 and user history. No release is authorized by this plan.
- 
-## First implementation checkpoint 
- 
-Local branch codex/stagehand-interactive-components on 845797e. Type / to filter the local registry. Try /parameters, /stack, /inspector, /surface and /copy. Select a driven Value owner and enter /range Value 20% to 80% or use /animate on an undriven property. These use the same validated draft flow in both modes. 
- 
-Verified 68 Stagehand tests with Rust 1.96.0, Studio formatting and offline wasm32-unknown-unknown library check. Browser packaging, clipboard permissions and animation playback remain unverified. Copy targets Windows and web. Parameter cards show up to eight properties. Editor links open the current Studio selection. Direct controls, pinned surfaces, provider tool discovery, automatic retries and developer export remain planned. No release. 
+
+## First implementation checkpoint
+
+Local branch codex/stagehand-interactive-components on 845797e. Type / to filter the local registry. Try /parameters, /stack, /inspector, /surface and /copy. Select a driven Value owner and enter /range Value 20% to 80% or use /animate on an undriven property. These use the same validated draft flow in both modes.
+
+Verified 68 Stagehand tests with Rust 1.96.0, Studio formatting and offline wasm32-unknown-unknown library check. Browser packaging, clipboard permissions and animation playback remain unverified. Copy targets Windows and web. Parameter cards show up to eight properties. Editor links open the current Studio selection. Direct controls, pinned surfaces, provider tool discovery, automatic retries and developer export remain planned. No release.
