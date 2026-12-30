@@ -24,6 +24,16 @@ From `apps/studio`, run `node release/test-transfer.cjs windows.schema.json` wit
 
 The package matrix runs this check on Windows x64, Apple Silicon and Linux x64. The fixed incoming file carries the original geometry, stacks, child transform and opted-in conversation. The receiving process creates and checks the managed effect links. The separate Rust hierarchy test covers Save As and reload on disk.
 
+### Browser to desktop and back
+
+From `apps/studio` run `node release/browser-transfer.cjs browser.schema.json` with a fresh destination. This restores the exact Chrome download made by the paired-light test on 3a33c16. Its SHA-256 covers the complete archive including the Temple mesh. The compressed fixture contains a marker for that asset. Only synthetic test data belongs here.
+
+Set `STUDIO_TEST_BROWSER_INPUT` to the absolute path of that file and run the extracted Studio executable with `--check-workspace`. To keep the result set `STUDIO_TEST_BROWSER_RETURN` to an unused output path. The package matrix performs this offline check on each platform. A two-metre X move of the parent door must move both child fixtures and their two managed aim positions. Other fixture data and stack values must stay identical. The check exercises one undo and redo, then saves and reopens with the same resources, geometry and unpatched fixtures.
+
+To test the current browser writer, set `STUDIO_TEST_DESKTOP` to the absolute executable path and `STUDIO_TEST_SITE` to the packaged site. Run `node --test --test-name-pattern=separated release/workspace.test.cjs` with Chrome and playwright-core available. The test passes a new download to the native process in a temporary directory. It opens a fresh Studio document, disconnects the browser from the network and imports the native result. Check the log for the offline return message. Without `STUDIO_TEST_DESKTOP` this test covers browser placement and export only. The Linux verification job sets both variables.
+
+To refresh the frozen export, set `STUDIO_TEST_BROWSER_FILE` to an unused file for the same browser test. Inspect the synthetic project and confirm chat and output are excluded. Update the expected digest and use `node release/browser-transfer.cjs --pack path/to/download` in a checkout with no existing `browser-transfer.gz`. Review the source revision and fixture together.
+
 ## Where to inspect each requirement
 
 Paths in the table are relative to [Studio](../../apps/studio/) unless linked elsewhere. Recheck the indicated boundaries before release.

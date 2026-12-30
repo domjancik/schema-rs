@@ -7,6 +7,20 @@ fn mesh(s: &Studio) -> Result<(usize, usize), String> {
 }
 
 pub fn check_workspace() -> Result<(), String> {
+    if let Some(path) = std::env::var_os("STUDIO_TEST_BROWSER_INPUT") {
+        let raw = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+        let edited = browser_pair(&raw)?;
+        if let Some(path) = std::env::var_os("STUDIO_TEST_BROWSER_RETURN") {
+            use std::io::Write;
+            std::fs::File::create_new(path)
+                .and_then(|mut file| file.write_all(edited.as_bytes()))
+                .map_err(|e| e.to_string())?;
+        }
+        println!(
+            "Browser transfer OK: two lights followed the door, undo and redo verified, output disabled"
+        );
+        return Ok(());
+    }
     if let Some(path) = std::env::var_os("STUDIO_TEST_HANDOFF_INPUT") {
         return receive_transfer(&std::fs::read_to_string(path).map_err(|e| e.to_string())?);
     }
@@ -56,6 +70,124 @@ pub fn check_workspace() -> Result<(), String> {
         check_transfer(&raw)?;
     }
     check_assembly()
+}
+
+// Consume a Chrome download, never a project rebuilt from native defaults.
+// Exercise the same hierarchy field, history and exporter as the panel.
+fn browser_pair(raw: &str) -> Result<String, String> {
+    use schema_rs::project_folder::Folder;
+    let incoming = Folder::from_archive(raw, None)?.0;
+    let mut s = Studio::new();
+    s.open_portable(raw)?;
+    s.extensions_tick();
+    let before = s.doc.project.clone();
+    let doors: Vec<_> = before
+        .scene
+        .nodes
+        .iter()
+        .filter(|(_, n)| n.kind == "door")
+        .collect();
+    let [(id, door)] = doors.as_slice() else {
+        return Err("Expected one browser door".into());
+    };
+    let lights: Vec<_> = before
+        .fixtures
+        .iter()
+        .filter(|lamp| {
+            before
+                .scene
+                .fixture_node(&lamp.id)
+                .is_some_and(|key| before.scene.nodes[key].parent.as_ref() == Some(*id))
+        })
+        .collect();
+    let geometry = mesh(&s)?;
+    if before.output.enabled
+        || before.scene.extensions.contains_key("schema.stagehand")
+        || geometry.0 == 0
+        || geometry.1 != 3
+        || s.doc.temple_pack.is_none()
+        || lights.len() != 2
+        || lights[0].position == lights[1].position
+        || lights
+            .iter()
+            .any(|lamp| lamp.output != crate::map_add::NO_OUTPUT)
+    {
+        return Err("Expected a private textured door and two independent unpatched lights".into());
+    }
+    s.action("open:Hierarchy");
+    s.action(&format!("hierarchy:pick:object:{id}"));
+    if s.doc.project != before {
+        return Err("Selecting the browser door changed the project".into());
+    }
+    let depth = s.undo.len();
+    s.write(
+        "hierarchy:p:0",
+        serde_json::json!(door.local.position[0] + 2.),
+    )?;
+    let moved = s.doc.project.clone();
+    // The synthetic spots each have one static aim block. Assert the full
+    // stack diff independently of the editor's aim synchronization code.
+    let mut stacks = serde_json::to_value(&before.content).map_err(|e| e.to_string())?;
+    for lamp in &lights {
+        let position = stacks[&lamp.id]
+            .pointer_mut("/0/root/children/0/children/0/children/0/children/0/properties/Position")
+            .ok_or("Missing managed browser aim")?;
+        if *position != serde_json::json!(lamp.position) {
+            return Err("Unexpected original browser aim".into());
+        }
+        position[0] = serde_json::json!(lamp.position[0] + 2.);
+    }
+    if serde_json::to_value(&moved.content).map_err(|e| e.to_string())? != stacks {
+        return Err("Expected exactly two managed aim position updates".into());
+    }
+    if s.undo.len() != depth + 1
+        || moved.output.enabled
+        || moved.fixtures.len() != before.fixtures.len()
+    {
+        return Err(format!(
+            "Door move: history {depth} -> {}, output {}, fixtures {} -> {}",
+            s.undo.len(),
+            moved.output.enabled,
+            before.fixtures.len(),
+            moved.fixtures.len()
+        ));
+    }
+    for original in &before.fixtures {
+        let mut expected = original.clone();
+        if lights.iter().any(|lamp| lamp.id == original.id) {
+            expected.position[0] += 2.;
+        }
+        if !moved.fixtures.contains(&expected) {
+            return Err(format!(
+                "Unexpected change to browser fixture {}",
+                original.id
+            ));
+        }
+    }
+    s.history_step(false);
+    if s.doc.project != before {
+        return Err("Native undo did not restore the browser project".into());
+    }
+    s.history_step(true);
+    if s.doc.project != moved {
+        return Err("Native redo did not restore the moved pair".into());
+    }
+    let edited = s.portable_copy(false)?;
+    let saved = Folder::from_archive(&edited, None)?.0;
+    let mut reopened = Studio::new();
+    reopened.open_portable(&edited)?;
+    reopened.extensions_tick();
+    if saved.bundle.resources != incoming.bundle.resources
+        || saved.extras != incoming.extras
+        || reopened.doc.project.scene != moved.scene
+        || reopened.doc.project.content != moved.content
+        || reopened.doc.project.fixtures != moved.fixtures
+        || reopened.doc.project.output.enabled
+        || mesh(&reopened)? != geometry
+    {
+        return Err("Native save changed the browser project or its resources".into());
+    }
+    Ok(edited)
 }
 
 // Run in the extracted archive on all three desktop platforms. Neither

@@ -74,4 +74,38 @@ module.exports=async function litDoor(page,base,snap=async()=>{},pair=false){
   const text=bundle.objects.map(([,value])=>Buffer.from(value,'base64').toString()).join('')
   assert.match(text,/#366cff/i)
   assert.doesNotMatch(text,/Add a door with|"ref":"base"/)
+  if(pair && process.env.STUDIO_TEST_BROWSER_FILE){
+    fs.copyFileSync(await copy.path(),process.env.STUDIO_TEST_BROWSER_FILE,fs.constants.COPYFILE_EXCL)
+  }
+  if(pair && process.env.STUDIO_TEST_DESKTOP){
+    const path=require('node:path')
+    const tmp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'studio-return-'))
+    const file=path.join(tmp,'edited.schema.json')
+    try{
+      const output=require('node:child_process').execFileSync(path.resolve(process.env.STUDIO_TEST_DESKTOP),
+        ['--check-workspace'],{cwd:tmp,encoding:'utf8',timeout:60000,windowsHide:true,env:{...process.env,
+          ATELIER_CAPTURE:'1',STUDIO_TEST_BROWSER_INPUT:await copy.path(),STUDIO_TEST_BROWSER_RETURN:file}})
+      assert.match(output,/Browser transfer OK/)
+      await page.goto(base+'?workspace=build&inspect=motion')
+      await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state||'{}').tick>6)
+      await click('open:Projects')
+      await page.context().setOffline(true)
+      const [picker]=await Promise.all([page.waitForEvent('filechooser'),click('import:portable')])
+      await picker.setFiles(file)
+      await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).notice==='Bundle loaded')
+      const received=await state()
+      assert.equal(received.scene.triangles,after.scene.triangles)
+      assert.equal(received.scene.fixtures.length,after.scene.fixtures.length)
+      for(const prior of after.scene.fixtures){
+        const lamp=received.scene.fixtures.find(f=>f.id===prior.id)
+        const expected=prior.setup.slice(0,3)
+        if(added.some(f=>f.id===prior.id))expected[0]+=2
+        expected.forEach((value,i)=>assert(Math.abs(lamp.setup[i]-value)<1e-5,prior.id))
+      }
+      await snap('pair-return')
+      console.log('Chrome reopened the native edit offline with both lights moved and all other poses intact.')
+    }finally{
+      fs.rmSync(tmp,{recursive:true,force:true})
+    }
+  }
 }

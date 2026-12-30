@@ -115,6 +115,7 @@ jobs:
         run: |
           export STUDIO_TEST_SITE="$RUNNER_TEMP/site"
           export STUDIO_CAPTURE_PAIR="$RUNNER_TEMP/studio-capture-pair"
+          export STUDIO_TEST_DESKTOP="$GITHUB_WORKSPACE/target/debug/atelier"
           node --test release/workspace.test.cjs
       - name: Compare real browser downloads in the standalone engine
         run: |
@@ -157,6 +158,7 @@ jobs:
           cargo build --locked --profile studio-release --bin atelier
           bash release/desktop.sh
           node release/test-transfer.cjs windows.schema.json
+          node release/browser-transfer.cjs browser.schema.json
           mkdir extracted
           cd extracted
           if [[ "$PLATFORM" == windows-x64 ]]; then
@@ -167,6 +169,7 @@ jobs:
             binary=Schema-Studio
           fi
           node ../release/check-desktop.mjs
+          STUDIO_TEST_BROWSER_INPUT=../browser.schema.json "./Schema-Studio/$binary" --check-workspace
           STUDIO_TEST_WINDOWS_COPY=../windows.schema.json STUDIO_TEST_HANDOFF_FILE="../$PLATFORM.schema.json" \
             "./Schema-Studio/$binary" --check-workspace
           tick=$("./Schema-Studio/$binary" --headless | tr -d '\r' | tail -n 1)
