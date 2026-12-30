@@ -214,7 +214,7 @@ function createHandler(blob) {
       check((creating||recovering) && valid(receipt) && req.body.id===undefined && req.body.token===undefined)
       if(recovering)check(Object.keys(req.body).length===2)
     }
-    check(creating || recovering || (['open','history','save','rotate','upload','publish','download'].includes(action) && valid(req.body.id)))
+    check(creating || recovering || (['transcript','open','history','save','rotate','upload','publish','download'].includes(action) && valid(req.body.id)))
     const capability=role=>digest('studio-create-v1/'+role+'/'+receipt).subarray(0,24).toString('base64url')
     const id=receipt ? capability('view') : creating ? uid() : req.body.id
     let token=receipt ? capability('edit') : creating ? uid() : req.body.token
@@ -229,6 +229,34 @@ function createHandler(blob) {
       if(!writable || versions.length!==1 || Date.now()-versions[0].date>5*60*1000)
         fail(404,'Project unavailable.')
       return {id,token,rev:versions[0].rev,history:history()}
+    }
+    if(action==='transcript'){
+      if(!writable)fail(403,'An edit link is required.')
+      const {format='json'}=req.body
+      check(valid(revision) && ['json','markdown'].includes(format))
+      const item=versions.find(v=>v.rev===revision)
+      if(item?.chatConsent!==true)fail(404,'No shared transcript for that revision.')
+      const {extensions,bundle}=item.document
+      const scene=bundle.project.scene
+      const records=[extensions,scene?.extensions].filter(x=>object(x)&&Object.hasOwn(x,chatKey))
+      const chat=records[0]?.[chatKey]
+      if(records.length!==1 || (scene?.extension_versions?.[chatKey]??1)!==1 ||
+        chat?.version!==1 || !Array.isArray(chat.messages) || chat.messages.length>100)
+        fail(409,'Unsupported transcript version or layout.')
+      const clean=text=>text.replace(/(?:https?:\/\/|#(?:v1|edit|project|token|invite)=)\S+/gi,'[link]')
+        .replace(/\b(?:bearer|token|password|pin|api[_-]?key)\s*[:=]?\s+\S+/gi,'[redacted]')
+        .replace(/\b(?:token|password|pin|api[_-]?key)[:=]\S+/gi,'[redacted]')
+        .replace(/[a-zA-Z0-9_-]{32,}/g,'[redacted]')
+      const messages=[]
+      for(const t of chat.messages){
+        if(!object(t)||!['status','prompt','reply'].every(k=>typeof t[k]==='string'))
+          fail(409,'Invalid transcript entry.')
+        if(!['Draft','Draft answer','Discarded'].includes(t.status))
+          messages.push({prompt:clean(t.prompt),reply:clean(t.reply)})
+      }
+      if(format==='json')return {revision,messages}
+      const quote=text=>text.split(/\r\n?|\n/).map(line=>'    '+line).join('\n')
+      return {revision,markdown:messages.map(t=>'## User\n\n'+quote(t.prompt)+'\n\n## Stagehand\n\n'+quote(t.reply)).join('\n\n')}
     }
     if(action==='history'){
       if(!versions.length)fail(404,'Project unavailable.')
@@ -300,7 +328,7 @@ function createHandler(blob) {
         return {id,upload:project.pending.upload,...(creating?{token}:{})}
       }
       if(creating)await reserve()
-      const version={rev:uid(),date:Date.now(),document:data}
+      const version={rev:uid(),date:Date.now(),document:data,chatConsent:req.body.includeChat===true && hasChat(data)}
       if(action==='publish'){
         check(!Object.keys(data.bundle.resources).length)
         version.pack={files:pending.files,parts:pending.parts}

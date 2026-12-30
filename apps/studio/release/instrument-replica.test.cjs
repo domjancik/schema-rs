@@ -25,7 +25,7 @@ function captureProject() {
   })
 }
 
-async function session(t, touch, inspector = false) {
+async function session(t, touch, inspector = false, chat = false) {
   assert.ok(fs.existsSync(path.join(web,'studio_bg.wasm')), 'Stage the integrated Studio WASM in STUDIO_REPLICA_WEB')
   const server = serve(0,web)
   await browserPort(server)
@@ -39,6 +39,7 @@ async function session(t, touch, inspector = false) {
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
   const document = JSON.parse(captureProject())
+  if (chat) document.layout.items[1] = 'Stagehand'
   if (inspector) {
     document.layout.items[1] = 'Inspector'
     const project = document.doc.project
@@ -50,7 +51,7 @@ async function session(t, touch, inspector = false) {
   await page.addInitScript(data => {
     if (location.origin===data.origin) localStorage.setItem('atelier-session-1',data.save)
   }, {origin,save:JSON.stringify(document)})
-  await page.goto(origin+'/?inspect=motion')
+  await page.goto(origin+'/?inspect=motion'+(chat?'&extensions=stagehand':''))
   const state = () => page.locator('#studio').evaluate(el => JSON.parse(el.dataset.state || '{}'))
   const find = async (prefix, text='') => {
     const handle = await page.waitForFunction(({prefix,text}) => {
@@ -72,7 +73,7 @@ async function session(t, touch, inspector = false) {
   await page.waitForFunction(() => /Project opened|Unsaved work/.test(JSON.parse(document.querySelector('#studio').dataset.state).notice))
   if ((await state()).notice.startsWith('Unsaved work')) await tap('projects:0')
   await page.waitForFunction(() => JSON.parse(document.querySelector('#studio').dataset.state).notice==='Project opened')
-  if (inspector) return {page,state,find,tap,errors}
+  if (inspector || chat) return {page,state,find,tap,errors}
   if (touch) {
     await tap('widgets')
     await tap('menu:open:Event input')
@@ -554,5 +555,21 @@ test('exposed enum uses a chooser, edits the underlying option and undoes', {tim
   assert.notEqual(after.label,before.label)
   await page.keyboard.press('Control+z')
   await find('instrument:value:',before.label)
+  assert.deepEqual(errors,[])
+})
+
+test('Stagehand opens an exposed driver through its typed parameter link', {timeout:120000}, async t=>{
+  const {page,state,find,tap,errors}=await session(t,false,false,true)
+  await tap('stagehand:prompt')
+  const count=(await state()).commands
+  await page.keyboard.type('/para')
+  await tap('stagehand:slash:parameters')
+  const link=await find('instrument:reveal:', 'Show in Stack')
+  assert.deepEqual(JSON.parse(link.key.slice('instrument:reveal:'.length)),[{instance:'wash-a',parameter:'speed'},'stack'])
+  await find('instrument:reveal:', 'Show in Inspector')
+  if(process.env.STAGEHAND_SHOT) await page.screenshot({path:process.env.STAGEHAND_SHOT})
+  await tap(link.key)
+  await find('block:4')
+  assert.equal((await state()).commands,count)
   assert.deepEqual(errors,[])
 })

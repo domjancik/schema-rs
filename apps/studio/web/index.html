@@ -309,6 +309,23 @@ globalThis.chooseProject=serial=>{
   input.click()
 }
 globalThis.takeProject=()=>{const file=pendingProject;pendingProject=undefined;return file}
+
+    globalThis.copyStagehand = function(text) {
+        const focus = document.activeElement;
+        const field = document.createElement("textarea");
+        field.readOnly = true;
+        field.value = text;
+        field.style.cssText = 'position:fixed;left:-9999px;top:0';
+        document.body.appendChild(field);
+        try {
+            field.focus({preventScroll:true});
+            field.select();
+            return document.execCommand('copy');
+        } finally {
+            field.remove();
+            focus?.focus({preventScroll:true});
+        }
+    }
 globalThis.downloadText=(filename,text)=>{
  const a=document.createElement('a')
  a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download=filename;a.click()

@@ -444,3 +444,23 @@ test('a missing or malformed capability cannot expose history or replace the hea
   assert.equal((await api({action:'save',id,token,document})).code,409)
   assert.equal((await api({action:'open',id,token})).data.rev,rev)
 })
+
+test('transcript is explicitly opted in per retained revision and requires the current editor',async()=>{
+  const api=setup(),document=sample()
+  const turn={prompt:'Set red',reply:'Ok https://example.test/#edit=private',status:'Applied',applied:{secret:'private'}}
+  document.extensions['schema.stagehand']={version:1,messages:[turn,...['Draft','Discarded','Draft answer'].map(status=>({...turn,status,prompt:'private'}))]}
+  const {id,token,rev}= (await api({action:'create',document})).data
+  const get=(revision,extra={})=>api({action:'transcript',id,token,revision,...extra})
+  assert.equal((await get(rev)).code,404)
+  const v=(await api({action:'save',id,token,base:rev,document,includeChat:true})).data.rev
+  assert.equal((await get(v,{token:undefined})).code,403)
+  assert.equal((await get(undefined)).code,400)
+  assert.deepEqual((await get(v)).data,{revision:v,messages:[{prompt:'Set red',reply:'Ok [link]'}]})
+  const latest=(await api({action:'save',id,token,base:v,document,includeChat:false})).data.rev
+  assert.equal((await get(latest)).code,404)
+  const md=(await get(v,{format:'markdown'})).data.markdown
+  assert.match(md,/Set red/)
+  assert.doesNotMatch(md,/private/)
+  await api({action:'rotate',id,token,base:latest})
+  assert.equal((await get(v)).code,403)
+})

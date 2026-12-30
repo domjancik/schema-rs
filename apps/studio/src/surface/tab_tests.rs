@@ -247,3 +247,38 @@ fn surface_tabs_touch_loopback() {
     assert!(!grant.valid());
     server.stop();
 }
+
+#[test]
+fn chat_links_open_the_bound_surface_control_without_an_edit() {
+    let mut s = setup();
+    s.frame(p(1550., 960.));
+    let d = catalogue(&s.doc.project)
+        .into_iter()
+        .find(|d| d.reference.instance == "wash-a" && d.reference.parameter == "level")
+        .unwrap();
+    s.doc.switch(d.fixture.clone(), d.layer);
+    s.doc.navigate(d.owner);
+    let original = s.doc.project.clone();
+    s.stagehand_submit("/parameters").unwrap();
+    let mut c = Canvas::default();
+    s.stagehand_panel(&mut c, rect(0., 0., 420., 2400.), 0.);
+    let links: Vec<_> = c
+        .hits
+        .iter()
+        .filter(|h| {
+            h.key.starts_with("instrument:reveal:")
+                && h.key.contains("wash-a")
+                && h.key.contains("level")
+        })
+        .map(|h| h.key.clone())
+        .collect();
+    for kind in ["stack", "inspector", "surface"] {
+        let key = links
+            .iter()
+            .find(|key| key.contains(kind))
+            .unwrap_or_else(|| panic!("missing {kind}: {links:?}"));
+        s.action(key);
+    }
+    assert!(s.tools.surface.open);
+    assert_eq!(s.doc.project, original);
+}
