@@ -13,7 +13,10 @@ const pkg = (await readFile('Cargo.toml','utf8')).split('[package]')[1].split('[
 const release = pkg.match(/^version\s*=\s*"([^"]+)"/m)[1]
 const label = release + (channel==='preview' ? '-preview' : '') + '+' + commit.slice(0,12)
 const title = 'Schéma Studio · ' + label
-const html = (await readFile('web/index.html','utf8')).replace('<title>Schéma Studio</title>','<title>'+title+'</title>')
+const html = (await readFile('web/index.html','utf8'))
+  .replace('<title>Schéma Studio</title>','<title>'+title+'</title>')
+  .replace('data-wasm-bytes="0"', 'data-wasm-bytes="'+wasm.byteLength+'"')
+if(!html.includes('data-wasm-bytes="'+wasm.byteLength+'"'))throw Error('Missing Studio binary size')
 if (!html.includes('<title>'+title+'</title>')) throw Error('Missing Studio title')
 await mkdir(out)
 await writeFile(join(out,'index.html'),html)
@@ -22,7 +25,8 @@ manifest.name = title
 if (channel === 'preview') manifest.short_name = 'Studio Preview'
 await writeFile(join(out,'manifest.webmanifest'), JSON.stringify(manifest,null,2)+'\n')
 for(const file of ['vercel.json', ...Object.keys(shell.assets)]) {
-  if (file !== 'index.html' && file !== 'manifest.webmanifest')
+  if (file === 'studio_bg.wasm') await writeFile(join(out,file),wasm)
+  else if (file !== 'index.html' && file !== 'manifest.webmanifest')
     await copyFile(join('web',file), join(out,file))
 }
 // Restricted controllers require a live host. Keep them out of the offline editor cache.
