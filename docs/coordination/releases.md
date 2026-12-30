@@ -2,6 +2,16 @@
 
 The Temple Builder site has two entry points in the integrated deployment. The root serves the Rust Studio using WASM and WebGPU. The classic editor at `/classic.html` and its original `/api/cloud` remain available to readers of older projects and for issuing invites. When the new store cannot find a project, the production client forwards its fragment to the classic editor on the same origin. Do not treat that fallback as a format converter. Preview URLs use the new store only.
 
+## Preview 4060ad98c9f9
+
+[Open Temple](https://schema-temple-builder-studio-preview.vercel.app/?workspace=temple) · [Driver replacement](graph.md)
+
+Stagehand now keeps the existing scalar or per-axis mapping when reconnecting a property. The new driver receives fresh IDs. Explicit disconnection removes the mapping. The public preview changed from `10a27de264ef.e5719d2e7f0e` to `4060ad98c9f9.4e57e5bc5418`. The switch checked the release checkout and candidate against live main `98ee440` and verified production stayed unchanged.
+
+The Chrome driver regression failed on 10a27de with a missing range and passed on the new package and anonymous public preview. It compares the full exported lighting content after Apply and undo. The proposal is deterministic and intercepted locally. Native tests include reversed and fixed position axes, inspection and stale IDs. The independent native run passed 552 tests with five ignored after one missing HTTP response in the paired API test during compilation. The completed browser and hosted suite passed 92 checks. Five alias checks passed separately.
+
+The Windows x64 capture package at `cac7731c4290` includes the browser regression test commit over the same Rust implementation. Both launchers rendered. ZIP SHA-256 is `2d67886f8b6702fa05ecd028ed430d47f0147efc34882ae5fed3627d7175c424`.
+
 ## Preview 10a27de264ef
 
 [Open Temple](https://schema-temple-builder-studio-preview.vercel.app/?workspace=temple) · [First-save recovery](hosting.md#when-a-save-reply-is-lost)
