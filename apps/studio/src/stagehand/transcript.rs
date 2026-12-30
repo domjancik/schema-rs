@@ -94,3 +94,34 @@ mod tests {
         assert!(!text.contains("private"));
     }
 }
+
+#[cfg(test)]
+#[test]
+fn retained_history_matches_project_preview_and_markdown() {
+    use super::*;
+    let mut s = Studio::new();
+    for i in 0..101 {
+        s.stagehand_finish(
+            format!("Turn {i} 🌿"),
+            Scope::from_studio(&s),
+            Plan {
+                actions: vec![],
+                reply: "one\ntwo".into(),
+            },
+        )
+        .unwrap();
+    }
+    assert!(s.stagehand.truncated);
+    let rows = s.review_turns();
+    assert_eq!(rows.len(), 100);
+    assert_eq!(rows[0][0], "Turn 1 🌿");
+    let mut p = s.doc.project.clone();
+    s.include_session_chat(&mut p).unwrap();
+    let saved = p.scene.extension(KEY, 1).unwrap().unwrap();
+    let md = markdown(&s.stagehand.transcript).unwrap();
+    assert_eq!(md.matches("## You").count(), 100);
+    for (i, row) in rows.iter().enumerate() {
+        assert_eq!(saved["messages"][i]["prompt"], row[0]);
+        assert!(md.contains(row[0]));
+    }
+}

@@ -6,7 +6,7 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
   class BlobNotFoundError extends Error {}
   class BlobPreconditionFailedError extends Error {}
   let serial=0
-  const serve=createHandler({
+  const store={
     BlobNotFoundError,BlobPreconditionFailedError,
     async del(keys){for(const key of keys)files.delete(key)},
     async head(key){
@@ -18,7 +18,8 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
       if(files.get(key)?.etag!==options.ifMatch)throw new BlobPreconditionFailedError()
       files.set(key,{bytes,etag:String(++serial)})
     }
-  })
+  }
+  const serve=createHandler(store)
   async function exchange(body){
     const res={code:200,setHeader(){},status(n){this.code=n;return this},json(data){this.data=data}}
     await serve({method:'POST',headers:{host:'test.local',origin:'https://test.local','content-type':'application/json'},body},res)
@@ -352,12 +353,48 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
     await tap(page,'open:Share')
     await tap(page,'cloud:chat')
     await tap(page,'cloud:create')
+    const review=page.getByRole('dialog',{name:'Review chat before saving'})
+    await review.waitFor()
+    assert.equal(calls.length,0)
+    const shown=await review.locator('article').textContent()
+    await review.getByText('Cancel',{exact:true}).click()
+    assert.equal(calls.length,0)
+    await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).notice==='Save cancelled')
+    await tap(page,'cloud:create')
+    await review.getByText('Save with chat',{exact:true}).click()
+    await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='cloud:report'))
     const first=calls[0]
     assert(!JSON.stringify(first.body).includes(testInvite))
     assert.equal(first.body.includeChat,true)
     const record=first.body.document.bundle.project.scene.extensions['schema.stagehand']
     const prompt=record.messages.at(-1).prompt
     assert(prompt.length>3)
+    assert(shown.includes(prompt))
+    assert(shown.includes(record.messages.at(-1).reply))
+    const reports=require('./cloud/reports.cjs').createHandler(store,{secret:'test-'.repeat(8)})
+    const actions=[]
+    await page.route('**/api/reports',async route=>{
+      const body=route.request().postDataJSON()
+      actions.push(body.action)
+      const reply={code:200,setHeader(){},status(n){this.code=n;return this},json(data){this.data=data}}
+      await reports({method:'POST',headers:{host:'test.local',origin:'https://test.local','content-type':'application/json'},body},reply)
+      await route.fulfill({status:reply.code,json:reply.data})
+    })
+    await tap(page,'cloud:report')
+    const dialog=page.getByRole('dialog',{name:'Review development report'})
+    await dialog.waitFor()
+    assert((await dialog.textContent()).includes(prompt))
+    const submit=dialog.getByText('Send report',{exact:true})
+    assert(await submit.isDisabled())
+    assert.deepEqual(actions,['preview'])
+    await dialog.getByRole('checkbox').check()
+    await submit.click()
+    const receipt=page.getByRole('dialog',{name:'Report ready'})
+    await receipt.waitFor()
+    assert.match(await receipt.locator('article').textContent(),/^[A-Za-z0-9_-]{32}$/)
+    await receipt.getByText('Delete report',{exact:true}).click()
+    await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).notice==='Report deleted')
+    assert.deepEqual(actions,['preview','submit','delete'])
     const label=async key=>(await state(page)).hits.find(h=>h.key===key)?.label
     assert.match(await label('cloud:view'),/includes chat/)
     assert.match(await label('cloud:chat'),/No chat/)

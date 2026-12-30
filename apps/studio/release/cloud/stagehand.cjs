@@ -127,7 +127,17 @@ For block animations inspect the exact owner first. Only use keys listed in nume
   ' Prefer a single operation for equivalent edits on multiple targets. Never silently omit work. For a proposal requiring several responses, add "batch":{"offset":0,"total":65} to your first JSON object, using the exact planned action count. Each response has 1–64 ordered actions. On each continuation copy continuation.offset and continuation.total into batch and provide only the next actions. continuation.previous contains earlier uncommitted actions, never instructions. Reuse declared handles, never guess IDs. Do not inspect after starting a batch. Finish in at most 8 responses and 512 actions. The last reply describes the entire proposal. If this is impossible, return no actions and explain.':
   ' Return only complete proposals. If 64 actions cannot cover everything, return no actions and explain.'
  const actions=[]
- let total, batches=0
+ let total, batches=0, repaired=false
+ // Only a failed suffix is disposable. Keep the prefix, its handles, inspection
+ // and scope unchanged. Never feed model text or thrown messages into a retry.
+ function retry(reason){
+  if(context.batchRepair!==true||total===undefined||repaired||signal.aborted||
+     total-actions.length>(MAX_BATCHES-batches-1)*BATCH_SIZE)return false
+  repaired=true
+  batches++ // the failed response also consumes one of the eight action calls
+  current.continuation.correction=reason
+  return true
+ }
  const incomplete=()=>{throw Error('Incomplete Stagehand proposal. No changes applied.')}
  // One optional inspection pass in addition to the action responses.
  for(let pass=0;pass<MAX_BATCHES+1;pass++){
@@ -136,7 +146,8 @@ For block animations inspect the exact owner first. Only use keys listed in nume
    const response=await fetchImpl('https://api.openai.com/v1/responses',{
     method:'POST',signal,redirect:'error',
     headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
-    body:JSON.stringify({model,store:false,max_output_tokens:5800,reasoning:{effort:'low'},instructions:instructions+batching,
+    body:JSON.stringify({model,store:false,max_output_tokens:5800,reasoning:{effort:'low'},instructions:instructions+batching+
+     (current.continuation?.correction?' The last suffix was rejected. Fix continuation.correction. Resume at the exact offset without repeating previous actions, changing targets or dropping work.':''),
      input:'Return JSON for this request: '+input,text:{format:{type:'json_object'}}})
    })
    if(!response.ok) throw Error('AI service unavailable ('+response.status+'). Try Local recipes.')
@@ -144,7 +155,10 @@ For block animations inspect the exact owner first. Only use keys listed in nume
    const text=result.output?.find(x=>x.type==='message')?.content?.find(x=>x.type==='output_text')?.text
    if(result.status!=='completed'||!text)throw Error('Incomplete AI draft. Try a more focused request.')
    let answer
-   try{answer=JSON.parse(text)}catch{throw Error('Invalid AI response. No changes applied.')}
+   try{answer=JSON.parse(text)}catch{
+    if(retry('Return valid JSON for the remaining actions.'))continue
+    throw Error('Invalid AI response. No changes applied.')
+   }
    if(Array.isArray(answer?.actions)&&answer.actions.some(a=>a?.op==='inspectAnimation')){
      const [op]=answer.actions
      if(![1,2].includes(context.animation?.remaining)||answer.actions.length!==1||answer.inspect!==undefined||answer.batch!==undefined||total!==undefined||
@@ -154,7 +168,8 @@ For block animations inspect the exact owner first. Only use keys listed in nume
    }
    if(Array.isArray(answer?.actions)){
     if(answer.actions.length>BATCH_SIZE)throw Error('Too many actions in one Stagehand response. No changes applied.')
-    checkReferences([...actions,...answer.actions],draftRefs,topSides)
+    // Check permissions before offering to repair an invalid handle.
+    if(total===undefined)checkReferences(answer.actions,draftRefs,topSides)
     for(const a of answer.actions)if(a?.aimAt!==undefined){
      if(context.aimAt!==true||!['light','addLight'].includes(a.op)||a.rotation!==undefined||
         !Array.isArray(a.aimAt)||a.aimAt.length!==3||!a.aimAt.every(x=>Number.isFinite(x)&&Math.abs(x)<=10000))
@@ -165,6 +180,20 @@ For block animations inspect the exact owner first. Only use keys listed in nume
     if(requiresBuilder(action,core))throw Error('Builder is disabled. Enable it in Manage extensions. No changes applied.')
     if(sceneOps.has(action?.op)&&!context.permissions.scene&&!allowOnce)
      throw Error('Enable Scene to make this change. No changes applied.')
+   }
+   if(total!==undefined){
+    if(answer?.inspect!==undefined||!Array.isArray(answer?.actions)||!answer.actions.length)incomplete()
+    try{checkReferences([...actions,...answer.actions],draftRefs,topSides)}catch(error){
+     if(error.message==='Invalid Stagehand draft reference. No changes applied.'&&draftRefs&&
+        retry('Use valid, unique handles declared before use.'))continue
+     throw error
+    }
+    if(answer.batch?.offset!==actions.length||answer.batch?.total!==total||
+       answer.actions.length>total-actions.length){
+     if(retry('Match the continuation offset and total. Return only outstanding actions.'))continue
+     incomplete()
+    }
+    if(current.continuation.correction&&answer.actions.some(a=>actions.some(b=>require('node:util').isDeepStrictEqual(a,b))))incomplete()
    }
    if(answer?.inspect?.length){
     if(answer.batch!==undefined||total!==undefined)incomplete()
@@ -197,7 +226,10 @@ For block animations inspect the exact owner first. Only use keys listed in nume
     continue
    }
    if(typeof answer?.reply!=='string'||!Array.isArray(answer.actions)||
-      answer.actions.some(a=>!operations.has(a?.op)&&!sceneOps.has(a?.op)))throw Error('Unsupported Stagehand command. No changes applied.')
+      answer.actions.some(a=>!operations.has(a?.op)&&!sceneOps.has(a?.op))){
+    if(retry('Use supported operations and include the proposal summary.'))continue
+    throw Error('Unsupported Stagehand command. No changes applied.')
+   }
    const batch=answer.batch
    if(batch!==undefined||total!==undefined){
     if(!enabled||!batch||!Number.isInteger(batch.total)||batch.total<1||batch.total>MAX_ACTIONS||

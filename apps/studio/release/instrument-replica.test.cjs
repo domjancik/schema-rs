@@ -684,3 +684,16 @@ test('Stagehand investigates a long interval then zooms in before answering',{ti
   assert.equal((await state()).commands,before)
   assert.deepEqual(errors,[])
 })
+
+test('Stagehand compares a timed draft across views without edits',{timeout:120000},async t=>{
+ const {page,state,find,tap,errors}=await session(t,false,false,true)
+ const before=(await state()).commands
+ await tap('stagehand:example:1')
+ await tap('stagehand:slash:compare')
+ for(const key of ['camera','front','side','top','emitters'])await tap('stagehand:compare:'+key)
+ if(process.env.STAGEHAND_SHOT)await page.screenshot({path:process.env.STAGEHAND_SHOT.replace('.png','-compare.png')})
+ await tap('stagehand:compare:close')
+ await find('stagehand:apply')
+ assert.equal((await state()).commands,before)
+ assert.deepEqual(errors,[])
+})

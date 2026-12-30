@@ -37,6 +37,42 @@
     .sh-review [role=status]{color:#efcb8f}
     @media(max-width:460px){.sh-review{padding:12px;gap:9px}.sh-review button{font-size:13px;padding:9px}}
   `
+  // The exact reviewed text is also checked against the authenticated revision
+  // on submission. Only an explicit second action writes a report.
+  function consent({title,note,text,confirm,check,cancelText}){
+    return new Promise(resolve=>{
+      const dialog=document.createElement('dialog')
+      dialog.className='sh-review'
+      dialog.setAttribute('aria-label',title)
+      tag(dialog,'style',style)
+      tag(dialog,'h1',title)
+      tag(dialog,'p',note)
+      const body=tag(dialog,'section')
+      const excerpt=tag(body,'article',text,'line')
+      excerpt.tabIndex=0
+      const actions=tag(dialog,'footer')
+      const cancel=tag(actions,'button',cancelText||'Cancel')
+      const approve=tag(actions,'button',confirm,'primary')
+      if(check){
+        const label=document.createElement('label')
+        const opt=tag(label,'input')
+        opt.type='checkbox'
+        label.append(check)
+        actions.before(label)
+        approve.disabled=true
+        opt.onchange=()=>{approve.disabled=!opt.checked}
+      }
+      cancel.onclick=()=>dialog.close()
+      approve.onclick=()=>dialog.close('approve')
+      dialog.onclose=()=>{
+        dialog.remove()
+        resolve(dialog.returnValue==='approve')
+      }
+      document.body.append(dialog)
+      dialog.showModal()
+    })
+  }
+  if(!page)window.stagehandConsent=consent
   function render(root, turns, edit) {
     root.className = 'sh-review'
     tag(root,'style',style)

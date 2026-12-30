@@ -291,7 +291,15 @@ impl Studio {
                 rows.row(28.),
                 "stagehand:copy-transcript",
                 "copy",
-                "Copy transcript",
+                &format!(
+                    "Copy transcript · {}{}",
+                    st.transcript.iter().filter(|t| t.publishable()).count(),
+                    if st.truncated {
+                        " · Earlier turns omitted"
+                    } else {
+                        ""
+                    }
+                ),
                 WHITE,
             );
         }
@@ -392,6 +400,21 @@ impl Studio {
                 MINT,
             );
             rows.proposal(c, draft, body.h);
+        }
+        if let Some(v) = &st.comparison
+            && v.revision == self.serial
+            && self.stagehand_preview_doc().is_some()
+            && st.pending.is_none()
+        {
+            rows.comparison(c, v);
+        } else if self.stagehand_preview_doc().is_some() && st.pending.is_none() {
+            c.action(
+                rows.row(28.),
+                "stagehand:slash:compare",
+                "layers",
+                "Compare original and preview",
+                MINT,
+            );
         }
         if let Some(v) = &st.capture
             && v.current(self)
@@ -1227,5 +1250,63 @@ impl Rows {
             }
             self.note(c,"Each trace uses its own range. Gaps mean no sample. Probe values exclude receiver filtering.",DIM,3);
         }
+    }
+}
+impl Rows {
+    fn comparison(&mut self, c: &mut Canvas, v: &compare::Card) {
+        use compare::View::*;
+        let head = self.row(28.);
+        c.label(
+            head.part(0., 0., head.w - 32., 26.),
+            &format!("Scene comparison · {:.3} s", v.seconds),
+            12.,
+            MINT,
+        );
+        c.action(
+            head.part(head.w - 30., 0., 30., 26.),
+            "stagehand:compare:close",
+            "x",
+            "Close comparison",
+            DIM,
+        );
+        let buttons = self.row(30.);
+        for (i, (key, label, mode)) in [
+            ("camera", "Camera", Camera),
+            ("top", "Top", Top),
+            ("front", "Front", Front),
+            ("side", "Side", Side),
+        ]
+        .iter()
+        .enumerate()
+        {
+            c.btn(
+                cell(buttons, i, 4),
+                format!("stagehand:compare:{key}"),
+                label,
+                *mode == v.view,
+            );
+        }
+        let scene = self.row(if self.r.w < 520. { 340. } else { 240. });
+        v.scene.draw(c, scene, v.view, v.overlays);
+        let o = v.overlays;
+        for group in [
+            ("bounds", "Bounds", o.bounds),
+            ("axes", "Axes", o.axes),
+            ("beams", "Beams", o.beams),
+            ("emitters", "Emitters", o.emitters),
+        ]
+        .chunks(if self.r.w < 340. { 2 } else { 4 })
+        {
+            let line = self.row(28.);
+            for (i, (key, label, on)) in group.iter().enumerate() {
+                c.btn(
+                    cell(line, i, group.len()),
+                    format!("stagehand:compare:{key}"),
+                    label,
+                    *on,
+                );
+            }
+        }
+        self.note(c,"Schematic · Beam lengths are illustrative. Brightness and mesh surfaces are not simulated.",DIM,3);
     }
 }

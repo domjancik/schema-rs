@@ -5,9 +5,12 @@ mod blocks;
 mod capture;
 mod classic;
 pub(crate) use classic::import_classic;
+mod compare;
 mod composer;
 mod control_preview;
 mod controls;
+#[cfg(test)]
+mod coverage_tests;
 pub(crate) mod crew;
 mod cue;
 mod edits;
@@ -86,6 +89,7 @@ pub(crate) struct Stagehand {
     suspended: bool,
     windows: Vec<Value>,
     window_target: Option<(String, usize, u64)>,
+    comparison: Option<compare::Card>,
     capture: Option<capture::Capture>,
     parameters_open: bool,
     pub prompt: String,
@@ -101,6 +105,7 @@ pub(crate) struct Stagehand {
     scene: bool,
     selected_only: bool,
     ai: bool,
+    truncated: bool,
     transcript: Vec<Turn>,
     draft: Option<Draft>,
     pending: Option<Pending>,
@@ -113,6 +118,7 @@ impl Default for Stagehand {
             suspended: false,
             windows: Vec::new(),
             window_target: None,
+            comparison: None,
             capture: None,
             parameters_open: false,
             prompt: String::new(),
@@ -128,6 +134,7 @@ impl Default for Stagehand {
             scene: false,
             selected_only: false,
             ai: false,
+            truncated: false,
             transcript: vec![],
             draft: None,
             pending: None,
@@ -262,7 +269,9 @@ impl Studio {
         }
         self.stagehand.draft = None;
         self.stagehand.pending = None;
+        self.stagehand.comparison = None;
         self.stagehand.capture = None;
+        self.stagehand.truncated = false;
         self.stagehand.transcript.clear();
         self.stagehand.expanded_edit = None;
         if let Ok(Some(state)) = self.doc.project.scene.extension(KEY, 1)
@@ -362,6 +371,7 @@ impl Studio {
         }
         let editing = !plan.actions.is_empty();
         if editing {
+            self.stagehand.comparison = None;
             self.stagehand.capture = None;
             let base = self
                 .stagehand
@@ -439,6 +449,7 @@ impl Studio {
         self.stagehand.composing = false;
         self.stagehand_reveal();
         if self.stagehand.transcript.len() > 100 {
+            self.stagehand.truncated = true;
             // An extended discussion must not evict the only message that
             // can receive the current draft's transaction receipt.
             let owner = self
@@ -576,6 +587,9 @@ impl Studio {
         result
     }
     fn stagehand_do(&mut self, key: &str) -> Result<(), String> {
+        if let Some(mode) = key.strip_prefix("compare:") {
+            return self.compare_action(mode);
+        }
         if let Some(i) = key.strip_prefix("sample:") {
             return self.scrub_sample(i);
         }
@@ -585,6 +599,7 @@ impl Studio {
                 "apply" | "discard" | "generate-controls" | "cancel" | "send"
             )
         {
+            self.stagehand.comparison = None;
             self.stagehand.capture = None;
         }
         if let Some(arg) = key.strip_prefix("adjust:") {

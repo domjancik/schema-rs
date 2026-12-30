@@ -6,6 +6,7 @@ use super::{Studio, phone, transcript};
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Command {
     Help,
+    Compare,
     Sample,
     Trace,
     Generate,
@@ -19,6 +20,7 @@ pub(super) enum Command {
 }
 use self::Command::*;
 pub(super) const COMMANDS: &[(Command, &str, &str)] = &[
+    (Compare, "compare", "Compare draft camera views"),
     (Generate, "generate", "Create a control surface"),
     (Sample, "sample", "Compare layer and combined output"),
     (Trace, "trace", "Trace block and emitter values"),
@@ -45,7 +47,7 @@ fn parse(input: &str) -> Result<(Command, &str), String> {
         .find(|(_, id, _)| name.eq_ignore_ascii_case(id))
         .map(|entry| entry.0)
         .ok_or("Unknown command. Type / for local commands.")?;
-    if !args.is_empty() && !matches!(command, Range | Animate | Sample | Trace) {
+    if !args.is_empty() && !matches!(command, Range | Animate | Sample | Trace | Compare) {
         return Err("This command takes no arguments.".into());
     }
     Ok((command, args.trim()))
@@ -85,6 +87,7 @@ impl Studio {
                     return Ok(());
                 }
                 Generate => self.control_request(None)?,
+                Compare => self.compare_request(args)?,
                 Sample | Trace => self.capture_window(args, command == Trace)?,
                 Parameters => {
                     self.stagehand.capture = None;
@@ -117,8 +120,11 @@ impl Studio {
     }
 
     pub(super) fn copy_conversation(&mut self) -> Result<(), String> {
-        let text = transcript::markdown(&self.stagehand.transcript)
+        let mut text = transcript::markdown(&self.stagehand.transcript)
             .ok_or("No completed messages to copy.")?;
+        if self.stagehand.truncated {
+            text.insert_str(0, "Earlier turns omitted.\n\n");
+        }
         copy(&text)?;
         self.say("Stagehand transcript copied");
         Ok(())

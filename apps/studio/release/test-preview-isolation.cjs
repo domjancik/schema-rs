@@ -90,6 +90,7 @@ module.exports=async function previewIsolation(page,base){
     await tap(page,'open:Share')
     await tap(page,'cloud:chat')
     await tap(page,'cloud:save')
+    await page.getByRole('button',{name:'Save with chat',exact:true}).click()
     await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).notice==='Version saved')
     const second=requests.find(r=>r.body.action==='save')
     assert.equal(second.code,200)

@@ -62,6 +62,7 @@ impl Studio {
             samples,
             traces,
         });
+        self.stagehand.comparison = None;
         self.stagehand.parameters_open = false;
         self.stagehand_reveal();
         Ok(())

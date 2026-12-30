@@ -399,3 +399,45 @@ test('animation windows require client support, valid bounds and no simultaneous
  await assert.rejects(run([op],0))
  await assert.rejects(run([op,op]))
 })
+
+const repairing={...batched,context:{...batched.context,batchRepair:true}}
+test('retry only a rejected continuation, retaining the inspected prefix and fixed total',async()=>{
+ const a=segment(0,64),b=segment(64,1)
+ const bad={...b,actions:[{op:'light',id:{ref:'missing'}}],reply:'never include rejected text'}
+ const {calls,options}=provider({inspect:[{id:'wash-1',layer:1}]},a,bad,b)
+ const answer=await plan(repairing,options)
+ assert.deepEqual(answer,{actions:[...a.actions,...b.actions],reply:b.reply})
+ assert.equal(calls.length,4)
+ const original=requestData(calls[2]),next=requestData(calls[3])
+ assert.match(next.continuation.correction,/handles/)
+ delete next.continuation.correction
+ assert.deepEqual(next,original)
+ assert.ok(!calls[3].input.includes(bad.reply))
+})
+test('repair a middle chunk once and clear correction context for the final suffix',async()=>{
+ const a=segment(0,64,130),b=segment(64,64,130),c=segment(128,2,130)
+ const {calls,options}=provider(a,segment(0,64,130),b,c)
+ const result=await plan(repairing,options)
+ assert.deepEqual(result.actions,[...a.actions,...b.actions,...c.actions])
+ assert.equal(requestData(calls[3]).continuation.correction,undefined)
+})
+test('repeated error, replayed prefix and exhausted repair budget never publish partial edits',async()=>{
+ const a=segment(0,64),bad=segment(63,1),replay={...segment(64,1),actions:a.actions.slice(0,1)}
+ for(const next of [replay,bad]){
+  const {calls,options}=provider(a,bad,next)
+  await assert.rejects(plan(repairing,options),/Incomplete/)
+  assert.equal(calls.length,3)
+ }
+ const {calls,options}=provider(segment(0,64,512),segment(0,64,512))
+ await assert.rejects(plan(repairing,options),/Incomplete/)
+ assert.equal(calls.length,2)
+})
+test('suffix recovery never retries inspection, access or service failures',async()=>{
+ const restricted={...repairing,context:{...repairing.context,permissions:{...repairing.context.permissions,builder:false}}}
+ for(const next of [{inspect:[{id:'wash-1',layer:1}]},{actions:[{op:'inspectAnimation'}]},
+    {actions:[{op:'place',kind:'column'}]},undefined]){
+  const {calls,options}=provider(segment(0,64),next)
+  await assert.rejects(plan(restricted,options))
+  assert.equal(calls.length,2)
+ }
+})

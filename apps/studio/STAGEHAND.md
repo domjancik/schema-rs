@@ -35,3 +35,25 @@ The local invite is independent of hosted grants. Hosted plans can include inspe
 Use /trace 0.04 9 41.5 to take nine offline samples spanning 41.50 to 41.54 seconds, or /sample 60 17 for an overview of the first minute. Arguments are duration in seconds, count and optional start in seconds. Both endpoints are included. The range is 0–120 seconds, minimum duration 0.01 s, with 2–33 samples. Local commands do not contact a planner.
 
 With Lighting enabled, AI may request two distinct read-only windows on the selected block per user request. A second window can follow up on the first. Each returned measurement requires another planner request and may consume another hosted invite credit. Local measurements use the engine on a disposable copy, bounded to 512 warm-up ticks and 512 interval ticks. Stateful signals can differ from playback at another step size. A denser window improves temporal resolution inside that window only. Measurements exclude rendered frames and device output.
+
+## Sharing and development reports
+
+Copy transcript is local. The count excludes pending and discarded turns. A locally observed eviction at 100 turns is disclosed. Browser project sharing with chat shows the outgoing conversation for confirmation. The public project link can also reveal chat saved in older versions. Create a separate copy without chat to start fresh.
+
+To file a report, open Share as an editor of a hosted version saved with chat. Choose Review development report. Check the redacted text for private details. Sending requires a separate consent checkbox. Save the opaque ID in the receipt and provide only this ID to the developer. Delete immediately from that receipt or later with Delete report by ID on the same project. Sending a report doesn't grant access to a project. Existing project viewers retain access to the original saved conversation.
+
+Configure a dedicated random STAGEHAND_REPORT_SECRET of at least 32 characters on the server, separately from the invite administrator and model credentials. Without it new reports are disabled. Only provide it to authorized developers using a secret store. A developer can use the following in PowerShell with STUDIO_ORIGIN set to the trusted HTTPS deployment origin and the secret already injected in the environment.
+
+```powershell
+$report = Read-Host 'Report ID'
+$headers = @{ Authorization = "Bearer $env:STAGEHAND_REPORT_SECRET" }
+$body = @{ action = 'download'; reportId = $report; format = 'markdown' } | ConvertTo-Json
+$result = Invoke-RestMethod -Uri "$env:STUDIO_ORIGIN/api/reports" -Method Post -Headers $headers -ContentType 'application/json' -Body $body -MaximumRedirection 0
+$result.markdown
+```
+
+Use format json to receive version 1, a revision, the approved message pairs and expiresAt in Unix milliseconds. For staff deletion post only action delete and reportId with the same header. The ID alone cannot retrieve a report. Storage is private. Access expires seven days after submission. Expiry is enforced at download, with physical deletion on explicit removal or the next authorized expired retrieval. There is no scheduled purge. Redaction covers known link, credential and email patterns, so manual review remains important.
+
+## Comparing drafts
+
+Choose Compare original and preview or enter /compare 1.5 while a draft is visible. Camera, Top, Front and Side share the same sampled time. Toggle bounds, axes, beams and emitter volumes or paths. These are scene schematics. Beam lengths are illustrative. Mesh lighting and rendered surface brightness require a separate viewport check.

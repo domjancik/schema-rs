@@ -59,6 +59,7 @@ module.exports=async function stalledBackup(page,base){
   await tap(page,'open:Share')
   await tap(page,'cloud:chat')
   await tap(page,'cloud:create')
+  await page.getByRole('button',{name:'Save with chat',exact:true}).click()
   let raw
   try {
     const sent=await pending.promise

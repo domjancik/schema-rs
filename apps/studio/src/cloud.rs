@@ -216,6 +216,7 @@ pub(crate) struct Cloud {
     write: bool,
     include_chat: bool,
     chat_in_history: bool,
+    saved_chat: bool,
     snapshot: bool,
     newer_version: bool,
     versions: Vec<String>,
@@ -454,6 +455,12 @@ impl Studio {
             11.,
             DIM,
         );
+        if h.write && self.extension_enabled("schema.stagehand") {
+            if h.saved_chat {
+                c.btn(row(), "cloud:report", "Review development report…", false);
+            }
+            c.btn(row(), "cloud:removeReport", "Delete report by ID…", false);
+        }
         if !h.versions.is_empty() {
             c.btn(row(), "cloud:refresh", "Refresh saved versions", false);
         }
@@ -663,6 +670,7 @@ impl Studio {
             self.cloud.write = r["write"] == true;
             self.cloud.snapshot = r["snapshot"] == true;
             self.cloud.newer_version = r["newerVersion"] == true;
+            self.cloud.saved_chat = r["savedChat"] == true;
             self.cloud.chat_in_history = r["chatInHistory"] == true;
             if r["saved"] == true || r.get("bundle").is_some() {
                 self.cloud.include_chat = false;
