@@ -3,6 +3,7 @@ import {execFileSync} from 'node:child_process'
 import {copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, renameSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {join, resolve} from 'node:path'
+import {checkMain} from '../../../docs/coordination/check-main.mjs'
 
 const studio = fileURLToPath(new URL('../', import.meta.url))
 const [flag, project, linked] = process.argv.slice(2)
@@ -24,6 +25,7 @@ function revision() {
   return run('git',['rev-parse','HEAD'],true)
 }
 const commit = revision()
+if (linked) checkMain(commit)
 // Different worktrees can share a Cargo cache with older source timestamps.
 env.SCHEMA_PREVIEW_REVISION = commit
 const bindgen = process.env.WASM_BINDGEN || 'wasm-bindgen'
@@ -74,6 +76,7 @@ if (link) {
   }))
   const args = ['deploy','--yes','--environment','preview','--json','--no-color',
     '--meta','studioVersion='+info.version,'--meta','studioCommit='+commit]
+  checkMain(commit)
   const result = JSON.parse(run(cli ? process.execPath : 'vercel',cli ? [cli,...args] : args,true,host))
   const {url,id,environment,readyState} = result.deployment ?? result
   if (readyState !== 'READY' || environment !== 'preview' || !/^https:\/\/[a-z0-9-]+\.vercel\.app\/?$/.test(url))

@@ -2,6 +2,8 @@
 
 Before starting a work phase and again before merge or release, run `node docs/coordination/check-main.mjs` from the integration checkout. It checks the live GitHub main revision against HEAD without changing the workspace. If behind, fetch and integrate origin/main with the branch owner, preserve pending work, and rerun the checks. A network failure leaves the revision unverified.
 
+Preview deployment checks this automatically before compilation and again before upload. The preview alias switch checks the target commit and checkout before assignment. Use `node docs/coordination/check-main.mjs FULL_COMMIT_SHA` to check an existing package, including a rollback candidate. A stale build requires reconciliation and a fresh build. Local packaging, dry-run alias inspection and offline tests remain independent of GitHub access. The work-phase and merge checks are still manual.
+
 Studio is integrating inline Stack layers and the mobile Stage extension shelf here. The phone workspace owns panel placement and gesture routing. Builder owns the kit and scene tools. Reuse the same placement and transform actions in the panel and the inline kit. Retest Temple in portrait and landscape with output disabled before publishing. See [Studio handoff](gpu.md).
 
 [Release notes](releases.md) · [Verification checklist](verification.md) · [Roadmap and acceptance gates](../studio-integration-plan.md) · [Scene](scene.md) · [GPU](gpu.md) · [Stagehand](stagehand.md) · [Sharing](hosting.md)

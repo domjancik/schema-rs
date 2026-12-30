@@ -37,6 +37,7 @@ function fixture(){
   let active=0
   const writes=[]
   const host={projectId,version:()=>builds[active],
+    checkMain:()=>{},
     inspect(key){
       if(key===name+'.vercel.app')return production
       if(key===name+'-studio-preview.vercel.app')return deployments[active]
@@ -68,6 +69,13 @@ test('refuse stale records, other projects, incomplete builds and production',as
   const {builds:[a,b],production,host,writes}=fixture()
   production.id=b.id
   await assert.rejects(switchPreview(a,b,host,true),/production/)
+  assert.deepEqual(writes,[])
+})
+
+test('a stale target build prevents alias assignment even with a current checkout',async()=>{
+  const {builds:[a,b],host,writes}=fixture()
+  host.checkMain=commit=>{assert.equal(commit,b.commit);throw Error('stale candidate')}
+  await assert.rejects(switchPreview(a,b,host,true),/stale candidate/)
   assert.deepEqual(writes,[])
 })
 

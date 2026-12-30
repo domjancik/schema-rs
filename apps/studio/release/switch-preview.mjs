@@ -5,6 +5,7 @@ import {readFileSync,readdirSync} from 'node:fs'
 import {join,resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {setTimeout as delay} from 'node:timers/promises'
+import {checkMain} from '../../../docs/coordination/check-main.mjs'
 
 const project='schema-temple-builder'
 const preview=project+'-studio-preview.vercel.app'
@@ -51,6 +52,7 @@ export async function switchPreview(from,to,host,apply=false){
   verify(host.inspect(to.id),to)
   check(same(await host.version(),from),'Public preview version differs from the expected source')
   if(!apply)return 'Verified only. No alias was changed.'
+  host.checkMain(to.commit)
   // Re-read after the network checks. The alias API has no compare-and-swap.
   verify(host.inspect(preview),from)
   host.assign(to.id,preview)
@@ -78,6 +80,7 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
   console.log(preview,from.version,'->',to.version)
   console.log(await switchPreview(from,to,{
     projectId:link.projectId,
+    checkMain,
     inspect:id=>JSON.parse(run(['api','/v13/deployments/'+id,'--method','GET'])),
     assign:(id,alias)=>run(['alias','set',id,alias]),
     version:async()=>{
