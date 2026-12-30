@@ -120,3 +120,11 @@ Shift+H or Alt+5 removes aiming cones while preserving illumination and shadows.
 [Public preview](https://schema-temple-builder-studio-preview.vercel.app/) · [Immutable deployment](https://schema-temple-builder-377qk4eqs-domjanciks-projects.vercel.app/) (protected). Production remains 30095a4983ef.
 
 [Builder top lights and finishes](scene.md#finishes-and-top-placement) now share typed actions with Stagehand. 484 Studio tests passed, plus six engine scene tests, ten cloud planner tests with doubles and ten Chrome workspace tests. A nested, rotated and scaled column test checked placement, parenting, output isolation, undo and portable transfer. In Chrome on the public alias, a Clay box retained its finish after undoing Slate, and the exported spotlight had the box as parent with local offset [0, 1.2, 0] metres. No live AI or hardware output was used.
+
+## 0.4.1-preview+c402d84a4736.5bc41a8333c6
+
+[Public preview](https://schema-temple-builder-studio-preview.vercel.app/) · [Immutable deployment](https://schema-temple-builder-hmxwcwh3n-domjanciks-projects.vercel.app/) (protected). Production remains 30095a4983ef.
+
+Repeated compatible geometry uses shared meshes in Stage and shadow rendering. The [motion benchmark](atlas-check.md#shared-meshes-and-moving-objects) measured 1,088 bytes of geometry uploads per drag update with 16 domes, down from 2,555,904. Initial storage, grouping rules and limitations are documented alongside that measurement.
+
+486 Studio tests, the separate Vulkan atlas benchmark and ten Chrome workspace tests passed locally. The public preview verified a four-column ring with actual indexed instanced draws in both passes, undo, reversed row export, and two independent GLB placements with a single resource and offline reopen.

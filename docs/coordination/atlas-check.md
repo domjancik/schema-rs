@@ -82,3 +82,26 @@ Windows Chrome on NVIDIA Lovelace. The prior preview was 4a74251538b5. The new o
 | 57 | 11.6 / 12.6 | 11.7 / 12.3 | 114.3 / 70.3 / 65 | 37.22 / 0 / 5.45 |
 
 The old 57-light capture had bright overlapping cone boundaries above the building. Shift+H and disabling guides now remove those shells. Surface illumination, the patterned shadows and door surrounds remain. The new lattice is smoother at distance with filtered mip levels, while the atlas keeps the original cutout mask. The floor remains lighter near the camera than Classic at 57 lights. This measurement does not cover low-power devices, sustained loading or frames with guides enabled.
+
+## Shared meshes and moving objects
+
+Revision c402d84a4736 uses GPU instances for compatible repeated modules. Different finishes and mirrored winding have their own batches. Procedural UV coordinates depend on dimensions, so differently stretched boxes can require separate meshes. Opaque GLB components share geometry by resource. Blended components keep their drawing order. The preview budget still counts the expanded geometry. Each Stage view currently maintains its own device cache.
+
+The native `stage_atlas_benchmark` also moves one of two box casters and compares all depth texels with a new renderer drawing both boxes as independent world-space geometry. The comparison passed with 9, 21 and 57 lamps on Windows Vulkan, NVIDIA RTX 4070 Laptop. Camera-only changes and single-light tile isolation checks passed too.
+
+For a repeatable browser transfer measurement, use two new Playwright pages at 1550 × 1150 in Chrome, device scale 1, service workers blocked. Supply each Studio site URL with its trailing slash.
+
+```js
+const measure = require('./apps/studio/release/measure-instances.cjs')
+await measure(previousPage, previousBase, false)
+await measure(currentPage, currentBase)
+```
+
+The test places 16 identical domes, then drags one across the plan with 24 mouse steps. It counts actual WebGPU writes to Stage geometry buffers, excluding Vello UI, material and light uniforms, depth and texture traffic. Both versions display 16,384 triangles.
+
+| Windows Chrome | Stored triangles | Initial bytes | Bytes per movement update |
+| --- | ---: | ---: | ---: |
+| 3c2b8cd7e681 | 16,384 | 2,555,904 | 2,555,904 |
+| c402d84a4736 | 1,024 | 160,832 | 1,088 |
+
+The new movement stream contains 16 transforms plus an identity matrix for static geometry. Each matrix uses 64 bytes. This measures upload volume only. Changes to grouping, material, source or geometry can still require full uploads.
