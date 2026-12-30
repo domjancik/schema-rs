@@ -136,7 +136,12 @@ for(const failure of ['unavailable','unresponsive']){
       const request=result.requestDevice.bind(result)
       result.requestDevice=async opts=>{
         const device=await request(opts)
-        window.destroyForTest=()=>device.destroy()
+        window.destroyForTest=async()=>{
+          device.destroy()
+          // Mesa can drain submitted frames before reporting the loss.
+          // Start the UI response deadline once Chrome delivers that event.
+          await device.lost
+        }
         return device
       }
       return result
