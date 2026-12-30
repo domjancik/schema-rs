@@ -250,3 +250,11 @@ The [public preview](https://schema-temple-builder-studio-preview.vercel.app/) m
 Windows passed 510 active Studio library tests including the pinned transfer, with five ignored. The combined browser and hosting suite passed 58 tests. Chrome on the alias applied a pulse and a growing sphere, slowed the sphere without creating another fixture, expanded the applied changes and verified undo and redo. Local Chrome also decoded three exports to check that the transaction ID and conversation were present only on opt-in. Hosted model responses were simulated.
 
 The extracted Windows x64 ZIP for `4ee552d` passed the workspace and transfer checks, with hardware output disabled. SHA-256 `24017b12e2b0abb4f2f74faa7de0940cb60faab73881dc3302be382335ddc61c`.
+
+## 0.4.1-preview+064ab029c0a3.5f2690f098b1
+
+The [Studio preview](https://schema-temple-builder-studio-preview.vercel.app/) moved to [064ab02](https://schema-temple-builder-e6e7vkv1m-domjanciks-projects.vercel.app/). Production stayed on 30095a4. Browser sharing checks for newer chat history and replaced edit links. See [sharing behavior](hosting.md#rechecking-a-shared-link).
+
+All 60 local browser and service tests passed. The expanded invite regression also passed separately with a simulated issuer. Chrome on the preview switched Stage modes, paused before copying a link after another editor added chat, preserved the original save base through a 409 and stopped copying revoked edit links. Project storage and the clipboard were intercepted for this check. No live invites or outputs.
+
+The transform controls retain icon-only buttons and W/E/R hints. On the preceding preview with the same Rust UI, Chrome verified Alt+wheel without camera motion, direct movement while Stretch was active, undo and one command per axis drag for each of the three tools.

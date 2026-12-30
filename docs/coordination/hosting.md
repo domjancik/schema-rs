@@ -66,3 +66,9 @@ Studio compares the open revision against the authored bundle, editor history an
 Native Studio holds an OS file lock on `.schema-studio.lock` through comparison, backup, publication and readback. The file stays outside the manifest and portable export. Closing Studio releases the lock even after a crash. New native saves claim an unused folder. Other programs must cooperate for locking to provide exclusion.
 
 Browser Studio requests an exclusive Web Lock per local project ID while saving an existing or imported identity. It rechecks the open revision after acquisition and releases the lock after readback. Save + export runs under the same grant. A busy tab gets a retry or copy message without writing or downloading anything. Changing the open project or choosing Save copy cancels pending work. A request expires after ten seconds or on page hide. New copies allocate independent IDs. Browsers without Web Locks keep the stale-revision check but cannot exclude simultaneous writes. Tabs using older builds and other programs must cooperate for exclusion. Hosted projects use the server revision check. The preview remains capture-only.
+
+## Rechecking a shared link
+
+Studio checks the server’s retained version IDs and chat flags before copying a link. A view check sends only the project ID. An edit check includes its editing credential. If the list changed, review the updated disclosure before choosing Copy again. An expired snapshot cannot be copied and a replaced edit link loses its editing controls. Checking a link leaves the local document and its save revision alone. An outdated Save still conflicts.
+
+When including editing in an AI invite, Studio checks before submitting the administrator code. A changed history requires review and a fresh code entry. The link still points to a shared project whose editors can save new versions later. For an independent history choose **Create copy without chat**.

@@ -104,6 +104,28 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
     scene.extension_versions['schema.stagehand']=1
     const next=await exchange({action:'save',id,token,base:rev,document:other,includeChat:true})
     assert.equal(next.code,200)
+    if(new URL(base).hostname==='127.0.0.1'){
+      let issued=0
+      await context.route('**/api/cloud',async route=>{
+        issued++
+        await route.fulfill({json:{invite:'a'.repeat(32)}})
+      })
+      await page.evaluate(()=>window.studioCloud(JSON.stringify({action:'invite'})))
+      const panel=page.locator('#aiInvite')
+      await panel.locator('[name=project]').check()
+      const submit=async()=>{
+        await panel.locator('[name=code]').fill('disposable')
+        await panel.locator('[type=submit]').click()
+      }
+      await submit()
+      await panel.locator('output').filter({hasText:'Versions changed'}).waitFor()
+      assert.equal(issued,0)
+      assert.match(await panel.locator('[data-tip]').innerText(),/chat history/)
+      await submit()
+      await panel.locator('[data-copy]').waitFor()
+      assert.equal(issued,1)
+      await panel.locator('header button').click()
+    }
     await tap(page,'cloud:view')
     assert.deepEqual(await copies(),[false])
     const checked=calls.at(-1)
