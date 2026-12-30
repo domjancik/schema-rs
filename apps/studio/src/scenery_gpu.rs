@@ -40,6 +40,7 @@ fn material_mips_keep_thin_and_odd_images_and_average_cutouts() {
 }
 
 struct Uploaded {
+    poses: Vec<[[f32; 4]; 4]>,
     edges: Option<(Buffer, Vec<std::ops::Range<u32>>)>,
     geometry: Arc<()>,
     id: u64,
@@ -54,7 +55,13 @@ struct Uploaded {
 impl Uploaded {
     // Motion changes geometry, but usually keeps every material binding.
     // Compare immutable image identities so reloading a same-sized kit is safe.
-    fn update_geometry(&mut self, queue: &Queue, id: u64, model: &Model) -> bool {
+    fn update_geometry(
+        &mut self,
+        queue: &Queue,
+        id: u64,
+        model: &Model,
+        atlas: Option<&mut shadows::Atlas>,
+    ) -> bool {
         if self.parts != model.parts
             || self.images.len() != model.images.len()
             || !self
@@ -69,11 +76,17 @@ impl Uploaded {
             return false;
         }
         if !Arc::ptr_eq(&self.geometry, &model.motion.geometry) {
+            if let Some(atlas) = atlas {
+                atlas.invalidate();
+            }
             self.edges = None;
             queue.write_buffer(&self.vertices, 0, bytemuck::cast_slice(&model.vertices));
             queue.write_buffer(&self.indices, 0, bytemuck::cast_slice(&model.indices));
             self.geometry = model.motion.geometry.clone();
+        } else if let Some(atlas) = atlas {
+            atlas.invalidate_motion(&self.poses, model);
         }
+        self.poses.clone_from(&model.instances);
         queue.write_buffer(&self.instances, 0, bytemuck::cast_slice(&model.instances));
         self.id = id;
         true
@@ -469,6 +482,7 @@ impl Props {
         Uploaded {
             edges: None,
             geometry: m.motion.geometry.clone(),
+            poses: m.instances.clone(),
             id,
             images: m.images.clone(),
             views: images,
@@ -496,12 +510,12 @@ impl Props {
             if !self
                 .cached
                 .as_mut()
-                .is_some_and(|m| m.update_geometry(queue, id, model))
+                .is_some_and(|m| m.update_geometry(queue, id, model, self.atlas.as_mut()))
             {
                 self.cached = Some(self.upload(device, queue, id, model));
-            }
-            if let Some(atlas) = &mut self.atlas {
-                atlas.invalidate()
+                if let Some(atlas) = &mut self.atlas {
+                    atlas.invalidate()
+                }
             }
         }
         if self.mode != Shading::Lighting {

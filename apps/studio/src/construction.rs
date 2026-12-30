@@ -451,12 +451,18 @@ fn render(
             );
             sets.entry(key).or_insert_with(Vec::new).push((id, n));
         }
-        // Keep singleton geometry batched by material to avoid a draw per
-        // unique section in the original Temple.
+        // Give small sets of individually placed modules the same transform
+        // path as repeated modules. Keep source sections and large groups of
+        // unique shapes batched to bound the draw count.
+        let individual = sets
+            .values()
+            .filter(|nodes| nodes.len() == 1 && nodes[0].1.data["source"].is_null())
+            .count()
+            <= 8;
         let mut singles = vec![];
         let mut groups = vec![];
         for nodes in sets.into_values() {
-            if nodes.len() == 1 {
+            if nodes.len() == 1 && (!individual || !nodes[0].1.data["source"].is_null()) {
                 singles.push(nodes[0]);
             } else {
                 groups.push((nodes, true));

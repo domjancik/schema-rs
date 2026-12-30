@@ -16,6 +16,23 @@ fn projection(position: V, direction: V, slope: f32) -> Mat4 {
         * Mat4::look_to_rh(position - direction * apex, direction, up)
 }
 
+// Reject only bounds entirely outside one WebGPU clip plane. Keep a margin
+// for GPU rounding at grazing angles and treat invalid bounds conservatively.
+fn overlaps(vp: Mat4, (lo, hi): (V, V)) -> bool {
+    if !lo.is_finite() || !hi.is_finite() || !lo.cmple(hi).all() {
+        return true;
+    }
+    let [x, y, z, w] = [vp.row(0), vp.row(1), vp.row(2), vp.row(3)];
+    let center = ((lo + hi) * 0.5).extend(1.);
+    let radius = ((hi - lo) * 0.5).extend(0.);
+    let magnitude = center.abs() + radius;
+    let margin =
+        0.0001 + 16. * f32::EPSILON * (x.abs() + y.abs() + z.abs() + w.abs()).dot(magnitude);
+    ![w + x, w - x, w + y, w - y, z, w - z]
+        .iter()
+        .any(|plane| plane.dot(center) + plane.abs().dot(radius) < -margin)
+}
+
 fn columns(count: usize) -> u32 {
     if count <= 16 { 4 } else { 8 }
 }
@@ -148,6 +165,40 @@ impl Atlas {
     pub fn invalidate(&mut self) {
         self.cached.fill(None);
         self.reset = true;
+    }
+    pub(super) fn invalidate_motion(&mut self, previous: &[Projection], model: &Model) {
+        // Slots are immutable for one geometry identity. Check cached dark
+        // lights too, since they may come back without a projection change.
+        let mut changed = previous
+            .iter()
+            .zip(&model.instances)
+            .filter(|(a, b)| a != b)
+            .count();
+        for item in model.motion.items.values() {
+            if changed == 0 {
+                break;
+            }
+            let old = previous[item.slot];
+            let new = model.instances[item.slot];
+            if old == new {
+                continue;
+            }
+            changed -= 1;
+            let bounds = |m| Model::instance_bounds(Mat4::from_cols_array_2d(m), item.lo, item.hi);
+            let before = bounds(&old);
+            let after = bounds(&new);
+            for entry in &mut self.cached {
+                if let Some(matrix) = entry {
+                    let vp = Mat4::from_cols_array_2d(matrix);
+                    if overlaps(vp, before) || overlaps(vp, after) {
+                        *entry = None;
+                    }
+                }
+            }
+        }
+        if changed != 0 {
+            self.invalidate();
+        }
     }
     pub fn slot(&self, fixture: usize) -> Option<u32> {
         self.slots.get(fixture).copied().flatten()
@@ -295,6 +346,20 @@ mod tests {
                 panic!("{error}")
             }
         });
+    }
+    #[test]
+    fn caster_bounds_reject_only_disjoint_clip_volumes() {
+        let vp = projection(V::ZERO, -V::Z, 1.);
+        let visible = |p: V| overlaps(vp, (p - V::splat(0.5), p + V::splat(0.5)));
+        assert!(visible(V::ZERO));
+        assert!(visible(v(5.9, 0., -5.)));
+        assert!(visible(v(0., 0., -24.4)));
+        for dir in [V::X, -V::X, V::Y, -V::Y] {
+            assert!(!visible(dir * 7. - V::Z * 5.));
+        }
+        assert!(!visible(V::Z));
+        assert!(!visible(-V::Z * 26.));
+        assert!(overlaps(vp, (V::NAN, V::ZERO)));
     }
     #[test]
     fn every_tile_fits_and_is_unique() {

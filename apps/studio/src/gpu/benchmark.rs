@@ -318,10 +318,11 @@ fn stage_atlas_benchmark() {
                 .position[0] += 3.;
             s.refresh_geometry().unwrap();
             stage.paint(&s, &d, &q, None);
-            assert_eq!(stage.props.shadow_probe().1.len(), count);
+            let updated = stage.props.shadow_probe().1;
             let final_map = depth(&d, &q, &stage);
             assert_eq!(buffer, stage.props.mesh_buffer());
-            assert!(!different(&moved, &final_map, size, cols).is_empty());
+            let changed = different(&moved, &final_map, size, cols);
+            assert!(!changed.is_empty() && changed.iter().all(|t| updated.contains(t)));
             let mut reopened = Studio::new();
             reopened
                 .open_portable(&s.portable_project().unwrap())
@@ -360,7 +361,43 @@ fn stage_atlas_benchmark() {
             stage.paint(&s, &d, &q, None);
             let shifted = depth(&d, &q, &stage);
             assert!(!different(&pair, &shifted, size, cols).is_empty());
+            // Cross the edge of the light rig in both directions. Compare
+            // every texel against a fresh renderer, including vacated tiles.
+            let mut prior = shifted.clone();
+            for x in [-8., -40., -41., -8., -3.] {
+                s.doc
+                    .project
+                    .scene
+                    .nodes
+                    .get_mut(&second)
+                    .unwrap()
+                    .local
+                    .position[0] = x;
+                s.refresh_geometry().unwrap();
+                stage.paint(&s, &d, &q, None);
+                let updated = stage.props.shadow_probe().1;
+                let now = depth(&d, &q, &stage);
+                let changed = different(&prior, &now, size, cols);
+                println!(
+                    "{count} lights at x={x}: {} caster tiles updated, {} changed",
+                    updated.len(),
+                    changed.len()
+                );
+                assert!(changed.iter().all(|tile| updated.contains(tile)));
+                if x == -40. {
+                    assert!(!changed.is_empty() && updated.len() < count);
+                } else if x == -41. {
+                    assert!(updated.is_empty());
+                }
+                let mut full = new_stage();
+                full.paint(&s, &d, &q, None);
+                assert!(different(&now, &depth(&d, &q, &full), size, cols).is_empty());
+                prior = now;
+            }
+            assert_eq!(evaluate(&mut s, count), rgb);
+            assert!(different(&prior, &shifted, size, cols).is_empty());
             // A distinct source key separates the groups without changing box shape.
+            s.doc.project.scene.nodes.get_mut(&caster).unwrap().data["source"] = json!(122);
             s.doc.project.scene.nodes.get_mut(&second).unwrap().data["source"] = json!(123);
             s.refresh_geometry().unwrap();
             assert!(
