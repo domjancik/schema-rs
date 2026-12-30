@@ -94,7 +94,7 @@ impl Studio {
 pub struct Readout {
     #[serde(default)]
     pub timeline: schema_rs::timeline::Snapshot,
-    #[serde(default,skip_serializing_if="String::is_empty")]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub color_error: String,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub registry: BTreeMap<String, Vec<String>>,
@@ -464,14 +464,22 @@ impl Mixer {
             }
         }
         for mut control in job.performance {
-            if control["action"]=="timeline"{
-                self.session.timeline_control(serde_json::from_value(control["control"].take()).map_err(|e| e.to_string())?)?;
+            if control["action"] == "timeline" {
+                self.session.timeline_control(
+                    serde_json::from_value(control["control"].take()).map_err(|e| e.to_string())?,
+                )?;
                 continue;
             }
-            if control["action"]=="surface-button"{ self.surface_button(&control)?; continue }
-            if control["action"]=="replica"{
-                if let Err(e)=self.controller_sample(&control){ self.controller.cancel(&mut self.session);return Err(e) }
-                continue
+            if control["action"] == "surface-button" {
+                self.surface_button(&control)?;
+                continue;
+            }
+            if control["action"] == "replica" {
+                if let Err(e) = self.controller_sample(&control) {
+                    self.controller.cancel(&mut self.session);
+                    return Err(e);
+                }
+                continue;
             }
             if control["action"] == "instrument" {
                 if let Err(err) = self.play_stroke(&control) {
@@ -596,10 +604,13 @@ impl Mixer {
                 return r;
             }
         };
-        r.timeline=e.timeline_snapshot();
-        #[cfg(not(target_arch="wasm32"))]
-        let preview=self.remote.as_mut().and_then(|server|server.preview_snapshot(e,dt));
-        #[cfg(not(target_arch="wasm32"))]
+        r.timeline = e.timeline_snapshot();
+        #[cfg(not(target_arch = "wasm32"))]
+        let preview = self
+            .remote
+            .as_mut()
+            .and_then(|server| server.preview_snapshot(e, dt));
+        #[cfg(not(target_arch = "wasm32"))]
         {
             r.remote_preview = preview.is_some();
             if let Some(bus) = &self.output {

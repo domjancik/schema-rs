@@ -697,7 +697,9 @@ impl Studio {
             return Ok(());
         }
         self.record_edit(&next, what)?;
-        if replace_identity || self.doc.extras!=next.extras {self.invalidate_audio();}
+        if replace_identity || self.doc.extras != next.extras {
+            self.invalidate_audio();
+        }
         if replace_identity {
             self.switch_project(&next);
         }
@@ -750,7 +752,9 @@ impl Studio {
             }
         };
         if let Some((mut d, t)) = change {
-            if self.doc.extras!=d.extras {self.invalidate_audio();}
+            if self.doc.extras != d.extras {
+                self.invalidate_audio();
+            }
             self.queue_patch(patch);
             if crate::transport::replaces_project(&t) {
                 #[cfg(not(target_arch = "wasm32"))]

@@ -266,7 +266,9 @@ impl Studio {
             return json!(self.stagehand.prompt);
         }
         let (op, x) = k.split_once(':').unwrap_or((k, ""));
-        if op=="surfacename" {return json!("");}
+        if op == "surfacename" {
+            return json!("");
+        }
         let node = self.doc.node();
         match op {
             "profile" | "publiccolor" | "publictext" | "publicjson" | "publicaxis"
@@ -392,12 +394,18 @@ impl Studio {
         }
         let (op, x) = k.split_once(':').unwrap_or((k, ""));
         match op {
-            "publiccolor" | "publictext" | "publicjson" | "publicaxis" => return self.write_typed(op,x,v.as_str().ok_or("Expected parameter text")?),
-            "buttonvalue" | "buttoncolor" => return self.button_input(x,v.as_str().ok_or("Expected a button value")?),
-            "profile" => return self.write_profile(x,v.as_str().ok_or("Expected profile text")?),
-            "surfacename"=>return self.rename_surface(x,v.as_str().ok_or("Enter a surface name")?),
-            "vector" => return self.edit_vector(x,Some(v)),
-            "public" | "publiclabel" => return self.write_public(op,x,v),
+            "publiccolor" | "publictext" | "publicjson" | "publicaxis" => {
+                return self.write_typed(op, x, v.as_str().ok_or("Expected parameter text")?);
+            }
+            "buttonvalue" | "buttoncolor" => {
+                return self.button_input(x, v.as_str().ok_or("Expected a button value")?);
+            }
+            "profile" => return self.write_profile(x, v.as_str().ok_or("Expected profile text")?),
+            "surfacename" => {
+                return self.rename_surface(x, v.as_str().ok_or("Enter a surface name")?);
+            }
+            "vector" => return self.edit_vector(x, Some(v)),
+            "public" | "publiclabel" => return self.write_public(op, x, v),
             "choice" => {
                 let index = v
                     .as_f64()
@@ -2506,10 +2514,10 @@ impl Studio {
             "slider" => {
                 let [lo, hi] = d.bounds;
                 let range = hi - lo;
-                d.change = if x=="seq:seek" {
-                    lo+((q.x-d.r.x)/d.r.w.max(1.)).clamp(0.,1.) as f64*range
-                } else if let Some(encoder)=&mut d.encoder {
-                    encoder.update(handheld::relative(d.r,q))
+                d.change = if x == "seq:seek" {
+                    lo + ((q.x - d.r.x) / d.r.w.max(1.)).clamp(0., 1.) as f64 * range
+                } else if let Some(encoder) = &mut d.encoder {
+                    encoder.update(handheld::relative(d.r, q))
                 } else if d.logarithmic {
                     let delta = (delta.x - delta.y) as f64 / d.r.w.max(80.) as f64;
                     (d.value * (hi / lo).powf(delta)).clamp(lo, hi)
@@ -2699,9 +2707,11 @@ impl Studio {
             }
         }
         if !d.moved {
-            if d.key=="slider:seq:seek" {
-                let seconds=((q.x-d.r.x)/d.r.w.max(1.)).clamp(0.,1.) as f64*d.bounds[1];
-                if let Err(e)=self.sequence_write("seek",json!(seconds)){self.say(e)}
+            if d.key == "slider:seq:seek" {
+                let seconds = ((q.x - d.r.x) / d.r.w.max(1.)).clamp(0., 1.) as f64 * d.bounds[1];
+                if let Err(e) = self.sequence_write("seek", json!(seconds)) {
+                    self.say(e)
+                }
                 return;
             }
             if op == "map"

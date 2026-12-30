@@ -59,7 +59,9 @@ impl Reviewed {
             None
         };
         Ok(Self {
-            tabs: surface.as_ref().and_then(|s|schema_rs::surface_tabs::labels(project.authoring.as_ref(),s)),
+            tabs: surface
+                .as_ref()
+                .and_then(|s| schema_rs::surface_tabs::labels(project.authoring.as_ref(), s)),
             scope,
             targets,
             surface,
