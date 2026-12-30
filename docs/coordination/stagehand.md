@@ -60,3 +60,11 @@ The command labels come from the current Studio catalog. They explain equivalent
 For an existing additive mix, use `{"op":"block","action":"insertColor","ids":["wash-1"],"layer":1,"node":8,"behavior":"Combine.Add","index":1,"value":"#112233"}` only after inspecting that node. The index is zero-based. Use `edits.insertColor.maxIndex` to append. A new ID is assigned locally. Apply records the whole proposal once.
 
 Run `node --test --test-name-pattern=workflows release/workspace.test.cjs` from a built Studio checkout. The browser test uses the actual WASM editor, intercepts the Stagehand request and calls the invite handler and host planner. An in-memory invite store and simulated provider verify that two planning passes use one draft. It requires no live credentials. Rust coverage lives in `src/stagehand/driver_tests.rs`.
+
+## One-time review
+
+Leave Lights switched off and choose **Add spotlight**. Stagehand shows the missing category and resolved changes. **Allow once** opens the preview. Compare with Original and choose Apply or Cancel. Neither choice changes the permission toggles. Keyboard focus defaults to Cancel on a request submitted from the composer. Tab reaches Allow once and approval moves focus to Original.
+
+Rust collects missing categories during validation of a disposable candidate. The reviewed document cannot reach playback or Apply before approval. Changing scope, selection, extension availability or the project invalidates the request. An edit refining an approved proposal requires fresh approval for its inherited categories. Selected remains a hard boundary, so creation still requires Entire scene. An unavailable extension cannot be granted through this path.
+
+Hosted clients advertise `context.allowOnce`. Older clients retain the instruction to request a permission toggle. The model can propose typed changes only. The local approval reuses the existing plan without spending a second draft. Submitting another AI message still makes a new request.

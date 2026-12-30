@@ -127,3 +127,21 @@ Chrome 159.0.8154.113, NVIDIA Lovelace, 812 × 562 Stage on the public alias. Th
 | 57 | 11.60 / 11.50 | 11.65 / 11.65 | 12.70 / 12.80 | 65.8 / 63.4 |
 
 Windows software WebGPU remains unreliable. Forced SwiftShader timed out at 1550 × 960 and then lost its device with a shorter sample. At 1024 × 620 the camera change failed. At 1280 × 720 Chrome reported a lost device after seven observed intervals with nine lights. No software cadence results are inferred from these failures. The probe accepts optional viewport, samples, warmup and timeout arguments. Linux CI runs the native depth comparison under Mesa Vulkan separately.
+
+## Mesa depth comparison and public preview recheck
+
+[Linux run 52664248647](https://github.com/domjancik/schema-rs/actions/runs/52664248647) at `65ad18b` used Mesa 25.2.8 llvmpipe, LLVM 20.1.2, Vulkan on CPU. The pipeline test and full atlas readback passed. For all counts, changing cameras preserved the shadow atlas. The moving caster changed precisely the tiles redrawn, including zero while outside. Returned depth matched the initial scene. The standalone engine compared the browser's complete and lighting-only downloads at 40 Hz for 120 frames. All 15 poses and universe bytes matched across 80 output changes.
+
+| Lights | Exit / outside / return | Mixer ms | Wall ms at yaw 0.58 / 1.78 |
+| --- | --- | --- | --- |
+| 9 | 4 / 0 / 4 | 1.007 | 34.64 / 38.07 |
+| 21 | 6 / 0 / 6 | 1.380 | 63.65 / 68.21 |
+| 57 | 17 / 0 / 17 | 2.446 | 162.89 / 157.22 |
+
+Chrome 159.0.8154.113 on NVIDIA Lovelace, public alias at `e1bb870`. Stage measured 812 × 562. Eight warmups and 32 samples per view. No renderer or capture source changes since the Mesa run. The figures below are cached submission intervals for the initial / front views. They do not predict interactive drag speed or GPU memory consumption.
+
+| Lights | Tile px | Median ms | p95 ms | JS heap MiB |
+| --- | --- | --- | --- | --- |
+| 9 | 512 | 11.70 / 11.60 | 12.70 / 12.70 | 43.5 / 34.2 |
+| 21 | 256 | 11.60 / 11.75 | 13.30 / 13.10 | 51.3 / 38.7 |
+| 57 | 256 | 11.50 / 11.85 | 15.10 / 12.90 | 7.8 / 6.2 |
