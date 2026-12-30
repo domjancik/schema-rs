@@ -80,6 +80,8 @@ Hosted clients advertise `context.allowOnce`. Older clients retain the instructi
 
 ## Reviewing an applied edit
 
+Questions asked during a preview receive a **Draft answer**. You can discuss the preview before committing it. Apply saves those answers with the accepted change. Cancel keeps the discussion visible in the current session but excludes it from subsequent AI requests and new project history. An ordinary answer outside a preview remains eligible for **With chat** backups even if you have not applied another edit. This does not change earlier shared versions or retract requests already sent to a provider.
+
 Choose **View changes** below an applied response. The list shows the resolved objects, lamps and emitters at Apply time. Its short history reference matches the suffix of the local Undo entry. A sequence of refinements creates a single transaction. The final draft is marked Applied and its predecessors are marked Refined. Answers and discarded drafts have no transaction. Opening a change list does not select or modify anything.
 
 New `schema.stagehand` messages can carry an optional `applied` record. It contains a transaction UUID, typed historical identifiers and labels, and an optional reference to the one managed effect changed in that step. These are historical records. Copying a project retains them when conversation is included, while duplicating an object does not remap a past edit. The full change list and transaction ID are left out of the AI history payload. Portable copies and shared projects without chat omit the Stagehand partition. An imported change list does not recreate a local undo stack.

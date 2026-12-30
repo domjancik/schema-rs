@@ -30,6 +30,8 @@ module.exports=async function stalledBackup(page,base){
     await route.fulfill({status:200,body:'temporarily unavailable',contentType:'text/plain'})
   })
   await page.goto(base+'?workspace=temple&inspect=motion')
+  await tap(page,'stagehand:example:0')
+  await tap(page,'stagehand:cancel')
   await tap(page,'stagehand:prompt')
   await page.keyboard.type(prompt)
   await page.keyboard.press('Enter')
@@ -43,11 +45,13 @@ module.exports=async function stalledBackup(page,base){
     const sent=await pending.promise
     assert.equal(sent.action,'create')
     assert.equal(sent.includeChat,true)
+    const messages=sent.document.bundle.project.scene.extensions['schema.stagehand'].messages
+    assert.deepEqual(messages.map(m=>m.prompt),[prompt])
     raw=await download(page)
     assert.equal(requests,1)
   } finally {release.resolve()}
   const before=unpack(raw)
-  assert.equal(JSON.parse(before.get(chat)).messages.at(-1).prompt,prompt)
+  assert.deepEqual(JSON.parse(before.get(chat)).messages.map(m=>m.prompt),[prompt])
   const lamps=Object.entries(JSON.parse(before.get('content/init.json'))).filter(([id])=>/^l(-\d+)?$/.test(id))
   assert.equal(lamps.length,9)
   for(const [id,[{root}]] of lamps){

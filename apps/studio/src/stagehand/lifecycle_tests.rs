@@ -198,6 +198,66 @@ fn wait_for_plan(s: &mut Studio) -> std::sync::mpsc::Sender<Result<Plan, String>
 }
 
 #[test]
+fn draft_answers_follow_the_proposal_and_discarded_text_never_reaches_a_later_commit() {
+    let mut s = Studio::new();
+    let answer = |s: &mut Studio, text: &str| {
+        s.stagehand_finish(
+            "Explain this".into(),
+            Scope::from_studio(s),
+            Plan {
+                actions: vec![],
+                reply: text.into(),
+            },
+        )
+        .unwrap();
+    };
+    let payload = |s: &Studio, pending| {
+        provider::context(
+            &s.doc,
+            "next",
+            &Scope::from_studio(s),
+            &s.stagehand.transcript,
+            pending,
+        )["history"]
+            .to_string()
+    };
+    answer(&mut s, "Ordinary answer");
+    s.stagehand_submit("Make all lights pulse amber").unwrap();
+    answer(&mut s, "Private preview details");
+    assert!(payload(&s, true).contains("Private preview details"));
+    let mut exported = s.doc.project.clone();
+    s.include_session_chat(&mut exported).unwrap();
+    let messages = &exported.scene.extension(KEY, 1).unwrap().unwrap()["messages"];
+    assert_eq!(messages.as_array().unwrap().len(), 1);
+    assert_eq!(messages[0]["reply"], "Ordinary answer");
+    s.stagehand_action("cancel").unwrap();
+    assert!(!payload(&s, false).contains("Private preview details"));
+    s.stagehand_submit("Wash the lights in blue").unwrap();
+    assert!(!payload(&s, true).contains("pulse amber"));
+    answer(&mut s, "Approved explanation");
+    s.stagehand_action("apply").unwrap();
+    let saved = s.doc.project.scene.extension(KEY, 1).unwrap().unwrap();
+    assert!(!saved.to_string().contains("pulse amber"));
+    assert!(!saved.to_string().contains("Private preview details"));
+    assert_eq!(saved["messages"][1]["status"], "Applied");
+    assert_eq!(saved["messages"][2]["reply"], "Approved explanation");
+    assert_eq!(saved["messages"][2]["status"], "Answer");
+    let mut reopened = Studio::new();
+    reopened
+        .open_portable(&s.portable_copy(true).unwrap())
+        .unwrap();
+    assert_eq!(reopened.stagehand.transcript.len(), 3);
+    assert_eq!(
+        reopened.stagehand.transcript[2].reply,
+        "Approved explanation"
+    );
+    s.history_step(false);
+    assert!(s.doc.project.scene.extension(KEY, 1).unwrap().is_none());
+    s.history_step(true);
+    assert_eq!(s.stagehand.transcript.len(), 3);
+}
+
+#[test]
 fn explicit_chat_save_includes_answers_after_the_last_edit() {
     let mut s = Studio::new();
     let before = s.doc.project.clone();

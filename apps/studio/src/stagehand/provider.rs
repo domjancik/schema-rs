@@ -108,7 +108,15 @@ pub(super) fn context(
         .collect::<Vec<_>>();
     // History receipts can name deleted or now out-of-scope objects. They are
     // private to the editor. The provider gets the usual conversational fields.
-    json!({"prompt":prompt,"history":history.iter().rev().take(8).rev().map(|t|json!({"prompt":t.prompt,"reply":t.reply,"status":t.status})).collect::<Vec<_>>(),
+    let mut recent = history
+        .iter()
+        .rev()
+        .filter(|t| t.publishable() || pending && t.pending())
+        .take(8)
+        .map(|t| json!({"prompt":t.prompt,"reply":t.reply,"status":t.status}))
+        .collect::<Vec<_>>();
+    recent.reverse();
+    json!({"prompt":prompt,"history":recent,
    "context":{"hierarchy":true,"draftRefs":true,"topSides":scope.builder,"allowOnce":true,"permissions":scope,"pending":pending,"fixtures":fixtures,"objects":scene,"effects":managed::cues(d),
    "selection":{"fixtures":scope.fixtures,"object":scope.object},
    "lightingTargets":if scope.lighting {scope.targets(d)} else {vec![]},

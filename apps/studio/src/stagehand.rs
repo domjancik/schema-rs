@@ -57,6 +57,15 @@ struct Turn {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     applied: Option<history::Applied>,
 }
+impl Turn {
+    fn pending(&self) -> bool {
+        matches!(self.status.as_str(), "Draft" | "Draft answer")
+    }
+
+    fn publishable(&self) -> bool {
+        !self.pending() && self.status != "Discarded"
+    }
+}
 #[derive(Deserialize)]
 struct Plan {
     actions: Vec<Value>,
@@ -201,7 +210,7 @@ impl Studio {
             .stagehand
             .transcript
             .iter()
-            .filter(|m| m.status != "Draft" && m.status != "Discarded")
+            .filter(|m| m.publishable())
             .collect();
         if messages.is_empty() {
             return Ok(());
@@ -232,7 +241,8 @@ impl Studio {
             && state["version"] == 1
             && let Ok(messages) = serde_json::from_value::<Vec<Turn>>(state["messages"].clone())
         {
-            self.stagehand.transcript = messages;
+            // Restored text never belongs to a future proposal.
+            self.stagehand.transcript = messages.into_iter().filter(Turn::publishable).collect();
         }
     }
     pub(crate) fn stagehand_preview_doc(&self) -> Option<&Doc> {
@@ -303,7 +313,7 @@ impl Studio {
             .transcript
             .iter_mut()
             .rev()
-            .filter(|t| t.status == "Draft")
+            .filter(|t| t.pending())
         {
             t.status = "Discarded".into()
         }
@@ -372,13 +382,29 @@ impl Studio {
             applied: None,
             prompt,
             reply: short(&plan.reply, 1200),
-            status: if editing { "Draft" } else { "Answer" }.into(),
+            status: if editing {
+                "Draft"
+            } else if self.stagehand.draft.is_some() {
+                "Draft answer"
+            } else {
+                "Answer"
+            }
+            .into(),
         });
         self.stagehand.set_prompt(String::new());
         self.stagehand.composing = false;
         self.stagehand_reveal();
         if self.stagehand.transcript.len() > 100 {
-            self.stagehand.transcript.remove(0);
+            // An extended discussion must not evict the only message that
+            // can receive the current draft's transaction receipt.
+            let owner = self
+                .stagehand
+                .transcript
+                .iter()
+                .rposition(|t| t.status == "Draft");
+            self.stagehand
+                .transcript
+                .remove(usize::from(owner == Some(0)));
         }
         Ok(())
     }
@@ -627,6 +653,11 @@ impl Studio {
             for t in group {
                 t.status = "Refined".into();
             }
+            for t in &mut turns {
+                if t.status == "Draft answer" {
+                    t.status = "Answer".into();
+                }
+            }
             if doc
                 .project
                 .scene
@@ -637,7 +668,8 @@ impl Studio {
                     "Newer Stagehand history detected. Open in a compatible Studio.".into(),
                 );
             }
-            *doc.project.scene.extension_mut(KEY, 1)? = json!({"version":1,"messages":turns});
+            let saved = turns.iter().filter(|t| t.publishable()).collect::<Vec<_>>();
+            *doc.project.scene.extension_mut(KEY, 1)? = json!({"version":1,"messages":saved});
             self.commit(doc, &title)?;
             self.stagehand.transcript = turns;
             self.stagehand.draft = None;
