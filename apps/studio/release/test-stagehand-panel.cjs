@@ -56,6 +56,16 @@ async function exercise(browser, base, mobile) {
     await tap('stagehand:selected')
     await capture('selected')
     await tap('stagehand:all')
+    const mode = await hit('stagehand:local')
+    assert.equal(mode.y,initialPrompt.y+initialPrompt.h+5)
+    assert.equal((await hit('stagehand:ai')).y,mode.y)
+    if(!mobile)assert((await hit('stagehand:all')).y>mode.y+mode.h)
+    const beforeSwitch=(await read()).commands
+    await tap('stagehand:ai')
+    await capture('ai')
+    assert.deepEqual(await hit('stagehand:local'),mode)
+    await tap('stagehand:local')
+    assert.equal((await read()).commands,beforeSwitch)
     if(mobile) {
       await below(['controls'])
       await tap('stagehand:controls')
@@ -69,10 +79,7 @@ async function exercise(browser, base, mobile) {
       await tap('stagehand:all')
       assert.equal(await label('lighting'),'Lighting · Off · Color and animation')
       await tap('stagehand:lighting')
-      await tap('stagehand:ai')
-      await capture('ai')
       await below(['undo','redo','lighting','emitters','lights','scene','local','ai','all','selected'])
-      await tap('stagehand:local')
     }
     const initial=(await read()).commands
     await tap('stagehand:example:1')

@@ -157,23 +157,23 @@ fn scope_readout_tracks_the_rig_independently_of_edit_permissions() {
             .iter()
             .any(|op| matches!(op, Shape::Text(_, t, ..) if t == text))
     };
-    assert!(shown(&s, 800., "All 9 lights"));
+    assert!(shown(&s, 800., "All 9"));
     assert!(shown(&s, 270., "All 9"));
     s.stagehand_action("selected").unwrap();
-    assert!(shown(&s, 800., "2 of 9 lights"));
+    assert!(shown(&s, 800., "2 of 9"));
     assert!(shown(&s, 270., "2 of 9"));
     s.stagehand_action("lighting").unwrap();
-    assert!(shown(&s, 800., "2 of 9 lights"));
+    assert!(shown(&s, 800., "2 of 9"));
     let c = paint(&s, 800.);
     assert!(c.hits.iter().any(
         |h| h.key == "stagehand:lighting" && h.label == "Lighting · Off · Color and animation"
     ));
     s.stagehand_action("all").unwrap();
     assert!(!s.stagehand.lighting);
-    assert!(shown(&s, 800., "All 9 lights"));
+    assert!(shown(&s, 800., "All 9"));
     s.hierarchy.selected = Some("door".into());
     s.stagehand_action("selected").unwrap();
-    assert!(shown(&s, 800., "Selected object"));
+    assert!(shown(&s, 800., "Object"));
     assert!(shown(&s, 270., "Object"));
 }
 
@@ -204,7 +204,26 @@ fn chat_places_controls_below_the_editor_and_animates_into_a_tool_preview() {
     ] {
         assert!(hit(&format!("stagehand:{control}")).y >= prompt.end().y + 5.);
     }
-    assert!(hit("stagehand:local").end().y >= pane.end().y - 16.);
+    let local = hit("stagehand:local");
+    assert_eq!(local.y, prompt.end().y + 5.);
+    assert_eq!(hit("stagehand:ai").y, local.y);
+    assert!(hit("stagehand:all").y > local.end().y);
+    assert!(hit("stagehand:scene").end().y >= pane.end().y - 16.);
+    for label in ["Local recipes", "AI assistant"] {
+        assert!(
+            initial
+                .ops
+                .iter()
+                .any(|op| matches!(op, Shape::Text(_, text, ..) if text == label))
+        );
+    }
+    s.stagehand.set_prompt("keep this draft".into());
+    s.stagehand_action("ai").unwrap();
+    assert!(s.stagehand.ai);
+    assert_eq!(s.stagehand.prompt, "keep this draft");
+    s.stagehand_action("local").unwrap();
+    assert!(!s.stagehand.ai);
+    assert_eq!(s.stagehand.prompt, "keep this draft");
     s.stagehand.set_prompt("Full width text ".repeat(40));
     assert!(
         paint(&s)
@@ -329,6 +348,8 @@ fn chat_scroll_keeps_the_latest_turn_and_separates_the_fixed_actions() {
     let at = |key: &str| latest.hits.iter().find(|h| h.key == key).unwrap().r;
     assert!(at("stagehand:apply").end().y < at("stagehand:prompt").y);
     assert!(at("stagehand:controls").y > at("stagehand:prompt").end().y);
+    assert_eq!(at("stagehand:local").y, at("stagehand:prompt").end().y + 5.);
+    assert_eq!(at("stagehand:local").y, at("stagehand:ai").y);
     assert!(latest.scroll_limits[&id] > 0.);
     assert_eq!(s.scroll[&id], latest.scroll_limits[&id]);
     s.canvas = latest;
