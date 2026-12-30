@@ -2,6 +2,11 @@ name: Studio workspace
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      retain_preview:
+        description: Keep tested capture-only desktop downloads for seven days
+        type: boolean
+        default: false
   # Exercise the packaging matrix before this workflow reaches main.
   push:
     branches: [codex/native-studio-tools]
@@ -12,6 +17,7 @@ on:
       - apps/studio/src/package_check.rs
       - apps/studio/release/desktop.sh
       - apps/studio/release/check-desktop.mjs
+      - apps/studio/release/desktop-receipt.mjs
       - apps/studio/release/receive-handoffs.cjs
 permissions:
   contents: read
@@ -145,9 +151,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: windows-2025, platform: windows-x64}
-          - {os: macos-15, platform: macos-arm64}
-          - {os: ubuntu-24.04, platform: linux-x64}
+          - {os: windows-2025, platform: windows-x64, archive: zip}
+          - {os: macos-15, platform: macos-arm64, archive: tar.gz}
+          - {os: ubuntu-24.04, platform: linux-x64, archive: tar.gz}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
@@ -187,6 +193,21 @@ jobs:
             "./Schema-Studio/$binary" --check-workspace
           tick=$("./Schema-Studio/$binary" --headless | tr -d '\r' | tail -n 1)
           [[ "$tick" =~ ^[1-9][0-9]*$ ]]
+      - name: Record the tested capture archive and checksum
+        working-directory: apps/studio
+        run: node release/desktop-receipt.mjs
+      - name: Keep capture preview for testers on explicit request
+        if: github.event_name == 'workflow_dispatch' && inputs.retain_preview
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Studio-preview-${{ matrix.platform }}-${{ github.sha }}
+          path: |
+            apps/studio/dist/Schema-Studio-${{ matrix.platform }}.${{ matrix.archive }}
+            apps/studio/dist/SHA256SUMS
+            apps/studio/dist/version.json
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
       - name: Pass only the synthetic edited project to the clean receiver
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
