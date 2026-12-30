@@ -14,43 +14,15 @@ mod stage;
 #[cfg(test)]
 mod tests;
 
-const KIT: [(&str, &str); 14] = [
-    ("column", "Column"),
-    ("short", "Short"),
-    ("tall", "Tall"),
-    ("door", "Door"),
-    ("panel", "Panel"),
-    ("corner", "Corner"),
-    ("lintel", "Lintel"),
-    ("canopy", "Canopy"),
-    ("dome", "Dome"),
-    ("shell", "Shell"),
-    ("box", "Box"),
-    ("open-box", "Open box"),
-    ("group", "Group"),
-    ("fixture", "Spotlight"),
-];
+use schema_builder::KIT;
 pub(crate) const STAGE_WIDGET: crate::extensions::StageWidget = crate::extensions::StageWidget {
     title: "Build",
     actions: &KIT,
     draw: Studio::builder_tile,
 };
 
-// Metres, before instance scaling. Matches the face ranges of the Temple kit.
 pub(crate) fn size(kind: &str) -> V {
-    match kind {
-        "column" => v(1.2, 2.4, 1.2),
-        "short" => v(1.2, 1.8, 1.2),
-        "tall" => v(1.2, 3., 1.2),
-        "panel" => v(1.2, 2.4, 0.02),
-        "corner" => v(1.22, 2.4, 1.2),
-        "lintel" => v(1.2, 0.58, 0.02),
-        "canopy" => v(1.2, 0.035, 1.2),
-        "door" => v(1.2, 2.4, 0.05),
-        "dome" | "shell" => v(2.4, 1.2, 2.4),
-        "fixture" | "group" => V::splat(0.24),
-        _ => V::splat(1.2),
-    }
+    V::from_array(schema_builder::size(kind))
 }
 fn dims(node: &SceneNode) -> V {
     serde_json::from_value::<[f32; 3]>(node.data["size"].clone())

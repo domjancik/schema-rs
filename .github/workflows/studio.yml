@@ -34,7 +34,7 @@ jobs:
       - name: Check the engine dependency boundary
         run: |
           cargo tree --locked -p schema-rs --no-default-features -e normal --prefix none > "$RUNNER_TEMP/core.txt"
-          if grep -E '^(atelier|schema-studio-adapter|schema-studio-extensions|wgpu|winit) ' "$RUNNER_TEMP/core.txt"; then
+          if grep -E '^(atelier|schema-studio-adapter|schema-studio-extensions|schema-builder|schema-stagehand|wgpu|winit) ' "$RUNNER_TEMP/core.txt"; then
             echo "Headless engine depends on Studio or graphics packages"
             exit 1
           fi
@@ -71,7 +71,7 @@ jobs:
           node apps/studio/release/prepare.mjs
           export STUDIO_TEST_WINDOWS_COPY="$RUNNER_TEMP/windows.schema.json"
           node apps/studio/release/test-transfer.cjs "$STUDIO_TEST_WINDOWS_COPY"
-          cargo test --locked -p schema-studio-extensions
+          cargo test --locked -p schema-studio-extensions -p schema-builder -p schema-stagehand
           cargo test --locked -p schema-rs --no-default-features --lib --test studio_authoring --test map_images --test unpatched
           cargo test --locked -p atelier --lib
           cargo build --locked -p atelier --bin atelier

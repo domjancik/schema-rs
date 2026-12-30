@@ -2,7 +2,7 @@
 //! general secret detector. The sender still needs to review shared text.
 use serde_json::Value;
 
-pub(super) fn mask(value: &mut Value) {
+pub fn mask(value: &mut Value) {
     match value {
         Value::String(text) => mask_text(text),
         Value::Array(items) => items.iter_mut().for_each(mask),
@@ -11,7 +11,7 @@ pub(super) fn mask(value: &mut Value) {
     }
 }
 
-pub(crate) fn mask_text(text: &mut String) {
+pub fn mask_text(text: &mut String) {
     let bytes = text.as_bytes();
     let mut output = String::new();
     let mut copied = 0;
