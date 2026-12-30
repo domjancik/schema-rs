@@ -15,6 +15,7 @@ pub(crate) mod crew;
 mod cue;
 mod edits;
 mod history;
+mod inline;
 #[cfg(test)]
 mod lifecycle_tests;
 mod local;
@@ -25,6 +26,8 @@ mod surfaces;
 pub(crate) use privacy::mask_text;
 use schema_stagehand::{Turn, privacy};
 mod provider;
+mod recipes;
+mod rendered;
 mod repair;
 mod sampling;
 mod slash;
@@ -91,6 +94,8 @@ pub(crate) struct Stagehand {
     window_target: Option<(String, usize, u64)>,
     comparison: Option<compare::Card>,
     capture: Option<capture::Capture>,
+    recipes: BTreeMap<String, recipes::Recipe>,
+    pins: Vec<schema_rs::parameters::ParameterRef>,
     parameters_open: bool,
     pub prompt: String,
     pub composing: bool,
@@ -120,6 +125,8 @@ impl Default for Stagehand {
             window_target: None,
             comparison: None,
             capture: None,
+            recipes: BTreeMap::new(),
+            pins: vec![],
             parameters_open: false,
             prompt: String::new(),
             composing: false,
@@ -587,6 +594,21 @@ impl Studio {
         result
     }
     fn stagehand_do(&mut self, key: &str) -> Result<(), String> {
+        if let Some(value) = key.strip_prefix("typed:") {
+            return self.set_control(value, true);
+        }
+        if let Some(arg) = key.strip_prefix("pin:") {
+            return self.pin_control(arg);
+        }
+        if let Some(arg) = key.strip_prefix("fill:") {
+            return self.fill_control(arg);
+        }
+        if let Some(k) = key.strip_prefix("trace-target:") {
+            return self.reveal_trace(k);
+        }
+        if let Some(option) = key.strip_prefix("render:") {
+            return self.render_sample(option, None);
+        }
         if let Some(mode) = key.strip_prefix("compare:") {
             return self.compare_action(mode);
         }

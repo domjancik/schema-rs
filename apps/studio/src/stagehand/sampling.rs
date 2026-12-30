@@ -30,6 +30,7 @@ impl From<&Bank> for Level {
 
 #[derive(Clone, Debug)]
 pub(super) struct Sample {
+    pub(super) frame: Option<schema_rs::model::FixtureSnapshot>,
     pub(super) seconds: f64,
     pub(super) layer: Level,
     pub(super) output: Level,
@@ -143,6 +144,7 @@ pub(super) fn at(
             None
         };
         samples.push(Sample {
+            frame: (frame.fixture.pixel_positions.len() <= 32).then(|| frame.clone()),
             seconds: snapshot.time,
             layer: Level::from(layer_bank),
             output: Level::from(&frame.result),

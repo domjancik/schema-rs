@@ -57,3 +57,21 @@ Use format json to receive version 1, a revision, the approved message pairs and
 ## Comparing drafts
 
 Choose Compare original and preview or enter /compare 1.5 while a draft is visible. Camera, Top, Front and Side share the same sampled time. Toggle bounds, axes, beams and emitter volumes or paths. These are scene schematics. Beam lengths are illustrative. Mesh lighting and rendered surface brightness require a separate viewport check.
+
+## Working in chat
+
+Commands starting with / run in Studio in either mode. No slash command grants an AI provider permission to run editor or system commands. Type / to filter the registry. These controls use the Stagehand v1 extension and the current engine descriptors.
+
+| Intent | Example and behavior |
+| --- | --- |
+| Inspect | /parameters lists the selected block and pinned controls on its active stack. Show in Stack, Inspector or Surface resolves the current descriptor and exact widget at click time. Finish open proposals before navigation. |
+| Expose | /expose previews adding writable numeric, choice, switch and color controls to the selected block. Driven properties remain controlled by the driver. Select that driver for adjustments. |
+| Adjust | /set Breathing speed = 0.5 uses the descriptor unit, Hz in this example. Use listed option names, on or off, or #72DEC2 for RGB. Names must be unique among available controls. Inline buttons identify one exact reference. |
+| Build | /generate previews a new slider tab for exposed writable numbers on the active stack. When that stack has no definitions it first exposes eligible numeric controls on the selected block. Apply once to keep both changes. |
+| Pin and recall | Pin to chat keeps a control visible across selections on that stack. /remember Sunrise stores 1–32 pinned values for the session. /recall Sunrise rechecks the same stack, bindings, current permissions, types and bounds, then previews all changed values together. Reusing a name replaces that session recipe. Pins and recipes do not travel in a saved project. |
+| Trace | /trace 1 17 shows evaluated inputs, outputs and driver samples for one second. Use Show driver to navigate to an evaluated source. Missing measurements remain gaps. |
+| Render | /sample 4 17 then Render fixture and layer shows the selected fixture’s combined output alongside its isolated layer at the chosen time. Scrub the samples, select a camera and choose 96, 224 or 320 pixel width. The scene mesh is static. Preview supports up to 32 fixture pixels and 550,000 scene triangles with a raster work limit. This is an approximate offline render with depth and beam haze, excluding shadows, live input and hardware calibration. |
+
+Editing requires Lighting access, an in-scope fixture and an approved visible draft or no pending draft. All adjustments stay in the proposal until Apply. Discard leaves the original intact. The engine and Studio validate the full candidate before publication.
+
+For model-side discovery, inspection accepts workflow commands and a kind of search, describe, query or inspect. Supply text, op or category as appropriate, plus an offset and page limit of 1–8. Specific block inspection needs a fixture ID, one-based layer and node. Discovery returns scoped reference information. A typed proposal still passes the same validation, preview, diff and approval path.

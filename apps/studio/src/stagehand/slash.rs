@@ -6,9 +6,13 @@ use super::{Studio, phone, transcript};
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Command {
     Help,
+    Set,
     Compare,
     Sample,
     Trace,
+    Remember,
+    Recall,
+    Expose,
     Generate,
     Parameters,
     Stack,
@@ -20,7 +24,11 @@ pub(super) enum Command {
 }
 use self::Command::*;
 pub(super) const COMMANDS: &[(Command, &str, &str)] = &[
+    (Set, "set", "Set a control · Label = value"),
     (Compare, "compare", "Compare draft camera views"),
+    (Remember, "remember", "Save pinned values · name"),
+    (Recall, "recall", "Preview a session recipe · name"),
+    (Expose, "expose", "Expose selected block controls"),
     (Generate, "generate", "Create a control surface"),
     (Sample, "sample", "Compare layer and combined output"),
     (Trace, "trace", "Trace block and emitter values"),
@@ -47,7 +55,12 @@ fn parse(input: &str) -> Result<(Command, &str), String> {
         .find(|(_, id, _)| name.eq_ignore_ascii_case(id))
         .map(|entry| entry.0)
         .ok_or("Unknown command. Type / for local commands.")?;
-    if !args.is_empty() && !matches!(command, Range | Animate | Sample | Trace | Compare) {
+    if !args.is_empty()
+        && !matches!(
+            command,
+            Range | Animate | Sample | Trace | Compare | Set | Remember | Recall
+        )
+    {
         return Err("This command takes no arguments.".into());
     }
     Ok((command, args.trim()))
@@ -86,7 +99,10 @@ impl Studio {
                     self.stagehand_focus();
                     return Ok(());
                 }
+                Remember | Recall => self.control_recipe(args, command == Remember)?,
+                Expose => self.expose_controls()?,
                 Generate => self.control_request(None)?,
+                Set => self.set_control(args, false)?,
                 Compare => self.compare_request(args)?,
                 Sample | Trace => self.capture_window(args, command == Trace)?,
                 Parameters => {

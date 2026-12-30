@@ -441,3 +441,56 @@ test('suffix recovery never retries inspection, access or service failures',asyn
   assert.equal(calls.length,2)
  }
 })
+
+test('discover scoped operations by keyword and query with a second page, then describe',async()=>{
+ const lookup=(kind,fields)=>({workflow:'commands',kind,...fields})
+ const {calls,options}=provider(
+  {inspect:[lookup('search',{text:'COLOR'}),lookup('query',{category:'lighting',limit:2})]},
+  {inspect:[lookup('query',{category:'lighting',limit:2,offset:2}),lookup('describe',{op:'color'})]},
+  {actions:[],reply:'Read only'})
+ assert.deepEqual(await plan(input,options),{actions:[],reply:'Read only'})
+ const [search,first]=requestData(calls[1]).inspection
+ assert.ok(search.items.some(e=>e.op==='color'))
+ assert.equal(first.next,2)
+ const [second,description]=requestData(calls[2]).inspection
+ assert.equal(new Set([...first.items,...second.items].map(e=>e.op)).size,4)
+ assert.match(description.args,/layer/)
+ assert.deepEqual(requestData(calls[2]).discovery,[search,first])
+})
+test('inspect an allowed block without leaking sibling nodes, command strings or external targets',async()=>{
+ const ref={workflow:'commands',kind:'inspect',op:'block',id:'wash-1',layer:1,node:7}
+ const request={...input,trees:[{...input.trees[0],nodes:[
+  {...input.trees[0].nodes[0],edits:{bypass:true}},{id:8,behavior:'private sibling'}]},input.trees[1]]}
+ const {calls,options}=provider({inspect:[ref]},{actions:[],reply:'Read'})
+ await plan(request,options)
+ const [info]=requestData(calls[1]).inspection
+ assert.equal(info.behavior,'Create.Color')
+ assert.deepEqual(info.edits,{bypass:true})
+ assert.doesNotMatch(calls[1].input,/private sibling/)
+ await assert.rejects(plan(request,provider({inspect:[{...ref,id:'wash-2',layer:2,node:3}]}).options),/scope/)
+})
+test('deny unsupported commands, disabled categories, oversized pages and side effects',async()=>{
+ for(const fields of [
+  {kind:'search',text:'',limit:9},{kind:'query',offset:-1},{kind:'query',category:'shell'},
+  {kind:'describe',op:'addLight'},{kind:'describe',op:'object'},
+  {kind:'describe',op:'validate'},{kind:'describe',op:'preview'},{kind:'describe',op:'diff'},
+  {kind:'describe',op:'constructor'},{kind:'invoke',op:'tint'},{kind:'query',command:'open:Stack'}
+ ]){
+  const {calls,options}=provider({inspect:[{workflow:'commands',...fields}]})
+  await assert.rejects(plan(input,options),/discovery|unavailable/)
+  assert.equal(calls.length,1)
+ }
+ const inspect=[{workflow:'commands',kind:'query'}]
+ await assert.rejects(plan(input,provider({inspect,actions:[{op:'tint'}]}).options),/discovery/)
+ await assert.rejects(plan(input,provider({inspect:Array(5).fill(inspect[0])}).options),/discovery/)
+ const {calls,options}=provider({inspect},{inspect},{inspect})
+ await assert.rejects(plan(input,options),/Inspection limit/)
+ assert.equal(calls.length,3)
+ await assert.rejects(plan(input,provider({actions:inspect,reply:'run'}).options),/Unsupported/)
+})
+test('discovery respects selected-only, Builder, scene and lighting restrictions',async()=>{
+ const context={...input.context,permissions:{...input.context.permissions,builder:false,lighting:false,lights:true,scene:true}}
+ const {calls,options}=provider({inspect:[{workflow:'commands',kind:'query'}]},{actions:[],reply:'Read'})
+ await plan({...input,context},options)
+ assert.deepEqual(requestData(calls[1]).inspection[0].items.map(e=>e.op),['removeSources','light','removeLight'])
+})
