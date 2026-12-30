@@ -1,0 +1,8 @@
+[package]
+name = "schema-audio"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rodio = { version = "=0.21.1", default-features = false, features = ["playback", "wav", "mp3", "flac", "vorbis"] }

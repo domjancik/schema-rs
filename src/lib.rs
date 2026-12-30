@@ -97,3 +97,5 @@ pub mod spatial;
 pub mod bindings;
 pub mod project_folder;
 pub mod surface;
+pub mod surface_tabs;
+pub mod timeline;

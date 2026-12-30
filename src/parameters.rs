@@ -663,3 +663,14 @@ pub fn remap_copy(root: &mut Node, mut fresh: impl FnMut() -> Result<String>) ->
     rewrite(root, &ids);
     Ok(())
 }
+
+pub(crate) fn timeline_value(p: &Project, d: &Descriptor, v: &Value) -> Result<Value> {
+    let def = &p.content[&d.fixture][d.layer]
+        .as_ref()
+        .and_then(|s| s.root.find(d.owner))
+        .and_then(|n| n.instrument.as_ref())
+        .and_then(|i| i.parameters.get(d.order))
+        .ok_or("Unavailable exposure")?
+        .definition;
+    buttons::native(d, def, v)
+}

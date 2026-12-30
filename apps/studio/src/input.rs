@@ -173,6 +173,7 @@ impl Studio {
                 "look" => return self.look_range(key),
                 "tx" => return self.transport_range(key),
                 "day" => return self.schedule_range(key),
+                "seq" => return self.sequence_range(key),
                 "dmx" => return self.models_range(key),
                 "probe" => return self.probe_range(key),
                 "event" => return self.event_range(key),
@@ -265,6 +266,9 @@ impl Studio {
             return json!(self.stagehand.prompt);
         }
         let (op, x) = k.split_once(':').unwrap_or((k, ""));
+        if op == "surfacename" {
+            return json!("");
+        }
         let node = self.doc.node();
         match op {
             "profile" | "publiccolor" | "publictext" | "publicjson" | "publicaxis"
@@ -293,6 +297,7 @@ impl Studio {
             "folder" => json!(""),
             "tx" => self.transport_read(x),
             "day" => self.schedule_read(x),
+            "seq" => self.sequence_read(x),
             "dmx" => self.models_read(x),
             "probe" => self.probe_read(x),
             "event" => self.event_read(x),
@@ -396,6 +401,9 @@ impl Studio {
                 return self.button_input(x, v.as_str().ok_or("Expected a button value")?);
             }
             "profile" => return self.write_profile(x, v.as_str().ok_or("Expected profile text")?),
+            "surfacename" => {
+                return self.rename_surface(x, v.as_str().ok_or("Enter a surface name")?);
+            }
             "vector" => return self.edit_vector(x, Some(v)),
             "public" | "publiclabel" => return self.write_public(op, x, v),
             "choice" => {
@@ -449,6 +457,7 @@ impl Studio {
             "folder" => return self.folder_path(x, v.as_str().unwrap_or("")),
             "tx" => return self.transport_write(x, v),
             "day" => return self.schedule_write(x, v),
+            "seq" => return self.sequence_write(x, v),
             "dmx" => return self.models_write(x, v),
             "probe" => return self.probe_write(x, v),
             "event" => return self.event_write(x, v),
@@ -719,6 +728,7 @@ impl Studio {
             "place" => self.place_action(x)?,
             "tx" => self.transport_action(x)?,
             "day" => self.schedule_action(x)?,
+            "seq" => self.sequence_action(x)?,
             "dmx" => self.models_action(x)?,
             "probe" => self.probe_action(x)?,
             "event" => self.event_action(x)?,
@@ -2504,7 +2514,9 @@ impl Studio {
             "slider" => {
                 let [lo, hi] = d.bounds;
                 let range = hi - lo;
-                d.change = if let Some(encoder) = &mut d.encoder {
+                d.change = if x == "seq:seek" {
+                    lo + ((q.x - d.r.x) / d.r.w.max(1.)).clamp(0., 1.) as f64 * range
+                } else if let Some(encoder) = &mut d.encoder {
                     encoder.update(handheld::relative(d.r, q))
                 } else if d.logarithmic {
                     let delta = (delta.x - delta.y) as f64 / d.r.w.max(80.) as f64;
@@ -2695,6 +2707,13 @@ impl Studio {
             }
         }
         if !d.moved {
+            if d.key == "slider:seq:seek" {
+                let seconds = ((q.x - d.r.x) / d.r.w.max(1.)).clamp(0., 1.) as f64 * d.bounds[1];
+                if let Err(e) = self.sequence_write("seek", json!(seconds)) {
+                    self.say(e)
+                }
+                return;
+            }
             if op == "map"
                 && let Some(h) = self
                     .canvas

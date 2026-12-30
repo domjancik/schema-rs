@@ -16,7 +16,7 @@ fn drawing(op: &Shape) -> Result<Value, String> {
     })
 }
 
-fn frame(
+pub(super) fn frame(
     snapshot: &Value,
     width: f32,
     pressed: Option<u32>,
@@ -25,6 +25,16 @@ fn frame(
     let stack: Stack =
         serde_json::from_value(snapshot["surface"].clone()).map_err(|e| e.to_string())?;
     surface::validate(&stack)?;
+    let tabs: Option<Vec<schema_rs::surface_tabs::Tab>> = snapshot
+        .get("surface_tabs")
+        .map(|v| serde_json::from_value(v.clone()).map_err(|e| e.to_string()))
+        .transpose()?;
+    let pages = schema_rs::surface_tabs::split(stack, tabs.as_deref());
+    let active = snapshot["active_tab"].as_u64();
+    let stack = pages
+        .iter()
+        .find(|p| Some(p.root.id) == active)
+        .unwrap_or(&pages[0]);
     let items = surface::snapshot_descriptors(snapshot)?;
     let mut canvas = Canvas::default();
     let ideal = surface_height(&stack.root);
@@ -38,7 +48,7 @@ fn frame(
         |d| d.reference.instance.clone(),
         &mut canvas,
         rect(0., 0., width, height),
-        &stack,
+        stack,
         &items,
     );
     let ops = canvas

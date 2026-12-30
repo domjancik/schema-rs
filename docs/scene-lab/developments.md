@@ -798,3 +798,7 @@ Retest on a disposable output-disabled copy of `examples/scene-lab/midburn-templ
 Integration PR #12, revision `bf32861`, 30 December 2026. Native and browser Studio use the workspace engine directly. The engine now owns live trims, authoring history access and the playback edit path. Existing bundles retain their fixture IDs and output settings.
 
 Retest with outputs disabled on a copy of the Temple scene. Scrub a parameter driven by a stack, release it and undo once. Check that playback continues without an extra history step. Check show progress during a fade and compare full and lighting-only exports as above. The Stage transform icons expose W/E/R on hover. Drag the object body to move it in any mode.
+
+## Timeline and audio integration
+
+The timeline branch now uses the shared scene and parameter engine. Test linked clips, easing, temporary overrides and media round trips with capture disabled for hardware. The Preview build carries the merge revision in version.json. No installation changes.

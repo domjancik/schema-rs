@@ -78,6 +78,11 @@ output.long{font-size:15px;white-space:pre-wrap}
 }
 body.surface{max-width:64rem}
 #surfaceCard{height:calc(100dvh - var(--bar) - 1px - env(safe-area-inset-top) - env(safe-area-inset-bottom));padding:0 5px}
+#surfaceTabs{position:sticky;top:0;z-index:1;display:flex;gap:3px;overflow-x:auto;scrollbar-width:none;background:var(--bg,#0b1019);padding:2px 3px}
+#surfaceTabs:empty{display:none}
+#surfaceTabs button{height:32px;min-height:32px;width:auto;flex:1 0 auto;max-width:11rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;padding:0 11px;border:0;border-radius:4px;color:var(--dim);background:none}
+#surfaceTabs button[aria-selected=true]{background:#183533;color:var(--accent);box-shadow:inset 0 -2px var(--accent)}
+#surfaceTabs button:focus-visible{outline-offset:-2px}
 #surface{position:relative;isolation:isolate}
 #surface canvas{display:block;width:100%;height:100%}
 #surface button{position:absolute;touch-action:none;user-select:none;-webkit-touch-callout:none;min-height:0;padding:0;border:0;background:none}
@@ -100,7 +105,7 @@ body.surface{max-width:64rem}
 <button id="leave" class="icon" aria-label="Disconnect" title="Disconnect"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M15 7l5 5-5 5M9 12h11"/></svg></button>
 </header>
 <nav id="instrumentCard" hidden aria-label="Exposed controls"><div id="bank"></div></nav>
-<section id="surfaceCard" hidden aria-labelledby="surfaceName"><div id="surface"></div></section>
+<section id="surfaceCard" hidden aria-labelledby="surfaceName"><nav id="surfaceTabs" role="tablist" aria-label="Surfaces"></nav><div id="surface"></div></section>
 <div id="work">
 <section id="detail" aria-labelledby="label">
 <div class="readout">
