@@ -454,6 +454,7 @@ impl Studio {
         c.scope = self.active;
         self.paint_dial(&mut c);
         self.paint_picker(&mut c);
+        self.stagehand_review_focus(&c);
         self.paint_focus(&mut c);
         self.paint_guide_hint(&mut c);
         self.paint_arrange(&mut c);

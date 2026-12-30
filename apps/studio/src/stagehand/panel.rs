@@ -87,7 +87,10 @@ impl Studio {
         if r.w < 80. || r.h < 100. {
             return 0.;
         }
-        let editor_h = if r.h >= 480. {
+        let compact = r.h < 180. && st.draft.is_some();
+        let editor_h = if compact {
+            36.
+        } else if r.h >= 480. {
             108.
         } else if r.h >= 270. {
             88.
@@ -95,7 +98,7 @@ impl Studio {
             68.
         };
         let draft_h = if st.pending.is_none() && st.draft.is_some() {
-            58.
+            if compact { 31. } else { 58. }
         } else {
             0.
         };
@@ -284,13 +287,15 @@ impl Studio {
                 DIM,
             )
         } else if let Some(draft) = &st.draft {
-            let row = rows.row(22.);
-            c.section(
-                row,
-                "",
-                if draft.visible { "Preview" } else { "Original" },
-                &format!("{} affected", draft.impact.len()),
-            );
+            if !compact {
+                let row = rows.row(22.);
+                c.section(
+                    row,
+                    "",
+                    if draft.visible { "Preview" } else { "Original" },
+                    &format!("{} affected", draft.impact.len()),
+                );
+            }
             let line = rows.row(30.);
             if draft.visible {
                 c.action(

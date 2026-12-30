@@ -137,6 +137,46 @@ fn inline_chat_keeps_the_stage_open_and_reuses_messages() {
     assert!(!s.stagehand.composing);
 }
 
+#[test]
+fn short_draft_controls_stay_inside_the_pane_and_clear_of_the_composer() {
+    let mut s = Studio::new();
+    s.stagehand_submit("Wash the lights in blue").unwrap();
+    s.stagehand.set_prompt("slower".into());
+    for (width, height) in [
+        (220., 100.),
+        (240., 130.),
+        (300., 179.),
+        (300., 180.),
+        (335., 270.),
+        (400., 600.),
+    ] {
+        let mut c = Canvas::default();
+        let pane = rect(30., 40., width, height);
+        c.clip(pane);
+        s.stagehand_panel(&mut c, pane, 100.);
+        c.pop();
+        let hit = |key: &str| c.hits.iter().find(|h| h.key == key).unwrap().r;
+        let prompt = hit("stagehand:prompt");
+        for key in [
+            "stagehand:original",
+            "stagehand:cancel",
+            "stagehand:apply",
+            "stagehand:prompt",
+            "stagehand:send",
+        ] {
+            let r = hit(key);
+            assert!(
+                r.h >= 28. && r.w >= 48. && pane.has(r.center()),
+                "{key} at {width} x {height}"
+            );
+            assert_eq!(c.find(r.center()).unwrap().key, key);
+            if !matches!(key, "stagehand:prompt" | "stagehand:send") {
+                assert!(r.y + r.h <= prompt.y);
+            }
+        }
+    }
+}
+
 fn permissions() -> Scope {
     Scope {
         lighting: true,

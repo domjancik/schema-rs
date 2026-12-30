@@ -9,7 +9,12 @@ impl Stagehand {
     pub(super) fn composer(&self, c: &mut Canvas, r: Box2) {
         let hot = self.composing || r.has(c.at);
         c.outline(r, 8., 0x0c1420, if hot { MINT } else { 0x3b5363 });
-        let input = r.part(8., 6., r.w - 16., r.h - 46.);
+        let compact = r.h < 60.;
+        let input = if compact {
+            r.part(6., 6., (r.w - 68.).max(1.), r.h - 12.)
+        } else {
+            r.part(8., 6., r.w - 16., r.h - 46.)
+        };
         let placeholder = if self.draft.is_some() {
             "Refine the preview…"
         } else if self.ai {
@@ -34,6 +39,20 @@ impl Stagehand {
                     WHITE,
                 );
             }
+        }
+        if compact {
+            c.hit(
+                r.part(0., 0., r.w - 58., r.h),
+                "stagehand:prompt",
+                "Message Stagehand",
+            );
+            let send = r.part(r.w - 56., 3., 53., r.h - 6.);
+            if self.prompt.trim().is_empty() {
+                c.label(send, "Send", 12., MUTED);
+            } else {
+                c.action(send, "stagehand:send", "", "Send", MINT);
+            }
+            return;
         }
         c.hit(
             r.part(0., 0., r.w, r.h - 37.),
@@ -67,6 +86,30 @@ impl Stagehand {
 }
 
 impl Studio {
+    // Comparing a draft replaces the button under the keyboard cursor.
+    // Follow the same control within this pane, never default to Apply.
+    pub(crate) fn stagehand_review_focus(&mut self, c: &Canvas) {
+        let fallback = match self.focus.as_str() {
+            "stagehand:original" => "stagehand:preview",
+            "stagehand:preview" => "stagehand:original",
+            "stagehand:cancel" | "stagehand:apply" | "stagehand:send" => "stagehand:prompt",
+            "stagehand:prompt" if self.stagehand.pending.is_some() => "stagehand:cancel",
+            _ => return,
+        };
+        let has = |key: &str| {
+            c.hits
+                .iter()
+                .any(|h| h.pane == self.nav.focus && h.key == key)
+        };
+        if !has(&self.focus) {
+            for key in [fallback, "stagehand:prompt", "stagehand:cancel"] {
+                if has(key) {
+                    self.focus = key.into();
+                    break;
+                }
+            }
+        }
+    }
     pub(super) fn stagehand_focus(&mut self) {
         self.browser.editing = false;
         self.stagehand.composing = true;
@@ -88,7 +131,7 @@ impl Studio {
             }
             "tab" => {
                 self.stagehand.composing = false;
-                self.navigate_key("tab", ctrl, false, shift);
+                self.tab_control(shift);
             }
             "enter" if !shift => {
                 if !self.stagehand.prompt.trim().is_empty() {

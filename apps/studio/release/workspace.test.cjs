@@ -78,6 +78,7 @@ exercise('Studio explains an unavailable WebGPU adapter without a blank canvas',
 })
 exercise('Editor providers mount independently without hosted services',require('./test-extensions.cjs'))
 exercise('Stagehand drafts stay private until Apply',require('./test-preview-isolation.cjs'))
+exercise('Stagehand keyboard review keeps focus through comparison, cancel and apply',require('./test-review-keys.cjs'))
 exercise('Shared projects preserve attached files and library stacks',require('./test-share-files.cjs'))
 exercise('Classic version links create independent Studio copies',require('./test-classic-link.cjs'))
 exercise('Stage switches between editing and presentation views per pane',require('./test-stage-modes.cjs'))
