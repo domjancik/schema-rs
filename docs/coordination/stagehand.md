@@ -97,3 +97,5 @@ Tests live in `src/stagehand/lifecycle_tests.rs`, `src/hierarchy/tests.rs`, `rel
 ## Closing an invite
 
 Switching off either Share or Stagehand closes their joint invite form. The browser clears the form, aborts outstanding history or issuance requests, and ignores late responses. Closing a form cannot revoke a link already issued by the server. The [lifecycle test](../../apps/studio/release/test-invite-lifecycle.cjs) switches the actual extension controls with a disposable input and simulated late response.
+
+[Stagehand interaction roadmap and acceptance tests](stagehand-interaction.md)

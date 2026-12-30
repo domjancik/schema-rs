@@ -239,12 +239,16 @@ impl Studio {
                         .is_some_and(|row| row.0 == format!("direction:{i}:4"))
                 });
             c.fill(toggle, 6., if hot { HOVER } else { BASE });
-            c.icon(
-                h.at() + p(7., 11.),
-                crate::menu::widget(&k),
-                16.,
-                if hot || k == "Output" { MINT } else { DIM },
-            );
+            if k == crate::extensions::STAGEHAND {
+                crate::stagehand::crew::badge(self, &mut c, h.at() + p(7., 11.));
+            } else {
+                c.icon(
+                    h.at() + p(7., 11.),
+                    crate::menu::widget(&k),
+                    16.,
+                    if hot || k == "Output" { MINT } else { DIM },
+                );
+            }
             c.icon(
                 h.at() + p(23., 14.),
                 "chevron-down",

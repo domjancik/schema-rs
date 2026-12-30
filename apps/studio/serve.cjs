@@ -16,6 +16,10 @@ module.exports = function serve(port, dir = path.join(__dirname, 'web')) {
     }
     if (!Object.hasOwn(assets, file)) return res.writeHead(404).end()
     res.setHeader('Content-Type', assets[file])
+    if(file==='studio_bg.wasm'){
+      try{res.setHeader('Content-Length',fs.statSync(path.join(dir,file)).size)}
+      catch{return res.writeHead(404).end()}
+    }
     fs.createReadStream(path.join(dir, file)).on('error', () => res.writeHead(404).end()).pipe(res)
   }).listen(port, '127.0.0.1')
 }

@@ -51,7 +51,7 @@ impl Studio {
         }
         Ok(choices)
     }
-    pub(super) fn parameter_destinations(&self, d: &Descriptor, rows: &mut Vec<(String, String)>) {
+    pub(crate) fn parameter_destinations(&self, d: &Descriptor, rows: &mut Vec<(String, String)>) {
         let mut add = |target: ParameterDestination, label: String| {
             rows.push((
                 format!("instrument:reveal:{}", json!((&d.reference, target))),

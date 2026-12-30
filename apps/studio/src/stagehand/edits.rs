@@ -515,108 +515,183 @@ pub(super) fn candidate_with(
     scope: &Scope,
     host: &crate::extensions::Host,
 ) -> Result<(Doc, Vec<Change>), String> {
-    if !(1..=64).contains(&actions.len()) {
-        return Err("A draft needs 1–64 actions.".into());
-    }
-    if original.project.output.enabled {
-        return Err("Disable output before previewing a draft.".into());
-    }
-    let mut d = original.clone();
-    if actions.iter().any(|a| {
-        matches!(
-            a["op"].as_str(),
-            Some(
-                "cue"
-                    | "removeCue"
-                    | "updateCue"
-                    | "copyStack"
-                    | "addLight"
-                    | "removeLight"
-                    | "duplicateObject"
-                    | "mirrorObject"
-                    | "removeBranch"
-                    | "spatial"
+    candidate_checked(original, actions, scope, host).map_err(|e| e.message)
+}
+
+#[derive(Debug, serde::Serialize)]
+pub(super) struct ValidationIssue {
+    pub code: &'static str,
+    pub action_index: Option<usize>,
+    pub field: Option<&'static str>,
+    pub message: String,
+    pub retryable: bool,
+}
+
+pub(super) fn candidate_checked(
+    original: &Doc,
+    actions: &[Value],
+    scope: &Scope,
+    host: &crate::extensions::Host,
+) -> Result<(Doc, Vec<Change>), ValidationIssue> {
+    let mut code = "action_count";
+    let mut action_index = None;
+    let mut field = Some("actions");
+    let result: Result<_, String> = (|| {
+        if !(1..=64).contains(&actions.len()) {
+            return Err("A draft needs 1–64 actions.".into());
+        }
+        code = "protected_output";
+        field = None;
+        if original.project.output.enabled {
+            return Err("Disable output before previewing a draft.".into());
+        }
+        code = "extension";
+        let mut d = original.clone();
+        if actions.iter().any(|a| {
+            matches!(
+                a["op"].as_str(),
+                Some(
+                    "cue"
+                        | "removeCue"
+                        | "updateCue"
+                        | "copyStack"
+                        | "addLight"
+                        | "removeLight"
+                        | "duplicateObject"
+                        | "mirrorObject"
+                        | "removeBranch"
+                        | "spatial"
+                )
             )
-        )
-    }) {
-        d.project.scene.extension("schema.effects", 1)?;
-    }
-    d.project.scene.extension(KEY, 1)?;
-    let mut new = vec![];
-    let mut refs = refs::DraftRefs::default();
-    for action in actions {
-        let resolved = refs.resolve(action)?;
-        let a = resolved.as_ref();
-        if a.get("aimAt").is_some()
-            && (!matches!(a["op"].as_str(), Some("light" | "addLight"))
-                || a.get("rotation").is_some())
-        {
-            return Err("Use aimAt only on a light, without rotation.".into());
+        }) {
+            d.project.scene.extension("schema.effects", 1)?;
         }
-        if a.get("topSide").is_some() && (a["op"] != "addLight" || a.get("topOf").is_none()) {
-            return Err("Use topSide only for a new light on a module.".into());
-        }
-        let before = d.project.clone();
-        match req(a, "op")? {
-            "place" | "object" | "parent" | "removeObject" | "duplicateObject" | "mirrorObject"
-            | "removeBranch" => {
-                let id = scene_edit(&mut d, a, scope, host)?;
-                refs.declare(a, id, None)?;
+        d.project.scene.extension(KEY, 1)?;
+        let mut new = vec![];
+        let mut refs = refs::DraftRefs::default();
+        for (index, action) in actions.iter().enumerate() {
+            action_index = Some(index);
+            code = "reference";
+            field = None;
+            let resolved = refs.resolve(action)?;
+            let a = resolved.as_ref();
+            code = "invalid_action";
+            field = Some("aimAt");
+            if a.get("aimAt").is_some()
+                && (!matches!(a["op"].as_str(), Some("light" | "addLight"))
+                    || a.get("rotation").is_some())
+            {
+                return Err("Use aimAt only on a light, without rotation.".into());
             }
-            "addLight" | "light" | "removeLight" => {
-                fixture(&mut d, a, scope, &mut new)?;
-                if a.get("as").is_some() {
-                    let id = new.last().ok_or("Missing new light")?;
-                    let node = d
-                        .project
-                        .scene
-                        .fixture_node(id)
-                        .ok_or("Missing new light node")?;
-                    refs.declare(a, node.to_owned(), Some(id.clone()))?;
+            field = Some("topSide");
+            if a.get("topSide").is_some() && (a["op"] != "addLight" || a.get("topOf").is_none()) {
+                return Err("Use topSide only for a new light on a module.".into());
+            }
+            field = Some("op");
+            let op = req(a, "op")?;
+            field = None;
+            let before = d.project.clone();
+            match op {
+                "place" | "object" | "parent" | "removeObject" | "duplicateObject"
+                | "mirrorObject" | "removeBranch" => {
+                    let id = scene_edit(&mut d, a, scope, host)?;
+                    refs.declare(a, id, None)?;
                 }
-            }
-            "removeSources" => {
-                scope.allow("Emitters")?;
-                spatial::remove(&mut d, a)?
-            }
-            "tint" | "color" | "block" | "cue" | "copyStack" | "spatial" | "updateCue"
-            | "removeCue" => {
-                scope.allow("Lighting")?;
-                let targets = ids(a, scope, &d, &new)?;
-                if a["op"] == "tint" {
-                    tint(&mut d, a, &targets)?
-                } else if a["op"] == "color" {
-                    base_color(&mut d, a, &targets)?
-                } else {
-                    let mut v = a.clone();
-                    v["ids"] = json!(targets);
-                    if v["op"] == "spatial" {
-                        scope.allow("Emitters")?;
-                        if v["source"].as_str().is_none_or(|s| s == "new") {
-                            scope.creation()?
+                "addLight" | "light" | "removeLight" => {
+                    fixture(&mut d, a, scope, &mut new)?;
+                    if a.get("as").is_some() {
+                        let id = new.last().ok_or("Missing new light")?;
+                        let node = d
+                            .project
+                            .scene
+                            .fixture_node(id)
+                            .ok_or("Missing new light node")?;
+                        refs.declare(a, node.to_owned(), Some(id.clone()))?;
+                    }
+                }
+                "removeSources" => {
+                    scope.allow("Emitters")?;
+                    spatial::remove(&mut d, a)?
+                }
+                "tint" | "color" | "block" | "cue" | "copyStack" | "spatial" | "updateCue"
+                | "removeCue" => {
+                    scope.allow("Lighting")?;
+                    let targets = ids(a, scope, &d, &new)?;
+                    if a["op"] == "tint" {
+                        tint(&mut d, a, &targets)?
+                    } else if a["op"] == "color" {
+                        base_color(&mut d, a, &targets)?
+                    } else {
+                        let mut v = a.clone();
+                        v["ids"] = json!(targets);
+                        if v["op"] == "spatial" {
+                            scope.allow("Emitters")?;
+                            if v["source"].as_str().is_none_or(|s| s == "new") {
+                                scope.creation()?
+                            }
                         }
+                        if matches!(v["op"].as_str(), Some("cue" | "spatial"))
+                            && v["additive"] != false
+                        {
+                            v["additive"] = json!(true)
+                        }
+                        cue::effect(&mut d, &v, &new)?;
                     }
-                    if matches!(v["op"].as_str(), Some("cue" | "spatial")) && v["additive"] != false
-                    {
-                        v["additive"] = json!(true)
-                    }
-                    cue::effect(&mut d, &v, &new)?;
+                }
+                _ => {
+                    field = Some("op");
+                    return Err("The proposed command isn't supported. No changes applied.".into());
                 }
             }
-            _ => return Err("The proposed command isn't supported. No changes applied.".into()),
+            code = "scene";
+            d.project.sync_scene(&before)?;
+            refs.retire_removed(&d);
+            // Validate *resolved* child poses and secondary changes such as receiver unlinking.
+            code = "audit";
+            audit(&before, &d.project, scope)?;
         }
-        d.project.sync_scene(&before)?;
-        refs.retire_removed(&d);
-        // Validate *resolved* child poses and secondary changes such as receiver unlinking.
-        audit(&before, &d.project, scope)?;
-    }
-    d.reconcile_pose(original)?;
-    d.validate()?;
-    let impact = audit(&original.project, &d.project, scope)?;
-    if impact.is_empty() {
-        return Err("This proposal leaves the project unchanged.".into());
-    }
-    Ok((d, impact))
+        action_index = None;
+        code = "project";
+        d.reconcile_pose(original)?;
+        d.validate()?;
+        let impact = audit(&original.project, &d.project, scope)?;
+        if impact.is_empty() {
+            code = "unchanged";
+            return Err("This proposal leaves the project unchanged.".into());
+        }
+        Ok((d, impact))
+    })();
+    result.map_err(|message| ValidationIssue {
+        code,
+        action_index,
+        field,
+        message,
+        retryable: code == "reference" || (code == "invalid_action" && field.is_some()),
+    })
+}
+
+#[test]
+fn structured_feedback_preserves_legacy_message_and_scope() {
+    let studio = crate::Studio::new();
+    let scope = Scope::from_studio(&studio);
+    let host = Default::default();
+    let actions = [json!({"op":"unknown"})];
+    let issue = candidate_checked(&studio.doc, &actions, &scope, &host)
+        .err()
+        .unwrap();
+    assert_eq!(issue.code, "invalid_action");
+    assert_eq!(issue.action_index, Some(0));
+    assert_eq!(issue.field, Some("op"));
+    assert!(issue.retryable);
+    assert_eq!(
+        candidate(&studio.doc, &actions, &scope).err().unwrap(),
+        issue.message
+    );
+    let count = candidate_checked(&studio.doc, &[], &scope, &host)
+        .err()
+        .unwrap();
+    assert_eq!(count.action_index, None);
+    assert!(!count.retryable);
 }
 
 pub(super) fn audit(a: &Project, b: &Project, scope: &Scope) -> Result<Vec<Change>, String> {

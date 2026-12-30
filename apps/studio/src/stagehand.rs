@@ -5,6 +5,7 @@ mod blocks;
 mod classic;
 pub(crate) use classic::import_classic;
 mod composer;
+pub(crate) mod crew;
 mod cue;
 mod edits;
 mod history;
@@ -17,9 +18,12 @@ mod panel;
 pub(crate) use privacy::mask_text;
 use schema_stagehand::{Turn, privacy};
 mod provider;
+mod repair;
+mod slash;
 mod spatial;
 #[cfg(test)]
 mod tests;
+mod transcript;
 use cue::Cue;
 use edits::Scope;
 const KEY: &str = schema_stagehand::MANIFEST.id;
@@ -74,6 +78,7 @@ struct Pending {
 }
 pub(crate) struct Stagehand {
     suspended: bool,
+    parameters_open: bool,
     pub prompt: String,
     pub composing: bool,
     sent_at: Option<f32>,
@@ -90,12 +95,14 @@ pub(crate) struct Stagehand {
     transcript: Vec<Turn>,
     draft: Option<Draft>,
     pending: Option<Pending>,
+    repair_hints: Vec<&'static str>,
     error: String,
 }
 impl Default for Stagehand {
     fn default() -> Self {
         Self {
             suspended: false,
+            parameters_open: false,
             prompt: String::new(),
             composing: false,
             sent_at: None,
@@ -112,6 +119,7 @@ impl Default for Stagehand {
             transcript: vec![],
             draft: None,
             pending: None,
+            repair_hints: Vec::new(),
             error: String::new(),
         }
     }
@@ -326,6 +334,15 @@ impl Studio {
         }
     }
     fn stagehand_finish(&mut self, prompt: String, scope: Scope, plan: Plan) -> Result<(), String> {
+        self.finish_checked(prompt, scope, plan, &mut None)
+    }
+    fn finish_checked(
+        &mut self,
+        prompt: String,
+        scope: Scope,
+        plan: Plan,
+        issue: &mut Option<edits::ValidationIssue>,
+    ) -> Result<(), String> {
         self.stagehand_check()?;
         if scope != Scope::from_studio(self) {
             return Err("Selection or permissions changed. Review the scope and try again.".into());
@@ -351,7 +368,13 @@ impl Studio {
                 ..scope.clone()
             };
             let (mut doc, _) =
-                edits::candidate_with(base, &plan.actions, &review, &self.providers)?;
+                edits::candidate_checked(base, &plan.actions, &review, &self.providers).map_err(
+                    |detail| {
+                        let message = detail.message.clone();
+                        *issue = Some(detail);
+                        message
+                    },
+                )?;
             self.guard_extension_links(&mut doc)?;
             let impact = edits::audit(&self.doc.project, &doc.project, &review)?;
             if impact.is_empty() {
@@ -425,7 +448,11 @@ impl Studio {
         }
         self.stagehand_reveal();
         self.stagehand.error.clear();
-        let result = self.stagehand_request(prompt);
+        let result = if let Some(command) = prompt.strip_prefix('/') {
+            self.slash(command)
+        } else {
+            self.stagehand_request(prompt, false)
+        };
         if let Err(e) = &result {
             self.stagehand.error = e.clone()
         } else {
@@ -433,7 +460,7 @@ impl Studio {
         }
         result
     }
-    fn stagehand_request(&mut self, prompt: String) -> Result<(), String> {
+    fn stagehand_request(&mut self, prompt: String, local_only: bool) -> Result<(), String> {
         self.stagehand_check()?;
         self.stagehand_validate_context()?;
         if self.stagehand.draft.as_ref().is_some_and(|d| d.awaiting) {
@@ -454,7 +481,8 @@ impl Studio {
             .as_ref()
             .map(|d| &d.doc)
             .unwrap_or(&self.doc);
-        if self.stagehand.ai {
+        if self.stagehand.ai && !local_only {
+            self.stagehand.repair_hints.clear();
             let rx = provider::start(
                 self,
                 base,
@@ -505,12 +533,7 @@ impl Studio {
         let Some(p) = self.stagehand.pending.take() else {
             return;
         };
-        let result = result.and_then(|plan| {
-            if self.serial != p.revision {
-                return Err("Project changed while planning. Try again.".into());
-            }
-            self.stagehand_finish(p.prompt, p.scope, plan)
-        });
+        let result = result.and_then(|plan| self.finish_or_repair(p, plan, provider::start));
         if let Err(e) = result {
             self.stagehand.error = e
         }
@@ -527,6 +550,17 @@ impl Studio {
         result
     }
     fn stagehand_do(&mut self, key: &str) -> Result<(), String> {
+        if key == "copy-transcript" {
+            return self.copy_conversation();
+        }
+        if key == "close-parameters" {
+            self.stagehand.parameters_open = false;
+            return Ok(());
+        }
+        if let Some(name) = key.strip_prefix("slash:") {
+            self.stagehand_reveal();
+            return self.slash(name);
+        }
         if key == "controls" {
             self.stagehand_controls_menu();
             return Ok(());

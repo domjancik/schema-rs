@@ -83,6 +83,7 @@ async function temple(page,base){
     return s.tick>5 && s.scene?.triangles>500 && s.hits?.some(h=>h.key==='builder:add:door')
   })
 }
+exercise('Studio symbol follows real bytes and GPU milestones',require('./test-studio-start.cjs').progress)
 exercise('Studio symbol waits for first presentation on cold and warm startup',require('./test-studio-start.cjs').handoff)
 exercise('Studio symbol stops on a failed download and supports reload',require('./test-studio-start.cjs').failure)
 exercise('Studio explains an unavailable WebGPU adapter without a blank canvas',async(page,base)=>{
@@ -98,6 +99,7 @@ exercise('Editor providers mount independently without hosted services',require(
 exercise('Assembly import previews a parented lamp and preserves the destination',
   require('./test-assembly.cjs'),{timeout:process.env.STUDIO_TEST_MESA?360000:180000})
 exercise('Stagehand discovers Studio workflows before drafting a block edit',require('./test-studio-workflow.cjs'))
+exercise('Stagehand repairs one invalid tint and masks copied transcript credentials',require('./test-repair-copy.cjs'))
 exercise('Stagehand aims four ground lights at a raised box in one edit',require('./test-world-aim.cjs'))
 exercise('Stagehand driver replacement preserves mapping and undoes exactly',require('./test-driver-replacement.cjs'))
 exercise('Stagehand inspects and edits a late branch of a large mix',
