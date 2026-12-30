@@ -1,5 +1,14 @@
 # Hosted Studio projects
+
+## Send selected Stagehand messages
+
+In the web Builder, open **Share → Share chat only…**. The latest completed exchange starts checked. Review the text, select any other exchanges and choose **Copy chat link**. For a long conversation, select fewer messages or choose **Copy text**. This works without saving or granting access to the project.
+
+The link contains readable text in its URL fragment. Anyone with the link can read, change or forward the snapshot. It cannot be revoked. Check for private details even though the picker masks common access links. The viewer treats messages as plain text and does not verify the sender. It does not load the project or call the model. A snapshot cannot recover a conversation omitted from a previous save.
+
 ## Browser recovery
+
+Stagehand masks common pasted Schéma access links and key-shaped strings in outgoing AI context and supported conversation records on shared projects and portable copies. Local history keeps the original text. Check for private details before sharing. This filter cannot recognize every credential or inspect arbitrary attachments, unknown extension formats or previous saves.
 
 If saving stalls, keep the current tab open. In **Share**, choose whether the file should include chat, then select **Download backup**. The download works while the upload is still waiting. It creates an independent portable project with the applied scene and effects. To check the file without losing your current work, open Studio in another tab, go to **Projects** and import the downloaded `.schema.json` file. After Studio has loaded, this also works offline.
 

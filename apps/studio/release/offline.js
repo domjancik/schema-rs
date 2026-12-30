@@ -8,9 +8,11 @@ self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName)
     const root = self.registration.scope
-    await cache.addAll([...shell].filter(([url]) => url !== root).map(([url, integrity]) =>
+    const review = new URL('review.html',root).href
+    await cache.addAll([...shell].filter(([url]) => url !== root && url !== review).map(([url, integrity]) =>
       new Request(url, {integrity, cache: 'no-store', credentials: 'omit', redirect: 'error'})))
     await cache.put(root, new Response(offlineHTML, {headers: {'Content-Type': 'text/html; charset=utf-8'}}))
+    await cache.put(review, new Response(reviewHTML, {headers: {'Content-Type': 'text/html; charset=utf-8'}}))
   })())
 })
 self.addEventListener('activate', event => {

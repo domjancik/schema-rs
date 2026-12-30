@@ -1,0 +1,88 @@
+const assert = require('node:assert/strict')
+module.exports = async function testChatReview(page,base) {
+  const state=()=>page.evaluate(()=>JSON.parse(document.querySelector('#studio').dataset.state))
+  const tap=async key=>{
+    const found=await page.waitForFunction(k=>JSON.parse(document.querySelector('#studio').dataset.state).hits.find(h=>h.key===k),key)
+    const {x,y,w,h}=(await found.jsonValue()).r
+    await page.mouse.click(x+w/2,y+h/2)
+  }
+  await page.evaluate(()=>{
+    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>window.copied=value}})
+    sessionStorage.setItem('temple.invite','example-private-invite')
+  })
+  for (const index of [0,1]) {
+    const before=(await state()).commands
+    await tap('stagehand:example:'+index)
+    await tap('stagehand:apply')
+    await page.waitForFunction(n=>JSON.parse(document.querySelector('#studio').dataset.state).commands>n,before)
+  }
+  const depth=(await state()).commands
+  await tap('open:Share')
+  await tap('cloud:review')
+  const dialog=page.locator('dialog.sh-review')
+  await dialog.waitFor()
+  const button=name=>dialog.getByRole('button',{name,exact:true})
+  assert.equal(await dialog.locator('input:checked').count(),1)
+  assert.equal(await dialog.locator('input').count(),2)
+  const first=await dialog.locator('label').first().locator('.line').first().textContent()
+  const last=await dialog.locator('label').last().locator('.line').first().textContent()
+  assert.notEqual(first,last)
+  assert.equal(await page.evaluate(()=>window.copied),undefined)
+  await button('Copy chat link').click()
+  const link=await page.evaluate(()=>window.copied)
+  const url=new URL(link)
+  assert.equal(url.origin+url.pathname,base+'review.html')
+  assert.equal(url.search,'')
+  const rows=JSON.parse(decodeURIComponent(url.hash.slice(4)))
+  assert.equal(rows.length,1)
+  assert.equal(rows[0].length,3)
+  assert.equal(rows[0][0],last)
+  assert(!JSON.stringify(rows).includes('example-private-invite'))
+  await button('Select all').click()
+  await button('Copy text').click()
+  const text=await page.evaluate(()=>window.copied)
+  assert(text.includes(first)&&text.includes(last))
+  await button('Clear all').click()
+  assert(await button('Copy chat link').isDisabled())
+  await button('Close').click()
+  assert.equal((await state()).commands,depth)
+  assert.match((await state()).hits.find(h=>h.key==='cloud:chat').label,/No chat/)
+
+  const recipient=await page.context().browser().newPage({serviceWorkers:'block',viewport:{width:390,height:844}})
+  try {
+    const sent=[]
+    await recipient.route('**/*',route=>{
+      const req=route.request()
+      const u=new URL(req.url())
+      sent.push([req.method(),u.origin,u.pathname,u.search,u.hash])
+      if(u.origin!==url.origin||!['/review.html','/review.js','/favicon.ico'].includes(u.pathname))return route.abort()
+      return route.continue()
+    })
+    await recipient.goto(link)
+    const body=recipient.locator('body')
+    assert((await body.innerText()).includes(last))
+    assert(!(await body.innerText()).includes(first))
+    assert.equal(await recipient.locator('article').count(),1)
+    assert(await recipient.evaluate(()=>document.body.scrollWidth<=innerWidth))
+    assert(sent.every(([method,origin,path,query,hash])=>method==='GET'&&origin===url.origin&&!query&&!hash&&!path.includes('/api/')))
+    assert.equal(await recipient.evaluate(()=>localStorage.length+sessionStorage.length),0)
+    const hostile='<img src=x onerror=alert(1)> 🪩 & #'
+    await recipient.goto(base+'review.html#v1='+encodeURIComponent(JSON.stringify([[hostile,'אור','Answer']])))
+    await recipient.getByText(hostile,{exact:true}).waitFor()
+    assert((await body.innerText()).includes(hostile))
+    assert.equal(await recipient.locator('img').count(),0)
+    await recipient.goto(base+'review.html#v1=%')
+    await recipient.getByText(/incomplete or invalid/).waitFor()
+    assert.match(await body.innerText(),/incomplete or invalid/)
+  } finally { await recipient.close() }
+  await page.evaluate(()=>window.stagehandReview([['Long text','x'.repeat(8500),'Answer']]))
+  assert(await button('Copy chat link').isDisabled())
+  assert(await button('Copy text').isEnabled())
+  await button('Close').click()
+  await page.evaluate(()=>window.stagehandReview([['#project='+'x'.repeat(32)+'&edit='+'y'.repeat(32),'invite='+'z'.repeat(32),'Answer']]))
+  assert.match(await dialog.innerText(),/project=\[hidden\]&edit=\[hidden\]/)
+  await button('Copy chat link').click()
+  const redacted=decodeURIComponent(await page.evaluate(()=>window.copied))
+  assert(!/[xyz]{32}/.test(redacted))
+  await button('Close').click()
+}

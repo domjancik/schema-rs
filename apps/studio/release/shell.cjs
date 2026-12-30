@@ -8,6 +8,8 @@ const assets = {
   'manifest.webmanifest': 'application/manifest+json',
   'install.js': 'text/javascript',
   'sharing.js': 'text/javascript',
+  'review.js': 'text/javascript',
+  'review.html': 'text/html; charset=utf-8',
   'capture.js': 'text/javascript',
   'studio.js': 'text/javascript',
   'studio_bg.wasm': 'application/wasm',
@@ -27,6 +29,7 @@ function worker(dir) {
   // Preview hosts append scripts to online HTML. Ship the exact offline document
   // in the worker so deployment-specific content never enters the cache.
   return 'const version = ' + JSON.stringify(version) + '\nconst files = ' + JSON.stringify(files) +
-    '\nconst offlineHTML = ' + JSON.stringify(read('index.html').toString('utf8')) + '\n' + code
+    '\nconst offlineHTML = ' + JSON.stringify(read('index.html').toString('utf8')) +
+    '\nconst reviewHTML = ' + JSON.stringify(read('review.html').toString('utf8')) + '\n' + code
 }
 module.exports = {assets, worker}

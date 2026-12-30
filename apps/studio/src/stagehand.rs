@@ -13,6 +13,7 @@ mod lifecycle_tests;
 mod local;
 mod managed;
 mod panel;
+mod privacy;
 mod provider;
 mod spatial;
 #[cfg(test)]
@@ -195,9 +196,32 @@ impl Studio {
         self.stagehand_cancel();
         self.stagehand_restore();
     }
+    // Export only the three text fields shown in the conversation. Never
+    // serialize the applied action receipt or any project data for a review.
+    pub(crate) fn review_turns(&self) -> Vec<[&str; 3]> {
+        self.stagehand
+            .transcript
+            .iter()
+            .filter(|t| t.publishable())
+            .map(|t| [t.prompt.as_str(), t.reply.as_str(), t.status.as_str()])
+            .collect()
+    }
     // A reply can arrive after the last Apply. Capture it on explicit chat
     // exports without turning a conversation into a lighting history entry.
     pub(crate) fn include_session_chat(&self, project: &mut Project) -> Result<(), String> {
+        self.copy_session_chat(project)?;
+        // An imported chat may still be present when its panel is disabled.
+        // Preserve opaque versions without interpreting or rewriting them.
+        if let Ok(Some(record)) = project.scene.extension(KEY, 1)
+            && record["version"] == 1
+            && record.as_object().is_some_and(|o| o.len() == 2)
+            && Vec::<Turn>::deserialize(&record["messages"]).is_ok()
+        {
+            privacy::mask(&mut project.scene.extension_mut(KEY, 1)?["messages"]);
+        }
+        Ok(())
+    }
+    fn copy_session_chat(&self, project: &mut Project) -> Result<(), String> {
         if !self.extension_enabled(KEY) || self.stagehand.transcript.is_empty() {
             return Ok(());
         }

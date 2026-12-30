@@ -52,7 +52,7 @@
   window.studioCloudTake=()=>{const value=result;result='';return value}
   let closeInvite=()=>{}
   window.studioCloudCloseInvite=()=>closeInvite()
-  window.studioCloudReset=()=>{closeInvite();active=null;classicSource=null;result='';epoch++}
+  window.studioCloudReset=()=>{closeInvite();document.querySelector('dialog.sh-review')?.close();active=null;classicSource=null;result='';epoch++}
   // Keep administrator credentials and bearer links out of the Rust document,
   // inspection data, command history and rendered scene. This panel is non-modal.
   function invitePanel() {
@@ -250,6 +250,7 @@
   window.studioCloud=async raw=>{
     const r=JSON.parse(raw)
     const {action}=r
+    if(action==='review'){window.stagehandReview(r.rows);return}
     if(action==='invite'){invitePanel();return}
     if(action==='accept'){active=pending;pending=null;return}
     if(action==='discard'){pending=null;return}

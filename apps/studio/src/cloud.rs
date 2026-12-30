@@ -317,6 +317,9 @@ impl Studio {
             c.btn(row(), "cloud:cancelClassic", "Cancel", false);
             return y;
         }
+        if self.extension_enabled("schema.stagehand") && !self.review_turns().is_empty() {
+            c.btn(row(), "cloud:review", "Share chat only…", false);
+        }
         if !self.doc.portable_files.is_empty() {
             c.label(
                 row(),
@@ -488,6 +491,18 @@ impl Studio {
         Ok(request)
     }
     pub(crate) fn cloud_action(&mut self, op: &str) -> Result<(), String> {
+        if op == "review" {
+            if !cfg!(target_arch = "wasm32") || !self.extension_enabled("schema.stagehand") {
+                return Err("Open Stagehand in the browser to share a chat".into());
+            }
+            let rows = self.review_turns();
+            if rows.is_empty() {
+                return Err("No completed exchanges to share".into());
+            }
+            #[cfg(target_arch = "wasm32")]
+            studioCloud(&json!({"action":"review","rows":rows}).to_string());
+            return Ok(());
+        }
         if op == "backup" {
             let previous = self.projects.portable_chat;
             self.projects.portable_chat = self.cloud.include_chat;
