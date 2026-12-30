@@ -5,6 +5,7 @@ pub mod artnet;
 pub mod engine;
 #[cfg(feature = "remote")]
 mod installation_preview;
+pub mod map_images;
 pub mod model;
 #[cfg(feature = "native")]
 pub mod project;

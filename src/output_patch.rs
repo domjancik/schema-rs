@@ -235,6 +235,7 @@ fn compatible_show(base: &Project, next: &Project) -> bool {
 pub fn plan_repatch(project: &Project, next: &Project) -> Result<RepatchPlan> {
     if project.output.enabled != next.output.enabled
         || project.director != next.director
+        || project.map_images != next.map_images
         || project.dimming != next.dimming
         || project.name != next.name
         || !compatible_show(project, next)

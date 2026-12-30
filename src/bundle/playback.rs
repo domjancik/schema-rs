@@ -12,6 +12,7 @@ impl Bundle {
         }
         let p = &mut self.project;
         p.output.enabled = false;
+        p.map_images.clear();
         p.project_scene()?;
         let scene = &mut p.scene;
         let mut keep = BTreeSet::new();

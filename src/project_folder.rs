@@ -28,6 +28,8 @@ pub struct Folder {
 struct Manifest {
     version: u32,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    map_images: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     scene: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     extensions: Vec<String>,
@@ -197,6 +199,9 @@ impl Manifest {
         }
         validate_id(&self.id)?;
         let mut paths = vec!["schema.json".into(), "plugins/packages.json".into()];
+        if self.map_images {
+            paths.push("layouts/map-images.json".into());
+        }
         if self.scene {
             paths.push("config/scene.json".into());
         }
@@ -268,7 +273,14 @@ impl Folder {
                 files.insert(format!("extensions/{id}/state.json"), encode(state)?);
             }
         }
+        if !b.project.map_images.is_empty() {
+            files.insert(
+                "layouts/map-images.json".into(),
+                encode(&project["map_images"])?,
+            );
+        }
         let mut m = Manifest {
+            map_images: !b.project.map_images.is_empty(),
             scene: !b.project.scene.is_empty(),
             extensions: b.project.scene.extensions.keys().cloned().collect(),
             version: VERSION,
@@ -335,6 +347,9 @@ impl Folder {
                 }
                 scene.insert("extensions".into(), Value::Object(extensions));
             }
+        }
+        if m.map_images {
+            project["map_images"] = parse(files, "layouts/map-images.json")?;
         }
         for (key, path) in PARTS {
             project[key] = parse(files, path)?;

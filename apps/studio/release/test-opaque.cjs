@@ -16,6 +16,14 @@ module.exports=async function opaque(page){
   }
   await tap('open:Projects')
   const original=await download('saveexport')
+  const plan=await page.evaluate(()=>{
+    const canvas=document.createElement('canvas')
+    canvas.width=64
+    canvas.height=32
+    canvas.getContext('2d').fillRect(0,0,16,16)
+    return canvas.toDataURL('image/png').split(',')[1]
+  })
+  original.project.map_images={top:{name:'floor.png',data:plan,center:[1.5,-3],width_m:8,opacity:0.4,visible:true}}
   const scene=original.project.scene
   const data={anchor:Object.keys(scene.nodes)[0],points:[1,2,3]}
   scene.extensions={...scene.extensions,'vendor.notes':data}
@@ -36,10 +44,13 @@ module.exports=async function opaque(page){
   // The original is still in the browser library. Give the import its own ID.
   await tap('projects:copy')
   const saved=await download('saveexport')
+  assert.deepEqual(saved.project.map_images,original.project.map_images)
   assert.deepEqual(saved.project.scene.extensions['vendor.notes'],data)
   assert.equal(saved.project.scene.extension_versions['vendor.notes'],5)
   assert.ok(saved.project.scene.nodes[key.split(':').at(-1)])
   const lighting=await download('export:lighting')
+  assert.ok(!JSON.stringify(lighting).includes(plan))
+  assert.ok(!lighting.project.map_images)
   assert.ok(!lighting.project.scene.extensions)
   assert.equal(lighting.project.fixtures.length,original.project.fixtures.length)
   const edits=(await state()).commands
@@ -62,6 +73,9 @@ module.exports=async function opaque(page){
   },null,{timeout:12000})
   if(!(await state()).hits.some(h=>h.key==='export:portable'))await tap('open:Projects')
   const detached=await download('export:portable')
+  const mapKey=new Map(detached.files).get('layouts/map-images.json')
+  assert.ok(mapKey,'Editable archive must contain the floor plan')
+  assert.deepEqual(JSON.parse(Buffer.from(new Map(detached.objects).get(mapKey),'base64')),original.project.map_images)
   const contains=(archive,value)=>archive.objects.some(([,b])=>Buffer.from(b,'base64').includes(value))
   assert.ok(!contains(detached,privateText))
   await tap('portablechat')

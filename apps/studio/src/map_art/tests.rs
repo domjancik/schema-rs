@@ -18,6 +18,20 @@ fn map_images_survive_engine_project_layout_session_and_bundle_storage() {
         s.art_value("y", json!(i as f64 - 1.)).unwrap();
     }
     let project = &s.doc.project;
+    let folder = schema_rs::project_folder::Folder {
+        id: schema_rs::project_folder::uuid([42; 16]),
+        bundle: s.authored_bundle().unwrap(),
+        extras: Default::default(),
+    };
+    let raw = folder.archive().unwrap();
+    let (restored, _) = schema_rs::project_folder::Folder::from_archive(&raw, None).unwrap();
+    assert_eq!(restored.bundle.project.map_images, project.map_images);
+    assert!(
+        s.lighting_bundle().unwrap()["project"]
+            .get("map_images")
+            .is_none()
+    );
+    assert_eq!(project.map_images.len(), 3);
     let job = Job {
         project: Some(project.clone()),
         ..Default::default()

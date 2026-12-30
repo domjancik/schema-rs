@@ -68,49 +68,7 @@ fn main() {
             ),
         ],
     );
-    let field = r#"#[serde(default,skip_serializing_if="std::collections::BTreeMap::is_empty")]
-        pub map_images: crate::map_images::Images,"#;
-    patch(
-        "model.rs",
-        &[
-            (
-                "pub struct Project {",
-                &format!("pub struct Project {{ {field}"),
-            ),
-            (
-                "dmx_models: crate::output_design::default_models(),",
-                "map_images: Default::default(), dmx_models: crate::output_design::default_models(),",
-            ),
-            (
-                "self.dimming.validate()?;",
-                "crate::map_images::validate(&self.map_images)?; self.dimming.validate()?;",
-            ),
-        ],
-    );
-    patch(
-        "storage_formats.rs",
-        &[
-            (
-                "pub struct Layout{",
-                &format!("pub struct Layout{{ {field}"),
-            ),
-            (
-                "project.dimming = self.dimming.clone();",
-                "project.map_images=self.map_images.clone(); project.dimming = self.dimming.clone();",
-            ),
-        ],
-    );
-    patch(
-        "runtime.rs",
-        &[
-            (
-                "dimming: project.dimming,",
-                "map_images: project.map_images, dimming: project.dimming,",
-            ),
-            (
-                "project.dimming = layout.dimming;",
-                "project.map_images=layout.map_images; project.dimming = layout.dimming;",
-            ),
-        ],
-    );
+    // The injected EngineSession methods still share this module's private
+    // fields. Strip the inner doc comment for include! without changing code.
+    patch("runtime.rs", &[]);
 }

@@ -364,6 +364,7 @@ fn palette_only(before: &Project, after: &Project) -> bool {
         && before.name == after.name
         && before.output == after.output
         && before.dimming == after.dimming
+        && before.map_images == after.map_images
         && before.dmx_models == after.dmx_models
         && before.fixtures == after.fixtures
         && before.content == after.content

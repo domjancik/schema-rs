@@ -4,7 +4,9 @@
 
 Studio and the headless engine share fixture patch validation, channel allocation and repatch planning. A fixture with `output` set to `:none` must use universe 0 and address 1. Its model is validated and its stack is evaluated. Encoded preview bytes remain in process and never occupy default or named destination slots. An empty output string still means the default destination. Older engines reject the reserved name. Never replace it with an empty string during migration.
 
-The Studio adapter still provides live controls, parameter inspection, history and map images. Keep Studio-authored map data in its originating client until cross-client round trips are verified. The workspace import performs no project migration or hardware activation.
+Map images and alignment are optional authoring data shared by the engine and Studio. Project and layout documents carry `map_images`. A project folder or portable archive declares `map_images: true` in `schema.json` and stores the three supported planes in `layouts/map-images.json` only when image data exists. Older folder readers reject the unfamiliar inventory. Files without images retain their prior format. Lighting-only export removes the images. Editable shares can include a floor plan, so remove sensitive images before sharing.
+
+The Studio adapter still provides live controls, parameter inspection and history. The workspace import performs no hardware activation.
 
 ## Engine behavior
 

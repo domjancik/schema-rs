@@ -6,6 +6,7 @@ crate::versioned_document! {crate::migrations::Kind::Layout,LayoutWire,"Layout";
 #[derive(Clone,Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Layout{
+ #[serde(default,skip_serializing_if="std::collections::BTreeMap::is_empty")]pub map_images:crate::map_images::Images,
  #[serde(default,skip_serializing_if="crate::scene::Scene::is_empty")]pub scene:crate::scene::Scene,
  #[serde(default,skip_serializing_if="Option::is_none")]pub authoring:Option<crate::model::Authoring>,
  #[serde(default="crate::output_design::default_models")]
@@ -44,6 +45,7 @@ impl Layout {
         project.scene = self.scene.clone();
         project.fixtures = self.fixtures.clone();
         project.dmx_models = self.dmx_models.clone();
+        project.map_images = self.map_images.clone();
         project.dimming = self.dimming.clone();
         project.content = project
             .fixtures

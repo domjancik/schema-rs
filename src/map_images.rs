@@ -26,7 +26,7 @@ pub fn validate(images: &Images) -> Result<(), String> {
                 .chars()
                 .any(|c| c.is_control() || c == '/' || c == '\\')
             || g.data.len() > MAX_ENCODED
-            || g.data.len() % 4 != 0
+            || !g.data.len().is_multiple_of(4)
             || !(g.data.starts_with("iVBORw0KGgo") || g.data.starts_with("/9j/"))
             || !g.center.iter().all(|x| x.abs() <= 100_000.)
             || !(0.01..=100_000.).contains(&g.width_m)

@@ -60,6 +60,17 @@ pub fn check_workspace() -> Result<(), String> {
 
 // Exercise the extracted executable with the same synthetic Windows export
 // used by the browser. Keep the entire edit in memory, away from user storage.
+fn test_plan() -> schema_rs::map_images::Graphic {
+    schema_rs::map_images::Graphic {
+        name: "synthetic.png".into(),
+        data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=".into(),
+        center: [1.5, -3.],
+        width_m: 8.,
+        opacity: 0.4,
+        visible: true,
+    }
+}
+
 fn check_transfer(raw: &str) -> Result<(), String> {
     let folder = |data: &str| {
         schema_rs::project_folder::Folder::from_archive(data, None)
@@ -96,8 +107,15 @@ fn check_transfer(raw: &str) -> Result<(), String> {
     // Include a managed effect as well as the original authored stacks.
     author.stagehand_action("example:0")?;
     author.stagehand_action("apply")?;
-    let enriched = author.portable_copy(true)?;
-    let source = folder(&enriched)?;
+    // The archived Windows fixture predates map storage. Add a synthetic
+    // floor plan to a disposable copy before transferring it to core Studio.
+    let mut source = folder(&author.portable_copy(true)?)?;
+    source
+        .bundle
+        .project
+        .map_images
+        .insert("top".into(), test_plan());
+    let enriched = source.clone().archive()?;
     if !source
         .bundle
         .project
@@ -129,6 +147,7 @@ fn check_transfer(raw: &str) -> Result<(), String> {
     let edited = core.portable_copy(true)?;
     let saved = folder(&edited)?;
     if incoming.bundle.resources != saved.bundle.resources
+        || saved.bundle.project.map_images != source.bundle.project.map_images
         || source.bundle.project.content != saved.bundle.project.content
         || source.bundle.project.scene.extensions != saved.bundle.project.scene.extensions
     {
@@ -190,6 +209,10 @@ fn receive_transfer(raw: &str) -> Result<(), String> {
         .find(|f| f.id == "l")
         .ok_or("Missing fixture")?;
     if project.output.enabled
+        || project.map_images.get("top") != Some(&test_plan())
+        || recipient.lighting_bundle()?["project"]
+            .get("map_images")
+            .is_some()
         || project.fixtures.len() != 15
         || mesh(&recipient)? != (883, 3)
         || scene.nodes[parent].kind != "door"
@@ -201,7 +224,7 @@ fn receive_transfer(raw: &str) -> Result<(), String> {
         || !scene.extensions.contains_key("schema.stagehand")
     {
         return Err(
-            "Cold handoff lost the door, lamp edit, geometry, stacks or conversation".into(),
+            "Cold handoff failed map separation or lost the door, lamp, geometry, stacks or conversation".into(),
         );
     }
     let links = scene
@@ -246,7 +269,7 @@ fn receive_transfer(raw: &str) -> Result<(), String> {
         return Err("Undo or re-export changed the transferred project".into());
     }
     println!(
-        "Offline handoff OK: 883 triangles, 3 textures, 9 linked lamps refined and undone, output disabled"
+        "Offline handoff OK: 883 triangles, 3 textures, editable map excluded from playback, 9 linked lamps refined and undone, output disabled"
     );
     Ok(())
 }

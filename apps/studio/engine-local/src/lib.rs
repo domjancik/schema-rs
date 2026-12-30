@@ -60,6 +60,9 @@ impl runtime::Published {
 }
 #[path = "../../../../src/inspection.rs"]
 pub mod inspection;
+#[cfg(feature = "remote")]
+#[path = "../../../../src/installation_preview.rs"]
+mod installation_preview;
 #[path = "../../../../src/instrument_package.rs"]
 pub mod instrument_package;
 #[path = "../../../../src/library.rs"]
@@ -69,15 +72,12 @@ pub mod lighting;
 pub mod live;
 #[path = "../../../../src/logs.rs"]
 pub mod logs;
+#[path = "../../../../src/map_images.rs"]
 pub mod map_images;
 #[path = "../../../../src/migrations.rs"]
 pub mod migrations;
-pub mod model {
-    include!(concat!(env!("OUT_DIR"), "/model.rs"));
-}
-#[cfg(feature = "remote")]
-#[path = "../../../../src/installation_preview.rs"]
-mod installation_preview;
+#[path = "../../../../src/model.rs"]
+pub mod model;
 #[path = "../../../../src/motion.rs"]
 mod motion;
 #[path = "../../../../src/native/mod.rs"]
@@ -147,9 +147,8 @@ pub mod scenic;
 pub mod session;
 #[path = "../../../../src/spatial/mod.rs"]
 pub mod spatial;
-pub mod storage_formats {
-    include!(concat!(env!("OUT_DIR"), "/storage_formats.rs"));
-}
+#[path = "../../../../src/storage_formats.rs"]
+pub mod storage_formats;
 
 pub mod engine {
     include!(concat!(env!("OUT_DIR"), "/engine.rs"));

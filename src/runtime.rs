@@ -246,6 +246,7 @@ impl EngineSession {
                         name: project.name,
                         fixtures: project.fixtures,
                         dmx_models: project.dmx_models,
+                        map_images: project.map_images,
                         dimming: project.dimming,
                     })
                 }
@@ -332,6 +333,7 @@ impl EngineSession {
             project.scene = layout.scene;
             project.fixtures = layout.fixtures;
             project.dmx_models = layout.dmx_models;
+            project.map_images = layout.map_images;
             project.dimming = layout.dimming;
             project
                 .content
