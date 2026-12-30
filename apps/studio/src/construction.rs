@@ -1,12 +1,73 @@
 //! Build the Stage mesh from portable scene nodes. No GPU objects enter a project.
 use crate::{
-    scenery::{Model, Part},
+    scenery::{Model, Part, Placement},
     *,
 };
 use schema_rs::scene::{Node as Object, Transform};
 mod classic;
 mod imported;
 type Vertex = [f32; 12];
+fn move_instances(
+    model: &mut Model,
+    before: &BTreeMap<String, Object>,
+    after: &BTreeMap<String, Object>,
+) -> bool {
+    if before.len() != after.len() || model.motion.items.is_empty() {
+        return false;
+    }
+    for (key, n) in after {
+        let Some(old) = before.get(key) else {
+            return false;
+        };
+        if old == n {
+            continue;
+        }
+        if !model.motion.items.contains_key(key)
+            || n.kind != old.kind
+            || n.data != old.data
+            || (n.kind != "glb" && !temple_mesh(&n.kind) && n.local.scale != old.local.scale)
+        {
+            return false;
+        }
+    }
+    let (mut lo, mut hi) = *model.motion.fixed.get_or_insert_with(|| {
+        let mut lo = V::splat(f32::INFINITY);
+        let mut hi = -lo;
+        for p in &model.parts {
+            if p.instances != (0..1) {
+                continue;
+            }
+            for index in p.range.clone() {
+                let point = xyz(model.vertices[model.indices[index as usize] as usize]);
+                lo = lo.min(point);
+                hi = hi.max(point);
+            }
+        }
+        (lo, hi)
+    });
+    for (id, binding) in &model.motion.items {
+        let n = &after[id];
+        let matrix = if let Some(shift) = binding.shift {
+            mesh_matrix(n, n.local) * shift
+        } else {
+            kit_pose(n)
+        };
+        model.instances[binding.slot] = matrix.to_cols_array_2d();
+        let (min, max) = Model::instance_bounds(matrix, binding.lo, binding.hi);
+        lo = lo.min(min);
+        hi = hi.max(max);
+    }
+    model.min = lo;
+    model.max = hi;
+    true
+}
+fn kit_pose(n: &Object) -> Mat4 {
+    let mut pose = n.local;
+    if !temple_mesh(&n.kind) {
+        pose.scale = [1.; 3]
+    }
+    mat(pose)
+}
 #[derive(Default)]
 pub(crate) struct Geometry {
     pub(crate) imports: BTreeMap<String, Model>,
@@ -33,6 +94,7 @@ impl Default for Kit {
         // Procedural boxes and domes need a material even in a bare workspace.
         let mut source = Model::default();
         source.parts.push(Part {
+            instances: 0..1,
             range: 0..0,
             factors: [
                 [0.74, 0.63, 0.49, 1.],
@@ -345,6 +407,8 @@ fn render(
     viewer: Option<&Model>,
 ) -> Result<Model, String> {
     let mut out = Model {
+        motion: Default::default(),
+        instances: vec![Mat4::IDENTITY.to_cols_array_2d()],
         vertices: vec![],
         indices: vec![],
         images: kit.source.images.clone(),
@@ -356,97 +420,180 @@ fn render(
         out.images.extend(v.images.iter().cloned())
     }
     use crate::builder::finish;
-    let mut batches = BTreeMap::<(usize, bool), Vec<&Object>>::new();
-    for node in nodes.values() {
+    let mut batches = BTreeMap::<(usize, bool), Vec<(&String, &Object)>>::new();
+    for (id, node) in nodes {
         if !finish::supported(node) || node.kind == "glb" || node.data["hidden"] == true {
             continue;
         }
         let index = finish::current(node).unwrap_or_default();
         let solid = index != 0 && !temple_mesh(&node.kind);
-        batches.entry((index, solid)).or_default().push(node);
+        batches.entry((index, solid)).or_default().push((id, node));
     }
-    for ((index, solid), group) in batches {
-        let first = out.parts.len();
-        let mut pieces = vec![];
-        let mut shapes = vec![];
-        for node in group {
-            let world = node.local;
-            if matches!(node.kind.as_str(), "dome" | "box" | "open-box" | "shell") {
-                shapes.push((node, world));
-                continue;
-            }
-            let p = if node.kind == "temple-original" {
-                node.data["source"]
-                    .as_u64()
-                    .and_then(|i| kit.original.get(i as usize))
+    let mut expanded = 0;
+    for ((index, solid), batch) in batches {
+        // Share one local mesh per compatible set. Mirrored pieces bake the
+        // flipped winding once. Shape UVs depend on the authored dimensions.
+        let mut sets = BTreeMap::new();
+        for (id, n) in batch {
+            let uv_scale = if temple_mesh(&n.kind) {
+                [0; 3]
             } else {
-                kit.parts.get(node.kind.as_str())
+                n.local.scale.map(f64::to_bits)
             };
-            if let Some(p) = p {
-                pieces.push((
-                    p,
-                    mesh_matrix(node, world) * Mat4::from_translation(-p.pivot),
-                ))
+            let key = (
+                &n.kind,
+                n.data["source"].as_u64(),
+                n.data["segments"].as_u64(),
+                n.data["mirrorX"] == true,
+                uv_scale,
+            );
+            sets.entry(key).or_insert_with(Vec::new).push((id, n));
+        }
+        // Keep singleton geometry batched by material to avoid a draw per
+        // unique section in the original Temple.
+        let mut singles = vec![];
+        let mut groups = vec![];
+        for nodes in sets.into_values() {
+            if nodes.len() == 1 {
+                singles.push(nodes[0]);
+            } else {
+                groups.push((nodes, true));
             }
         }
-        for (i, material) in kit.source.parts.iter().enumerate() {
-            let start = out.indices.len() as u32;
-            for &(piece, m) in &pieces {
-                if let Some(idx) = piece.faces.get(&i) {
-                    let normal = m.inverse().transpose();
-                    let reversed = m.determinant() < 0.;
-                    for tri in idx.chunks_exact(3) {
-                        for i in if reversed { [0, 2, 1] } else { [0, 1, 2] } {
-                            push(&mut out, m, normal, kit.source.vertices[tri[i] as usize])
+        if !singles.is_empty() {
+            groups.push((singles, false))
+        }
+        for (group, repeated) in groups {
+            let first = out.parts.len();
+            let vertex_start = out.vertices.len();
+            let bounds = (out.min, out.max);
+            if repeated {
+                out.min = V::splat(f32::INFINITY);
+                out.max = V::splat(f32::NEG_INFINITY);
+            }
+            let mut pieces = vec![];
+            let mut shapes = vec![];
+            for &(_, node) in group.iter().take(if repeated { 1 } else { group.len() }) {
+                let world = if repeated {
+                    Transform {
+                        scale: if temple_mesh(&node.kind) {
+                            [1.; 3]
+                        } else {
+                            node.local.scale
+                        },
+                        ..Default::default()
+                    }
+                } else {
+                    node.local
+                };
+                if matches!(node.kind.as_str(), "dome" | "box" | "open-box" | "shell") {
+                    shapes.push((node, world));
+                    continue;
+                }
+                let p = if node.kind == "temple-original" {
+                    node.data["source"]
+                        .as_u64()
+                        .and_then(|i| kit.original.get(i as usize))
+                } else {
+                    kit.parts.get(node.kind.as_str())
+                };
+                if let Some(p) = p {
+                    pieces.push((
+                        p,
+                        mesh_matrix(node, world) * Mat4::from_translation(-p.pivot),
+                    ))
+                }
+            }
+            for (i, material) in kit.source.parts.iter().enumerate() {
+                let start = out.indices.len() as u32;
+                for &(piece, m) in &pieces {
+                    if let Some(idx) = piece.faces.get(&i) {
+                        let normal = m.inverse().transpose();
+                        let reversed = m.determinant() < 0.;
+                        for tri in idx.chunks_exact(3) {
+                            for i in if reversed { [0, 2, 1] } else { [0, 1, 2] } {
+                                push(&mut out, m, normal, kit.source.vertices[tri[i] as usize])
+                            }
                         }
                     }
                 }
-            }
-            if i == 0 {
-                for &(node, t) in &shapes {
-                    if out.vertices.len() > 1_450_000 {
-                        return Err("Stage geometry exceeds the preview budget".into());
+                if i == 0 {
+                    for &(node, t) in &shapes {
+                        if out.vertices.len() > 1_450_000 {
+                            return Err("Stage geometry exceeds the preview budget".into());
+                        }
+                        shape(&mut out, node, t)
                     }
-                    shape(&mut out, node, t)
+                }
+                if out.indices.len() as u32 > start {
+                    let mut factors = material.factors;
+                    factors[3][2] = 1.;
+                    factors[1][3] = 0.;
+                    out.parts.push(Part {
+                        instances: 0..1,
+                        range: start..out.indices.len() as u32,
+                        factors,
+                        textures: material.textures,
+                        wrap: material.wrap,
+                    });
+                }
+            }
+            let start = out.indices.len() as u32;
+            for &(piece, m) in &pieces {
+                if piece.faces.contains_key(&2) {
+                    door_frame(
+                        &mut out,
+                        piece.size,
+                        m * Mat4::from_translation(piece.pivot),
+                    );
                 }
             }
             if out.indices.len() as u32 > start {
-                let mut factors = material.factors;
-                factors[3][2] = 1.;
-                factors[1][3] = 0.;
                 out.parts.push(Part {
+                    instances: 0..1,
                     range: start..out.indices.len() as u32,
-                    factors,
-                    textures: material.textures,
-                    wrap: material.wrap,
+                    factors: [
+                        [0.503, 0.250, 0.095, 1.],
+                        [0.; 4],
+                        [0., 0.85, -1., 0.],
+                        [0.; 4],
+                    ],
+                    textures: [None; 5],
+                    wrap: [gltf::texture::WrappingMode::Repeat; 2],
                 });
             }
-        }
-        let start = out.indices.len() as u32;
-        for &(piece, m) in &pieces {
-            if piece.faces.contains_key(&2) {
-                door_frame(
-                    &mut out,
-                    piece.size,
-                    m * Mat4::from_translation(piece.pivot),
-                );
+            let count = out.vertices.len() - vertex_start;
+            expanded += count * if repeated { group.len() } else { 1 };
+            if expanded > 1_500_000 {
+                return Err("Stage geometry exceeds the preview budget".into());
             }
-        }
-        if out.indices.len() as u32 > start {
-            out.parts.push(Part {
-                range: start..out.indices.len() as u32,
-                factors: [
-                    [0.503, 0.250, 0.095, 1.],
-                    [0.; 4],
-                    [0., 0.85, -1., 0.],
-                    [0.; 4],
-                ],
-                textures: [None; 5],
-                wrap: [gltf::texture::WrappingMode::Repeat; 2],
-            });
-        }
-        for part in &mut out.parts[first..] {
-            finish::apply(part, index, solid);
+            let instances = if repeated {
+                let (lo, hi) = (out.min, out.max);
+                (out.min, out.max) = bounds;
+                if count == 0 {
+                    continue;
+                }
+                let start = out.instances.len() as u32;
+                for (id, n) in group {
+                    out.motion.items.insert(
+                        id.clone(),
+                        Placement {
+                            slot: out.instances.len(),
+                            lo,
+                            hi,
+                            shift: None,
+                        },
+                    );
+                    out.add_instance(kit_pose(n), lo, hi);
+                }
+                start..out.instances.len() as u32
+            } else {
+                0..1
+            };
+            for part in &mut out.parts[first..] {
+                part.instances = instances.clone();
+                finish::apply(part, index, solid);
+            }
         }
     }
     if let Some(v) = viewer {
@@ -458,6 +605,7 @@ fn render(
         out.max = out.max.max(v.max);
         for p in &v.parts {
             out.parts.push(Part {
+                instances: 0..1,
                 range: base + p.range.start..base + p.range.end,
                 factors: p.factors,
                 textures: p.textures.map(|t| t.map(|i| i + kit.source.images.len())),
@@ -532,6 +680,16 @@ impl Studio {
         }
         let resources = doc.modules.clone();
         let cache = &mut self.construction;
+        if !changed
+            && cache.combined
+            && let Some(model) = self.scenery.model.as_mut()
+            && move_instances(model, &cache.last, &scene)
+        {
+            cache.last = scene;
+            self.scenery.generation += 1;
+            cache.generation = self.scenery.generation;
+            return Ok(());
+        }
         let has_mesh = !scene.is_empty();
         cache.last = scene;
         if !has_mesh {

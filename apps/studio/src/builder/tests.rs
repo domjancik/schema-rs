@@ -1,6 +1,49 @@
 use super::*;
 
 #[test]
+fn repeated_doors_share_frames_and_keep_independent_transforms() {
+    let mut s = Studio::new();
+    let mut ids = vec![];
+    for i in 0..32 {
+        let Target::Object(id) = add_object(&mut s.doc, "door", [i as f64 * 3., 0., 0.]).unwrap()
+        else {
+            panic!()
+        };
+        ids.push(id);
+    }
+    s.refresh_geometry().unwrap();
+    let model = s.scenery.model.as_ref().unwrap();
+    let token = model.motion.geometry.clone();
+    assert_eq!(model.triangles(), 38 * 32);
+    assert_eq!(model.indices.len(), 38 * 3);
+    assert_eq!(model.parts.len(), 2);
+    assert!(model.parts.iter().all(|p| p.instances.len() == 32));
+    let mut poses = model.instances.clone();
+    s.doc
+        .project
+        .scene
+        .nodes
+        .get_mut(&ids[7])
+        .unwrap()
+        .local
+        .position = [-30., 1., 0.];
+    s.refresh_geometry().unwrap();
+    let m = s.scenery.model.as_ref().unwrap();
+    assert!(Arc::ptr_eq(&token, &m.motion.geometry));
+    assert!(m.min.x < -29.);
+    let i = m.motion.items[&ids[7]].slot;
+    assert_eq!(m.instances[i][3], [-30., 1., 0., 1.]);
+    poses[i] = m.instances[i];
+    assert_eq!(poses, m.instances);
+    s.doc.project.scene.nodes.get_mut(&ids[7]).unwrap().data["builderFinish"] = json!("slate");
+    s.refresh_geometry().unwrap();
+    let m = s.scenery.model.as_ref().unwrap();
+    assert!(!Arc::ptr_eq(&token, &m.motion.geometry));
+    assert_eq!(m.triangles(), 38 * 32);
+    assert_eq!(m.indices.len(), 2 * 38 * 3);
+}
+
+#[test]
 fn top_light_follows_nested_column_only_when_parented() {
     for follow in [false, true] {
         let mut s = Studio::new();
@@ -134,15 +177,21 @@ fn glb_import_is_portable_shared_and_undoable() {
     );
     assert_eq!(s.doc.bundle().unwrap(), before);
     s.refresh_geometry().unwrap();
-    let base = s.scenery.model.as_ref().unwrap().indices.len();
+    let base = s.scenery.model.as_ref().unwrap();
+    let (vertices, indices, triangles, poses) = (
+        base.vertices.len(),
+        base.indices.len(),
+        base.triangles(),
+        base.instances.len(),
+    );
     s.import_module("Steps.glb", data.to_vec(), s.serial)
         .unwrap();
     let root = s.hierarchy.selected.clone().unwrap();
     s.refresh_geometry().unwrap();
-    assert_eq!(
-        s.scenery.model.as_ref().unwrap().indices.len(),
-        base + single.indices.len()
-    );
+    let first = s.scenery.model.as_ref().unwrap();
+    assert_eq!(first.indices.len(), indices + single.indices.len());
+    assert_eq!(first.triangles(), triangles + single.triangles());
+    assert_eq!(first.instances.len(), poses + 1);
     s.action("undo");
     assert_eq!(s.doc.bundle().unwrap(), before);
     s.action("redo");
@@ -151,9 +200,20 @@ fn glb_import_is_portable_shared_and_undoable() {
     let mut t = Studio::new();
     t.open_portable(&saved).unwrap();
     t.refresh_geometry().unwrap();
-    assert_eq!(
-        t.scenery.model.as_ref().unwrap().indices.len(),
-        base + 2 * single.indices.len()
+    let repeated = t.scenery.model.as_ref().unwrap();
+    assert_eq!(repeated.vertices.len(), vertices + single.vertices.len());
+    assert_eq!(repeated.indices.len(), indices + single.indices.len());
+    assert_eq!(repeated.instances.len(), poses + 2);
+    assert_eq!(repeated.triangles(), triangles + 2 * single.triangles());
+    let draws = repeated
+        .parts
+        .iter()
+        .filter(|part| part.range.start as usize >= indices);
+    assert_eq!(draws.clone().count(), single.parts.len());
+    assert!(
+        draws
+            .into_iter()
+            .all(|p| p.instances == (poses as u32..poses as u32 + 2))
     );
     assert_eq!(t.construction.imports.len(), 1);
     assert_eq!(

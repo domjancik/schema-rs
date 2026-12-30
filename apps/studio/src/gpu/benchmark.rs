@@ -322,6 +322,55 @@ fn stage_atlas_benchmark() {
             let mut fresh = new_stage();
             fresh.paint(&reopened, &d, &q, None);
             assert!(different(&final_map, &depth(&d, &q, &fresh), size, cols).is_empty());
+            // Compare a shared mesh against the old, world-baked path under
+            // exactly the same lights, with one independently moving copy.
+            let mut extra = s.doc.project.scene.nodes[&caster].clone();
+            extra.local.position[0] = -2.;
+            extra.name = "Other caster".into();
+            let second = s.doc.project.scene.insert(extra);
+            s.refresh_geometry().unwrap();
+            let model = s.scenery.model.as_ref().unwrap();
+            assert!(model.parts.iter().any(|p| p.instances.len() == 2));
+            let identity = model.motion.geometry.clone();
+            stage.paint(&s, &d, &q, None);
+            let pair = depth(&d, &q, &stage);
+            assert!(!different(&final_map, &pair, size, cols).is_empty());
+            s.doc
+                .project
+                .scene
+                .nodes
+                .get_mut(&second)
+                .unwrap()
+                .local
+                .position[0] = -3.;
+            s.refresh_geometry().unwrap();
+            assert!(Arc::ptr_eq(
+                &identity,
+                &s.scenery.model.as_ref().unwrap().motion.geometry
+            ));
+            stage.paint(&s, &d, &q, None);
+            let shifted = depth(&d, &q, &stage);
+            assert!(!different(&pair, &shifted, size, cols).is_empty());
+            // A distinct source key separates the groups without changing box shape.
+            s.doc.project.scene.nodes.get_mut(&second).unwrap().data["source"] = json!(123);
+            s.refresh_geometry().unwrap();
+            assert!(
+                s.scenery
+                    .model
+                    .as_ref()
+                    .unwrap()
+                    .parts
+                    .iter()
+                    .all(|p| p.instances.len() == 1)
+            );
+            let mut baked = new_stage();
+            baked.paint(&s, &d, &q, None);
+            assert!(different(&shifted, &depth(&d, &q, &baked), size, cols).is_empty());
+            println!("{count} lights: repeated and baked caster depth matched");
+            s.doc.project.scene.nodes.remove(&second);
+            s.refresh_geometry().unwrap();
+            stage.paint(&s, &d, &q, None);
+            let buffer = stage.props.mesh_buffer();
             // A replacement pack can have identical dimensions and material slots.
             let image = &mut s.scenery.model.as_mut().unwrap().images[0];
             *image = Arc::new((**image).clone());

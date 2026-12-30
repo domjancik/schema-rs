@@ -38,6 +38,7 @@ module.exports=async function importGlb(page,base,snap=async()=>{}){
  await drag(await center(row.key),[x+190,y+30],'glb-drag')
  const two=await state()
  assert.equal(two.scene.triangles,2*one.scene.triangles-initial.scene.triangles)
+ assert.equal(two.scene.meshTriangles,one.scene.meshTriangles)
  await snap('glb-placed')
  await click('open:Projects')
  const [download]=await Promise.all([page.waitForEvent('download'),click('export:portable')])
@@ -60,5 +61,6 @@ module.exports=async function importGlb(page,base,snap=async()=>{}){
    const s=JSON.parse(document.querySelector('#studio').dataset.state)
    return s.notice==='Bundle loaded' && s.scene.triangles===n
  },two.scene.triangles)
+ assert.equal((await state()).scene.meshTriangles,one.scene.meshTriangles)
  console.log('Offline GLB instances',items.length,'shared resources',refs.length,'triangles',two.scene.triangles)
 }

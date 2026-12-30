@@ -16,9 +16,17 @@ struct ShadowOut {
     @location(0) uv:vec2f,
     @location(1) alpha:f32,
 }
-@vertex fn project_shadow(@builtin(instance_index) j:u32, @location(0) p:vec3f,
+struct Placement {
+    @location(4) x:vec4f, @location(5) y:vec4f,
+    @location(6) z:vec4f, @location(7) origin:vec4f,
+}
+fn placed(t:Placement,p:vec3f)->vec4f{
+    return mat4x4f(t.x,t.y,t.z,t.origin)*vec4f(p,1.);
+}
+@group(0) @binding(3) var<uniform> shadow_projection:mat4x4f;
+@vertex fn project_shadow(t:Placement, @location(0) p:vec3f,
                           @location(2) uv:vec2f, @location(3) c:vec4f)->ShadowOut {
-    return ShadowOut(cam.spots[j].vp*vec4f(p,1.),uv,c.a*mat.base.a);
+    return ShadowOut(shadow_projection*placed(t,p),uv,c.a*mat.base.a);
 }
 @fragment fn cutout(i:ShadowOut,@builtin(front_facing) front:bool) {
     var alpha=i.alpha;
@@ -28,8 +36,14 @@ struct ShadowOut {
     if (hidden(alpha,front)) { discard; }
 }
 struct Out { @builtin(position) pos:vec4f, @location(0) world:vec3f, @location(1) n:vec3f, @location(2) uv:vec2f, @location(3) color:vec4f }
-@vertex fn vs(@location(0) p:vec3f,@location(1) n:vec3f,@location(2) uv:vec2f,@location(3) c:vec4f)->Out{
-  return Out(cam.vp*vec4f(p,1.),p,n,uv,c);
+@vertex fn vs(t:Placement,@location(0) p:vec3f,@location(1) n:vec3f,@location(2) uv:vec2f,@location(3) c:vec4f)->Out{
+  let world=placed(t,p);
+  // Scene rejects shear. Dividing each axis by its squared length gives
+  // the inverse transpose for rotations and nonuniform scale.
+  let normal=t.x.xyz*(n.x/dot(t.x.xyz,t.x.xyz))+
+             t.y.xyz*(n.y/dot(t.y.xyz,t.y.xyz))+
+             t.z.xyz*(n.z/dot(t.z.xyz,t.z.xyz));
+  return Out(cam.vp*world,world.xyz,normal*inverseSqrt(max(dot(normal,normal),1e-30)),uv,c);
 }
 @fragment fn fs(i:Out,@builtin(front_facing) front:bool)->@location(0) vec4f{
   let tex=textureSample(albedo,samp,i.uv);

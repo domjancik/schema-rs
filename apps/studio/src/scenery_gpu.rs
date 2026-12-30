@@ -37,11 +37,13 @@ fn material_mips_keep_thin_and_odd_images_and_average_cutouts() {
 }
 
 struct Uploaded {
+    geometry: Arc<()>,
     id: u64,
     images: Vec<Arc<image::RgbaImage>>,
     views: Vec<TextureView>,
     parts: Vec<crate::scenery::Part>,
     vertices: Buffer,
+    instances: Buffer,
     indices: Buffer,
     batches: Vec<(std::ops::Range<u32>, BindGroup, bool)>,
 }
@@ -57,12 +59,17 @@ impl Uploaded {
                 .zip(&model.images)
                 .all(|(a, b)| Arc::ptr_eq(a, b))
             || self.vertices.size() != std::mem::size_of_val(model.vertices.as_slice()) as u64
+            || self.instances.size() != std::mem::size_of_val(model.instances.as_slice()) as u64
             || self.indices.size() != std::mem::size_of_val(model.indices.as_slice()) as u64
         {
             return false;
         }
-        queue.write_buffer(&self.vertices, 0, bytemuck::cast_slice(&model.vertices));
-        queue.write_buffer(&self.indices, 0, bytemuck::cast_slice(&model.indices));
+        if !Arc::ptr_eq(&self.geometry, &model.motion.geometry) {
+            queue.write_buffer(&self.vertices, 0, bytemuck::cast_slice(&model.vertices));
+            queue.write_buffer(&self.indices, 0, bytemuck::cast_slice(&model.indices));
+            self.geometry = model.motion.geometry.clone();
+        }
+        queue.write_buffer(&self.instances, 0, bytemuck::cast_slice(&model.instances));
         self.id = id;
         true
     }
@@ -151,12 +158,31 @@ impl Props {
                 BindingType::Sampler(SamplerBindingType::Comparison),
             ],
         );
-        let caster = bindings(device, "Light transforms", &[uniform]);
-        let model = [VertexBufferLayout {
-            array_stride: 48,
-            step_mode: VertexStepMode::Vertex,
-            attributes: &vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Float32x2,3=>Float32x4],
-        }];
+        let caster = device.create_bind_group_layout(&BindGroupLayoutDescriptor {
+            label: Some("Shadow projection"),
+            entries: &[BindGroupLayoutEntry {
+                binding: 3,
+                visibility: ShaderStages::VERTEX,
+                count: None,
+                ty: BindingType::Buffer {
+                    ty: BufferBindingType::Uniform,
+                    has_dynamic_offset: true,
+                    min_binding_size: BufferSize::new(64),
+                },
+            }],
+        });
+        let model = [
+            VertexBufferLayout {
+                array_stride: 48,
+                step_mode: VertexStepMode::Vertex,
+                attributes: &vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Float32x2,3=>Float32x4],
+            },
+            VertexBufferLayout {
+                array_stride: 64,
+                step_mode: VertexStepMode::Instance,
+                attributes: &vertex_attr_array![4=>Float32x4,5=>Float32x4,6=>Float32x4,7=>Float32x4],
+            },
+        ];
         let plain = [VertexBufferLayout {
             array_stride: 32,
             step_mode: VertexStepMode::Vertex,
@@ -292,6 +318,7 @@ impl Props {
             buffer
         };
         let vertices = buf(bytemuck::cast_slice(&m.vertices), BufferUsages::VERTEX);
+        let instances = buf(bytemuck::cast_slice(&m.instances), BufferUsages::VERTEX);
         let indices = buf(bytemuck::cast_slice(&m.indices), BufferUsages::INDEX);
         let texture = |width, height, levels, data: &[u8]| {
             device
@@ -379,11 +406,13 @@ impl Props {
             })
             .collect();
         Uploaded {
+            geometry: m.motion.geometry.clone(),
             id,
             images: m.images.clone(),
             views: images,
             parts: m.parts.clone(),
             vertices,
+            instances,
             indices,
             batches,
         }
@@ -452,6 +481,7 @@ impl Props {
     pub fn paint(&self, p: &mut RenderPass<'_>) {
         if let (Some(m), Some(atlas)) = (&self.cached, &self.atlas) {
             p.set_vertex_buffer(0, m.vertices.slice(..));
+            p.set_vertex_buffer(1, m.instances.slice(..));
             p.set_index_buffer(m.indices.slice(..), IndexFormat::Uint32);
             for translucent in [false, true] {
                 p.set_pipeline(if translucent {
@@ -460,12 +490,12 @@ impl Props {
                     &self.solid
                 });
                 p.set_bind_group(0, &atlas.read, &[]);
-                for (range, bind, glass) in &m.batches {
+                for ((range, bind, glass), part) in m.batches.iter().zip(&m.parts) {
                     if *glass != translucent {
                         continue;
                     }
                     p.set_bind_group(1, bind, &[]);
-                    p.draw_indexed(range.clone(), 0, 0..1);
+                    p.draw_indexed(range.clone(), 0, part.instances.clone());
                 }
             }
         }

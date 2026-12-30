@@ -1,6 +1,20 @@
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
 module.exports=async function repeatAssembly(page,base,snap=async()=>{}){
+ // Observe actual WebGPU submissions independently of the scene diagnostics.
+ await page.addInitScript(()=>{
+   const proto=GPURenderPassEncoder.prototype,draw=proto.drawIndexed,set=proto.setPipeline
+   const labels=new WeakMap()
+   window.columnDraws={camera:0,shadow:0}
+   proto.setPipeline=function(p){labels.set(this,p.label);return set.apply(this,arguments)}
+   proto.drawIndexed=function(indices,count,first,offset,instance){
+     if(indices===30 && count===4 && instance===1){
+       if(labels.get(this)==='vs')window.columnDraws.camera++
+       if(labels.get(this)==='project_shadow')window.columnDraws.shadow++
+     }
+     return draw.apply(this,arguments)
+   }
+ })
  const state=()=>page.evaluate(()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}'))
  const settle=async()=>{
     const {frame}=await state()
@@ -38,6 +52,9 @@ module.exports=async function repeatAssembly(page,base,snap=async()=>{}){
  const ring=await state()
  assert.equal(ring.commands,one.commands+1)
  assert.equal(ring.scene.triangles-start.scene.triangles,4*(one.scene.triangles-start.scene.triangles))
+ assert.equal(ring.scene.meshTriangles,one.scene.meshTriangles)
+ const draws=await page.evaluate(()=>window.columnDraws)
+ assert(draws.camera>0 && draws.shadow>0,JSON.stringify(draws))
  await snap('repeat-result')
  await page.keyboard.press('Control+z')
  await settle()

@@ -35,6 +35,8 @@ pub(super) struct Atlas {
     pub read: BindGroup,
     pub write: BindGroup,
     frame: Buffer,
+    projections: Buffer,
+    projection_stride: u32,
     size: u32,
     cols: u32,
     // Indices into the dense light list, paired with stable atlas slots.
@@ -86,10 +88,26 @@ impl Atlas {
             binding: 0,
             resource: frame.as_entire_binding(),
         };
+        // Per-light dynamic offsets leave the instance index free for mesh
+        // transforms in both camera and shadow draws.
+        let projection_stride = device.limits().min_uniform_buffer_offset_alignment.max(64);
+        let projections = device.create_buffer(&BufferDescriptor {
+            label: Some("Shadow projection matrices"),
+            size: u64::from(projection_stride) * CAPACITY as u64,
+            usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
         let write = device.create_bind_group(&BindGroupDescriptor {
             label: Some("Stage shadow transforms"),
             layout: write_layout,
-            entries: std::slice::from_ref(&uniform),
+            entries: &[BindGroupEntry {
+                binding: 3,
+                resource: BindingResource::Buffer(BufferBinding {
+                    buffer: &projections,
+                    offset: 0,
+                    size: BufferSize::new(64),
+                }),
+            }],
         });
         let read = device.create_bind_group(&BindGroupDescriptor {
             label: Some("Stage shadow receivers"),
@@ -110,6 +128,8 @@ impl Atlas {
             view,
             read,
             write,
+            projections,
+            projection_stride,
             frame,
             size,
             cols: 0,
@@ -175,6 +195,11 @@ impl Atlas {
             rows[i + 5] = rgb.extend(1.).to_array();
             rows[i + 6] = tile(slot, cols, self.size);
             if self.cached[slot] != Some(vp) {
+                queue.write_buffer(
+                    &self.projections,
+                    slot as u64 * u64::from(self.projection_stride),
+                    bytemuck::bytes_of(&vp),
+                );
                 self.dirty.push((lights as u32, slot as u32));
                 self.cached[slot] = Some(vp);
             }
@@ -222,8 +247,9 @@ impl Atlas {
         });
         let width = self.size / self.cols;
         pass.set_vertex_buffer(0, mesh.vertices.slice(..));
+        pass.set_vertex_buffer(1, mesh.instances.slice(..));
         pass.set_index_buffer(mesh.indices.slice(..), IndexFormat::Uint32);
-        for &(light, slot) in &self.dirty {
+        for &(_, slot) in &self.dirty {
             let x = slot % self.cols * width;
             let y = slot / self.cols * width;
             pass.set_viewport(x as f32, y as f32, width as f32, width as f32, 0., 1.);
@@ -234,13 +260,13 @@ impl Atlas {
                 pass.draw(0..3, 0..1);
             }
             pass.set_pipeline(shadow);
-            pass.set_bind_group(0, &self.write, &[]);
-            for (range, bind, glass) in &mesh.batches {
+            pass.set_bind_group(0, &self.write, &[slot * self.projection_stride]);
+            for ((range, bind, glass), part) in mesh.batches.iter().zip(&mesh.parts) {
                 if *glass {
                     continue;
                 }
                 pass.set_bind_group(1, bind, &[]);
-                pass.draw_indexed(range.clone(), 0, light..light + 1);
+                pass.draw_indexed(range.clone(), 0, part.instances.clone());
             }
         }
         self.reset = false;
