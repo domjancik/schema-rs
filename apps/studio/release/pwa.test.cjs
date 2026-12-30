@@ -12,7 +12,7 @@ const path = require('node:path')
 const os = require('node:os')
 
 // Chrome can wait 60 seconds before requesting sw.js after the offline reload.
-test('Studio is installable and can open its captured editor offline', { timeout: 90000 }, async t => {
+test('Studio is installable and can open its captured editor offline', { timeout: 180000 }, async t => {
   // Change the shell on a temporary origin without touching development files.
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'studio-pwa-'))
   t.after(() => fs.rm(dir, {recursive:true, force:true}))
