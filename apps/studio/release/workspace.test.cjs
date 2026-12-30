@@ -111,7 +111,9 @@ exercise('Disabling Share or Stagehand closes invite controls and cancels pendin
 exercise('Share tracks edits during upload, subsequent save, undo and redo',
   (page,base)=>require('./test-recovery.cjs')(page,base,{duringSave:true}))
 exercise('Share rechecks chat history and rotated permissions before copying a stale link',
-  (page,base)=>require('./test-recovery.cjs')(page,base,{stale:true}),{expectSaveConflict:true})
+  (page,base)=>require('./test-recovery.cjs')(page,base,{stale:true}))
+exercise('Share refreshes a conflict without rebasing or losing the local scene',
+  (page,base)=>require('./test-recovery.cjs')(page,base,{conflict:true}),{expectSaveConflict:true})
 exercise('Classic version links create independent Studio copies',require('./test-classic-link.cjs'))
 exercise('Classic channel review retains the saved view only after approval',async(page,base)=>{
   await temple(page,base)

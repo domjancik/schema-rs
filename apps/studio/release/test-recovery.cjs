@@ -1,7 +1,7 @@
 // Fresh Chrome context with service workers blocked. Real handler, disposable Blob store.
 const assert = require('node:assert/strict')
 const {createHandler} = require('./cloud/projects.cjs')
-module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=false,large=false,stale=false,duringSave=false,legacy=false,localCopy=false}={}) {
+module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=false,large=false,stale=false,duringSave=false,legacy=false,localCopy=false,conflict=false}={}) {
   const context=page.context(), files=new Map(), calls=[]
   class BlobNotFoundError extends Error {}
   class BlobPreconditionFailedError extends Error {}
@@ -41,7 +41,7 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
     await p.waitForFunction(k=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').hits?.some(h=>h.key===k),key,{timeout:15000})
     const {x,y,w,h}=(await state(p)).hits.find(hit=>hit.key===key).r
     await p.mouse.click(x+w/2,y+h/2)
-    if(!duringSave && !stale && !legacy && !localCopy)return p.waitForTimeout(650)
+    if(!duringSave && !stale && !legacy && !localCopy && !conflict)return p.waitForTimeout(650)
     // Software WebGPU may present less than one frame per second. Let
     // Studio consume the pointer event and paint the resulting control set.
     const {frame}=await state(p)
@@ -192,6 +192,51 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
     assert.equal(await label(),'Save new version')
     return
   }
+  if(conflict){
+    await tap(page,'open:Share')
+    await tap(page,'cloud:create')
+    await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='cloud:save'))
+    const first=calls.at(-1),{id,token,rev}=first.data
+    const original=(await state(page)).scene.triangles
+    await page.keyboard.press('Escape')
+    await tap(page,'builder:add:door')
+    const local=await state(page)
+    assert(local.scene.triangles>original)
+    await tap(page,'open:Share')
+    const publish=base=>exchange({action:'save',id,token,base,document:first.body.document})
+    const next=await publish(rev)
+    assert.equal(next.code,200)
+    await tap(page,'cloud:save')
+    await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='cloud:latest'))
+    assert.deepEqual(calls.map(c=>[c.body.action,c.code]),[['create',200],['save',409],['history',200]])
+    assert.equal(calls[1].body.base,rev)
+    assert(!calls[2].body.document && !calls[2].data.document)
+    assert(!(await state(page)).hits.some(h=>['cloud:save','cloud:rotate'].includes(h.key)))
+    const newer=await publish(next.data.rev)
+    assert.equal(newer.code,200)
+    await tap(page,'cloud:refresh')
+    assert.equal(calls.at(-1).body.action,'history')
+    const opened=context.waitForEvent('page')
+    await tap(page,'cloud:latest')
+    const other=await opened
+    await tap(other,'open:Share')
+    assert.equal(calls.at(-1).body.revision,newer.data.rev)
+    assert(!calls.at(-1).body.token)
+    assert(!(await state(other)).hits.some(h=>h.key==='cloud:save'))
+    assert.equal((await state(other)).scene.triangles,original)
+    await other.close()
+    assert.equal((await state(page)).scene.triangles,local.scene.triangles)
+    assert.equal((await state(page)).commands,local.commands)
+    await tap(page,'cloud:create')
+    await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='cloud:save'))
+    const copy=calls.at(-1)
+    assert.equal(copy.body.action,'create')
+    assert.notEqual(copy.data.id,id)
+    assert(!copy.body.token)
+    assert.deepEqual(copy.body.document.bundle.project.scene,calls[1].body.document.bundle.project.scene)
+    assert.equal((await exchange({action:'history',id})).data.history[0].rev,newer.data.rev)
+    return
+  }
   if(stale){
     await page.evaluate(()=>{
       window.copies=[]
@@ -248,9 +293,8 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
     await tap(page,'cloud:edit')
     await page.waitForFunction(()=>window.copies.length===2)
     assert.deepEqual(await copies(),[false,true])
-    await tap(page,'cloud:save')
-    assert.equal(calls.at(-1).code,409)
-    assert.equal(calls.at(-1).body.base,rev)
+    assert(await label('cloud:latest'))
+    assert.equal(await label('cloud:save'),undefined)
     assert.equal((await exchange({action:'rotate',id,token,base:next.data.rev})).code,200)
     await tap(page,'cloud:edit')
     await page.waitForFunction(()=>!JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='cloud:edit'))

@@ -34,6 +34,7 @@
     return {history,writable:writable===true}
   }
   const sameHistory=(a,b)=>a.length===b.length&&a.every((v,i)=>v.rev===b[i].rev&&v.chat===b[i].chat)
+  const newerVersion=source=>!!source?.history.length && source.history[0].rev!==source.base
   const link = (edit,revision=active.snapshot) => {
     const url = new URL('/',location.origin)
     const hash = new URLSearchParams({project:active.id})
@@ -44,7 +45,7 @@
   }
   const emit = (message,extra={},source=active) => {
     result=JSON.stringify({message,linked:!!source,write:!!source?.token,
-      snapshot:!!source?.snapshot,chatInHistory:source?.history.some(v=>v.chat!==false)??false,
+      snapshot:!!source?.snapshot,newerVersion:newerVersion(source),chatInHistory:source?.history.some(v=>v.chat!==false)??false,
       versions:source?.history.map(({date,chat})=>
         new Date(date).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'medium'})+(chat?' · Chat':''))||[],...extra})
   }
@@ -302,6 +303,11 @@
         emit('Allow pop-ups to open a new tab.')
         return
       }
+      if(action==='refresh'){
+        if(!active)throw Error('Open a shared project first')
+        await refreshVersions(active,base)
+        return
+      }
       if(action==='edit'||action==='view'){
         if (!active || action==='edit'&&!active.token) throw Error('Create a shared project first')
         const {history,writable}=await checkLink(active,action==='edit')
@@ -331,6 +337,7 @@
       }
       if(action==='save'||action==='rotate'){
         if(!active?.token)throw Error('Create a separate copy first')
+        if(newerVersion(active))throw Error('Newer version online. Save a copy.')
         const {id,token,base}=active
         Object.assign(r,{id,token,base})
       }
@@ -350,7 +357,8 @@
         const res=await fetch('/api/projects',{method:'POST',headers:{'Content-Type':'application/json'},
           body:JSON.stringify(body),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30000)})
         const reply=await res.json()
-        if(!res.ok && !(body.action==='open'&&res.status===404))throw Error(reply.error||'Transfer failed')
+        if(!res.ok && !(body.action==='open'&&res.status===404))
+          throw Object.assign(Error(reply.error||'Transfer failed'),{status:res.status})
         return {res,reply}
       }
       function openClassic(id,version){
@@ -412,6 +420,28 @@
         emit(action==='save'?'Version saved':action==='rotate'?'Copy your new edit link':'Saved. Choose a link to copy.',
           {saved:action==='create'||action==='save'})
       }
-    }catch(e){if(base===epoch)emit(e instanceof SyntaxError?'Hosted sharing unavailable':e.message||'Could not share')}
+    }catch(e){
+      if(base!==epoch)return
+      if((action==='save'||action==='rotate') && (e.status===409||e.status===403)){
+        try { await refreshVersions(active,base,e.message);return }
+        catch { if(base!==epoch)return }
+      }
+      emit(e instanceof SyntaxError?'Hosted sharing unavailable':e.message||'Could not share')
+    }
+  }
+  async function refreshVersions(source,base,failure){
+    // Refresh metadata only. Never rebase this tab or retry a failed write.
+    const {history,writable}=await checkLink(source,!!source.token)
+    if(base!==epoch || source!==active)return
+    source.history=history
+    if(source.token&&!writable){
+      delete source.token
+      closeInvite()
+      emit('Edit link replaced. Save a copy.')
+    }else if(newerVersion(source)){
+      emit('Local work kept. Latest opens read-only.')
+    }else{
+      emit(failure||'Saved versions up to date')
+    }
   }
 })()

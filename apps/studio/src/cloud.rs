@@ -213,6 +213,7 @@ pub(crate) struct Cloud {
     include_chat: bool,
     chat_in_history: bool,
     snapshot: bool,
+    newer_version: bool,
     versions: Vec<String>,
     // Only display labels cross the browser boundary. Source capabilities
     // stay in the transport and are never part of a Studio project.
@@ -334,6 +335,8 @@ impl Studio {
             row(),
             if h.snapshot {
                 "Saved snapshot · read only"
+            } else if h.newer_version {
+                "Newer version online · local work kept"
             } else if h.write && self.unshared_changes() {
                 "Local changes not shared"
             } else if h.write {
@@ -370,7 +373,9 @@ impl Studio {
             },
             false,
         );
-        if h.write {
+        if h.newer_version {
+            c.btn(row(), "cloud:latest", "View latest in a new tab", true);
+        } else if h.write {
             c.btn(
                 row(),
                 "cloud:save",
@@ -381,6 +386,8 @@ impl Studio {
                 },
                 true,
             );
+        }
+        if h.write {
             c.btn(
                 row(),
                 "cloud:edit",
@@ -391,7 +398,9 @@ impl Studio {
                 },
                 false,
             );
-            c.btn(row(), "cloud:rotate", "Replace edit link", false);
+            if !h.newer_version {
+                c.btn(row(), "cloud:rotate", "Replace edit link", false);
+            }
         }
         if h.linked {
             c.btn(
@@ -405,7 +414,16 @@ impl Studio {
                 false,
             );
         }
-        c.label(row(), "Anyone with the edit link can save.", 11., DIM);
+        c.label(
+            row(),
+            if h.newer_version && h.write {
+                "Edit link opens the newer version."
+            } else {
+                "Anyone with the edit link can save."
+            },
+            11.,
+            DIM,
+        );
         c.btn(row(), "cloud:importClassic", "Import Classic link…", false);
         if h.linked {
             c.label(
@@ -426,6 +444,7 @@ impl Studio {
             c.label(row(), &h.message, 12., MINT)
         }
         if !h.versions.is_empty() {
+            c.btn(row(), "cloud:refresh", "Refresh saved versions", false);
             c.label(row(), "Saved versions · open in new tab", 13., WHITE);
             for (i, date) in h.versions.iter().enumerate() {
                 let prefix = if i == 0 { "Latest" } else { "Open" };
@@ -474,7 +493,9 @@ impl Studio {
             studioCloud("{\"action\":\"invite\"}");
             return Ok(());
         }
-        let _request = if let Some(index) = op.strip_prefix("classicVersion:") {
+        let _request = if op == "latest" && self.cloud.newer_version {
+            json!({"action":"version","index":0})
+        } else if let Some(index) = op.strip_prefix("classicVersion:") {
             let index = index
                 .parse::<usize>()
                 .ok()
@@ -585,6 +606,7 @@ impl Studio {
             self.cloud.linked = r["linked"] == true;
             self.cloud.write = r["write"] == true;
             self.cloud.snapshot = r["snapshot"] == true;
+            self.cloud.newer_version = r["newerVersion"] == true;
             self.cloud.chat_in_history = r["chatInHistory"] == true;
             if r["saved"] == true || r.get("bundle").is_some() {
                 self.cloud.include_chat = false;
