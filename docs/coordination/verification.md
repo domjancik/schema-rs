@@ -66,3 +66,9 @@ cargo test --locked -p atelier --lib
 The isolated desktop target enables only remote control and output drivers on the engine. The browser enables browser support alone. Use the isolated package trees for this assertion because Cargo combines requested features when building multiple workspace members together.
 
 The authoring session owns history. A playback projection checks its own current engine revision, applies one validated change and creates no independent undo entry. Live overrides follow active fade branches and leave saved values untouched. The controller tests explicitly use loopback with output disabled. An arming decision remains separate from enabling driver support at compile time.
+
+### Native workspace and browser target
+
+Run `cargo +1.96.0 check --workspace --locked` on the desktop host. Check `cargo tree --locked --workspace -e features -i rhai` and `cargo tree --locked -p atelier -p schema-web --target wasm32-unknown-unknown -e features -i rhai`. Only the second tree should contain Rhai's wasm-bindgen feature. The legacy web crate joins native workspace checks and Cargo unifies features across the selected packages. The target filter belongs on the dependency in the root manifest.
+
+For the Stage editor offer, run the `stage_offers_a_compatible_editor` native test and `node --test --test-name-pattern=providers release/workspace.test.cjs` from Studio. The browser test closes Builder after remounting it, opens it again from Stage and compares geometry and history. The native test also covers a project without matching objects and a disabled editor.

@@ -6,6 +6,8 @@ on:
   push:
     branches: [codex/native-studio-tools]
     paths:
+      - Cargo.toml
+      - Cargo.lock
       - apps/studio/Cargo.toml
       - apps/studio/src/package_check.rs
       - apps/studio/release/desktop.sh

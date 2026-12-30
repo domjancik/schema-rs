@@ -312,3 +312,11 @@ The [desktop transfer run](https://github.com/domjancik/schema-rs/actions/runs/5
 [Temple preview](https://schema-temple-builder-studio-preview.vercel.app/?workspace=temple) · [Vercel build](https://schema-temple-builder-ibnk2w9ca-domjanciks-projects.vercel.app) · WASM `feef9055d24a`. Restore the preview alias to [1138cb4](https://schema-temple-builder-gflrwg1wd-domjanciks-projects.vercel.app) for rollback. Production remains at `30095a4983ef`.
 
 Studio links the workspace engine directly. The packaged site passed 65 Chrome tests including device recovery. On the public alias, Chrome exercised the icon toolbar, Alt+wheel, W/E/R, direct dragging, undo and constrained Move, Rotate and Stretch. Native Studio passed 513 tests with five ignored. Three scoped controller tests passed over loopback. No live output or hosted AI was used.
+
+## 0.4.1-preview+fc2f675d8cf6.6a093434b7f9
+
+[Temple preview](https://schema-temple-builder-studio-preview.vercel.app/?workspace=temple) · [Vercel build](https://schema-temple-builder-bzylpi5n9-domjanciks-projects.vercel.app) · WASM `327b5026f028`. The prior alias target is [bf32861](https://schema-temple-builder-ibnk2w9ca-domjanciks-projects.vercel.app). Keep production on `30095a4983ef`.
+
+Stage now offers the installed editor for compatible geometry when the panel is closed. The wide desktop header places it beside Reference. No change to the project format, Temple kit, extension versions or output configuration. All 25 Chrome workspace journeys passed on the packaged build. Chrome on the public alias closed and reopened Builder with 845 triangles and zero history entries. Desktop workspace compilation passed after restricting Rhai's WebAssembly bindings to wasm32.
+
+The [desktop transfer run](https://github.com/domjancik/schema-rs/actions/runs/52683960903) at `a9755d3` verified direct engine linking on Windows x64, Linux x64 and macOS arm64. A clean Linux build without embedded assets reopened each project with 883 triangles and three textures, excluded the map from playback and refined and undid the nine-lamp pulse. This run predates the header shortcut. For `bf32861`, both downloads matched across 120 frames with 80 output changes. A rollback to `1138cb4` preserved a new door and the updated Studio reopened offline.

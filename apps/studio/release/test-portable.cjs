@@ -54,11 +54,18 @@ module.exports = async function portable(page) {
 // decoded object, including any bytes outside the manifest file list.
 module.exports.conversation = async function conversation(page) {
   const tap = async key => {
-    const hit=await page.waitForFunction(k=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}')
-      .hits?.find(h=>h.key===k),key,{timeout:12000})
-    const {x,y,w,h}=(await hit.jsonValue()).r
+    // The engine tick can advance before SwiftShader presents the updated
+    // controls. Read the current hit box after layout and wait for a draw
+    // after input, including toggles that leave the same button available.
+    const hit=await page.waitForFunction(k=>{
+      const s=JSON.parse(document.querySelector('#studio')?.dataset.state||'{}')
+      const control=s.hits?.find(h=>h.key===k)
+      return control && s.frame>2 && control.r
+    },key)
+    const {x,y,w,h}=await hit.jsonValue()
     await page.mouse.click(x+w/2,y+h/2)
-    await page.waitForTimeout(650)
+    const frame=await page.evaluate(()=>JSON.parse(document.querySelector('#studio').dataset.state).frame)
+    await page.waitForFunction(n=>JSON.parse(document.querySelector('#studio').dataset.state).frame>n,frame)
   }
   const marker='local-test'.padEnd(32,'0')
   await page.evaluate(value=>sessionStorage.setItem('temple.invite',value),marker)

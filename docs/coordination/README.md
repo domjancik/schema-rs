@@ -18,7 +18,7 @@ Branch `codex/native-studio-tools` builds on unified workspace revision `271431c
 
 ## Testing a checkpoint
 
-Open the preview on a desktop browser with WebGPU. Use `?workspace=studio` to start from ordinary Studio or `?workspace=build` for the tool layout without Temple. On desktop set the environment variable `workspace=temple` before launching Studio. Keep transport stopped. Open panels again through Widgets.
+Open the preview on a desktop browser with WebGPU. Use `?workspace=studio` to start from ordinary Studio or `?workspace=build` for the tool layout without Temple. On desktop set the environment variable `workspace=temple` before launching Studio. Keep transport stopped. Open panels again through Widgets. In a desktop Stage header with enough room, a compatible scene also offers its enabled object editor when that panel is closed. Select Builder to open it alongside Stage. Pin the split to keep it. Closing or reopening the editor leaves project history unchanged.
 
 1. Drag a door, column and spotlight onto Stage. Select the lamp, adjust its cone and rotation, and check Stack follows. Parent it to the door and move the door. Undo once.
 2. Use Blue wash. Compare Original, Apply, Undo and Redo. Inspect evaluated light colors. Try a growing sphere and refine it. The local vocabulary is limited. Hosted plans require invite and deployment configuration.
@@ -37,6 +37,6 @@ The [activation registry](../../crates/studio-extensions/README.md) and [Studio 
 
 Use this directory as the open record. Before concurrent work, agree on one owner per file group and publish interface changes here. Link decisions to executable tests. Record failures and remaining gates separately from proposals. Do not copy private conversations or token-bearing links.
 
-The engine lane owns scene validation and codecs. Studio owns dispatch and history. Stage owns GPU resources. Builder owns kit and input. Stagehand owns proposed edits. Hosting owns access and revision persistence. A single release owner assembles a clean commit via `apps/studio/release/preview.mjs`, verifies the deployment record, updates only the testing alias and checks anonymous access. Roll back by reassigning that alias to the previous verified deployment. Never promote a preview to production as part of this flow.
+The engine lane owns scene validation and codecs. Studio dispatches authoring transactions and the shared engine session owns history. Stage owns GPU resources. Builder owns kit and input. Stagehand owns proposed edits. Hosting owns access and revision persistence. A single release owner assembles a clean commit via `apps/studio/release/preview.mjs`, verifies the deployment record, updates only the testing alias and checks anonymous access. Roll back by reassigning that alias to the previous verified deployment. Never promote a preview to production as part of this flow.
 
 Open gates include separately loadable providers, compatibility with older prototype shares, independent device performance measurements and live hosted AI. Treat the release as a capture-only pilot.
