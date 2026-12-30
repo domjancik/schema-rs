@@ -22,7 +22,13 @@ module.exports=async function stalledBackup(page,base){
   const chat='extensions/schema.stagehand/state.json'
   const prompt='Add animation from black using trigger with hold and attack decay'
   const pasted='Abcd_19-'.repeat(4)
-  const shared=prompt+' #edit=[hidden]'
+  const shared='Explain this #edit=[hidden]'
+  let ai
+  await page.addInitScript(()=>sessionStorage.setItem('temple.invite','i'.repeat(32)))
+  await page.route('**/api/stagehand',async route=>{
+    ai=route.request().postDataJSON()
+    await route.fulfill({json:{actions:[],reply:'Keep #invite='+pasted+' private'}})
+  })
   const pending=Promise.withResolvers(),release=Promise.withResolvers()
   const requests=[]
   await page.route('**/api/projects',async route=>{
@@ -35,10 +41,21 @@ module.exports=async function stalledBackup(page,base){
   await tap(page,'stagehand:example:0')
   await tap(page,'stagehand:cancel')
   await tap(page,'stagehand:prompt')
-  await page.keyboard.type(prompt+' #edit='+pasted)
+  await page.keyboard.type(prompt)
   await page.keyboard.press('Enter')
   await tap(page,'stagehand:apply')
   await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).commands===1)
+  await tap(page,'stagehand:ai')
+  await wait(page,'cloud:invite')
+  await tap(page,'stagehand:prompt')
+  await page.keyboard.type('Explain this #edit='+pasted)
+  const response=page.waitForResponse('**/api/stagehand')
+  await page.keyboard.press('Enter')
+  await response
+  assert.equal(ai.prompt,shared)
+  assert.equal(ai.invite,'i'.repeat(32))
+  await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).hits
+    .some(h=>/^stagehand:reuse:[1-9]/.test(h.key)))
   await tap(page,'open:Share')
   await tap(page,'cloud:chat')
   await tap(page,'cloud:create')
@@ -48,13 +65,14 @@ module.exports=async function stalledBackup(page,base){
     assert.equal(sent.action,'create')
     assert.equal(sent.includeChat,true)
     const messages=sent.document.bundle.project.scene.extensions['schema.stagehand'].messages
-    assert.deepEqual(messages.map(m=>m.prompt),[shared])
+    assert.deepEqual(messages.map(m=>m.prompt),[prompt,shared])
+    assert.equal(messages[1].reply,'Keep #invite=[hidden] private')
     assert(!JSON.stringify(sent.document).includes(pasted))
     raw=await download(page)
     assert.equal(requests.length,1)
   } finally {release.resolve()}
   const before=unpack(raw)
-  assert.deepEqual(JSON.parse(before.get(chat)).messages.map(m=>m.prompt),[shared])
+  assert.deepEqual(JSON.parse(before.get(chat)).messages.map(m=>m.prompt),[prompt,shared])
   for(const data of before.values())assert(!data.includes(pasted))
   const lamps=Object.entries(JSON.parse(before.get('content/init.json'))).filter(([id])=>/^l(-\d+)?$/.test(id))
   assert.equal(lamps.length,9)

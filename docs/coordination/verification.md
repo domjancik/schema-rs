@@ -81,6 +81,10 @@ The Stagehand command and driver discovery checks use `src/stagehand/driver_test
 
 Review [versioned checks](releases.md) for platform and revision details. Package success from another commit cannot certify this candidate. No live AI call or physical output is required for the local commands above.
 
+### Conversation exports and pasted links
+
+For G12, run the stalled upload check above. It applies an offline animation, switches to AI for a simulated follow-up and supplies synthetic credentials in both directions. The request must mask the pasted link while preserving the independent authentication field. Check the hosted document, unpacked backup and offline reopen. The Rust test `outgoing_chat_masks_access_links_without_mutating_the_editor` also verifies that the prompt and reply in local memory stay intact. No live model or user records are needed.
+
 ## Firefox Stage and keyboard checks
 
 Run `node release/test-firefox-stage.cjs candidate/site previous/site` from `apps/studio` with a matching Playwright Firefox and WebGPU. Each package receives a fresh browser and profile. The test opens the full Temple workspace at 1550 × 960 on loopback, samples Studio frames for ten seconds, then runs the keyboard proposal and permission journey in a new document. It samples ten more seconds after adding a spotlight and checks that capture evaluation continues. The frame counts measure Studio updates, not display refreshes.
