@@ -276,6 +276,7 @@ impl Studio {
             && matches!(id, "schema.sharing" | "schema.stagehand")
             && self.extension_enabled("schema.sharing");
         self.providers.registry.set(id, on)?;
+        self.clear_assembly();
         if !on {
             if close_invite {
                 self.dismiss_ai_invite();
@@ -410,6 +411,7 @@ impl Studio {
         }
     }
     pub(crate) fn extensions_reset(&mut self) {
+        self.clear_assembly();
         if self.doc.temple_pack.is_some() || !self.construction.imports.is_empty() {
             self.release_builder_geometry();
         }

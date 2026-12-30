@@ -358,7 +358,7 @@ impl Studio {
     }
     pub fn write(&mut self, k: &str, v: Value) -> Result<(), String> {
         #[cfg(not(target_arch = "wasm32"))]
-        if k == "portable_path" {
+        if matches!(k, "portable_path" | "assembly_path") {
             use std::io::Read;
             let file = std::fs::File::open(v.as_str().unwrap_or_default().trim().trim_matches('"'))
                 .map_err(|e| e.to_string())?;
@@ -369,7 +369,11 @@ impl Studio {
             file.take(schema_rs::project_folder::archive::MAX_ARCHIVE as u64 + 1)
                 .read_to_string(&mut raw)
                 .map_err(|e| e.to_string())?;
-            return self.open_portable(&raw);
+            return if k == "assembly_path" {
+                self.load_assembly(&raw)
+            } else {
+                self.open_portable(&raw)
+            };
         }
         if let Some(x) = k.strip_prefix("hierarchy:") {
             return self.hierarchy_write(x, v);

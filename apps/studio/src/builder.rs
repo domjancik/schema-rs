@@ -4,6 +4,7 @@ use crate::hierarchy::Target;
 use crate::*;
 use schema_rs::model::{Fixture, FixtureModel};
 use schema_rs::scene::{Node as SceneNode, Transform};
+mod assembly;
 pub(crate) mod finish;
 mod import;
 mod library;
@@ -254,6 +255,7 @@ pub(crate) struct Builder {
     #[cfg(not(any(target_os = "windows", target_arch = "wasm32")))]
     pub(crate) dropping: Option<u64>,
     library: library::Library,
+    assembly: Option<Box<assembly::Import>>,
     tool: Tool,
     snap: Snap,
     handles_only: bool,
@@ -467,7 +469,13 @@ impl Studio {
         }
         let (op, arg) = x.split_once(':').unwrap_or((x, ""));
         match op {
-            "library" => self.builder.library.action(arg),
+            "assembly" => self.assembly_action(arg)?,
+            "library" => {
+                if arg == "kit" {
+                    self.clear_assembly();
+                }
+                self.builder.library.action(arg)
+            }
             "import" => self.choose_module()?,
             "add" => {
                 let pos = self.default_position(arg);

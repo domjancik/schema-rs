@@ -4,7 +4,7 @@ use crate::text_edit::Editor;
 use crate::*;
 mod branch;
 mod groups;
-pub(crate) use branch::{check_branch_removal, remap_branch};
+pub(crate) use branch::{check_branch_removal, import_branch, remap_branch};
 #[cfg(test)]
 mod tests;
 

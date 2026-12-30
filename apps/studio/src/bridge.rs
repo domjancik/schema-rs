@@ -467,6 +467,9 @@ impl Studio {
         if let Some(payload) = takeProject() {
             let result = match payload.split_once('\n') {
                 Some((s, raw)) if s == self.serial.to_string() => self.open_portable(raw),
+                Some((s, raw)) if s == format!("assembly:{}", self.serial) => {
+                    self.load_assembly(raw)
+                }
                 Some(_) => Err("Project changed · choose the file again".into()),
                 None => Err(payload),
             };
@@ -476,6 +479,17 @@ impl Studio {
         }
     }
     pub fn import(&mut self, k: &str) -> Result<(), String> {
+        if k == "assembly" {
+            #[cfg(target_arch = "wasm32")]
+            chooseProject(&format!("assembly:{}", self.serial));
+            #[cfg(not(target_arch = "wasm32"))]
+            self.begin(
+                "assembly_path",
+                "Import from portable project · path",
+                String::new(),
+            );
+            return Ok(());
+        }
         if k == "portable" {
             #[cfg(target_arch = "wasm32")]
             chooseProject(&self.serial.to_string());

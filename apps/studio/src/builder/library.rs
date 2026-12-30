@@ -43,7 +43,7 @@ impl Library {
     }
 }
 impl Studio {
-    fn reusable(node: &SceneNode) -> bool {
+    pub(super) fn reusable(node: &SceneNode) -> bool {
         node.fixture.is_none()
             && node.data["hidden"] != true
             && (node.kind == "glb"
@@ -133,6 +133,16 @@ impl Studio {
         let columns = (((r.w + 4.) / 66.).floor() as usize).clamp(2, 7);
         let pitch = (r.w + 4.) / columns as f32;
         if lib.project {
+            if self.builder.assembly.is_some() {
+                return self.assembly_panel(c, r, y);
+            }
+            c.btn(
+                r.part(0., y, r.w, 27.),
+                "builder:assembly:file",
+                "Import from project…",
+                false,
+            );
+            y += 31.;
             let nodes = &self.doc.project.scene.nodes;
             let results: Vec<_> = nodes
                 .iter()

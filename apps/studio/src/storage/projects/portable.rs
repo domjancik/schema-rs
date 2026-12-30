@@ -98,20 +98,35 @@ impl Studio {
             }
             return self.write("bundle", value);
         }
+        let (d, repaired) = Self::decode_portable(raw)?;
+        self.install_import(d, repaired)
+    }
+    // Inspect an archive without installing it, changing the active link or
+    // publishing any source content to the evaluator.
+    pub(crate) fn decode_portable(raw: &str) -> Result<(Doc, bool), String> {
+        if raw.len() > MAX_ARCHIVE {
+            return Err("Project exceeds 32 MiB".into());
+        }
         let (mut folder, repaired) = Folder::from_archive(
             raw,
             INSTALLED.map(|pack| ("resources/schema.builder/temple-v1.glb", pack)),
         )?;
         let extras = std::mem::take(&mut folder.extras);
-        self.open_engine_bundle(folder.into_bundle()?, extras, true, repaired)
+        Ok((
+            Self::decode_bundle(folder.into_bundle()?, extras, true)?,
+            repaired,
+        ))
     }
     pub(crate) fn open_engine_bundle(
         &mut self,
-        mut b: Bundle,
+        b: Bundle,
         files: Files,
         portable: bool,
         repaired: bool,
     ) -> Result<(), String> {
+        self.install_import(Self::decode_bundle(b, files, portable)?, repaired)
+    }
+    fn decode_bundle(mut b: Bundle, files: Files, portable: bool) -> Result<Doc, String> {
         b.project.output.enabled = false;
         map_art::check_images(&b.project)?;
         let kit = unpack(&mut b)?;
@@ -124,6 +139,9 @@ impl Studio {
         d.extract_modules(&mut b)?;
         d.extras = Some(serde_json::to_string(&b).map_err(err)?);
         crate::bridge::bundled(d.project.clone(), d.extras.as_deref())?;
+        Ok(d)
+    }
+    fn install_import(&mut self, d: Doc, repaired: bool) -> Result<(), String> {
         if self.review_patch(&d, "Import bundle", true)? {
             return Ok(());
         }

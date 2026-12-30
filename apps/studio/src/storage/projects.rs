@@ -446,6 +446,12 @@ impl Projects {
     }
 }
 
+pub(crate) fn validate_portable_resources(doc: &Doc) -> Result<(), String> {
+    let mut b = doc.engine_bundle()?;
+    portable::pack(&mut b, doc)?;
+    schema_rs::bundle::validate_resources(&b.resources)
+}
+
 impl Studio {
     pub fn refresh_names(&mut self) {
         self.projects.scan()
@@ -603,6 +609,7 @@ impl Studio {
             // for readback so a failed Save As retains the original grant.
             self.fork_sharing();
             self.stagehand_fork();
+            self.clear_assembly();
             self.projects.portable_chat = false;
         }
         self.projects.baseline = Some(baseline(&check)?);
