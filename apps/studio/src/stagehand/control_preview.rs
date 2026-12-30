@@ -157,8 +157,11 @@ impl Studio {
             applied: None,
         });
         if self.stagehand.transcript.len() > 100 {
+            self.stagehand.truncated = true;
             self.stagehand.transcript.remove(0);
         }
+        self.stagehand.comparison = None;
+        self.stagehand.capture = None;
         self.stagehand.parameters_open = true;
         self.stagehand.expanded_edit = None;
         self.stagehand_render(true);

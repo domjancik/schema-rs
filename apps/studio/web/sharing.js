@@ -50,7 +50,7 @@
   }
   const emit = (message,extra={},source=active) => {
     result=JSON.stringify({message,linked:!!source,write:!!source?.token,
-      snapshot:!!source?.snapshot,newerVersion:newerVersion(source),chatInHistory:source?.history.some(v=>v.chat!==false)??false,
+      savedChat:!!source?.history.some(v=>v.rev===source.base&&v.chat===true),snapshot:!!source?.snapshot,newerVersion:newerVersion(source),chatInHistory:source?.history.some(v=>v.chat!==false)??false,
       versions:source?.history.map(({date,chat})=>
         new Date(date).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'medium'})+(chat?' · Chat':''))||[],...extra})
   }
@@ -248,6 +248,44 @@
       classicFallback:snapshot===null?true:undefined}))
     return true
   }
+  async function report(source,remove){
+    if(!source?.token)throw Error('Open an editable project first.')
+    const {id,token,base:revision}=source
+    const current=()=>active===source && source.token===token && source.base===revision
+    async function post(payload){
+      if(!current())throw Error('Project changed. Review again.')
+      const res=await fetch('/api/reports',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({id,token,...payload}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(20000)})
+      if(res.status===503)throw Error('Reports are off on this server. Use Share chat only.')
+      if(!res.ok)throw Error(res.status===403?'Edit access required.':'Report unavailable. Check the saved version.')
+      return res.json()
+    }
+    if(remove){
+      const reportId=prompt('Paste the report ID to permanently delete it from this project.')
+      if(!reportId)return 'Kept reports'
+      if(!/^[A-Za-z0-9_-]{32}$/.test(reportId))throw Error('Invalid report ID.')
+      if(!confirm('Delete this development report?'))return 'Kept report'
+      await post({action:'delete',reportId})
+      return 'Report deleted'
+    }
+    const data=await post({action:'preview',revision})
+    if(!current() || !Array.isArray(data.messages)||data.revision!==revision||data.ttlDays!==7)throw Error('Preview unavailable.')
+    const text=data.messages.map(m=>'You\n'+m.prompt+'\n\nStagehand\n'+m.reply).join('\n\n')
+    const ok=await window.stagehandConsent({title:'Review development report',
+      note:'From the saved version. Developers with the report ID can read this text and its revision for seven days. Check for personal details. No scene or unsaved messages are attached.',
+      text,confirm:'Send report',check:'I agree to share this redacted conversation with developers.'})
+    if(!ok)return 'Report cancelled'
+    const info=await post({action:'submit',revision,preview:data.preview,consent:true})
+    if(!current())return 'Project changed'
+    const removeNow=await window.stagehandConsent({title:'Report ready',
+      note:'Save this ID to share with developers or delete the report later. Access ends '+new Date(info.expiresAt).toLocaleString()+'.',
+      text:info.reportId,confirm:'Delete report',cancelText:'Done'})
+    if(removeNow){
+      await post({action:'delete',reportId:info.reportId})
+      return 'Report deleted'
+    }
+    return 'Report sent'
+  }
   window.studioCloud=async raw=>{
     const r=JSON.parse(raw)
     const {action}=r
@@ -258,6 +296,23 @@
     const base=epoch
     let sentWrite=false
     try{
+      if(action==='report'||action==='removeReport'){
+        const message=await report(active,action==='removeReport')
+        if(base===epoch)emit(message)
+        return
+      }
+      if((action==='save'||action==='create')&&r.includeChat){
+        const chat=r.document.bundle.project.scene?.extensions?.['schema.stagehand']
+        if(chat){
+          if(chat.version!==1||!Array.isArray(chat.messages))throw Error('Cannot review this chat format. Save without chat.')
+          const text=chat.messages.map(m=>'You\n'+m.prompt+'\n\nStagehand · '+m.status+'\n'+m.reply).join('\n\n')
+          const ok=await window.stagehandConsent({title:'Review chat before saving',
+            note:chat.messages.length+' exchanges. Anyone with this project link can read them. Saved versions may keep earlier conversations. Applied edits also retain their change history.',
+            text,confirm:'Save with chat'})
+          if(base!==epoch)return
+          if(!ok){emit('Save cancelled');return}
+        }
+      }
       if(action==='cancelClassic'){
         classicSource=null
         emit('Import cancelled')

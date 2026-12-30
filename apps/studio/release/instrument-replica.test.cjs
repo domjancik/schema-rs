@@ -40,8 +40,14 @@ async function session(t, touch, inspector = false, chat = false, planner) {
   page.on('pageerror', e => errors.push(e.message))
   const document = JSON.parse(captureProject())
   if (chat) document.layout.items[1] = 'Stagehand'
+  if(chat==='render'){
+    const project=document.doc.project
+    document.doc.layer=1
+    project.fixtures[0].position=[0,2,0]
+    project.content['fixture-1'][1]={name:'Blue fill',root:{id:1,behavior:'Create.Color',properties:{Color:'#0033ff'},children:[],drivers:{}}}
+  }
   if (inspector) {
-    document.layout.items[1] = 'Inspector'
+    if (!chat) document.layout.items[1] = 'Inspector'
     const project = document.doc.project
     delete project.authoring.instrument_bindings
     project.content['fixture-1'][0].root = {
@@ -656,8 +662,108 @@ test('Stagehand scrubs the offline block trace without editing',{timeout:120000}
   await find('stagehand:sample:4','1.000 s')
   await tap('stagehand:sample:4')
   await find('stagehand:sample:close')
+  await find('stagehand:trace-target:','Show Value driver')
   if(process.env.STAGEHAND_SHOT)await page.screenshot({path:process.env.STAGEHAND_SHOT.replace('.png','-trace.png')})
-  await tap('stagehand:sample:close')
+  await tap('stagehand:trace-target:','Show Value driver')
+  await find('block:2')
   assert.equal((await state()).commands,before)
   assert.deepEqual(errors,[])
+})
+
+test('Stagehand investigates a long interval then zooms in before answering',{timeout:120000},async t=>{
+  const {plan}=require('./cloud/stagehand.cjs')
+  const {localPlanner}=require('../local-planner.cjs')
+  const env={STAGEHAND_INVITE:'e'.repeat(32),OPENAI_API_KEY:'mock-key',STAGEHAND_PROVIDER:'openai'}
+  const observations=[]
+  const planner=localPlanner(env,async(input,settings)=>{
+    const data=input.context.animation
+    observations.push(data)
+    const actions=observations.length===1?[{op:'inspectAnimation',start:0,duration:60,count:17}]:
+       observations.length===2?[{op:'inspectAnimation',start:41.5,duration:0.04,count:9}]:[]
+    const text=JSON.stringify({actions,reply:'Checked the transition'})
+    return plan(input,{...settings,fetchImpl:async()=>({ok:true,json:async()=>({status:'completed',output:[{type:'message',content:[{type:'output_text',text}]}]})})})
+  })
+  const {page,state,find,tap,errors}=await session(t,false,false,true,planner)
+  await page.evaluate(token=>sessionStorage.setItem('temple.invite',token),env.STAGEHAND_INVITE)
+  await tap('stagehand:ai')
+  const before=(await state()).commands
+  await tap('stagehand:prompt')
+  await page.keyboard.type('Where is the fastest transition?')
+  await tap('stagehand:send')
+  await find('stagehand:copy-transcript')
+  assert.deepEqual(observations.map(o=>o.remaining),[2,1,0])
+  const [overview,detail]=observations[2].measurements
+  assert.equal(overview.time.length,17)
+  assert.ok(Math.abs(overview.time.at(-1)-60)<1e-6)
+  assert.ok(Math.abs(detail.time[0]-41.5)<1e-6)
+  assert.ok(Math.abs(detail.time.at(-1)-41.54)<1e-6)
+  assert.equal(detail.block.length>0,true)
+  assert.equal((await state()).commands,before)
+  assert.deepEqual(errors,[])
+})
+
+test('Stagehand compares a timed draft across views without edits',{timeout:120000},async t=>{
+ const {page,state,find,tap,errors}=await session(t,false,false,true)
+ const before=(await state()).commands
+ await tap('stagehand:example:1')
+ await tap('stagehand:slash:compare')
+ for(const key of ['camera','front','side','top','emitters'])await tap('stagehand:compare:'+key)
+ if(process.env.STAGEHAND_SHOT)await page.screenshot({path:process.env.STAGEHAND_SHOT.replace('.png','-compare.png')})
+ await tap('stagehand:compare:close')
+ await find('stagehand:apply')
+ assert.equal((await state()).commands,before)
+ assert.deepEqual(errors,[])
+})
+
+test('Stagehand renders and scrubs isolated fixture and layer previews',{timeout:120000},async t=>{
+ const {page,state,find,tap,errors}=await session(t,false,false,'render')
+ const before=(await state()).commands
+ await tap('stagehand:prompt')
+ await selectSlash(page,tap,'sample')
+ await tap('stagehand:render:camera')
+ await find('stagehand:render:96')
+ await tap('stagehand:render:top')
+ await tap('stagehand:render:320')
+ await tap('stagehand:sample:4')
+ const top=await find('stagehand:render:camera')
+ const bottom=await find('stagehand:render:96')
+ await page.waitForFunction(n=>JSON.parse(document.querySelector('#studio').dataset.state).frame>n+1,(await state()).frame)
+ const screenshot=await page.screenshot({path:process.env.STAGEHAND_SHOT?.replace('.png','-frame.png')})
+ const contrast=await page.evaluate(async({png,left,y})=>{
+   const img=await createImageBitmap(new Blob([Uint8Array.from(atob(png),s=>s.charCodeAt(0))],{type:'image/png'}))
+   const canvas=document.createElement('canvas')
+   canvas.width=img.width;canvas.height=img.height
+   const ctx=canvas.getContext('2d')
+   ctx.drawImage(img,0,0)
+   const rgb=x=>[...ctx.getImageData(x,y,5,5).data].filter((_,i)=>i%4!==3)
+   return Math.max(...rgb(left+176).map((v,i)=>Math.abs(v-rgb(left+533)[i])))
+ },{png:screenshot.toString('base64'),left:top.r.x,y:Math.round((top.r.y+top.r.h+bottom.r.y)/2)})
+ assert.ok(contrast>12,'fixture and layer renders must show different light at the beam center, got '+contrast)
+ await find('stagehand:render:off')
+ if(process.env.STAGEHAND_SHOT)await page.screenshot({path:process.env.STAGEHAND_SHOT.replace('.png','-frame.png')})
+ await tap('stagehand:render:off')
+ await find('stagehand:render:camera')
+ assert.equal((await state()).commands,before)
+ assert.deepEqual(errors,[])
+})
+test('Stagehand exposes a typed enum and pins an inline control before Apply',{timeout:120000},async t=>{
+ const {page,state,find,tap,errors}=await session(t,false,true,true)
+ const before=(await state()).commands
+ await tap('stagehand:prompt')
+ await selectSlash(page,tap,'expose')
+ await find('stagehand:apply')
+ await tap('stagehand:pin:')
+ await find('stagehand:pin:','Unpin')
+ const option=await find('stagehand:typed:','Continuous')
+ await tap(option.key)
+ await page.waitForFunction(key=>!JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key===key),option.key)
+ await find('stagehand:typed:','Continuous')
+ await find('stagehand:apply')
+ if(process.env.STAGEHAND_SHOT)await page.screenshot({path:process.env.STAGEHAND_SHOT.replace('.png','-choices.png')})
+ assert.equal((await state()).commands,before)
+ await tap('stagehand:apply')
+ await find('stagehand:copy-transcript')
+ assert.equal((await state()).commands,before+1)
+ await tap('stagehand:undo')
+ assert.deepEqual(errors,[])
 })

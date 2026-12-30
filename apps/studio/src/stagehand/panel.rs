@@ -196,7 +196,13 @@ impl Studio {
     }
     pub(crate) fn stagehand_feed(&self, r: Box2) -> Box2 {
         let dock = Dock::layout(&self.stagehand, r);
-        dock.feed(r)
+        let feed = dock.feed(r);
+        let header = if self.stagehand.transcript.iter().any(Turn::publishable) {
+            32_f32.min(feed.h)
+        } else {
+            0.
+        };
+        feed.part(0., header, feed.w, feed.h - header)
     }
     // Expanding a list in place should reveal its beginning, even if the
     // previous compact summary ended at the bottom of the viewport.
@@ -265,8 +271,30 @@ impl Studio {
         }
         let st = &self.stagehand;
         let dock = Dock::layout(st, r);
-        let body = dock.feed(r);
+        let feed = dock.feed(r);
+        let body = self.stagehand_feed(r);
         let inset = if r.w >= 260. { 12. } else { 7. };
+        if st.transcript.iter().any(Turn::publishable) {
+            c.action(
+                feed.part(inset, 2., feed.w - inset * 2., 28.),
+                "stagehand:copy-transcript",
+                "copy",
+                &format!(
+                    "Copy transcript · {}{}",
+                    st.transcript.iter().filter(|t| t.publishable()).count(),
+                    if st.truncated {
+                        if r.w < 300. {
+                            " · Partial"
+                        } else {
+                            " · Earlier turns omitted"
+                        }
+                    } else {
+                        ""
+                    }
+                ),
+                WHITE,
+            );
+        }
         let mut rows = Rows {
             r: body.part(inset, 0., body.w - inset * 2., body.h),
             y: 10. - offset,
@@ -284,15 +312,6 @@ impl Studio {
                 "rotate-ccw",
                 "Earlier messages",
                 DIM,
-            );
-        }
-        if st.transcript.iter().any(Turn::publishable) {
-            c.action(
-                rows.row(28.),
-                "stagehand:copy-transcript",
-                "copy",
-                "Copy transcript",
-                WHITE,
             );
         }
         for (index, turn) in st.transcript.iter().enumerate().skip(start) {
@@ -367,7 +386,7 @@ impl Studio {
             rows.note(
                 c,
                 if allowed {
-                    "AI receives scene and stack details and recent messages with your request."
+                    "AI receives scene, stack and recent chat. Animation checks can use two extra drafts. Each repair uses another."
                 } else {
                     "Open an invite link or choose Local recipes."
                 },
@@ -393,11 +412,36 @@ impl Studio {
             );
             rows.proposal(c, draft, body.h);
         }
+        if let Some(v) = &st.comparison
+            && v.revision == self.serial
+            && self.stagehand_preview_doc().is_some()
+            && st.pending.is_none()
+        {
+            rows.comparison(c, v);
+        } else if self.stagehand_preview_doc().is_some() && st.pending.is_none() {
+            c.action(
+                rows.row(28.),
+                "stagehand:slash:compare",
+                "layers",
+                "Compare original and preview",
+                MINT,
+            );
+        }
         if let Some(v) = &st.capture
             && v.current(self)
             && st.pending.is_none()
         {
             rows.capture(c, v);
+            for (id, label) in self.trace_targets() {
+                let key = json!([id, self.serial]);
+                c.action(
+                    rows.row(28.),
+                    format!("stagehand:trace-target:{key}"),
+                    "arrow-up-right",
+                    &label,
+                    MINT,
+                );
+            }
         }
         if st.parameters_open && st.pending.is_none() {
             let doc = st
@@ -425,6 +469,10 @@ impl Studio {
                 "Close parameters",
                 DIM,
             );
+            let descriptors = doc
+                .stack()
+                .map(|stack| schema_rs::parameters::stack_catalogue(&doc.fixture, doc.layer, stack))
+                .unwrap_or_default();
             if let Some(node) = doc.node() {
                 rows.note(
                     c,
@@ -439,6 +487,12 @@ impl Studio {
                 );
                 let mut count = 0;
                 for (key, value) in crate::select_block::parameters(node) {
+                    if descriptors
+                        .iter()
+                        .any(|d| d.node == Some(node.id) && d.key == key)
+                    {
+                        continue;
+                    }
                     if !crate::select_block::active(node, &key)
                         || !(value.is_number()
                             || value.is_boolean()
@@ -461,7 +515,7 @@ impl Studio {
                         break;
                     }
                 }
-                if count == 0 {
+                if count == 0 && descriptors.is_empty() {
                     rows.note(c, "No numeric, switch or color parameters.", DIM, 2);
                 }
             } else {
@@ -470,10 +524,6 @@ impl Studio {
 
             let mut linked = false;
             let tab = control_preview::new_surface(self, doc);
-            let descriptors = doc
-                .stack()
-                .map(|stack| schema_rs::parameters::stack_catalogue(&doc.fixture, doc.layer, stack))
-                .unwrap_or_default();
             let can_edit = st.lighting
                 && st
                     .draft
@@ -503,7 +553,10 @@ impl Studio {
                     }) {
                         continue;
                     }
-                } else if d.owner != doc.selection && d.node != Some(doc.selection) {
+                } else if d.owner != doc.selection
+                    && d.node != Some(doc.selection)
+                    && !st.pins.contains(&d.reference)
+                {
                     continue;
                 }
                 if numeric(d) {
@@ -542,7 +595,7 @@ impl Studio {
                             );
                         }
                     }
-                } else {
+                } else if !inline::editable(d) {
                     rows.note(
                         c,
                         &format!(
@@ -555,6 +608,15 @@ impl Studio {
                         ),
                         MINT,
                         2,
+                    );
+                }
+                if inline::editable(d) {
+                    rows.inline_choices(
+                        c,
+                        d,
+                        self.serial,
+                        st.pins.contains(&d.reference),
+                        can_edit,
                     );
                 }
                 if !self.stagehand_busy() {
@@ -576,7 +638,22 @@ impl Studio {
                     }
                 }
             }
-            if tab.is_none() && can_edit && descriptors.iter().any(numeric) {
+            if tab.is_none() && can_edit && doc.node().is_some() {
+                let mut r = rows.row(30.);
+                r.w = r.w.min(500.);
+                c.action(
+                    r,
+                    "stagehand:slash:expose",
+                    "plus",
+                    "Expose selected block controls",
+                    WHITE,
+                );
+            }
+            if tab.is_none()
+                && can_edit
+                && (descriptors.iter().any(numeric)
+                    || descriptors.is_empty() && doc.node().is_some())
+            {
                 let mut r = rows.row(32.);
                 r.w = r.w.min(500.);
                 c.action(
@@ -613,6 +690,22 @@ impl Studio {
         {
             let query = query.trim().to_ascii_lowercase();
             let mut found = false;
+            if query.starts_with("recall") {
+                for name in st
+                    .recipes
+                    .keys()
+                    .filter(|n| format!("recall {}", n.to_ascii_lowercase()).starts_with(&query))
+                {
+                    found = true;
+                    c.action(
+                        rows.row(28.),
+                        format!("stagehand:slash:recall {name}"),
+                        "rotate-ccw",
+                        &format!("Recall {name}"),
+                        MINT,
+                    );
+                }
+            }
             for &(cmd, id, label) in slash::COMMANDS {
                 if !id.starts_with(&query) && !label.to_ascii_lowercase().contains(&query) {
                     continue;
@@ -1183,6 +1276,7 @@ impl Rows {
                 WHITE,
             );
         }
+        self.frames(c, v);
         if let Some(series) = &v.traces {
             if series.is_empty() {
                 self.note(c, "No numeric trace for this block.", DIM, 2);
@@ -1227,5 +1321,216 @@ impl Rows {
             }
             self.note(c,"Each trace uses its own range. Gaps mean no sample. Probe values exclude receiver filtering.",DIM,3);
         }
+    }
+}
+impl Rows {
+    fn comparison(&mut self, c: &mut Canvas, v: &compare::Card) {
+        use compare::View::*;
+        let head = self.row(28.);
+        c.label(
+            head.part(0., 0., head.w - 32., 26.),
+            &format!("Scene comparison · {:.3} s", v.seconds),
+            12.,
+            MINT,
+        );
+        c.action(
+            head.part(head.w - 30., 0., 30., 26.),
+            "stagehand:compare:close",
+            "x",
+            "Close comparison",
+            DIM,
+        );
+        let buttons = self.row(30.);
+        for (i, (key, label, mode)) in [
+            ("camera", "Camera", Camera),
+            ("top", "Top", Top),
+            ("front", "Front", Front),
+            ("side", "Side", Side),
+        ]
+        .iter()
+        .enumerate()
+        {
+            c.btn(
+                cell(buttons, i, 4),
+                format!("stagehand:compare:{key}"),
+                label,
+                *mode == v.view,
+            );
+        }
+        let scene = self.row(if self.r.w < 520. { 340. } else { 240. });
+        v.scene.draw(c, scene, v.view, v.overlays);
+        let o = v.overlays;
+        for group in [
+            ("bounds", "Bounds", o.bounds),
+            ("axes", "Axes", o.axes),
+            ("beams", "Beams", o.beams),
+            ("emitters", "Emitters", o.emitters),
+        ]
+        .chunks(if self.r.w < 340. { 2 } else { 4 })
+        {
+            let line = self.row(28.);
+            for (i, (key, label, on)) in group.iter().enumerate() {
+                c.btn(
+                    cell(line, i, group.len()),
+                    format!("stagehand:compare:{key}"),
+                    label,
+                    *on,
+                );
+            }
+        }
+        self.note(c,"Schematic · Beam lengths are illustrative. Brightness and mesh surfaces are not simulated.",DIM,3);
+    }
+}
+
+impl Rows {
+    fn inline_choices(
+        &mut self,
+        c: &mut Canvas,
+        d: &schema_rs::parameters::Descriptor,
+        serial: u64,
+        pinned: bool,
+        can_edit: bool,
+    ) {
+        use crate::instruments::typed;
+        let current = typed::current(d);
+        let key = |text: &str| format!("stagehand:typed:{}", json!([d.reference, text, serial]));
+        if !typed::numeric(d) {
+            self.note(
+                c,
+                &format!("{} · {}", d.label, typed::display(d, &current)),
+                WHITE,
+                2,
+            );
+            if can_edit {
+                match d.kind.as_str() {
+                    "bool" => {
+                        let on = current.as_bool().unwrap_or_default();
+                        let line = self.row(30.);
+                        for (i, name) in ["Off", "On"].iter().enumerate() {
+                            c.btn(cell(line, i, 2), key(name), name, on == (i == 1));
+                        }
+                    }
+                    "enum" => {
+                        let cols = if self.r.w >= 320. { 3 } else { 2 };
+                        for group in d.options.chunks(cols) {
+                            let mut line = self.row(30.);
+                            line.w = line.w.min(500.);
+                            for (i, name) in group.iter().enumerate() {
+                                c.btn(
+                                    cell(line, i, group.len()),
+                                    key(name),
+                                    name,
+                                    typed::display(d, &current) == *name,
+                                );
+                            }
+                        }
+                    }
+                    "color" => {
+                        let mut line = self.row(34.);
+                        line.w = line.w.min(500.);
+                        let colors = [
+                            0xffffffu32,
+                            0xffbc6e,
+                            0xff5454,
+                            0xf35cb6,
+                            0x9464ff,
+                            0x398bff,
+                            0x72dec2,
+                            0x43d163,
+                        ];
+                        for (i, rgb) in colors.iter().enumerate() {
+                            let r = cell(line, i, colors.len());
+                            let text = format!("#{rgb:06X}");
+                            c.outline(r, 6., *rgb, if r.has(c.at) { WHITE } else { EDGE });
+                            c.hit(r, key(&text), format!("{} · {text}", d.label));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let mut line = self.row(26.);
+        line.w = line.w.min(500.);
+        let pin = if pinned { "Unpin" } else { "Pin to chat" };
+        c.btn(
+            cell(line, 0, 2),
+            format!("stagehand:pin:{}", json!([d.reference, serial])),
+            pin,
+            pinned,
+        );
+        if can_edit {
+            c.btn(
+                cell(line, 1, 2),
+                format!("stagehand:fill:{}", json!([d.reference, serial])),
+                "Enter value",
+                false,
+            );
+        }
+    }
+}
+
+impl Rows {
+    fn frames(&mut self, c: &mut Canvas, v: &capture::Capture) {
+        use compare::View::*;
+        let Some(image) = &v.image else {
+            c.action(
+                self.row(30.),
+                "stagehand:render:camera",
+                "eye",
+                "Render fixture and layer",
+                MINT,
+            );
+            return;
+        };
+        let r = self.row(28.);
+        for (i, (key, title, view)) in [
+            ("camera", "Camera", Camera),
+            ("top", "Top", Top),
+            ("front", "Front", Front),
+            ("side", "Side", Side),
+        ]
+        .iter()
+        .enumerate()
+        {
+            c.btn(
+                cell(r, i, 4),
+                format!("stagehand:render:{key}"),
+                title,
+                *view == v.view,
+            );
+        }
+        let mut area = self.row((self.r.w * 0.32 + 38.).clamp(116., 244.));
+        area.w = area.w.min(710.);
+        image.draw(c, area);
+        let values = |v: Option<f64>| v.map(|n| format!("{n:.3}")).unwrap_or_else(|| "—".into());
+        self.note(
+            c,
+            &format!(
+                "Peak RGB · Fixture {} · Layer {}",
+                values(image.intensity),
+                values(image.layer_intensity)
+            ),
+            WHITE,
+            2,
+        );
+        if let Some([x, y, z]) = image.direction {
+            self.note(
+                c,
+                &format!("Beam direction · {x:.2}, {y:.2}, {z:.2}"),
+                MINT,
+                2,
+            );
+        }
+        let row = self.row(27.);
+        for (i, w) in [96, 224, 320].iter().enumerate() {
+            c.btn(
+                cell(row, i, 4),
+                format!("stagehand:render:{w}"),
+                &format!("{w} px"),
+                *w == v.width,
+            );
+        }
+        c.btn(cell(row, 3, 4), "stagehand:render:off", "Hide", false);
+        self.note(c,"Offline render · Static geometry and approximate beams. No shadows or device calibration.",DIM,3);
     }
 }

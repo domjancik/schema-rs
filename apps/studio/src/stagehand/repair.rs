@@ -47,6 +47,54 @@ impl Studio {
         if self.serial != pending.revision || Scope::from_studio(self) != pending.scope {
             return Err("Project or selection changed while planning. Try again.".into());
         }
+        if plan.actions.iter().any(|op| op["op"] == "inspectAnimation") {
+            self.stagehand_check()?;
+            let st = &self.stagehand;
+            let base = st.draft.as_ref().map(|d| &d.doc).unwrap_or(&self.doc);
+            let op = &plan.actions[0];
+            if !st.ai
+                || plan.actions.len() != 1
+                || st.windows.len() >= 2
+                || st.draft.as_ref().is_some_and(|d| d.awaiting)
+                || st.window_target != Some((base.fixture.clone(), base.layer, base.selection))
+                || st.windows.iter().any(|m| m["window"] == *op)
+            {
+                return Err("Animation inspection unavailable or repeated. Try /trace.".into());
+            }
+            let measured = capture::measure(base, &pending.scope, op)?;
+            self.stagehand.windows.push(measured);
+            let st = &self.stagehand;
+            let base = st.draft.as_ref().map(|d| &d.doc).unwrap_or(&self.doc);
+            pending.rx = start(
+                self,
+                base,
+                &pending.prompt,
+                &pending.scope,
+                &st.transcript,
+                st.draft.is_some(),
+            )?;
+            self.stagehand.pending = Some(pending);
+            self.say("Inspecting animation…");
+            return Ok(());
+        }
+        // Retain only references to known fixtures for a possible correction.
+        let base = self
+            .stagehand
+            .draft
+            .as_ref()
+            .map(|d| &d.doc)
+            .unwrap_or(&self.doc);
+        let allowed: BTreeSet<_> = pending.scope.targets(base).into_iter().collect();
+        let targets: Vec<_> = plan
+            .actions
+            .iter()
+            .map(|a| {
+                let id = a["id"]
+                    .as_str()
+                    .or_else(|| a["ids"].as_array()?.first()?.as_str());
+                id.and_then(|id| allowed.get(id)).cloned()
+            })
+            .collect();
         let mut issue = None;
         let Err(error) = self.finish_checked(
             pending.prompt.clone(),
@@ -83,6 +131,15 @@ impl Studio {
             }
         }
         self.stagehand_check()?;
+        let field = match hint {
+            "Choose a hex color." => "color",
+            "Choose layer 1, 2 or 3" => "layer",
+            "Choose a period between 0.05 and 3600 seconds" => "period",
+            "Choose sine, triangle or sawtooth" => "wave",
+            _ => detail.field.unwrap_or("arguments"),
+        };
+        self.stagehand.validation = Some(json!({"revision":pending.revision,"code":detail.code,
+            "actionIndex":detail.action_index,"target":detail.action_index.and_then(|i|targets.get(i)).cloned().flatten(),"field":field,"allowed":hint}));
         let st = &self.stagehand;
         if !st.ai || st.draft.as_ref().is_some_and(|draft| draft.awaiting) {
             return Err(error);
@@ -129,7 +186,11 @@ mod tests {
         s.finish_or_repair(
             pending(&s),
             tint("blue"),
-            |_, _, request, _, history, draft| {
+            |studio, _, request, _, history, draft| {
+                let issue = studio.stagehand.validation.as_ref().unwrap();
+                assert_eq!(issue["field"], "color");
+                assert_eq!(issue["revision"], studio.serial);
+                assert_eq!(issue["actionIndex"], 0);
                 assert!(request.contains("Choose a hex color."));
                 assert!(history.is_empty() && !draft);
                 let (tx, rx) = std::sync::mpsc::channel();
@@ -147,6 +208,31 @@ mod tests {
         assert_eq!(before, s.doc.project);
     }
 
+    #[test]
+    fn cancelled_or_retargeted_repair_discards_late_success() {
+        for cancel in [false, true] {
+            let mut s = Studio::new();
+            s.stagehand.ai = true;
+            let original = s.doc.project.clone();
+            s.stagehand.window_target = Some((s.doc.fixture.clone(), s.doc.layer, s.doc.selection));
+            let (tx, rx) = std::sync::mpsc::channel();
+            s.finish_or_repair(pending(&s), tint("blue"), |_, _, _, _, _, _| Ok(rx))
+                .unwrap();
+            assert!(tx.send(Ok(tint("#3366ff"))).is_ok());
+            if cancel {
+                s.stagehand_cancel()
+            } else {
+                s.doc.selection += 1;
+            }
+            s.stagehand_poll();
+            assert!(
+                s.stagehand.pending.is_none()
+                    && s.stagehand.draft.is_none()
+                    && s.stagehand.transcript.is_empty()
+            );
+            assert_eq!(original, s.doc.project);
+        }
+    }
     #[test]
     fn correction_does_not_repeat_leak_or_overrun() {
         for error in [

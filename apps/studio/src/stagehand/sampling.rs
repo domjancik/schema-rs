@@ -30,6 +30,7 @@ impl From<&Bank> for Level {
 
 #[derive(Clone, Debug)]
 pub(super) struct Sample {
+    pub(super) frame: Option<schema_rs::model::FixtureSnapshot>,
     pub(super) seconds: f64,
     pub(super) layer: Level,
     pub(super) output: Level,
@@ -57,8 +58,25 @@ pub(super) fn sample_window(
     duration: f64,
     count: usize,
 ) -> Result<Vec<Sample>, String> {
-    if !(0.1..=10.).contains(&duration) || !(2..=33).contains(&count) {
-        return Err("Choose 0.1 to 10 seconds and 2 to 33 samples.".into());
+    at(project, fixture, layer, focus, duration, count, 0.)
+}
+// Limit cold-start work even when zooming into the end of a long animation.
+// Time-integrated effects can differ from live playback at a finer cadence.
+pub(super) fn at(
+    project: &Project,
+    fixture: &str,
+    layer: usize,
+    focus: Option<u64>,
+    duration: f64,
+    count: usize,
+    start: f64,
+) -> Result<Vec<Sample>, String> {
+    if !(0.01..=120.).contains(&duration)
+        || !(0.0..=120.).contains(&start)
+        || start + duration > 120.
+        || !(2..=33).contains(&count)
+    {
+        return Err("Choose 2–33 samples and at least 0.01 s within the first 120 seconds.".into());
     }
     let stack = project
         .content
@@ -78,10 +96,17 @@ pub(super) fn sample_window(
     isolated.output.enabled = false;
     let mut engine = Engine::new(isolated)?;
     let mut samples = Vec::with_capacity(count);
-    // Keep intermediate steps <= 1/32 s even for sparse captures. A quarter
+    if start > 0. {
+        engine.tick(0.);
+        let warm = (start * 32.).ceil().clamp(1., 512.) as usize;
+        for _ in 1..warm {
+            engine.tick(start / warm as f64);
+        }
+    }
+    // Allow at most 512 intermediate ticks in the measured interval. A quarter
     // second has eight exact binary steps under the default sampling schedule.
     let interval = duration / (count - 1) as f64;
-    let steps = (interval * 32.).ceil() as usize;
+    let steps = ((interval * 32.).ceil() as usize).min(512 / (count - 1));
     let dt = interval / steps as f64;
     for i in 0..count {
         if i > 0 {
@@ -92,7 +117,11 @@ pub(super) fn sample_window(
         if let Some(target) = &target {
             engine.request_inspection(vec![target.clone()])?;
         }
-        engine.tick(if i == 0 { 0. } else { dt });
+        engine.tick(if i == 0 {
+            start / (start * 32.).ceil().clamp(1., 512.)
+        } else {
+            dt
+        });
         let snapshot = engine.snapshot();
         let frame = snapshot
             .fixtures
@@ -115,6 +144,7 @@ pub(super) fn sample_window(
             None
         };
         samples.push(Sample {
+            frame: (frame.fixture.pixel_positions.len() <= 32).then(|| frame.clone()),
             seconds: snapshot.time,
             layer: Level::from(layer_bank),
             output: Level::from(&frame.result),
@@ -177,7 +207,7 @@ mod tests {
     #[test]
     fn rejects_stale_targets_and_invalid_capture_budgets() {
         let p = Project::demo();
-        for (duration, count) in [(f64::NAN, 2), (0., 2), (11., 2), (1., 1), (1., 34)] {
+        for (duration, count) in [(f64::NAN, 2), (0., 2), (121., 2), (1., 1), (1., 34)] {
             assert!(sample_window(&p, "fixture-1", 0, None, duration, count).is_err());
         }
         assert!(sample(&p, "missing", 0, None).is_err());

@@ -143,7 +143,7 @@ pub(super) fn context(
         .collect::<Vec<_>>();
     recent.reverse();
     let mut request = json!({"prompt":prompt,"history":recent,
-   "context":{"hierarchy":true,"draftRefs":true,"actionBatches":true,"topSides":scope.builder,"allowOnce":true,"permissions":scope,"pending":pending,"fixtures":fixtures,"objects":scene,"effects":managed::cues(d),
+   "context":{"hierarchy":true,"draftRefs":true,"actionBatches":true,"batchRepair":true,"topSides":scope.builder,"allowOnce":true,"permissions":scope,"pending":pending,"fixtures":fixtures,"objects":scene,"effects":managed::cues(d),
    "selection":{"fixtures":scope.fixtures,"object":scope.object},
    "lightingTargets":if scope.lighting {scope.targets(d)} else {vec![]},
    "sources":spatial::inspect_sources(d,scope),"active":{"fixture":d.fixture,"layer":d.layer+1,"node":d.selection}},
@@ -256,6 +256,20 @@ pub(super) fn start(
     pending: bool,
 ) -> Result<Response, String> {
     let mut data = context(d, prompt, scope, history, pending);
+    data["context"]["revision"] = json!(studio.serial);
+    if let Some(draft) = &studio.stagehand.draft {
+        data["context"]["draftSummary"] = json!({"revision":draft.revision,"changeCount":draft.impact.len(),"toolCount":draft.tools.len()});
+    }
+    if let Some(issue) = &studio.stagehand.validation {
+        data["context"]["validation"] = issue.clone();
+        privacy::mask(&mut data["context"]["validation"]);
+    }
+    if capture::allowed(d, scope)
+        && studio.stagehand.window_target == Some((d.fixture.clone(), d.layer, d.selection))
+    {
+        data["context"]["animation"] = json!({"fixture":d.fixture,"layer":d.layer+1,"block":d.selection,"remaining":2usize.saturating_sub(studio.stagehand.windows.len()),"measurements":studio.stagehand.windows});
+        privacy::mask(&mut data["context"]["animation"]);
+    }
     if scope.builder {
         data["context"]["grid"] = studio.builder_grid_context();
     }

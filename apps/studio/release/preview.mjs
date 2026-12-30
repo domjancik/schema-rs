@@ -66,10 +66,10 @@ if (link) {
   }
   // Keep the original Classic path and fragment intact for the Studio reader.
   copyFileSync(join(site,'index.html'),join(host,'public','classic.html'))
-  for (const name of ['access','providers','stagehand','projects','invites']) {
+  for (const name of ['access','providers','stagehand','reports','projects','invites']) {
     copyFileSync(join(studio,'release/cloud',name+'.cjs'),join(host,'cloud',name+'.cjs'))
   }
-  for (const [route,handler] of [['projects','projects'],['stagehand','access'],['invites','invites']]) {
+  for (const [route,handler] of [['projects','projects'],['reports','reports'],['stagehand','access'],['invites','invites']]) {
     writeFileSync(join(host,'api',route+'.js'),"module.exports=require('../cloud/"+handler+".cjs')\n")
   }
   writeFileSync(join(host,'package.json'),JSON.stringify({private:true,dependencies:{'@vercel/blob':'3.0.1'}}))
