@@ -210,7 +210,7 @@ mod tests {
         s.abort_drag();
         assert_eq!(s.group, first);
         s.start_stage_sweep(view, view.end());
-        s.finish_stage_sweep(view, view.at(), false);
+        s.finish_stage_sweep(view.at(), false);
         assert_eq!(s.group.len(), lamps.len());
         s.stage_area_tool("circle").unwrap();
         s.start_stage_sweep(view, a.1);

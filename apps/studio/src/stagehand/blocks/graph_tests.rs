@@ -50,6 +50,7 @@ fn trigger_wrap_preserves_original_and_is_one_undo() {
     let mut s = Studio::new();
     let before = s.doc.project.clone();
     let id = s.doc.fixture.clone();
+    s.doc.switch(id.clone(), 0);
     let n = s.doc.root().unwrap().clone();
     let action = json!({"op":"block","ids":[id],"layer":1,"node":n.id,"behavior":n.behavior,"action":"wrapTree","tree":envelope()});
     let cat = catalog();
@@ -105,6 +106,7 @@ fn edit_subtree_and_transfer_across_layers() {
 fn driver_replacement_requires_exact_pin_and_restores_constant() {
     let mut d = Studio::new().doc;
     let f = d.fixture.clone();
+    d.switch(f.clone(), 0);
     let target = std::slice::from_ref(&f);
     let n = d.root().unwrap().clone();
     let mut a = json!({"layer":1,"node":n.id,"behavior":n.behavior,"action":"connect","property":"Value","tree":{"behavior":"Create.Value.Trigger"}});
