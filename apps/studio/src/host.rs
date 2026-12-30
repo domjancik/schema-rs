@@ -13,6 +13,8 @@ use winit::{
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
 extern "C" {
+    fn studioFirstFrame();
+    fn studioStartupError(message: &str);
     fn touchDisplay() -> bool;
     fn appleKeyboard() -> bool;
     fn studioGraphicsLost(project: &str, conversation_copy: &str, issue: &str);
@@ -191,12 +193,7 @@ impl Gpu {
 }
 fn graphics_unavailable(message: &str) {
     #[cfg(target_arch = "wasm32")]
-    if let Some(label) = web_sys::window()
-        .and_then(|w| w.document())
-        .and_then(|d| d.get_element_by_id("loading"))
-    {
-        label.set_text_content(Some(message));
-    }
+    studioStartupError(message);
     #[cfg(not(target_arch = "wasm32"))]
     panic!("{message}");
 }
@@ -363,12 +360,7 @@ pub async fn start() {
     }
     s.init_extensions();
     #[cfg(target_arch = "wasm32")]
-    if let Some(label) = web_sys::window()
-        .and_then(|w| w.document())
-        .and_then(|d| d.get_element_by_id("loading"))
-    {
-        label.remove();
-    }
+    let mut first_frame = true;
     let mut dirty = true;
     let mut last_redraw = now();
     let mut reference: Option<reference::Reference> = None;
@@ -674,6 +666,11 @@ pub async fn start() {
                 let t4 = now();
                 win.pre_present_notify();
                 frame.present();
+                #[cfg(target_arch = "wasm32")]
+                if first_frame {
+                    first_frame = false;
+                    studioFirstFrame();
+                }
                 let t5 = now();
                 if !s.mode.is_empty() && s.tick % 30 == 1 {
                     eprintln!(

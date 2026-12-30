@@ -188,18 +188,9 @@ impl Studio {
         let h = self.size.y;
         c.fill(rect(0., 0., w, TOP), 0., 0x101722);
         let start = w - 172.;
-        c.heading(
-            p(55., 8.),
-            if start >= 166. {
-                "Schéma Studio"
-            } else {
-                "Projects"
-            },
-            14.,
-            WHITE,
-        );
-        if start >= 219. && option_env!("SCHEMA_PREVIEW").is_some() {
-            c.text(p(165., 11.), "Preview", 10., GOLD);
+        c.heading(p(55., 8.), "Projects", 14., WHITE);
+        if start >= 166. && option_env!("SCHEMA_PREVIEW").is_some() {
+            c.text(p(120., 11.), "Preview", 10., GOLD);
         }
         let info = if self.node.previewing() {
             self.node.preview_status()
