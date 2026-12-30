@@ -4,6 +4,12 @@ Use this index alongside the [release gates](../studio-integration-plan.md#12-re
 
 ## Repeatable checks
 
+### Finger selection and mobile editing
+
+From `apps/studio` run `node --test --test-name-pattern=Touch release/workspace.test.cjs` against the packaged site. Repeat with `STUDIO_TEST_SWIFTSHADER=1` for the software path. The 390 × 844 phone check uses DPR 2 and actual Chromium touch events. It derives the expected light IDs from projected markers, checks that a box drag exits the tool without camera motion or history, and continues through placement, direct movement, a gizmo drag, pinch, split resize, landscape, Stagehand Apply and undo, Stack and a provider-free Stage. Wait for rendered frames after interactions. A fixed 550 ms delay can expire before the next hit map on software rendering.
+
+The 7bad1bd6c1ec browser artifact left the box active and selected zero of seven expected lights. The 769d971daabb artifact passed the same gesture and the remaining mobile flow on NVIDIA Lovelace and SwiftShader. These are emulated contacts. Physical device checks remain open.
+
 ### Session recovery and matching desktop package
 
 The capture preview at `28db0d2ed11d` passed 549 Windows Studio library tests (5 ignored) and 82 browser and hosted-handler checks. The additional Chrome check in `release/test-stalled-backup.cjs` passed separately on that same WASM artifact. Run it with `node --test --test-name-pattern=stalled release/workspace.test.cjs` in `apps/studio`. The test holds a project upload open, downloads the backup, verifies the Trigger, Hold and Attack/Decay chain on each of nine physical fixtures, then returns an unusable response. A separate browser context imports the backup offline and checks the content, extension files, resources, scene and chat choices. No hosted storage is involved.
@@ -67,7 +73,7 @@ Paths in the table are relative to [Studio](../../apps/studio/) unless linked el
 | G10 | [Atlas measurements](atlas-check.md) and [GPU notes](gpu.md) | Compare hardware and software rendering on the candidate before Stable |
 | G11 | `release/test-playback.cjs` and [headless comparison](../../examples/compare_playback.rs) check evaluated poses, emitters and routed capture. [Playback export tests](../../src/bundle/playback.rs) reject a missing plugin by name and retain required component files | Repeat the comparison when the playback format changes |
 | G12 | `release/test-opaque.cjs` and cloud access and project tests cover chat copies, capabilities and history. `release/cloud/projects.test.cjs` issues and revokes an unlimited invite through the administrator handler against the private test store, verifies denial before planning, saves with the original editor credential and inspects both recipient revisions | `release/test-invite-admin.cjs` checks that revocation does not transmit project credentials. Hosted verification still needs an authorized test environment. No real invite or provider was used |
-| G13 | `src/stagehand/precision_tests.rs` compares the paired API, Inspector and Stagehand. `release/test-review-keys.cjs` follows keyboard focus from the composer through comparison, cancel and apply. `src/stagehand/tests.rs` checks six pane sizes. `release/test-mobile-stage.cjs` exercises touch | Keyboard and touch passed on preview f11a252. Touch used Chrome emulation. Recheck on physical devices before Stable |
+| G13 | `src/stagehand/precision_tests.rs` compares the paired API, Inspector and Stagehand. `release/test-review-keys.cjs` follows keyboard focus from the composer through comparison, cancel and apply. `src/stagehand/tests.rs` checks six pane sizes. `release/test-mobile-stage.cjs` exercises touch | See [finger selection](#finger-selection-and-mobile-editing). Recheck on physical devices before Stable |
 
 The Stagehand command and driver discovery checks use `src/stagehand/driver_tests.rs`, `release/cloud/stagehand.test.cjs` and `release/test-studio-workflow.cjs`. See [workflow inspection](stagehand.md#discovering-studio-workflows) for the request shape and provider boundary.
 

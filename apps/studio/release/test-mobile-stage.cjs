@@ -4,15 +4,20 @@ const assert=require('node:assert/strict')
 module.exports=async (page,snap=async()=>{},url)=>{
  const state=()=>page.evaluate(()=>JSON.parse(document.querySelector('#studio').dataset.state))
  const wait=t=>page.waitForTimeout(t)
+ // Wait for input dispatch and the subsequent hit map even on a CPU adapter.
+ const rendered=async()=>{
+   const {frame}=await state()
+   await page.waitForFunction(n=>JSON.parse(document.querySelector('#studio').dataset.state).frame>=n+2,frame)
+ }
  const hit=async key=>{const h=(await state()).hits.find(h=>h.key===key);assert(h,key);return h.r}
  const pt=async key=>{const r=await hit(key);return [r.x+r.w/2,r.y+r.h/2]}
- const tap=async key=>{await page.touchscreen.tap(...await pt(key));await wait(550)}
+ const tap=async key=>{await page.touchscreen.tap(...await pt(key));await rendered()}
  const cdp=await page.context().newCDPSession(page)
  const touch=(type,points)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points.map(([x,y],id)=>({x,y,id}))})
  const drag=async (a,b)=>{
    await touch('touchStart',[a]);await wait(70)
    for(let i=1;i<=8;i++)await touch('touchMove',[a.map((v,k)=>v+(b[k]-v)*i/8)])
-   await wait(200); await touch('touchEnd',[]); await wait(650)
+   await wait(200); await touch('touchEnd',[]); await rendered()
  }
  const start=await state()
 
@@ -59,7 +64,7 @@ module.exports=async (page,snap=async()=>{},url)=>{
  const old=(await state()).orbit
  await touch('touchStart',[[x-40,y],[x+40,y]])
  for(let i=1;i<=6;i++)await touch('touchMove',[[x-40-i*6,y],[x+40+i*6,y]])
- await touch('touchEnd',[]);await wait(550)
+ await touch('touchEnd',[]);await rendered()
  console.log('pinch',old,(await state()).orbit)
  assert.notDeepEqual((await state()).orbit,old)
  assert.equal((await state()).commands,box.commands+2)
@@ -70,7 +75,7 @@ module.exports=async (page,snap=async()=>{},url)=>{
  assert((await hit('orbit')).h>view.h+20)
  await snap('pair')
  await page.setViewportSize({width:844,height:390})
- await wait(1100);await snap('wide')
+ await rendered();await snap('wide')
  const wide=await hit('bar:0')
  assert(wide.h>wide.w)
 
@@ -81,7 +86,7 @@ module.exports=async (page,snap=async()=>{},url)=>{
  assert(await hit('bar:0'))
  assert((await state()).hits.some(h=>h.key.startsWith('stagehand:')))
  await page.setViewportSize({width:390,height:844})
- await wait(850)
+ await rendered()
  const b=await pt('bar:0')
  await drag(b,[b[0],b[1]-160])
  await snap('recipes')
@@ -105,7 +110,7 @@ module.exports=async (page,snap=async()=>{},url)=>{
  assert.equal((await state()).commands,history)
  await page.goto(url+'?workspace=build&extensions=none&inspect=motion')
  await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').hits?.length)
- await wait(800)
+ await rendered()
  await tap('open:Stage')
  const core=await state()
  assert(core.hits.some(h=>h.key==='orbit'))

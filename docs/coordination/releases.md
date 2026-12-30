@@ -2,6 +2,14 @@
 
 The Temple Builder site has two entry points in the integrated deployment. The root serves the Rust Studio using WASM and WebGPU. The classic editor at `/classic.html` and its original `/api/cloud` remain available to readers of older projects and for issuing invites. When the new store cannot find a project, the production client forwards its fragment to the classic editor on the same origin. Do not treat that fallback as a format converter. Preview URLs use the new store only.
 
+## Preview 769d971daabb
+
+[Open Temple](https://schema-temple-builder-studio-preview.vercel.app/?workspace=temple) · [Touch verification](verification.md#finger-selection-and-mobile-editing)
+
+Finger drags now reach Stage box, circle and lasso selection. The public preview changed from `7bad1bd6c1ec.82273ea03b19` to `769d971daabb.f25076c4dd5a` through the guarded preview switch. Production stayed on its existing deployment. The previous preview is the rollback target.
+
+The native library passed 550 tests with five ignored. The packaged site and hosted handlers passed 84 checks. A separate anonymous Chrome phone emulation on the public preview selected exactly six, six and seven projected lamps for three example paths, with no camera or history change. The stalled-save check on the same URL recovered accepted graphs and chat offline with intercepted storage. No real project was written. Both Windows launchers presented frames. The capture-only x64 ZIP SHA-256 is `19dc158c66f3520b33a93f8e05507909c85bc2993acdd9d179bb97b192f1afcd`.
+
 ## Preview 7bad1bd6c1ec
 
 [Open Temple](https://schema-temple-builder-studio-preview.vercel.app/?workspace=temple) · [Version metadata](https://schema-temple-builder-studio-preview.vercel.app/version.json) · [Recovery instructions](hosting.md#browser-recovery) · [Shadow measurements](atlas-check.md#capture-preview-7bad1bd)
