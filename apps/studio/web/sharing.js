@@ -254,6 +254,7 @@
     if(action==='accept'){active=pending;pending=null;return}
     if(action==='discard'){pending=null;return}
     const base=epoch
+    let sentWrite=false
     try{
       if(action==='cancelClassic'){
         classicSource=null
@@ -354,6 +355,10 @@
       }
       async function post(body){
         if(base!==epoch)throw Error('Project changed')
+        // Only a final write can have advanced the shared head or revoked
+        // our editor link if the connection dies before we read its reply.
+        sentWrite=body.action==='rotate'||(action==='save'&&
+          (body.action==='publish'||(body.action==='save'&&!r.parts)))
         const res=await fetch('/api/projects',{method:'POST',headers:{'Content-Type':'application/json'},
           body:JSON.stringify(body),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30000)})
         const reply=await res.json()
@@ -425,6 +430,14 @@
       if((action==='save'||action==='rotate') && (e.status===409||e.status===403)){
         try { await refreshVersions(active,base,e.message);return }
         catch { if(base!==epoch)return }
+      }
+      if(sentWrite && (!e.status || e.status>=500)){
+        // A newer revision could also belong to another editor. Keep the
+        // original base, dirty state and undo history until the user reviews it.
+        const message=action==='save'?'Save unconfirmed. Download a backup.':'Link change unconfirmed. Refresh versions.'
+        try { await refreshVersions(active,base,message) }
+        catch { if(base===epoch)emit(message) }
+        return
       }
       emit(e instanceof SyntaxError?'Hosted sharing unavailable':e.message||'Could not share')
     }

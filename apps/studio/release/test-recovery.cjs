@@ -29,6 +29,10 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
     const body=route.request().postDataJSON()
     const res=await exchange(body)
     calls.push({body,...res})
+    if(conflict==='lostReply' && ['save','rotate'].includes(body.action)){
+      assert.equal(res.code,200)
+      return route.fulfill({status:200,contentType:'application/json',body:'{"rev":'})
+    }
     if(duringSave && body.action==='create')await upload.promise
     await route.fulfill({status:res.code,json:res.data})
   }
@@ -204,15 +208,16 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
     assert(local.scene.triangles>original)
     await tap(page,'open:Share')
     const publish=base=>exchange({action:'save',id,token,base,document:first.body.document})
-    const next=await publish(rev)
-    assert.equal(next.code,200)
+    const lost=conflict==='lostReply'
+    const next=lost?null:await publish(rev)
+    if(next)assert.equal(next.code,200)
     await tap(page,'cloud:save')
     await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='cloud:latest'))
-    assert.deepEqual(calls.map(c=>[c.body.action,c.code]),[['create',200],['save',409],['history',200]])
+    assert.deepEqual(calls.map(c=>[c.body.action,c.code]),[['create',200],['save',lost?200:409],['history',200]])
     assert.equal(calls[1].body.base,rev)
     assert(!calls[2].body.document && !calls[2].data.document)
     assert(!(await state(page)).hits.some(h=>['cloud:save','cloud:rotate'].includes(h.key)))
-    const newer=await publish(next.data.rev)
+    const newer=await publish((next||calls[1]).data.rev)
     assert.equal(newer.code,200)
     await tap(page,'cloud:refresh')
     assert.equal(calls.at(-1).body.action,'history')
@@ -235,6 +240,17 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
     assert(!copy.body.token)
     assert.deepEqual(copy.body.document.bundle.project.scene,calls[1].body.document.bundle.project.scene)
     assert.equal((await exchange({action:'history',id})).data.history[0].rev,newer.data.rev)
+    if(lost){
+      page.once('dialog',dialog=>dialog.accept())
+      await tap(page,'cloud:rotate')
+      await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).notice==='Edit link replaced. Save a copy.')
+      assert.deepEqual(calls.slice(-2).map(c=>c.body.action),['rotate','history'])
+      assert.equal(calls.at(-1).body.id,copy.data.id)
+      assert.equal(calls.at(-1).data.writable,false)
+      assert(!(await state(page)).hits.some(h=>['cloud:save','cloud:rotate','cloud:edit'].includes(h.key)))
+      assert.equal((await state(page)).scene.triangles,local.scene.triangles)
+      assert.equal((await state(page)).commands,local.commands)
+    }
     return
   }
   if(stale){

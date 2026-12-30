@@ -121,6 +121,8 @@ exercise('Share rechecks chat history and rotated permissions before copying a s
   (page,base)=>require('./test-recovery.cjs')(page,base,{stale:true}))
 exercise('Share refreshes a conflict without rebasing or losing the local scene',
   (page,base)=>require('./test-recovery.cjs')(page,base,{conflict:true}),{expectSaveConflict:true})
+exercise('Share checks history after a lost save reply without retrying the write',
+  (page,base)=>require('./test-recovery.cjs')(page,base,{conflict:'lostReply'}))
 exercise('Classic version links create independent Studio copies',require('./test-classic-link.cjs'))
 exercise('Classic channel review retains the saved view only after approval',async(page,base)=>{
   await temple(page,base)
