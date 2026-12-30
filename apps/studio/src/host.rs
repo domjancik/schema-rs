@@ -1,6 +1,8 @@
 use crate::*;
 use std::sync::Arc;
 use wgpu::*;
+#[cfg(any(test, target_arch = "wasm32"))]
+mod pacing;
 #[cfg(target_arch = "wasm32")]
 mod recovery;
 use winit::{
@@ -379,9 +381,7 @@ pub async fn start() {
     #[cfg(target_arch = "wasm32")]
     let mut inflight = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     #[cfg(target_arch = "wasm32")]
-    let mut frame_limit = 1;
-    #[cfg(target_arch = "wasm32")]
-    let mut serial_frames = 0u8;
+    let mut pacing = pacing::Pacing::default();
     #[cfg(target_os = "windows")]
     let mut access = access::Access::new(&win);
     #[cfg(target_os = "windows")]
@@ -421,8 +421,7 @@ pub async fn start() {
                 // Late completions on the old queue must never decrement the
                 // new device's in-flight count or block its first frame.
                 inflight = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-                frame_limit = 1;
-                serial_frames = 0;
+                pacing = pacing::Pacing::default();
                 let scale = gpu.scale;
                 gpu = Gpu::new(device, queue, gpu.config.clone());
                 gpu.scale = scale;
@@ -511,7 +510,7 @@ pub async fn start() {
             }
             WindowEvent::RedrawRequested => {
                 #[cfg(target_arch = "wasm32")]
-                if inflight.load(std::sync::atomic::Ordering::Relaxed) >= frame_limit {
+                if inflight.load(std::sync::atomic::Ordering::Relaxed) >= pacing.limit() {
                     win.request_redraw();
                     return;
                 }
@@ -540,8 +539,7 @@ pub async fn start() {
                 let interval = redraw - last_redraw;
                 #[cfg(target_arch = "wasm32")]
                 if dirty {
-                    frame_limit = 1;
-                    serial_frames = 0;
+                    pacing = pacing::Pacing::default();
                 }
                 let dt = if s.paused || dirty || s.mode == "idle" {
                     0.
@@ -689,25 +687,7 @@ pub async fn start() {
                 frame.present();
                 let t5 = now();
                 #[cfg(target_arch = "wasm32")]
-                {
-                    // Firefox can defer completion of an isolated submission
-                    // until its next device poll. Waiting for a fast callback
-                    // before ever submitting a second frame then locks Studio
-                    // at the polling rate. Probe after three inexpensive draws,
-                    // backing off again on slow presentation or a deep stall.
-                    if t5 - redraw >= 0.05 || interval >= 0.25 {
-                        frame_limit = 1;
-                        serial_frames = 0;
-                    } else if frame_limit == 1 {
-                        serial_frames += 1;
-                        if serial_frames >= 3 {
-                            frame_limit = 2;
-                            serial_frames = 0;
-                        }
-                    } else if interval >= 0.05 {
-                        frame_limit = 1;
-                    }
-                }
+                pacing.presented(interval, t5 - redraw);
                 if !s.mode.is_empty() && s.tick % 30 == 1 {
                     eprintln!(
                         "acquire/update/stage/UI/present ms {:.2?}",
