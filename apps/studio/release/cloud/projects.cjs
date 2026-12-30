@@ -151,7 +151,7 @@ function createHandler(blob) {
     if(h['content-type']?.split(';')[0].trim().toLowerCase()!=='application/json')fail(415,'JSON required.')
     check(object(req.body))
     const {action,base,revision,document}=req.body
-    if(action==='classic'){
+    if(action==='classic'||action==='classicHistory'){
       // Classic view links already grant read access. Never accept an edit
       // token here, return a grant, or pass a Classic path to the writer.
       const {id}=req.body
@@ -159,12 +159,28 @@ function createHandler(blob) {
       check(valid(id) && (revision===undefined || valid(revision)))
       const row=await read('projects/'+id+'.bin')
       const versions=row?.data?.versions
+      if(action==='classicHistory'){
+        check(revision===undefined)
+        if(!Array.isArray(versions)||!versions.length)fail(404,'Classic project unavailable.')
+        // Only a view capability is required. Do not return documents, names,
+        // credentials or conversation text before a revision is selected.
+        return {classicHistory:versions.slice(0,5).map(({rev,date,document})=>{
+          check(valid(rev))
+          return {rev,date:Number.isSafeInteger(date)&&date>0&&date<=8640000000000000?date:null,
+            chat:!!document?.commander?.messages?.length}
+        })}
+      }
       const item=revision===undefined ? versions?.[0] : versions?.find(v=>v.rev===revision)
       if(!item)fail(404,revision===undefined?'Classic project unavailable.':'Classic version unavailable.')
       const {name,bundle,scene,selected,commander}=item.document
-      check(Array.isArray(scene?.parts) && scene.parts.length<=1500)
+      const committed=bundle?.project?.authoring?.templeParts
+      check(scene===undefined||object(scene))
+      check(committed!==undefined||scene?.parts!==undefined)
+      for(const layout of [committed,scene?.parts]){
+        if(layout!==undefined)check(Array.isArray(layout)&&layout.length<=1500)
+      }
       const copy=portable({name:name?.trim()||'Classic Temple',bundle})
-      const {parts,visible,eye,target}=scene
+      const {parts,visible,eye,target}=scene||{}
       copy.scene={parts,visible,eye,target}
       if(typeof selected==='string')copy.selected=selected
       if(commander)copy.commander={messages:commander.messages,effects:commander.effects}

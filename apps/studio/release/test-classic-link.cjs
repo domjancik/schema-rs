@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict')
 const {gzipSync}=require('node:zlib')
 const {createHandler}=require('./cloud/projects.cjs')
-module.exports=async function classicLink(page,base){
+module.exports=async function classicLink(page,base,snap=async()=>{}){
   const context=page.context()
   const id='C'.repeat(32),rev='V'.repeat(32),secret='S'.repeat(32)
   const source='projects/'+id+'.bin'
@@ -14,7 +14,8 @@ module.exports=async function classicLink(page,base){
   const document={name:'Classic box',bundle,selected:'l',scene:{parts,visible:true,eye:[-10,9,14],target:[0,1.55,0]},
     commander:{messages:[{role:'user',text:'classic-private-history'}],effects:[]}}
   const original=gzipSync(JSON.stringify({hash:secret,versions:[
-    {rev:'H'.repeat(32),document:{...document,name:'Other version'}},{rev,document}]}))
+    {rev:'H'.repeat(32),date:1741248000000,document:{...document,name:'Other version',scene:undefined}},
+    {rev,date:1741161600000,document}]}))
   const files=new Map([[source,{etag:'original',bytes:original}]])
   const calls=[]
   class BlobNotFoundError extends Error {}
@@ -81,4 +82,37 @@ module.exports=async function classicLink(page,base){
   assert.deepEqual(files.get(source),{etag:'original',bytes:original})
   console.log('Classic snapshot opened as a separate Studio project with a fresh link and no shared chat')
   await copy.close()
+  // A project link exposes the list before retrieving any version. Selection
+  // pins the returned revision, even if a collaborator saves in the meantime.
+  const browse=async()=>{
+    page.once('dialog',d=>d.accept(link.split('&version=')[0]))
+    await tap(page,'cloud:importClassic')
+    await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='cloud:classicVersion:1'))
+    const last=calls.at(-1)
+    assert.deepEqual(last.body,{action:'classicHistory',id})
+    assert.doesNotMatch(JSON.stringify(last.data),/private-history|Classic box|Other version|bundle/)
+    assert.equal((await state(page)).scene.triangles,before.scene.triangles)
+    assert.equal(await page.evaluate(()=>sessionStorage.getItem('temple.invite')),null)
+  }
+  await browse()
+  await snap('classic-versions')
+  await tap(page,'cloud:cancelClassic')
+  await browse()
+  const [older]=await Promise.all([context.waitForEvent('page'),tap(page,'cloud:classicVersion:1')])
+  await tap(older,'projects:classic:scene')
+  await older.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).scene?.triangles===10)
+  assert.deepEqual(calls.at(-1).body,{action:'classic',id,revision:rev})
+  await older.close()
+  await browse()
+  const updated=JSON.parse(require('node:zlib').gunzipSync(original))
+  updated.versions.unshift({rev:'N'.repeat(32),date:1741249000000,document})
+  const newHead={etag:'collaborator',bytes:gzipSync(JSON.stringify(updated))}
+  files.set(source,newHead)
+  const [latest]=await Promise.all([context.waitForEvent('page'),tap(page,'cloud:classicVersion:0')])
+  await latest.waitForFunction(()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').scene?.triangles===12)
+  assert.deepEqual(calls.at(-1).body,{action:'classic',id,revision:'H'.repeat(32)})
+  assert.equal((await state(page)).scene.triangles,before.scene.triangles)
+  assert.deepEqual(files.get(source),newHead)
+  await latest.close()
+  console.log('Classic version selection, cancellation and authoring-only layout passed')
 }

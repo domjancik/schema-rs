@@ -17,7 +17,7 @@
   }
   if (classic!==null || opening || fragment.has('invite') || editor)
     history.replaceState(null,'',location.pathname+location.search)
-  let active, pending, result='', epoch=0
+  let active, pending, classicSource, result='', epoch=0
   // An editor in a different tab can publish chat or rotate the edit link.
   // Only refresh the disclosure. Advancing active.base would let a stale
   // document overwrite a newer version on the next Save.
@@ -51,7 +51,7 @@
   window.studioCloudTake=()=>{const value=result;result='';return value}
   let closeInvite=()=>{}
   window.studioCloudCloseInvite=()=>closeInvite()
-  window.studioCloudReset=()=>{closeInvite();active=null;result='';epoch++}
+  window.studioCloudReset=()=>{closeInvite();active=null;classicSource=null;result='';epoch++}
   // Keep administrator credentials and bearer links out of the Rust document,
   // inspection data, command history and rendered scene. This panel is non-modal.
   function invitePanel() {
@@ -254,8 +254,21 @@
     if(action==='discard'){pending=null;return}
     const base=epoch
     try{
+      if(action==='cancelClassic'){
+        classicSource=null
+        emit('Import cancelled')
+        return
+      }
+      if(action==='classicVersion'){
+        const version=classicSource?.rows[r.index]?.rev
+        if(!version)throw Error('Choose a Classic link again.')
+        openClassic(classicSource.id,version)
+        classicSource=null
+        return
+      }
       if(action==='importClassic'){
-        const raw=prompt('Paste a Classic Temple Builder link. A separate Studio copy will open in a new tab. The original stays unchanged.')
+        classicSource=null
+        const raw=prompt('Paste a Classic Temple Builder link. Choose a saved version to open as a separate Studio copy.')
         if(!raw){emit('Import cancelled');return}
         let url
         try{url=new URL(raw.trim())}catch{}
@@ -265,12 +278,21 @@
         if(url?.origin!=='https://schema-temple-builder.vercel.app'||!['/','/classic.html'].includes(url.pathname)||
           url.username||url.password||params.has('revision')||!valid(id)||(version!==null&&!valid(version)))
           throw Error('Use a Classic Temple project or version link.')
-        const target=new URL('/?workspace=build',location.origin)
-        const clean=new URLSearchParams({classic:id})
-        if(version!==null)clean.set('version',version)
-        target.hash=clean.toString()
-        window.open(target.href,'_blank','noopener,noreferrer')
-        emit('Allow pop-ups to open the Classic copy.')
+        if(version!==null){
+          openClassic(id,version)
+          return
+        }
+        const {reply}=await post({action:'classicHistory',id})
+        if(base!==epoch)return
+        const rows=reply.classicHistory
+        if(!Array.isArray(rows)||!rows.length||rows.length>5||!rows.every(v=>valid(v?.rev)))
+          throw Error('Classic history unavailable.')
+        const classicVersions=rows.map(({date,chat},i)=>{
+          const when=date?new Date(date).toLocaleString(undefined,{dateStyle:'short',timeStyle:'medium'}):'Version '+(rows.length-i)
+          return (chat?'Chat · ':'')+when
+        })
+        classicSource={id,rows}
+        emit('Choose a Classic version',{classicVersions})
         return
       }
       if(action==='version'){
@@ -323,13 +345,19 @@
           if(!active.mirrored.has(id) && !Object.hasOwn(scene?.extension_versions||{},id))delete records[id]
         }
       }
-      const post=async body=>{
+      async function post(body){
         if(base!==epoch)throw Error('Project changed')
         const res=await fetch('/api/projects',{method:'POST',headers:{'Content-Type':'application/json'},
           body:JSON.stringify(body),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30000)})
         const reply=await res.json()
         if(!res.ok && !(body.action==='open'&&res.status===404))throw Error(reply.error||'Transfer failed')
         return {res,reply}
+      }
+      function openClassic(id,version){
+        const target=new URL('/?workspace=build',location.origin)
+        target.hash=new URLSearchParams({classic:id,version}).toString()
+        window.open(target.href,'_blank','noopener,noreferrer')
+        emit('Allow pop-ups to open the Classic copy.')
       }
       const {parts,...request}=r
       if(action==='open'){request.transfer=1;request.studioFiles=1}

@@ -214,6 +214,9 @@ pub(crate) struct Cloud {
     chat_in_history: bool,
     snapshot: bool,
     versions: Vec<String>,
+    // Only display labels cross the browser boundary. Source capabilities
+    // stay in the transport and are never part of a Studio project.
+    classic_versions: Vec<String>,
     message: String,
     revision: u64,
     // Local authored state when the upload started. The server base and
@@ -297,6 +300,22 @@ impl Studio {
             return y;
         }
         let h = &self.cloud;
+        if !h.classic_versions.is_empty() {
+            c.label(row(), "Classic Temple versions", 14., WHITE);
+            c.label(row(), "Open a copy in a new tab.", 12., MINT);
+            c.label(row(), "The original stays unchanged.", 11., DIM);
+            for (i, label) in h.classic_versions.iter().enumerate() {
+                let prefix = if i == 0 { "Latest" } else { "Open" };
+                c.btn(
+                    row(),
+                    &format!("cloud:classicVersion:{i}"),
+                    &format!("{prefix} · {label}"),
+                    false,
+                );
+            }
+            c.btn(row(), "cloud:cancelClassic", "Cancel", false);
+            return y;
+        }
         if !self.doc.portable_files.is_empty() {
             c.label(
                 row(),
@@ -455,7 +474,14 @@ impl Studio {
             studioCloud("{\"action\":\"invite\"}");
             return Ok(());
         }
-        let _request = if let Some(index) = op.strip_prefix("version:") {
+        let _request = if let Some(index) = op.strip_prefix("classicVersion:") {
+            let index = index
+                .parse::<usize>()
+                .ok()
+                .filter(|&i| i < self.cloud.classic_versions.len())
+                .ok_or("Choose a Classic link again")?;
+            json!({"action":"classicVersion","index":index})
+        } else if let Some(index) = op.strip_prefix("version:") {
             let index = index
                 .parse::<usize>()
                 .ok()
@@ -486,11 +512,22 @@ impl Studio {
             self.cloud.pending = false;
             let r: Value = serde_json::from_str(&raw).unwrap_or_default();
             self.finish_cloud_save(r["saved"] == true);
+            self.cloud.classic_versions =
+                serde_json::from_value(r["classicVersions"].clone()).unwrap_or_default();
+            if !self.cloud.classic_versions.is_empty() {
+                for (id, kind) in &self.layout.items {
+                    if kind == "Share" {
+                        self.scroll.remove(id);
+                    }
+                }
+            }
             if let Some(classic) = r.get("classic") {
                 if self.serial != self.cloud.revision
                     || self.drag.is_some()
                     || self.preview
                     || self.stagehand_preview_doc().is_some()
+                    || self.repatch.is_some()
+                    || self.desk.open && self.desk.locked
                     || self.output_state().busy()
                 {
                     self.say("Local work kept · import the Classic link again");

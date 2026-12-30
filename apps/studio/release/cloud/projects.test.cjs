@@ -28,6 +28,27 @@ test('Classic view access reads just the selected version as a separate project'
   for(const action of ['save','rotate','open'])assert.equal((await api({action,id})).code,404)
 })
 
+test('Classic history returns only version labels and grants no editor access',async()=>{
+  const id='a'.repeat(32),rev='b'.repeat(32),head='c'.repeat(32)
+  const document={...sample(),commander:{messages:[{role:'user',text:'private'}]},token:'secret'}
+  document.bundle.project.authoring.templeParts=[]
+  const api=setup(()=>false,{id,hash:'secret',versions:[
+    {rev:head,date:12345,document},{rev,document:{...document,commander:undefined}}]})
+  const request={action:'classicHistory',id}
+  assert.deepEqual((await api(request)).data,{classicHistory:[
+    {rev:head,date:12345,chat:true},{rev,date:null,chat:false}]})
+  for(const bad of [{token:id},{revision:rev},{id:'../../other'},{invite:'secret'}])
+    assert.equal((await api({...request,...bad})).code,400)
+  const copy=await api({action:'classic',id,revision:rev})
+  assert.equal(copy.code,200)
+  assert.deepEqual(copy.data.classic.bundle.project.authoring.templeParts,[])
+  assert.doesNotMatch(JSON.stringify(copy.data),/secret|private/)
+  for(const invalid of [{},{scene:{parts:null}},{scene:{parts:Array(1501).fill({})}}]){
+    const broken=setup(()=>false,{id,versions:[{rev,document:{...sample(),...invalid}}]})
+    assert.equal((await broken({action:'classic',id})).code,400)
+  }
+})
+
 test('multipart files stay private until publish, tied to the exact revision and editor',async()=>{
   const api=setup(), document=sample()
   document.bundle.resources={}
