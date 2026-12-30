@@ -302,6 +302,7 @@ pub struct Studio {
     pub(crate) hierarchy: crate::hierarchy::Hierarchy,
     pub(crate) stagehand: crate::stagehand::Stagehand,
     pub(crate) construction: crate::construction::Geometry,
+    pub(crate) classic_review: Option<crate::construction::ClassicReview>,
     pub(crate) cloud: crate::cloud::Cloud,
     pub(crate) dial: handheld::Deck,
     #[cfg(not(target_arch = "wasm32"))]
@@ -443,6 +444,7 @@ impl Studio {
             providers: Default::default(),
             stagehand: Default::default(),
             construction: Default::default(),
+            classic_review: None,
             cloud: Default::default(),
             canvas: Canvas::default(),
             link: Link::new(),
@@ -559,6 +561,7 @@ impl Studio {
     }
     fn publish_edit(&mut self, changed: bool, intent: Option<Command>) {
         if changed {
+            self.classic_review = None;
             self.sync_controller_profile();
             self.serial += 1;
             self.spp = 0

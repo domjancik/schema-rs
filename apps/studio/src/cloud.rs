@@ -326,6 +326,8 @@ impl Studio {
                 } else if let Err(error) = self.open_classic(classic.clone()) {
                     self.cloud.message = error.clone();
                     self.say(error);
+                } else if self.classic_review.is_some() {
+                    self.cloud.message = "Compare the Classic layouts in Projects".into();
                 } else {
                     self.cloud.message = "Classic copy · create a new link to share".into();
                 }

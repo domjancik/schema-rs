@@ -5,6 +5,7 @@ use crate::{
 };
 use schema_rs::scene::{Node as Object, Transform};
 mod classic;
+pub(crate) use classic::Review as ClassicReview;
 mod imported;
 type Vertex = [f32; 12];
 fn move_instances(

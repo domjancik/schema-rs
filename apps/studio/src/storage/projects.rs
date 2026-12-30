@@ -595,6 +595,7 @@ impl Studio {
     pub(crate) fn project_action(&mut self, k: &str) -> Result<(), String> {
         match k {
             "check" => self.check_compatibility(),
+            _ if k.starts_with("classic:") => self.resolve_classic(&k[8..]),
             "copy" => self.save_folder(true, None),
             "refresh" => {
                 self.refresh_names();

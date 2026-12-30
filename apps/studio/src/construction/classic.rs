@@ -6,6 +6,8 @@ use schema_rs::bundle::Bundle;
 use std::f64::consts::TAU;
 
 const REPORT: &str = "schema_classic_import";
+mod review;
+pub(crate) use review::Review;
 
 #[derive(Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -236,7 +238,21 @@ fn convert(mut input: Value) -> Result<Import, String> {
 
 impl Studio {
     pub(crate) fn open_classic(&mut self, input: Value) -> Result<(), String> {
-        let import = convert(input)?;
+        self.classic_review = None;
+        if let Some(review) = Review::prepare(&input, self.serial)? {
+            self.classic_review = Some(review);
+            self.action("open:Projects");
+            for (id, kind) in &self.layout.items {
+                if kind == "Projects" {
+                    self.scroll.remove(id);
+                }
+            }
+            self.say("Classic layouts disagree · compare in Projects");
+            return Ok(());
+        }
+        self.apply_classic(convert(input)?)
+    }
+    fn apply_classic(&mut self, import: Import) -> Result<(), String> {
         let serial = self.serial;
         self.open_engine_bundle(import.bundle, Default::default(), false, false)?;
         if self.serial == serial {
@@ -347,17 +363,87 @@ mod tests {
         assert_eq!(s.doc.project.scene.nodes, t.doc.project.scene.nodes);
     }
     #[test]
+    fn layout_choice_is_atomic_and_only_the_selected_copy_is_saved() {
+        let mut input = example();
+        input["scene"]["parts"][1]["position"][0] = json!(25.);
+        input["scene"]["parts"][0]["yaw"] = json!(1.0);
+        for (choice, x, source) in [
+            ("project", 3., "templeParts"),
+            ("scene", 25., "scene.parts"),
+        ] {
+            let mut s = Studio::new();
+            let original = s.doc.project.clone();
+            s.open_portable(&input.to_string()).unwrap();
+            assert!(s.classic_review.is_some());
+            s.resolve_classic("next").unwrap();
+            s.resolve_classic("prev").unwrap();
+            assert_eq!(original, s.doc.project);
+            assert!(s.undo.is_empty());
+            s.resolve_classic(choice).unwrap();
+            assert!(s.classic_review.is_none());
+            assert!(!s.doc.project.output.enabled);
+            let mut t = Studio::new();
+            t.open_portable(&s.portable_copy(false).unwrap()).unwrap();
+            let report = t.classic_report().unwrap();
+            assert_eq!(report["source"], source);
+            assert!(
+                report["notes"][0]
+                    .as_str()
+                    .unwrap()
+                    .contains("2 differences")
+            );
+            let object = t
+                .doc
+                .project
+                .scene
+                .nodes
+                .values()
+                .find(|n| n.kind == "open-box")
+                .unwrap();
+            assert_eq!(object.local.position[0], x);
+            assert_eq!(t.doc.project.scene.nodes.len(), 11);
+            assert!(
+                t.doc
+                    .project
+                    .scene
+                    .extension("schema.stagehand", 1)
+                    .unwrap()
+                    .is_none()
+            );
+        }
+    }
+    #[test]
+    fn layout_choice_rejects_unknown_mesh_and_stale_confirmation() {
+        let mut s = Studio::new();
+        let mut input = example();
+        input["scene"]["parts"][0]["source"] = json!(99999);
+        let before = s.doc.project.clone();
+        s.open_classic(input).unwrap();
+        assert!(
+            s.resolve_classic("scene")
+                .unwrap_err()
+                .contains("Unknown Classic mesh")
+        );
+        assert_eq!(before, s.doc.project);
+        assert!(s.classic_review.is_some());
+        s.builder_action("add:box");
+        assert!(s.classic_review.is_none());
+        let edited = s.doc.project.clone();
+        assert!(s.resolve_classic("project").is_err());
+        assert_eq!(edited, s.doc.project);
+    }
+    #[test]
     fn conflicts_or_unknown_assets_leave_the_active_project_alone() {
         let mut s = Studio::new();
         let before = s.doc.project.clone();
         let history = s.undo.len();
         let mut input = example();
         input["scene"]["parts"][1]["yaw"] = json!(1.);
-        assert!(
-            s.open_portable(&input.to_string())
-                .unwrap_err()
-                .contains("disagree")
-        );
+        s.open_portable(&input.to_string()).unwrap();
+        assert!(s.classic_review.is_some());
+        assert_eq!(s.doc.project, before);
+        s.resolve_classic("cancel").unwrap();
+        assert!(s.classic_review.is_none());
         input["bundle"]["project"]["authoring"]
             .as_object_mut()
             .unwrap()

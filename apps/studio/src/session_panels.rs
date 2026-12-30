@@ -187,6 +187,9 @@ impl Studio {
             return y;
         }
 
+        if let Some(review) = &self.classic_review {
+            return review.draw(c, r.part(12., y, w, r.h)) + y;
+        }
         let q = next!(36.);
         let project = &self.doc.project;
         c.row(

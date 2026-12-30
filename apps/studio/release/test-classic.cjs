@@ -1,7 +1,7 @@
 // Chrome, fresh capture-only Temple workspace with inspect=motion.
 const assert = require('node:assert/strict')
 const fs = require('node:fs/promises')
-module.exports = async function classic(page, source) {
+module.exports = async function classic(page, source, snap=async()=>{}) {
   const bundle=structuredClone(source)
   const parts=[
     {source:0,original:true,position:[0,0,0],scale:[1,1,1],yaw:0},
@@ -46,6 +46,19 @@ module.exports = async function classic(page, source) {
   assert.match(text,/schema_classic_import/)
   doc.scene.parts=parts.slice(1)
   assert.equal((await open(Buffer.from(JSON.stringify(doc)),'disagree')).scene.triangles,triangles)
+  await snap('classic-compare')
+  await tap('projects:classic:next')
+  await snap('classic-absent')
+  await tap('projects:classic:prev')
+  await tap('projects:classic:cancel')
+  assert.equal((await state()).scene.triangles,triangles)
+  await open(Buffer.from(JSON.stringify(doc)),'disagree')
+  await tap('projects:classic:scene')
+  assert.equal((await state()).scene.triangles,10)
+  await open(Buffer.from(JSON.stringify(doc)),'disagree')
+  await tap('projects:classic:project')
+  await tap('builder:originals')
+  assert.equal((await state()).scene.triangles,triangles)
   assert.equal((await open(bytes,'Bundle loaded')).scene.triangles,triangles)
   console.log({notice:first.notice,fixture:first.fixture,triangles,bytes:bytes.length})
 }

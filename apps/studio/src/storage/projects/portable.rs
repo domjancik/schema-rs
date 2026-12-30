@@ -60,6 +60,7 @@ impl Studio {
         .archive()
     }
     pub(crate) fn open_portable(&mut self, raw: &str) -> Result<(), String> {
+        self.classic_review = None;
         if raw.len() > MAX_ARCHIVE {
             return Err("Project exceeds 32 MiB".into());
         }
