@@ -150,3 +150,9 @@ Local tests passed for 492 native cases and 14 Chrome workspace and project case
 The [test alias](https://schema-temple-builder-studio-preview.vercel.app/) supports importing Classic links as independent copies. Production stays at 30095a4983ef. The hosted client passed test-classic-link.cjs in Chrome against a disposable store, including keeping an unsaved door in the source tab, loading an older version and creating a fresh share without the Classic invite, edit key or conversation. The live service rejected unexpected tokens and nonexistent IDs and versions. No live Classic customer record was used.
 
 Local results were 492 native tests, 14 Chrome workspace checks and 10 project service tests. Earlier CI runs on SwiftShader exhausted 180 seconds on the mode and repeat checks. The suite now waits for two frames after input instead of four or five, with the same geometry, render pass and export assertions. The previous Windows and Linux archiver jobs passed. The hosted macOS runner was unavailable twice and a single-job retry was requested.
+
+## 0.4.1-preview+0bebd37b5ea4.4e6c199a7c35
+
+Projects presents conflicting Classic layouts for review. Compare changed parts in list order, then select either entire layout or cancel. The review is temporary and never enters the project. The migration report identifies the choice. Numeric differences below normal display precision expand when the rounded values would otherwise look identical.
+
+494 native tests passed. Chrome checked file import, cancellation, both choices and reopening on the public preview. The shared-link test used disposable storage and verified the Scene choice in a fresh share. The optimized Windows archive passed extraction and the capture-only workspace check. Local ZIP SHA-256 `aaa42df16eab93b449dc26ac1432acdbfc627691ef64913f1a93fa6771eceacf`. Production remains at 30095a4983ef.

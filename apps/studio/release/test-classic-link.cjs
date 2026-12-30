@@ -9,7 +9,8 @@ module.exports=async function classicLink(page,base){
   const source='projects/'+id+'.bin'
   const bundle=structuredClone(require('../assets/temple/temple.json'))
   const parts=[{source:'Open box',position:[3,-1.25,2],scale:[2,1.5,3],pitch:.2,yaw:-.5,roll:.3}]
-  bundle.project.authoring={version:1,templeParts:parts,templeAngles:{l:50}}
+  // The editor and cloud layouts disagree. Use the scene's open box.
+  bundle.project.authoring={version:1,templeParts:[{...parts[0],source:'Box'}],templeAngles:{l:50}}
   const document={name:'Classic box',bundle,selected:'l',scene:{parts,visible:true,eye:[-10,9,14],target:[0,1.55,0]},
     commander:{messages:[{role:'user',text:'classic-private-history'}],effects:[]}}
   const original=gzipSync(JSON.stringify({hash:secret,versions:[
@@ -58,6 +59,7 @@ module.exports=async function classicLink(page,base){
   const link='https://schema-temple-builder.vercel.app/#project='+id+'&edit='+secret+'&invite='+secret+'&version='+rev
   page.once('dialog',d=>d.accept(link))
   const [copy]=await Promise.all([context.waitForEvent('page',{timeout:15000}),tap(page,'cloud:importClassic')])
+  await tap(copy,'projects:classic:scene')
   await copy.waitForFunction(()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').scene?.triangles===10)
   assert.equal(new URL(copy.url()).hash,'')
   assert.equal(await copy.evaluate(()=>sessionStorage.getItem('temple.invite')),null)
@@ -70,6 +72,7 @@ module.exports=async function classicLink(page,base){
   assert.equal(fork.code,200)
   assert.equal(fork.body.action,'create')
   assert.equal(fork.body.document.name,'Classic box')
+  assert.equal(fork.body.document.bundle.project.authoring.schema_classic_import.source,'scene.parts')
   assert.equal(fork.body.document.bundle.project.output.enabled,false)
   assert.notEqual(fork.data.id,id)
   assert.notEqual(fork.data.token,secret)
