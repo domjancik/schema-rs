@@ -33,6 +33,78 @@ fn overlaps(vp: Mat4, (lo, hi): (V, V)) -> bool {
         .any(|plane| plane.dot(center) + plane.abs().dot(radius) < -margin)
 }
 
+// Half-open pixel bounds relative to one shadow tile. A moving caster
+// must refresh both the depth it left behind and its new silhouette.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Region {
+    x: u32,
+    y: u32,
+    right: u32,
+    bottom: u32,
+}
+
+impl Region {
+    fn full(width: u32) -> Self {
+        Self {
+            x: 0,
+            y: 0,
+            right: width,
+            bottom: width,
+        }
+    }
+
+    fn union(self, other: Self) -> Self {
+        Self {
+            x: self.x.min(other.x),
+            y: self.y.min(other.y),
+            right: self.right.max(other.right),
+            bottom: self.bottom.max(other.bottom),
+        }
+    }
+
+    fn caster(vp: Mat4, (lo, hi): (V, V), width: u32) -> Option<Self> {
+        if !overlaps(vp, (lo, hi)) {
+            return None;
+        }
+        let full = Some(Self::full(width));
+        if !lo.is_finite() || !hi.is_finite() || !lo.cmple(hi).all() {
+            return full;
+        }
+        // Perspective projection preserves convexity while all corners
+        // are in front of the eye. Near the pole use the entire tile.
+        let half = width as f32 * 0.5;
+        let mut rect = Self {
+            x: width,
+            y: width,
+            right: 0,
+            bottom: 0,
+        };
+        for x in [lo.x, hi.x] {
+            for y in [lo.y, hi.y] {
+                for z in [lo.z, hi.z] {
+                    let p = vp * v(x, y, z).extend(1.);
+                    if !p.is_finite() || p.w <= 0.001 {
+                        return full;
+                    }
+                    let u = half * (1. + p.x / p.w);
+                    let t = half * (1. - p.y / p.w);
+                    // Outward rounding and two guard pixels cover subpixel
+                    // rasterization and differences between CPU/GPU math.
+                    rect.x = rect.x.min((u - 2.) as u32);
+                    rect.y = rect.y.min((t - 2.) as u32);
+                    rect.right = rect.right.max(((u + 3.) as u32).min(width));
+                    rect.bottom = rect.bottom.max(((t + 3.) as u32).min(width));
+                }
+            }
+        }
+        if rect.x >= rect.right || rect.y >= rect.bottom {
+            full
+        } else {
+            Some(rect)
+        }
+    }
+}
+
 fn columns(count: usize) -> u32 {
     if count <= 16 { 4 } else { 8 }
 }
@@ -56,8 +128,9 @@ pub(super) struct Atlas {
     projection_stride: u32,
     size: u32,
     cols: u32,
-    // Indices into the dense light list, paired with stable atlas slots.
-    dirty: Vec<(u32, u32)>,
+    dirty: Vec<(u32, Region)>,
+    // Keep accumulating damage while a lamp is dark.
+    damage: [Option<Region>; CAPACITY],
     #[cfg(test)]
     last_updates: Vec<u32>,
     cached: [Option<Projection>; CAPACITY],
@@ -151,6 +224,7 @@ impl Atlas {
             size,
             cols: 0,
             dirty: vec![],
+            damage: [None; CAPACITY],
             #[cfg(test)]
             last_updates: vec![],
             cached: [None; CAPACITY],
@@ -164,6 +238,7 @@ impl Atlas {
     }
     pub fn invalidate(&mut self) {
         self.cached.fill(None);
+        self.damage.fill(None);
         self.reset = true;
     }
     pub(super) fn invalidate_motion(
@@ -187,11 +262,13 @@ impl Atlas {
             let bounds = |m| Model::instance_bounds(Mat4::from_cols_array_2d(m), item.lo, item.hi);
             let before = bounds(&old);
             let after = bounds(&new);
-            for entry in &mut self.cached {
+            for (entry, damage) in self.cached.iter().zip(&mut self.damage) {
                 if let Some(matrix) = entry {
                     let vp = Mat4::from_cols_array_2d(matrix);
-                    if overlaps(vp, before) || overlaps(vp, after) {
-                        *entry = None;
+                    for bounds in [before, after] {
+                        if let Some(rect) = Region::caster(vp, bounds, self.size / self.cols) {
+                            *damage = Some(damage.map_or(rect, |old| old.union(rect)));
+                        }
                     }
                 }
             }
@@ -220,9 +297,8 @@ impl Atlas {
         let count = beams.iter().flatten().count();
         let cols = columns(count);
         if self.cols != cols {
-            self.cached.fill(None);
+            self.invalidate();
             self.cols = cols;
-            self.reset = true;
         }
         let mut lights = 0;
         let mut ordinal = 0;
@@ -245,14 +321,18 @@ impl Atlas {
             rows[i + 4] = pos.extend(1.).to_array();
             rows[i + 5] = rgb.extend(1.).to_array();
             rows[i + 6] = tile(slot, cols, self.size);
+            let damage = self.damage[slot].take();
             if self.cached[slot] != Some(vp) {
                 queue.write_buffer(
                     &self.projections,
                     slot as u64 * u64::from(self.projection_stride),
                     bytemuck::bytes_of(&vp),
                 );
-                self.dirty.push((lights as u32, slot as u32));
+                self.dirty
+                    .push((slot as u32, Region::full(self.size / cols)));
                 self.cached[slot] = Some(vp);
+            } else if let Some(rect) = damage {
+                self.dirty.push((slot as u32, rect));
             }
             self.slots[j] = Some(lights as u32);
             lights += 1;
@@ -274,7 +354,7 @@ impl Atlas {
     ) {
         #[cfg(test)]
         {
-            self.last_updates = self.dirty.iter().map(|&(_, slot)| slot).collect();
+            self.last_updates = self.dirty.iter().map(|&(slot, _)| slot).collect();
         }
         if self.dirty.is_empty() {
             return;
@@ -300,11 +380,16 @@ impl Atlas {
         pass.set_vertex_buffer(0, mesh.vertices.slice(..));
         pass.set_vertex_buffer(1, mesh.instances.slice(..));
         pass.set_index_buffer(mesh.indices.slice(..), IndexFormat::Uint32);
-        for &(_, slot) in &self.dirty {
+        for &(slot, rect) in &self.dirty {
             let x = slot % self.cols * width;
             let y = slot / self.cols * width;
             pass.set_viewport(x as f32, y as f32, width as f32, width as f32, 0., 1.);
-            pass.set_scissor_rect(x, y, width, width);
+            pass.set_scissor_rect(
+                x + rect.x,
+                y + rect.y,
+                rect.right - rect.x,
+                rect.bottom - rect.y,
+            );
             if !self.reset {
                 // Attachment clears ignore viewport and scissor. Draw depth 1 in this tile only.
                 pass.set_pipeline(clear);
@@ -360,6 +445,19 @@ mod tests {
         assert!(!visible(V::Z));
         assert!(!visible(-V::Z * 26.));
         assert!(overlaps(vp, (V::NAN, V::ZERO)));
+    }
+    #[test]
+    fn motion_regions_are_clamped_and_cover_both_positions() {
+        let vp = projection(V::ZERO, -V::Z, 1.);
+        let region = |p: V| Region::caster(vp, (p - V::splat(0.5), p + V::splat(0.5)), 256);
+        assert_eq!(region(V::ZERO), Some(Region::full(256)));
+        assert_eq!(region(V::Z * 2.), None);
+        let a = region(v(-2., 2., -5.)).unwrap();
+        let b = region(v(5., 0., -5.)).unwrap();
+        assert!(a.right < 128 && a.bottom < 128 && a.x > 0 && a.y > 0);
+        assert_eq!(b.right, 256);
+        assert!(a.union(b).x == a.x && a.union(b).bottom == b.bottom);
+        assert_eq!(a.union(b), b.union(a));
     }
     #[test]
     fn every_tile_fits_and_is_unique() {

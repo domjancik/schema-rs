@@ -32,6 +32,7 @@ function probe() {
   }
   const write = GPUQueue.prototype.writeBuffer
   GPUQueue.prototype.writeBuffer = function (buffer, offset, data, start = 0, size) {
+    if (stats.motion && buffer.label === 'Shadow projection matrices') stats.projectionWrites++
     if (stats.motion && buffer.label === 'Stage mesh') {
       const unit = data.BYTES_PER_ELEMENT || 1
       const bytes = size === undefined ? data.byteLength - start * unit : size * unit
@@ -64,6 +65,16 @@ function probe() {
   GPURenderPassEncoder.prototype.setViewport = function (x, y, w, h) {
     if (shadowPasses.has(this)) stats.tiles.push([x, y, w, h])
     return viewport.apply(this, arguments)
+  }
+  const scissor = GPURenderPassEncoder.prototype.setScissorRect
+  GPURenderPassEncoder.prototype.setScissorRect = function (x,y,w,h) {
+    if (stats.motion && shadowPasses.has(this)) {
+      const [left,top,width,height] = stats.tiles.at(-1)
+      if (x<left || y<top || x+w>left+width || y+h>top+height || !w || !h)
+        throw Error('Shadow redraw escaped its tile')
+      stats.pixels += w*h
+    }
+    return scissor.apply(this, arguments)
   }
 }
 
@@ -141,7 +152,7 @@ async function dragBox(page,tap,lights,samples,warmup,reopen) {
   await page.mouse.move(a-12,b,{steps:3})
   await page.evaluate(async()=>{
     await window.atlas.queue.onSubmittedWorkDone()
-    Object.assign(window.atlas,{motion:[],tiles:[],times:[]})
+    Object.assign(window.atlas,{motion:[],tiles:[],times:[],pixels:0,projectionWrites:0})
   })
   // Use real pointer events. Intervals include Chromium input scheduling.
   await page.mouse.move(a-250,b-45,{steps:samples+warmup})
@@ -149,7 +160,9 @@ async function dragBox(page,tap,lights,samples,warmup,reopen) {
     const {queue,motion,tiles,times}=window.atlas
     await queue.onSubmittedWorkDone()
     window.atlas.motion=null
-    return {motion,tiles:tiles.length,counts:[...new Set(times.map(t=>t[1]))]}
+    const {pixels,projectionWrites}=window.atlas
+    const total=tiles.reduce((sum,[,,w,h])=>sum+w*h,0)
+    return {motion,tiles:tiles.length,pixels,total,projectionWrites,counts:[...new Set(times.map(t=>t[1]))]}
   })
   await page.mouse.up()
   await page.waitForFunction(n=>JSON.parse(document.querySelector('#studio').dataset.state).commands>n,placed.commands)
@@ -158,6 +171,8 @@ async function dragBox(page,tap,lights,samples,warmup,reopen) {
   assert.notDeepEqual(center(box(moved)),[a,b])
   assert.deepEqual(result.counts,[lights])
   assert.ok(result.tiles>0,'Caster never changed shadows')
+  assert.ok(result.pixels>0 && result.pixels<result.total,'Expected partial tile redraws during motion')
+  assert.equal(result.projectionWrites,0,'A moving box rewrote stationary spotlight projections')
   const writes=result.motion.slice(warmup)
   assert.ok(writes.length>=samples/2,'Insufficient moving frames: '+writes.length)
   assert.ok(writes.every(w=>w.bytes===64 && w.offset===writes[0].offset &&
@@ -174,6 +189,7 @@ async function dragBox(page,tap,lights,samples,warmup,reopen) {
     .some(h=>h.key==='builder:drag:object:'+id && h.r.x+h.r.w/2===a && h.r.y+h.r.h/2===b),{id,a,b})
   if(reopen)assert.equal(await settledDepth(page),original,'Undo changed the original shadow map')
   return {updates:writes.length,medianMs:percentile(.5),p95Ms:percentile(.95),tiles:result.tiles,
+    redrawPercent:+(100*result.pixels/result.total).toFixed(2),projectionWrites:result.projectionWrites,
     writeBytes:[...new Set(writes.map(w=>w.bytes))],capacity:writes[0].capacity}
 }
 
