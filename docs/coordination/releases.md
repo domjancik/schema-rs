@@ -2,6 +2,14 @@
 
 The Temple Builder site has two entry points in the integrated deployment. The root serves the Rust Studio using WASM and WebGPU. The classic editor at `/classic.html` and its original `/api/cloud` remain available to readers of older projects and for issuing invites. When the new store cannot find a project, the production client forwards its fragment to the classic editor on the same origin. Do not treat that fallback as a format converter. Preview URLs use the new store only.
 
+## Preview bf678d4f27d2
+
+[Open Temple](https://schema-temple-builder-studio-preview.vercel.app/?workspace=temple) · [Panel review script](../../apps/studio/release/test-stagehand-panel.cjs) · [Shadow checks](atlas-check.md)
+
+Stagehand shows messages in chronological order with a bottom editor and icon controls. On a phone tap the sliders icon in the Stagehand panel for access and targeting. Expand the change list to see affected lights. Compare Original and Preview, then Apply or Discard. The public preview moved from `6e83675cbb14.e82b4b08730b` to `bf678d4f27d2.13e8764c1e63` with live main `98ee440`. Production remains unchanged.
+
+555 native tests passed with five ignored. All 95 browser and service tests passed. Chrome checked 1550 × 960 and simulated 390 × 844, fixed composer and review actions, the first visible changes, a single Apply and follow-up cancellation. The alias passed a further check of composer position, disclosure, cancellation and a simulated 56-input proposal with two separate undos. Both Windows capture launchers presented frames from the extracted package. No live model, physical handset or hardware output was used.
+
 ## Preview 6e83675cbb14
 
 [Open Temple](https://schema-temple-builder-studio-preview.vercel.app/?workspace=temple) · [Stagehand inspection](stagehand.md)

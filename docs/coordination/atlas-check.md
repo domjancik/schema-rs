@@ -1,5 +1,15 @@
 # Stage shadow checks
 
+## Capture preview bf678d4f27d2
+
+Chrome 159.0.8154.113 on Windows, NVIDIA Lovelace, 812 × 562 Stage. The packaged preview used the patched scenes with eight warmup and 32 timed samples. The new Stagehand undo control restored the initial shadow depth after the box move. Offline reopen reproduced depth, tile assignments and colors for every count. These are browser frame intervals. Heap excludes GPU allocations.
+
+| Lamps | Tile px | Initial median / p95 ms | Front median / p95 ms | Drag median / p95 ms | Drag area | Initial JS heap MiB |
+| --- | --- | --- | --- | --- | --- | --- |
+| 9 | 512 | 9.95 / 10.8 | 10 / 10.6 | 10 / 10.8 | 2.02% | 56.9 |
+| 21 | 256 | 9.95 / 10.8 | 10 / 10.6 | 10 / 10.6 | 2.19% | 61.7 |
+| 57 | 256 | 10.05 / 11.1 | 9.95 / 10.8 | 10 / 10.8 | 2.41% | 74.4 |
+
 ## Capture preview 7bad1bd
 
 Chrome 159.0.8154.113 on Windows, patched fixtures, automatic quality. At a 1550 × 960 window with an 812 × 562 Stage, NVIDIA Lovelace completed 32 measured frames after eight warmup frames. Dragging a caster changed the depth texture. A separate offline browser context reproduced every depth sample, tile assignment and captured color. Undo restored the initial map. The three reopened depth digests match the earlier scissor measurements.
