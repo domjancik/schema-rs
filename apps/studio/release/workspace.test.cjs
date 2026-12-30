@@ -109,6 +109,36 @@ exercise('Share tracks edits during upload, subsequent save, undo and redo',
 exercise('Share rechecks chat history and rotated permissions before copying a stale link',
   (page,base)=>require('./test-recovery.cjs')(page,base,{stale:true}),{expectSaveConflict:true})
 exercise('Classic version links create independent Studio copies',require('./test-classic-link.cjs'))
+exercise('Classic channel review retains the saved view only after approval',async(page,base)=>{
+  await temple(page,base)
+  const bundle=structuredClone(require('../assets/temple/temple.json'))
+  bundle.project.fixtures.find(f=>f.id==='l-002').address=1
+  const scene={parts:[{source:'Box',position:[0,0,0],scale:[1,1,1],yaw:0}],eye:[-10,9,14],target:[0,1.55,0]}
+  const buffer=Buffer.from(JSON.stringify({bundle,scene,selected:'l-002'}))
+  const state=()=>page.evaluate(()=>JSON.parse(document.querySelector('#studio').dataset.state))
+  const tap=async key=>{
+    await page.waitForFunction(k=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key===k),key)
+    const {x,y,w,h}=(await state()).hits.find(h=>h.key===key).r
+    await page.mouse.click(x+w/2,y+h/2)
+  }
+  const before=await state()
+  for(const choice of ['cancel','apply']){
+    if(!(await state()).hits.some(h=>h.key==='import:portable'))await tap('open:Projects')
+    const [picker]=await Promise.all([page.waitForEvent('filechooser'),tap('import:portable')])
+    await picker.setFiles({name:'conflict.json',mimeType:'application/json',buffer})
+    await tap('menu:repatch:'+choice)
+    await page.waitForFunction(()=>!JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='menu:repatch:cancel'))
+    const current=await state()
+    if(choice==='cancel'){
+      assert.equal(current.scene.triangles,before.scene.triangles)
+      assert.deepEqual(current.orbit,before.orbit)
+      assert.equal(current.fixture,before.fixture)
+    }else{
+      assert.equal(current.fixture,'l-002')
+      assert.ok(Math.abs(current.orbit[2]-Math.hypot(10,9-1.55,14))<0.001)
+    }
+  }
+})
 exercise('Stage switches between editing and presentation views per pane',require('./test-stage-modes.cjs'))
 exercise('Unknown extensions survive editing and private history stays opt-in',async(page,base)=>{
   await temple(page,base)

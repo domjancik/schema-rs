@@ -255,18 +255,26 @@ impl Studio {
     fn apply_classic(&mut self, import: Import) -> Result<(), String> {
         let serial = self.serial;
         self.open_engine_bundle(import.bundle, Default::default(), false, false)?;
-        if self.serial == serial {
-            return Ok(());
-        } // waiting for patch review
-        if self.extension_enabled("schema.builder") {
-            self.build_layout();
-            if let Some(camera) = import.camera {
-                self.camera = camera;
+        let restore = move |studio: &mut Studio| {
+            if studio.extension_enabled("schema.builder") {
+                studio.build_layout();
+                if let Some(camera) = import.camera {
+                    studio.camera = camera;
+                }
             }
+            if let Some(id) = import.selected {
+                studio.choose_target(crate::hierarchy::Target::Light(id));
+            }
+        };
+        if self.serial == serial {
+            let review = self
+                .repatch
+                .as_mut()
+                .ok_or("Classic import was not staged")?;
+            review.after_import = Some(Box::new(restore));
+            return Ok(());
         }
-        if let Some(id) = import.selected {
-            self.choose_target(crate::hierarchy::Target::Light(id));
-        }
+        restore(self);
         self.say(import.summary);
         Ok(())
     }
@@ -333,6 +341,37 @@ mod tests {
         let json = serde_json::to_string(&p).unwrap();
         assert!(!json.contains("never-save-this") && !json.contains("legacy-identity"));
         assert!(json.contains("legacy question"));
+    }
+    #[test]
+    fn classic_opening_view_follows_only_an_accepted_patch_review() {
+        let mut input = example();
+        let fixtures = input["bundle"]["project"]["fixtures"]
+            .as_array_mut()
+            .unwrap();
+        fixtures.iter_mut().find(|f| f["id"] == "l-002").unwrap()["address"] = json!(1);
+        for choice in ["cancel", "apply", "off"] {
+            let mut s = Studio::new();
+            let before = (s.serial, s.camera.frame(P::ONE).0, s.doc.fixture.clone());
+            s.open_classic(input.clone()).unwrap();
+            assert!(s.repatch.is_some());
+            assert_eq!(
+                (s.serial, s.camera.frame(P::ONE).0, s.doc.fixture.clone()),
+                before
+            );
+            s.invoke(&format!("menu:repatch:{choice}"));
+            assert!(s.repatch.is_none());
+            if choice == "cancel" {
+                assert_eq!(
+                    (s.serial, s.camera.frame(P::ONE).0, s.doc.fixture.clone()),
+                    before
+                );
+                continue;
+            }
+            assert_eq!(s.doc.project.name, "A Classic copy");
+            assert_eq!(s.doc.fixture, "l-002");
+            assert!(s.camera.frame(P::ONE).0.distance(v(-10., 9., 14.)) < 0.001);
+            assert!(!s.doc.project.output.enabled);
+        }
     }
     #[test]
     fn classic_file_is_an_independent_copy_with_a_portable_report() {

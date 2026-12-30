@@ -4,6 +4,8 @@ Use this index alongside the [release gates](../studio-integration-plan.md#12-re
 
 ## Repeatable checks
 
+Classic imports with overlapping channels are exercised by `classic_opening_view_follows_only_an_accepted_patch_review` and the Chrome workspace test “Classic channel review”. The source uses two lamps on channel 1. Cancel keeps the open scene. A resolved draft must pass engine validation before restoring the saved camera and selection. Native coverage includes leaving the conflicting lamp unpatched. Assembly inspection still requires a valid source without installing it.
+
 Run from the repository root using Rust 1.96.0. The release workflow builds the browser artifact before running the Chrome tests. Run the browser commands from `apps/studio` with the dependencies described in its README.
 
 ```sh

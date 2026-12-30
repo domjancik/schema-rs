@@ -98,12 +98,17 @@ impl Studio {
             }
             return self.write("bundle", value);
         }
-        let (d, repaired) = Self::decode_portable(raw)?;
+        let (d, repaired) = Self::unpack_portable(raw)?;
         self.install_import(d, repaired)
     }
     // Inspect an archive without installing it, changing the active link or
     // publishing any source content to the evaluator.
     pub(crate) fn decode_portable(raw: &str) -> Result<(Doc, bool), String> {
+        let (d, repaired) = Self::unpack_portable(raw)?;
+        crate::bridge::bundled(d.project.clone(), d.extras.as_deref())?;
+        Ok((d, repaired))
+    }
+    fn unpack_portable(raw: &str) -> Result<(Doc, bool), String> {
         if raw.len() > MAX_ARCHIVE {
             return Err("Project exceeds 32 MiB".into());
         }
@@ -112,10 +117,8 @@ impl Studio {
             INSTALLED.map(|pack| ("resources/schema.builder/temple-v1.glb", pack)),
         )?;
         let extras = std::mem::take(&mut folder.extras);
-        Ok((
-            Self::decode_bundle(folder.into_bundle()?, extras, true)?,
-            repaired,
-        ))
+        let d = Self::decode_bundle(folder.into_bundle()?, extras, true)?;
+        Ok((d, repaired))
     }
     pub(crate) fn open_engine_bundle(
         &mut self,
@@ -138,13 +141,15 @@ impl Studio {
         d.temple_pack = kit;
         d.extract_modules(&mut b)?;
         d.extras = Some(serde_json::to_string(&b).map_err(err)?);
-        crate::bridge::bundled(d.project.clone(), d.extras.as_deref())?;
         Ok(d)
     }
     fn install_import(&mut self, d: Doc, repaired: bool) -> Result<(), String> {
+        // A collision is repairable. Validate the full bundle on the resolved
+        // draft (here or in repatch), never publish the unreviewed patch.
         if self.review_patch(&d, "Import bundle", true)? {
             return Ok(());
         }
+        crate::bridge::bundled(d.project.clone(), d.extras.as_deref())?;
         self.commit(d, "Bundle loaded")?;
         if repaired {
             self.say("Recovered Temple geometry from a verified local copy · save a new file")
