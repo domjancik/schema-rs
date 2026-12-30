@@ -122,4 +122,30 @@ exercise('Builder places and transforms meshes and Stagehand changes evaluated l
   await require('./test-tools.cjs')(page)
 })
 exercise('Device loss preserves applied edits with conversation opt-in',require('./test-device-recovery.cjs'))
+for(const failure of ['unavailable','unresponsive']){
+ exercise('Device replacement offers a recovery file when '+failure,async(page,base)=>{
+  await page.addInitScript(mode=>{
+    const adapter=GPU.prototype.requestAdapter
+    window.requests=0
+    GPU.prototype.requestAdapter=async function(...args){
+      if(++window.requests>1)return mode==='unavailable'?null:new Promise(()=>{})
+      const result=await adapter.apply(this,args)
+      const request=result.requestDevice.bind(result)
+      result.requestDevice=async opts=>{
+        const device=await request(opts)
+        window.destroyForTest=()=>device.destroy()
+        return device
+      }
+      return result
+    }
+  },failure)
+  await temple(page,base)
+  await page.evaluate(()=>window.destroyForTest())
+  if(failure==='unresponsive')await page.waitForSelector('#restoring',{timeout:5000})
+  await page.waitForSelector('#recovery[open] #recover-file')
+  assert.equal(await page.locator('#restoring').isVisible(),false)
+  assert.equal(await page.evaluate(()=>window.requests),2)
+  assert.equal(await page.locator('#recover-chat').isChecked(),false)
+ })
+}
 exercise('Offline Studio restores a Windows project edited without providers',require('./test-transfer.cjs'))

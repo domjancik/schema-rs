@@ -5,8 +5,17 @@ module.exports=async function deviceRecovery(page,base,snapshot=async()=>{}){
   const marker='test-only-private-invite'.padEnd(32,'0')
   await page.addInitScript(()=>{
     const request=GPUAdapter.prototype.requestDevice
+    window.testDevices=0
     GPUAdapter.prototype.requestDevice=async function(...args){
       const device=await request.apply(this,args)
+      window.testDevices++
+      window.newSubmissions=0
+      const submit=device.queue.submit.bind(device.queue)
+      device.queue.submit=buffers=>{
+        submit(buffers)
+        window.newSubmissions++
+      }
+      window.testIdle=()=>device.queue.onSubmittedWorkDone()
       window.loseTestDevice=()=>device.destroy()
       return device
     }
@@ -53,8 +62,26 @@ module.exports=async function deviceRecovery(page,base,snapshot=async()=>{}){
   await tap('stagehand:example:2')
   assert((await state()).hits.some(h=>h.key==='stagehand:apply'))
   assert.equal((await state()).commands,count)
+  const before=await state()
+  await page.evaluate(()=>window.loseTestDevice())
+  await page.waitForFunction(frame=>window.testDevices===2 && window.newSubmissions>4 &&
+    JSON.parse(document.querySelector('#studio').dataset.state).frame>frame+2,before.frame)
+  await page.evaluate(()=>window.testIdle())
+  await snapshot('graphics-restored')
+  const resumed=await state()
+  assert.equal(resumed.scene.triangles,placed)
+  assert.deepEqual(resumed.orbit,before.orbit)
+  assert.equal(resumed.commands,count)
+  assert(resumed.hits.some(h=>h.key==='stagehand:apply'))
+  assert.equal(await page.locator('#restoring').isVisible(),false)
+  assert.equal(await page.locator('#recovery').isVisible(),false)
+  await tap('stagehand:original')
+  await tap('stagehand:preview')
+  assert.equal((await state()).commands,count)
+  // Never loop when a replacement device is lost too.
   await page.evaluate(()=>window.loseTestDevice())
   await page.waitForSelector('#recovery[open]',{timeout:15000})
+  assert.equal(await page.evaluate(()=>window.testDevices),2)
   await snapshot('graphics-recovery')
   const box=page.locator('#recover-chat')
   assert.equal(await box.isChecked(),false)

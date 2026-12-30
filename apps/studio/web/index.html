@@ -24,6 +24,11 @@ body{overscroll-behavior:none}
 </style>
 <canvas id=studio aria-label="Schéma Studio project editor" tabindex=0></canvas><div id=loading>Opening Schéma Studio…</div>
 <style>
+#restoring{display:none;position:fixed;inset:0;z-index:9;place-items:center;background:#070b12cc;color:#72dec2;font:16px system-ui}
+#studio[aria-busy=true]~#restoring{display:grid}
+</style>
+<div id=restoring role=status>Restoring graphics…</div>
+<style>
 #recovery{box-sizing:border-box;width:min(420px,92vw);max-height:92dvh;background:#141e2d;color:#e3edf5;border:1px solid #364356;border-radius:12px;padding:24px;font:15px/1.5 system-ui}
 #recovery::backdrop{background:#070b12ed}
 #recovery h1{font-size:21px;margin:0}

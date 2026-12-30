@@ -1,6 +1,8 @@
 use crate::*;
 use std::sync::Arc;
 use wgpu::*;
+#[cfg(target_arch = "wasm32")]
+mod recovery;
 use winit::{
     dpi::LogicalSize,
     event::*,
@@ -329,13 +331,11 @@ pub async fn start() {
         device.limits()
     );
     #[cfg(target_arch = "wasm32")]
-    {
-        // Wake even a paused renderer or one waiting on a lost submission.
-        let proxy = ev.create_proxy();
-        device.set_device_lost_callback(move |_, _| {
-            let _ = proxy.send_event(());
-        });
-    }
+    let proxy = ev.create_proxy();
+    #[cfg(target_arch = "wasm32")]
+    recovery::watch(&device, proxy.clone());
+    #[cfg(target_arch = "wasm32")]
+    let mut recovery = recovery::Recovery::Active;
     let mut gpu = Gpu::new(device, queue, config);
     let mut ui = ink::Ui::new(&adapter, &gpu);
     let mut stage: Option<gpu::Stage> = None;
@@ -370,7 +370,7 @@ pub async fn start() {
     // WebGPU submits asynchronously. Stop feeding stale frames into a busy
     // queue, while still allowing input events and the capture worker to run.
     #[cfg(target_arch = "wasm32")]
-    let inflight = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let mut inflight = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     #[cfg(target_os = "windows")]
     let mut access = access::Access::new(&win);
     #[cfg(target_os = "windows")]
@@ -386,7 +386,46 @@ pub async fn start() {
         .unwrap();
     let go = move |ev: Event<()>, el: &ActiveEventLoop| {
         #[cfg(target_arch = "wasm32")]
-        if let Event::UserEvent(()) = ev {
+        let download = match recovery.step(matches!(ev, Event::UserEvent(())), &inst, &proxy, el) {
+            recovery::Transition::Continue => false,
+            recovery::Transition::Suspend => {
+                if matches!(ev, Event::UserEvent(())) {
+                    contacts.reset(&mut s);
+                    s.abort_drag();
+                    mods = Default::default();
+                    let _ = viewport.set_attribute("aria-busy", "true");
+                }
+                return;
+            }
+            recovery::Transition::Replace((adapter, device, queue))
+                if surface
+                    .get_capabilities(&adapter)
+                    .formats
+                    .contains(&gpu.config.format) =>
+            {
+                recovery::watch(&device, proxy.clone());
+                stage = None;
+                secondary.clear();
+                reference = None;
+                // Late completions on the old queue must never decrement the
+                // new device's in-flight count or block its first frame.
+                inflight = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+                let scale = gpu.scale;
+                gpu = Gpu::new(device, queue, gpu.config.clone());
+                gpu.scale = scale;
+                ui = ink::Ui::new(&adapter, &gpu);
+                dirty = true;
+                s.spp = 0;
+                s.say("Graphics restored");
+                let _ = viewport.remove_attribute("aria-busy");
+                win.request_redraw();
+                return;
+            }
+            _ => true,
+        };
+        #[cfg(target_arch = "wasm32")]
+        if download {
+            let _ = viewport.remove_attribute("aria-busy");
             el.exit();
             // Serialize only the committed document. Leave a pending drag,
             // Stagehand proposal and local access credentials out of the copy.
