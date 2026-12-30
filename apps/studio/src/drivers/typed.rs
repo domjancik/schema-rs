@@ -80,7 +80,7 @@ pub(crate) fn suggested(n: &Node, key: &str) -> bool {
 }
 
 impl Doc {
-    fn driver_command(&mut self, key: &str, driver: Option<Node>) -> Result<(), String> {
+    pub(crate) fn driver_command(&mut self, key: &str, driver: Option<Node>) -> Result<(), String> {
         let command = Command::SetDriver {
             fixture: self.fixture.clone(),
             layer: self.layer,

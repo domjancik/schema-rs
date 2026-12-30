@@ -22,6 +22,35 @@ fn propose(s: &mut Studio, mut action: Value) -> Result<(), String> {
 }
 
 #[test]
+fn replacing_a_driver_preserves_its_mapping_in_preview_apply_and_undo() {
+    let mut s = Studio::new();
+    let before = s.doc.project.clone();
+    let original = &before.content[&s.doc.fixture][0].as_ref().unwrap().root;
+    let old = &original.drivers["Value"];
+    let mut expected = original.clone();
+    let mut edit = json!({"action":"connect","driver":old.id,"driverBehavior":old.behavior,
+        "tree":{"behavior":"Create.Value.Trigger"}});
+    propose(&mut s, edit.clone()).unwrap();
+    let draft = s.stagehand_preview_doc().unwrap();
+    let root = &draft.stack().unwrap().root;
+    assert_eq!(expected.driver_ranges["Value"], [0.04, 0.91]);
+    assert_eq!(root.drivers["Value"].behavior, "Create.Value.Trigger");
+    assert_ne!(root.drivers["Value"].id, old.id);
+    expected
+        .drivers
+        .insert("Value".into(), root.drivers["Value"].clone());
+    assert_eq!(root, &expected);
+    assert_eq!(s.doc.project, before);
+    s.stagehand_action("apply").unwrap();
+    assert_eq!(s.doc.stack().unwrap().root, expected);
+    edit["tree"]["behavior"] = json!("Create.Value");
+    assert!(propose(&mut s, edit).is_err());
+    assert_eq!(s.doc.stack().unwrap().root, expected);
+    s.action("undo");
+    assert_eq!(s.doc.project, before);
+}
+
+#[test]
 fn inspect_and_insert_color_with_one_undo() {
     let mut s = Studio::new();
     let id = s.doc.fixture.clone();

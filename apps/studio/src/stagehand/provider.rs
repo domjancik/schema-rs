@@ -40,6 +40,9 @@ pub(super) fn context(
         out.push(json!({"id":node.id,"behavior":node.behavior,"properties":props,"bypassed":node.bypassed,
    "numericTargets":scalar,"ranges":node.driver_ranges,
    "driverOf":route,"driven":node.drivers.keys().collect::<Vec<_>>(),"inputs":node.children.iter().map(|n|n.id).collect::<Vec<_>>() }));
+        if !node.vector_ranges.is_empty() {
+            out.last_mut().unwrap()["vectorRanges"] = json!(node.vector_ranges);
+        }
         if editable {
             let edits = blocks::describe(node, in_stack, out.len() == 1);
             out.last_mut().unwrap()["edits"] = edits;

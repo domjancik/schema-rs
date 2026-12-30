@@ -18,4 +18,6 @@ Each action uses op `block`, ids and layer 1–3. Except for createTree, include
 | disconnect | Restore property fallback or set value |
 | copyTo, moveTo | Transfer an ordinary branch to toLayer. On populated destination provide destination with node and behavior and an input index |
 
+To replace a driver, use a single `connect` with its inspected identifiers. The new tree gets fresh IDs while the owner's scalar range and per-axis mappings stay in place. Inspect `ranges` and `vectorRanges` on the owner, including reversed or fixed axes. Inspect the replacement before addressing it again. A separate `disconnect` explicitly removes the mapping.
+
 Replacing or disconnecting a driver requires driver and driverBehavior for the current root. Disconnecting removes its mapping. A copy is independent. Engine validation, permission checks, candidate review and undo still cover the entire proposal. Typed lighting operations exclude scripting, system/file access, scene actions, protected routing and shared emitters. Spatial source creation and removal use the separate managed emitter operations. Creation properties are bounded numeric, boolean, RGB and short numeric vectors. Unsupported values and incompatible links reject the proposal.

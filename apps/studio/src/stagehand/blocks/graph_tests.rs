@@ -121,6 +121,41 @@ fn edit_subtree_and_transfer_across_layers() {
 }
 
 #[test]
+fn replacing_a_position_driver_keeps_reversed_and_constant_axes() {
+    let s = Studio::new();
+    let mut d = s.doc.clone();
+    let f = d.fixture.clone();
+    d.switch(f.clone(), 0);
+    let mut n = scenic::new_node("Create.Position", 1).unwrap();
+    n.drivers.insert(
+        "Position".into(),
+        scenic::new_node("Create.Position", 2).unwrap(),
+    );
+    let axes = [[1., -2.], [0., 1.], [0., 0.]];
+    n.vector_ranges.insert("Position".into(), axes.to_vec());
+    d.set_root(Some(n)).unwrap();
+    let a = json!({"layer":1,"node":1,"behavior":"Create.Position","action":"connect",
+        "property":"Position","driver":2,"driverBehavior":"Create.Position",
+        "tree":{"behavior":"Create.Position","properties":{"Position":[0.2,0.3,0.8]}}});
+    apply(&mut d, &a, std::slice::from_ref(&f)).unwrap();
+    let root = d.root().unwrap();
+    assert_eq!(root.vector_ranges["Position"], axes);
+    let data = provider::context(&d, "inspect", &Scope::from_studio(&s), &[], false);
+    let tree = data["trees"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == f && t["layer"] == 1)
+        .unwrap();
+    assert_eq!(tree["nodes"][0]["vectorRanges"]["Position"], json!(axes));
+    assert_eq!(
+        root.drivers["Position"].properties["Position"],
+        json!([0.2, 0.3, 0.8])
+    );
+    assert!(apply(&mut d, &a, &[f]).is_err(), "old driver ID was reused");
+}
+
+#[test]
 fn driver_replacement_requires_exact_pin_and_restores_constant() {
     let mut d = Studio::new().doc;
     let f = d.fixture.clone();
@@ -141,5 +176,6 @@ fn driver_replacement_requires_exact_pin_and_restores_constant() {
     a.as_object_mut().unwrap().remove("tree");
     apply(&mut d, &a, target).unwrap();
     assert!(!d.root().unwrap().drivers.contains_key("Value"));
+    assert!(d.root().unwrap().driver_ranges.is_empty());
     assert_eq!(d.root().unwrap().properties["Value"], 0.2);
 }

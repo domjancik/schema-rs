@@ -211,7 +211,7 @@ fn driver(d: &mut Doc, v: &Value, connect: bool) -> Result<(), String> {
     } else if !connect || v.get("driver").is_some() || v.get("driverBehavior").is_some() {
         return Err("Expected an existing driver".into());
     }
-    let next = if connect {
+    if connect {
         let next = if let Some(from) = v.get("from") {
             if v.get("tree").is_some() {
                 return Err("Choose a source or a new tree".into());
@@ -228,16 +228,12 @@ fn driver(d: &mut Doc, v: &Value, connect: bool) -> Result<(), String> {
             build(d, v)?
         };
         check_link(owner, property, &next)?;
-        Some(next)
-    } else {
-        None
-    };
-    if current.is_some() {
-        d.detach_driver(property)?;
+        // SetDriver replaces in place. Detaching first discards the owner's
+        // mapping and can recycle the old ID, defeating stale driver checks.
+        return d.driver_command(property, Some(next));
     }
-    if let Some(next) = next {
-        d.insert_driver(property, next)?;
-    } else if let Some(value) = v.get("value") {
+    d.detach_driver(property)?;
+    if let Some(value) = v.get("value") {
         check_value(d.node().ok_or("Owner unavailable")?, property, value)?;
         d.write_parameter(property, value.clone())?;
     }
