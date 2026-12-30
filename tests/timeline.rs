@@ -216,3 +216,30 @@ fn independent_and_feedback() {
     assert_eq!(s.parameter_catalogue()[0].value, Some(1.2));
     assert_eq!(s.publication().snapshot.revision, rev);
 }
+
+#[test]
+fn legacy_linear_and_eased_keys_agree_with_nested_transport() {
+    let (mut s, mut library) = demo();
+    for (ease, expected) in [
+        (None, 0.45),
+        (Some(Ease::In), 0.2625),
+        (Some(Ease::Out), 0.6375),
+        (Some(Ease::Smooth), 0.35625),
+    ] {
+        let lane = &mut library.timelines.get_mut("child").unwrap().lanes[0];
+        lane.keys[0].ease = ease;
+        let encoded = serde_json::to_value(&lane.keys[0]).unwrap();
+        assert_eq!(encoded.get("ease").is_some(), ease.is_some());
+        let sampled = lane.sample(0.25).unwrap().as_f64().unwrap();
+        assert!((sampled - expected).abs() < 1e-12);
+        s.command(
+            Command::SetAuthoring {
+                authoring: Some(store(None, library.clone()).unwrap()),
+            },
+            Some(s.revision()),
+        )
+        .unwrap();
+        s.timeline_control(Control::Seek(1.125)).unwrap();
+        assert_eq!(s.timeline_snapshot().values[0].1.as_f64(), Some(sampled));
+    }
+}

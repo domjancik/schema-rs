@@ -51,6 +51,15 @@ pub struct Key {
     pub at: f64,
     pub value: Value,
     pub linear: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ease: Option<Ease>,
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Ease {
+    In,
+    Out,
+    Smooth,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -345,6 +354,12 @@ impl Lane {
         if a.linear && i > 0 {
             if let Some(b) = self.keys.get(i) {
                 let f = (t - a.at) / (b.at - a.at);
+                let f = match a.ease {
+                    None => f,
+                    Some(Ease::In) => f * f,
+                    Some(Ease::Out) => f * (2. - f),
+                    Some(Ease::Smooth) => f * f * (3. - 2. * f),
+                };
                 if let (Some(x), Some(y)) = (a.value.as_f64(), b.value.as_f64()) {
                     return Some(serde_json::json!(x + (y - x) * f));
                 }

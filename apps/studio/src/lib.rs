@@ -84,6 +84,7 @@ mod palette;
 mod pane_menu;
 mod panel_kit;
 mod panels;
+mod timeline;
 mod phone;
 mod picker;
 mod pixel;

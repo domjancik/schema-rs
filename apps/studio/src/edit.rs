@@ -313,6 +313,7 @@ pub struct Studio {
     pub desk: crate::operator::Desk,
     pub transport: crate::transport::Transport,
     pub schedule: crate::schedule::Schedule,
+    pub(crate) sequence: crate::timeline::Editor,
     pub models: crate::models::Models,
     pub tools: crate::tools_panel::Tools,
     pub pixel: crate::pixel::Pixel,
@@ -435,6 +436,7 @@ impl Studio {
             desk: Default::default(),
             transport: Default::default(),
             schedule: Default::default(),
+            sequence: Default::default(),
             models: Default::default(),
             tools: Default::default(),
             pixel: Default::default(),
@@ -695,6 +697,7 @@ impl Studio {
             return Ok(());
         }
         self.record_edit(&next, what)?;
+        if replace_identity || self.doc.extras!=next.extras {self.invalidate_audio();}
         if replace_identity {
             self.switch_project(&next);
         }
@@ -747,6 +750,7 @@ impl Studio {
             }
         };
         if let Some((mut d, t)) = change {
+            if self.doc.extras!=d.extras {self.invalidate_audio();}
             self.queue_patch(patch);
             if crate::transport::replaces_project(&t) {
                 #[cfg(not(target_arch = "wasm32"))]

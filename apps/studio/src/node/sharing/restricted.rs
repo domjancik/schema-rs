@@ -48,6 +48,7 @@ pub(crate) struct Reviewed {
     pub scope: InstrumentScope,
     targets: Vec<ParameterRef>,
     surface: Option<schema_rs::model::Stack>,
+    tabs: Option<Vec<schema_rs::surface_tabs::Tab>>,
 }
 impl Reviewed {
     pub(crate) fn new(scope: InstrumentScope, project: &Project) -> Result<Self, String> {
@@ -58,6 +59,7 @@ impl Reviewed {
             None
         };
         Ok(Self {
+            tabs: surface.as_ref().and_then(|s|schema_rs::surface_tabs::labels(project.authoring.as_ref(),s)),
             scope,
             targets,
             surface,
@@ -98,7 +100,10 @@ impl Selection {
             "parameters"
         };
         let summary = match scope {
-            InstrumentScope::Surface => format!("Surface · {count} {noun} · widgets only"),
+            InstrumentScope::Surface => match &reviewed.tabs {
+                Some(tabs) => format!("All {} tabs · {count} {noun} · widgets only", tabs.len()),
+                None => format!("Surface · {count} {noun} · widgets only"),
+            },
             InstrumentScope::Instrument(id) => format!("{id} · {count} {noun}"),
             InstrumentScope::Parameter(r) => catalogue(&project)
                 .into_iter()

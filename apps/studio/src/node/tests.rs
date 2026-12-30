@@ -1,4 +1,35 @@
 use super::*;
+#[test]
+#[cfg(not(target_arch="wasm32"))]
+fn timeline_remote_transport_pairing(){
+    use std::time::{Duration,Instant};
+    let mut s=Studio::new();
+    s.sequence_action("new").unwrap();
+    let mut host=EngineSession::new(s.doc.playback_project()).unwrap();
+    let mut server=schema_rs::remote::Server::start("127.0.0.1:0".parse().unwrap(),"8421".into(),vec![]).unwrap();
+    s.node.configure(&format!("http://{}",server.addr())).unwrap();
+    s.node.access=Access::Pair;
+    s.node.authenticate("8421".into()).unwrap();
+    let mut settle=|s:&mut Studio,wanted:fn(&Connection)->bool|{
+        let begin=Instant::now();
+        while !wanted(&s.node) && begin.elapsed()<Duration::from_secs(5){
+            server.pump(&mut host,json!({"active":false}));
+            host.advance(0.01).unwrap();
+            s.node.tick();
+            std::thread::sleep(Duration::from_millis(4));
+        }
+        assert!(wanted(&s.node),"{} {}",s.node.error,s.node.timeline_error)
+    };
+    settle(&mut s,Connection::signed_in);
+    s.sequence_action("play").unwrap();
+    settle(&mut s,|n|n.timeline.audio.playing);
+    assert!(!s.rig.timeline.audio.playing);
+    s.sequence_write("seek",json!(8.)).unwrap();
+    settle(&mut s,|n|n.timeline.audio.seconds>=8.);
+    s.sequence_action("stop").unwrap();
+    settle(&mut s,|n|!n.timeline.audio.playing && n.timeline.audio.seconds==0.);
+    server.stop();
+}
 fn connect(s: &mut Studio) -> EngineSession {
     let mut project = seed();
     project.name = "Separate node".into();

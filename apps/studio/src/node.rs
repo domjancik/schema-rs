@@ -32,6 +32,7 @@ fn stagehand_blocks_node_start_in_both_directions_but_not_disconnect() {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Request {
+    Timeline,
     Discover,
     Pair,
     Output,
@@ -105,6 +106,11 @@ struct Proposal {
 
 #[derive(Default)]
 pub(crate) struct Connection {
+    pub(crate) timeline: schema_rs::timeline::Snapshot,
+    pub(crate) timeline_error: String,
+    timeline_queue: std::collections::VecDeque<String>,
+    timeline_next: Option<f64>,
+    timeline_last: f64,
     pub address: String,
     active: bool,
     access: Access,
@@ -251,6 +257,7 @@ impl Connection {
             self.devices = crate::transport::Devices::Unavailable("Scan interrupted · retry");
         }
         let path = match kind {
+            Request::Timeline => "api/timeline",
             Request::Discover | Request::Pair => "api/remote/login",
             Request::Revoke => "api/remote/logout",
             Request::Output => "api/remote/output",
@@ -348,6 +355,8 @@ impl Connection {
         Ok(())
     }
     fn disconnect(&mut self) {
+        self.timeline_queue.clear();
+        self.timeline_next=None;
         self.devices = Default::default();
         if self.access == Access::Pair && self.active && !self.credential.is_empty() {
             self.http.cancel();
@@ -399,7 +408,21 @@ impl Connection {
             Devices::Queued
         };
     }
+    pub(crate) fn timeline_send(&mut self, commands: Vec<schema_rs::timeline::Control>) -> Result<(),String>{
+        if !self.signed_in() || !self.writable() || self.previewing() {return Err("Connect to an editor session outside preview".into())}
+        if self.timeline_queue.len()+commands.len()>12{return Err("Wait for the host to respond".into())}
+        for cmd in commands{
+            self.timeline_queue.push_back(serde_json::to_string(&cmd).map_err(|e|e.to_string())?);
+        }
+        Ok(())
+    }
+    pub(crate) fn watch_timeline(&mut self){
+        if self.signed_in() && self.timeline_error.is_empty(){self.timeline_next.get_or_insert(0.);}
+    }
     pub(crate) fn tick(&mut self) {
+        if self.timeline.audio.playing && now()-self.timeline_last>1. {
+            self.timeline.audio.playing=false;
+        }
         if !self.active {
             return;
         }
@@ -411,6 +434,16 @@ impl Connection {
             self.receive(kind, code, &text);
         }
         self.flush_gain();
+        if self.pending.is_none() && self.signed_in() && !self.previewing(){
+            if let Some(body)=self.timeline_queue.pop_front(){
+                self.start(Request::Timeline,body);
+                return;
+            }
+            if self.timeline_next.is_some_and(|at|now()>=at) && now()<self.next{
+                self.start(Request::Timeline,String::new());
+                return;
+            }
+        }
         if self.pending.is_none() && matches!(self.devices, crate::transport::Devices::Queued) {
             if self.ready() && !self.previewing() {
                 self.devices = crate::transport::Devices::Reading;
@@ -433,6 +466,20 @@ impl Connection {
         }
     }
     fn receive(&mut self, kind: Request, code: u16, text: &str) {
+        if kind==Request::Timeline && !matches!(code,401|403|429){
+            if code==200 && let Ok(snapshot)=serde_json::from_str::<schema_rs::timeline::Snapshot>(text){
+                self.timeline=snapshot;
+                self.timeline_error.clear();
+                self.timeline_last=now();
+                self.timeline_next=Some(now()+if self.timeline.audio.playing{0.08}else{1.});
+            }else{
+                self.timeline_error=format!("Timeline unavailable on host ({code})");
+                self.timeline_queue.clear();
+                self.timeline_next=None;
+                self.timeline.audio.playing=false;
+            }
+            return;
+        }
         if kind == Request::Devices {
             // A restricted or older discovery endpoint does not end a state session.
             self.devices = crate::transport::Devices::remote(code, text);

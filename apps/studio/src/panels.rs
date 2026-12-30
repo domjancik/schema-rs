@@ -163,6 +163,7 @@ impl Studio {
                 "Node" => self.node_panel(c, r, offset),
                 "Transport" => self.transport_panel(c, r, offset),
                 "Schedule" => self.schedule_panel(c, r, offset),
+                "Timeline" => self.sequence_panel(c, r, offset),
                 "DMX models" => self.models_panel(c, r, offset),
                 "Channel test" => self.probe_panel(c, r, offset),
                 "Event input" => self.event_panel(c, r, offset),

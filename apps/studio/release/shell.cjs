@@ -9,6 +9,7 @@ const assets = {
   'install.js': 'text/javascript',
   'sharing.js': 'text/javascript',
   'capture.js': 'text/javascript',
+  'timeline-audio.js': 'text/javascript',
   'studio.js': 'text/javascript',
   'studio_bg.wasm': 'application/wasm',
   'schema-logo-dark-512.png': 'image/png',
