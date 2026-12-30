@@ -1,5 +1,11 @@
 # Hosted Studio projects
 
+## Invite-gated AI on Temple Builder previews
+
+The owner approved invite-gated AI on all Temple Builder previews on 30 December 2026. Keep the provider key and administrator code in the server environment. The host checks both configuration and authorization. Open **Share → Create AI invite…** and enter the administrator code there. The default is 50 drafts. Unlimited invites can incur charges until expiry or revocation. Project editing is a separate opt-in. Use the public testing site when creating links for people without Vercel accounts.
+
+The browser test in `apps/studio/release/test-invite-admin.cjs` uses the public Preview origin with intercepted requests, a disposable store and a simulated planner. It checks the full issue, use and revoke sequence. The test must never send its administrator code to a live endpoint. No model credentials or invite URLs belong in the release record.
+
 ## Send selected Stagehand messages
 
 On desktop, open **Share → Share chat only…** after a completed exchange. The newest exchange starts selected. Review the messages, choose **Include** or **Included** to toggle an exchange, then choose **Save selected text**. Studio writes a new UTF-8 file named `stagehand-<id>.txt` in the saves folder. Send that file to share only the selected prompts, replies and statuses in conversation order. Saving text does not upload anything or change your next portable export. If the conversation changes, open the picker again.

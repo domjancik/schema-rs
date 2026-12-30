@@ -123,11 +123,6 @@
       quota.disabled=unlimited.checked
       status.textContent=unlimited.checked?'Anyone with the link can spend without a draft limit until it expires.':''
     }
-    if(location.hostname==='schema-temple-builder-studio-preview.vercel.app'){
-      status.textContent='AI invites are available on the main Temple Builder site.'
-      for(const input of form.elements)if(input!==panel.querySelector('header button'))input.disabled=true
-      return
-    }
     mode.onclick=()=>{
       revoking=!revoking
       mode.textContent=revoking?'Create an invite instead':'Revoke an existing invite…'
