@@ -132,3 +132,9 @@ Repeated compatible geometry uses shared meshes in Stage and shadow rendering. T
 ## 0.4.1-preview+cc5cff714d97.1952ee0f478f
 
 Stage now offers Diagram, Solid, Lighting and Presentation per pane. Both transform strips retain icon-only controls. Verified on the public test alias in Chrome, including separate Diagram and lit monitor draws. Local checks passed for 490 native tests, 11 browser workspace tests and the 9/21/57-light native shadow comparison. Preview deployment https://schema-temple-builder-eq9a5yzfi-domjanciks-projects.vercel.app. Production remains at 30095a4983ef.
+
+## Desktop workspace preview baf5429
+
+The native binary accepts `--workspace=temple` and `--workspace=build`. Verified both main windows on Windows x64 with the capture setting. The local optimized archive passed the extracted binary check with 883 triangles, three textures, 15 fixtures and output disabled. Its SHA-256 is `a39998ec95e44934e99826632f697e08ed4a76f8fc6ddc902f600a7264676524`. This digest is specific to the local ZIP. The packaging workflow logs a separate digest for each checkout and platform.
+
+Linux x64 passed the [matrix run](https://github.com/domjancik/schema-rs/actions/runs/52645235469). Windows built and ran the engine but the runner lacked unzip. Use Windows System32 bsdtar for both creating and extracting ZIP files, as verified locally. macOS verification is still pending. No public desktop release or change to the browser alias.

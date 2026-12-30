@@ -25,7 +25,8 @@ tick=$(cd smoke && "../$bin" --headless | tr -d '\r' | tail -n 1)
 echo "Last engine tick: $tick"
 [[ "$tick" =~ ^[1-9][0-9]*$ ]]
 if [[ "$PLATFORM" == windows-x64 ]]; then
-  pwsh -NoProfile -Command 'Compress-Archive -Path Schema-Studio -DestinationPath dist/Schema-Studio-windows-x64.zip -ErrorAction Stop'
+  # Explicitly use Windows bsdtar. Git Bash may put GNU tar first on PATH.
+  "$SYSTEMROOT/System32/tar.exe" -a -cf dist/Schema-Studio-windows-x64.zip Schema-Studio
 else
   tar -czf "dist/Schema-Studio-$PLATFORM.tar.gz" Schema-Studio
 fi

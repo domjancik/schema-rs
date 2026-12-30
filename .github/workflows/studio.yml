@@ -117,7 +117,7 @@ jobs:
           mkdir extracted
           cd extracted
           if [[ "$PLATFORM" == windows-x64 ]]; then
-            unzip -q "../dist/Schema-Studio-$PLATFORM.zip"
+            "$SYSTEMROOT/System32/tar.exe" -xf "../dist/Schema-Studio-$PLATFORM.zip"
             binary=Schema-Studio.exe
           else
             tar xzf "../dist/Schema-Studio-$PLATFORM.tar.gz"
