@@ -86,3 +86,9 @@ Early hosted documents can carry a map of extension records next to the engine b
 The browser retains the original locations of those fields for an in-place server save. It derives the outgoing values from Rust’s current privacy-filtered project. Independent copies and portable files use the standard scene extension partitions. A failed open discards the pending link. If a project needs channel review, it can be imported as a local copy without attaching write permission to the previously open document.
 
 [Two-profile transfer](../../apps/studio/release/test-share-files.cjs) checks portable export with and without the older conversation record, saved stacks and binary attachments. [Hosted recovery](../../apps/studio/release/test-recovery.cjs) exercises an existing editor, a new copy and conflicting records.
+
+## Local copies of a hosted project
+
+**Projects → Save** keeps the current shared connection. It saves locally. Use **Share → Save local changes** to publish to the server. **Projects → Save copy** creates a new local identity and disconnects it from the original hosted project. Use **Create shared project** to give the copy its own links. The original link still works for its recipients. A request already delivered to the server may still finish on the original project.
+
+The copy retains committed Stagehand history. Its portable and hosted chat choices start off, pending proposals and one-time approvals expire, and late replies cannot apply to the copy. A failed local copy retains the original connection. **Save + export bundle with chat** is the full engine bundle and includes that conversation. For distribution choose **Save portable** with chat omitted, or **Export lighting only** for playback.

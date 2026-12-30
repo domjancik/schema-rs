@@ -320,3 +320,15 @@ Studio links the workspace engine directly. The packaged site passed 65 Chrome t
 Stage now offers the installed editor for compatible geometry when the panel is closed. The wide desktop header places it beside Reference. No change to the project format, Temple kit, extension versions or output configuration. All 25 Chrome workspace journeys passed on the packaged build. Chrome on the public alias closed and reopened Builder with 845 triangles and zero history entries. Desktop workspace compilation passed after restricting Rhai's WebAssembly bindings to wasm32.
 
 The [desktop transfer run](https://github.com/domjancik/schema-rs/actions/runs/52683960903) at `a9755d3` verified direct engine linking on Windows x64, Linux x64 and macOS arm64. A clean Linux build without embedded assets reopened each project with 883 triangles and three textures, excluded the map from playback and refined and undid the nine-lamp pulse. This run predates the header shortcut. For `bf32861`, both downloads matched across 120 frames with 80 output changes. A rollback to `1138cb4` preserved a new door and the updated Studio reopened offline.
+
+## 0.4.1-preview+05810cfb9844.7770a3a6623c
+
+[Immutable deployment](https://schema-temple-builder-hzwd8n1ji-domjanciks-projects.vercel.app) · WASM `12be4ba50f5b` · rollback target [fc2f675](https://schema-temple-builder-bzylpi5n9-domjanciks-projects.vercel.app). Production remains on `30095a4983ef`.
+
+The first browser regression on `fc2f675` found the original hosted editor attached after a successful **Save copy**. With disposable storage on the fixed build, ordinary Save retained the link. Save copy cleared it. Sharing the local copy created independent credentials with chat excluded. The public preview also preserved the committed conversation, discarded a one-time proposal and reset the portable chat switch. Native Studio passed 516 tests with five ignored. All 26 Chrome workspace journeys passed on the packaged build. No production project, AI call or hardware output was involved.
+
+## 0.4.1-preview+842d30e48c97.db6eb42672d3
+
+[Immutable deployment](https://schema-temple-builder-ovh5xcvnk-domjanciks-projects.vercel.app) · WASM `1b97e6e350aa` · rollback target [05810cf](https://schema-temple-builder-hzwd8n1ji-domjanciks-projects.vercel.app). The assembly importer reads portable project branches with closed dependencies into the current document. See [steps and restrictions](scene.md#import-an-assembly-from-a-portable-file).
+
+Native Studio passed 523 tests with five ignored. All 61 combined browser workspace and service tests passed. The public alias imported a door and child spotlight into another project. Chrome checked Cancel, one Apply, undo/redo, the exported parent link, matching stacks, no patch, no source conversation even on an opted-in export and offline reopen. The desktop driver added afterward exercises the import from each extracted archive.

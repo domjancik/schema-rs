@@ -9,6 +9,9 @@ use std::collections::BTreeSet;
 fn assembly_review_is_atomic_and_bound_to_the_open_project() {
     let mut source = Studio::new();
     source.build_layout();
+    source.doc.temple_pack = Some(Arc::from(
+        include_bytes!("../../assets/temple/temple.glb").as_slice(),
+    ));
     source.do_builder("add:door").unwrap();
     source.do_builder("toplight:parent").unwrap();
     source.stagehand_submit("Wash the lights in blue").unwrap();
@@ -20,8 +23,23 @@ fn assembly_review_is_atomic_and_bound_to_the_open_project() {
     let original = s.doc.project.clone();
     s.load_assembly(&raw).unwrap();
     s.assembly_action("pick:0").unwrap();
+    let review = &s
+        .builder
+        .assembly
+        .as_ref()
+        .unwrap()
+        .review
+        .as_ref()
+        .unwrap()
+        .1;
+    assert!(
+        review
+            .iter()
+            .any(|line| line == "1 object · 1 unpatched light")
+    );
+    assert!(review.iter().any(|line| line.contains("Temple kit")));
     assert_eq!(s.doc.project, original);
-    s.do_builder("add:column").unwrap();
+    s.do_builder("add:open-box").unwrap();
     assert!(s.assembly_action("apply").unwrap_err().contains("changed"));
     s.assembly_action("cancel").unwrap();
     let before = s.doc.project.clone();
@@ -51,7 +69,6 @@ fn assembly_review_is_atomic_and_bound_to_the_open_project() {
 pub(super) struct Import {
     source: Doc,
     roots: Vec<String>,
-    page: usize,
     revision: u64,
     review: Option<(usize, Vec<String>)>,
     repaired: bool,
@@ -102,7 +119,6 @@ impl Studio {
         self.builder.assembly = Some(Box::new(Import {
             source,
             roots,
-            page: 0,
             revision: self.serial,
             review: None,
             repaired,
@@ -134,17 +150,37 @@ impl Studio {
             .iter()
             .filter(|k| self.doc.modules.contains_key(**k))
             .count();
+        let count = |n: usize, word: &str| format!("{n} {word}{}", if n == 1 { "" } else { "s" });
         let mut lines = vec![
             format!("Import {}", scene.nodes[&root].name),
             format!(
-                "{} objects · {lights} unpatched lights",
-                branch.len() - lights
+                "{} · {}",
+                count(branch.len() - lights, "object"),
+                count(lights, "unpatched light")
             ),
-            format!("{} new files · {reused} reused", assets.len() - reused),
             "Internal links only · patch unchanged".into(),
         ];
-        if input.repaired {
-            lines.push("Temple kit restored from this installation".into())
+        if !assets.is_empty() {
+            lines.push(format!(
+                "{} · {reused} reused",
+                count(assets.len() - reused, "new file")
+            ));
+        }
+        if nodes
+            .clone()
+            .any(|n| crate::construction::temple_mesh(&n.kind))
+        {
+            lines.push(
+                if input.repaired {
+                    "Temple kit restored from this installation"
+                } else if self.doc.temple_pack.is_some() || crate::construction::INSTALLED.is_some()
+                {
+                    "Reuses the Temple kit"
+                } else {
+                    "Adds the Temple kit"
+                }
+                .into(),
+            );
         }
         let original = branches::branch(&input.source, id)?;
         let old_names: BTreeSet<_> = self
@@ -153,14 +189,23 @@ impl Studio {
             .scene
             .nodes
             .values()
-            .map(|n| n.name.as_str())
+            .map(|n| n.name.to_lowercase())
+            .chain(
+                self.doc
+                    .project
+                    .fixtures
+                    .iter()
+                    .flat_map(|f| [f.id.to_lowercase(), f.name.to_lowercase()]),
+            )
             .collect();
         let conflicts = original
             .iter()
-            .filter(|k| old_names.contains(input.source.project.scene.nodes[*k].name.as_str()))
+            .filter(|k| {
+                old_names.contains(&input.source.project.scene.nodes[*k].name.to_lowercase())
+            })
             .count();
         if conflicts > 0 {
-            lines.push(format!("{conflicts} existing names · copies renamed"))
+            lines.push(format!("{} renamed", count(conflicts, "duplicate name")))
         }
         Ok((next, root, lines))
     }
@@ -201,8 +246,8 @@ impl Studio {
         let input = self.builder.assembly.as_mut().unwrap();
         match arg {
             "back" => input.review = None,
-            "prev" => input.page = input.page.saturating_sub(1),
-            "next" => input.page += 1,
+            "prev" => self.builder.library.page = self.builder.library.page.saturating_sub(1),
+            "next" => self.builder.library.page = self.builder.library.page.saturating_add(1),
             _ => return Err("Unknown assembly action".into()),
         }
         Ok(())
@@ -220,7 +265,22 @@ impl Studio {
             MINT,
         );
         y += 25.;
-        if let Some((_, lines)) = &input.review {
+        if input.revision != self.serial {
+            c.caption(
+                r.part(0., y, width, 24.),
+                "Project changed · reopen the source",
+                12.,
+                GOLD,
+            );
+            y += 28.;
+            c.btn(
+                r.part(0., y, width, 26.),
+                "builder:assembly:file",
+                "Choose file again…",
+                false,
+            );
+            y += 30.;
+        } else if let Some((_, lines)) = &input.review {
             for (i, line) in lines.iter().enumerate() {
                 let row = r.part(0., y, width, 22.);
                 c.caption(row, line, 12., if i == 0 { WHITE } else { DIM });
@@ -255,7 +315,7 @@ impl Studio {
                 })
                 .collect();
             let pages = matches.len().div_ceil(5);
-            let page = input.page.min(pages.saturating_sub(1));
+            let page = lib.page.min(pages.saturating_sub(1));
             for &(i, id) in matches.iter().skip(page * 5).take(5) {
                 let n = &input.source.project.scene.nodes[id];
                 let row = r.part(0., y, width, 27.);

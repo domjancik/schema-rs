@@ -55,7 +55,58 @@ pub fn check_workspace() -> Result<(), String> {
         let raw = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
         check_transfer(&raw)?;
     }
+    check_assembly()
+}
+
+// Run in the extracted archive on all three desktop platforms. Neither
+// editor reads the user's project library or publishes to the transport.
+fn check_assembly() -> Result<(), String> {
+    let mut author = Studio::new();
+    author.build_layout();
+    author.builder_action("add:door");
+    author.builder_action("toplight:parent");
+    author.stagehand_action("example:1")?;
+    author.stagehand_action("apply")?;
+    let raw = author.portable_copy(true)?;
+    let mut target = Studio::new();
+    target.build_layout();
+    target.builder_action("add:box");
+    let before = target.doc.project.clone();
+    let history = target.undo.len();
+    target.load_assembly(&raw)?;
+    target.builder_action("assembly:pick:0");
+    if target.doc.project != before || target.undo.len() != history {
+        return Err("Assembly review changed the destination".into());
+    }
+    target.builder_action("assembly:apply");
+    let p = &target.doc.project;
+    let lamp = p.fixtures.last().ok_or("Missing imported light")?;
+    let child = p.scene.fixture_node(&lamp.id).ok_or("Missing light node")?;
+    let parent = p.scene.nodes[child]
+        .parent
+        .as_ref()
+        .ok_or("Missing door parent")?;
+    if p.output.enabled
+        || p.fixtures.len() != before.fixtures.len() + 1
+        || p.scene.nodes[parent].kind != "door"
+        || lamp.output != crate::map_add::NO_OUTPUT
+        || p.scene.extensions.contains_key("schema.stagehand")
+        || target.undo.len() != history + 1
+    {
+        return Err("Assembly lost parent, isolation or unpatched routing".into());
+    }
+    target.history_step(false);
+    if target.doc.project != before {
+        return Err("Assembly undo changed the destination".into());
+    }
+    println!("Assembly OK: door and unpatched light, no source chat, one undo");
     Ok(())
+}
+
+#[cfg(all(test, feature = "bundled-temple"))]
+#[test]
+fn installed_assembly_path() {
+    check_assembly().unwrap()
 }
 
 // Exercise the extracted executable with the same synthetic Windows export
