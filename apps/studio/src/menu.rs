@@ -161,6 +161,21 @@ impl Studio {
         }
     }
     pub fn action_icon(&self, key: &str) -> &'static str {
+        if let Some(action) = key.strip_prefix("stagehand:") {
+            return match action {
+                "local" => "workflow",
+                "ai" => "spark",
+                "all" => "layers",
+                "selected" => "locate",
+                "lighting" => "sun",
+                "emitters" => "axis-3d",
+                "lights" => "lamp-ceiling",
+                "scene" => "box",
+                "undo" => "undo-2",
+                "redo" => "redo-2",
+                _ => "sliders-horizontal",
+            };
+        }
         if let Some(op) = key.strip_prefix("event:surface:profile:") {
             return match op.split(':').next().unwrap_or("") {
                 "copy" => "copy-plus",

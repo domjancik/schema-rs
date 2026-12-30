@@ -98,6 +98,7 @@ pub(crate) struct Stagehand {
     pub editor: crate::text_edit::Editor,
     history_count: usize,
     expanded_edit: Option<usize>,
+    reveal_list: Option<String>,
     lighting: bool,
     emitters: bool,
     lights: bool,
@@ -119,6 +120,7 @@ impl Default for Stagehand {
             editor: Default::default(),
             history_count: 4,
             expanded_edit: None,
+            reveal_list: None,
             lighting: true,
             emitters: true,
             lights: false,
@@ -536,6 +538,7 @@ impl Studio {
                 return Err("Change list unavailable".into());
             }
             st.expanded_edit = (st.expanded_edit != Some(i)).then_some(i);
+            st.reveal_list = st.expanded_edit.map(|_| format!("stagehand:{key}"));
             return Ok(());
         }
         if key == "earlier" {
@@ -624,6 +627,7 @@ impl Studio {
         if key == "details" {
             let draft = self.stagehand.draft.as_mut().ok_or("No active draft")?;
             draft.expanded = !draft.expanded;
+            self.stagehand.reveal_list = draft.expanded.then(|| "stagehand:details".into());
             return Ok(());
         }
         if matches!(key, "once" | "preview" | "original" | "apply") {

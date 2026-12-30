@@ -6,7 +6,7 @@ impl Stagehand {
         self.editor = Editor::new(&text, false);
         self.prompt = text;
     }
-    pub(super) fn composer(&self, c: &mut Canvas, r: Box2) {
+    pub(super) fn composer(&self, c: &mut Canvas, r: Box2, away_from_end: bool) {
         let hot = self.composing || r.has(c.at);
         c.outline(r, 9., BG, if hot { MINT } else { EDGE });
         let send = r.part(r.w - 53., r.h - 34., 48., 30.);
@@ -59,6 +59,16 @@ impl Stagehand {
             );
         }
         let ready = !self.prompt.trim().is_empty();
+        if !ready && away_from_end {
+            c.action(
+                send,
+                "stagehand:latest",
+                "chevron-down",
+                "Latest message",
+                MINT,
+            );
+            return;
+        }
         c.fill(send, 7., if ready { MINT } else { 0x202d3e });
         let color = if ready { BG } else { MUTED };
         let a = send.center();
@@ -112,6 +122,7 @@ impl Studio {
         self.focus = "stagehand:prompt".into();
     }
     pub(super) fn stagehand_reveal(&mut self) {
+        self.stagehand.reveal_list = None;
         self.scroll
             .remove(&self.layout.phone_id(crate::extensions::STAGEHAND));
         for (id, title) in &self.layout.items {

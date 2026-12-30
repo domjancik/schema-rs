@@ -32,7 +32,7 @@ async function exercise(browser, base, mobile) {
     }
     const capture=async name=>{
       await page.waitForTimeout(330)
-      const {x,y,w,h}=await hit('stagehand:prompt')
+      const {x,y,w,h}=name==='access' ? await hit('stagehand:cancel') : await hit('stagehand:prompt')
       const viewport=page.viewportSize()
       const clip=mobile?undefined:{x:Math.max(0,x-22),y:45,width:viewport.width-Math.max(0,x-22),height:viewport.height-45}
       await page.screenshot({path:join(folder,(mobile?'phone-':'desk-')+name+'.png'),clip})
@@ -53,6 +53,15 @@ async function exercise(browser, base, mobile) {
     const fixed=await hit('stagehand:apply')
     await tap('stagehand:details')
     await capture('changes')
+    const details=await hit('stagehand:details')
+    assert(details.y+details.h+48<fixed.y,'Show the first change when opening the list')
+    if(mobile) {
+      const latest=await hit('stagehand:latest')
+      assert(latest.y>fixed.y+fixed.h,'Latest must clear the list and review actions')
+      await tap('stagehand:latest')
+      await settle()
+      assert(!(await read()).hits.some(h=>h.key==='stagehand:latest'))
+    }
     assert.deepEqual(await hit('stagehand:apply'),fixed)
     assert.deepEqual(await hit('stagehand:prompt'),initialPrompt)
     await tap('stagehand:original')

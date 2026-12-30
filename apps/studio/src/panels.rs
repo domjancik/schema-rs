@@ -3,14 +3,11 @@ impl Studio {
     pub fn panel(&mut self, c: &mut Canvas, id: u32, r: Box2, kind: &str) {
         let chat = kind == crate::extensions::STAGEHAND && self.panel_available(kind);
         let offset = self.scroll.get(&id).copied().unwrap_or_default();
-        let follow = chat
-            && (!self.scroll.contains_key(&id)
-                || self.stagehand_follow()
-                    && self
-                        .canvas
-                        .scroll_limits
-                        .get(&id)
-                        .is_some_and(|end| offset >= *end));
+        let (offset, follow) = if chat {
+            self.stagehand_scroll(id, r, offset)
+        } else {
+            (offset, false)
+        };
         let w = r.w - 24.;
         if kind == "Block library" {
             self.refresh_suggestions();

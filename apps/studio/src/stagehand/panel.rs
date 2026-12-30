@@ -200,9 +200,24 @@ impl Studio {
     }
     // Expanding a list in place should reveal its beginning, even if the
     // previous compact summary ended at the bottom of the viewport.
-    pub(crate) fn stagehand_follow(&self) -> bool {
-        self.stagehand.expanded_edit.is_none()
-            && !self.stagehand.draft.as_ref().is_some_and(|d| d.expanded)
+    pub(crate) fn stagehand_scroll(&mut self, id: u32, r: Box2, offset: f32) -> (f32, bool) {
+        if let Some(key) = self.stagehand.reveal_list.take()
+            && let Some(hit) = self
+                .canvas
+                .hits
+                .iter()
+                .find(|h| h.pane == id && h.key == key)
+        {
+            let body = self.stagehand_feed(r);
+            let room = (body.h - hit.r.h - 82.).max(6.);
+            return (offset + (hit.r.y - body.y - room).max(0.), false);
+        }
+        let at_end = self
+            .canvas
+            .scroll_limits
+            .get(&id)
+            .is_some_and(|end| offset >= *end);
+        (offset, !self.scroll.contains_key(&id) || at_end)
     }
 
     pub(crate) fn stagehand_controls_menu(&mut self) {
@@ -337,12 +352,8 @@ impl Studio {
             rows.note(c, &st.error, DANGER, usize::MAX)
         }
         let remaining = rows.y + 6. - body.h;
-        if remaining > 36. && body.h >= 80. {
-            let b = body.part(body.w - 94., body.h - 36., 82., 30.);
-            c.action(b, "stagehand:latest", "chevron-down", "Latest", MINT);
-        }
         c.pop();
-        dock.paint(self, c, r);
+        dock.paint(self, c, r, remaining > 36.);
         rows.y + 6. + r.h - body.h - 8.
     }
 
@@ -519,7 +530,7 @@ impl Dock {
             toolbar,
         }
     }
-    fn paint(&self, s: &Studio, c: &mut Canvas, r: Box2) {
+    fn paint(&self, s: &Studio, c: &mut Canvas, r: Box2, away_from_end: bool) {
         let st = &s.stagehand;
         let mut line = rect(r.x + 7., self.top + 5., r.w - 14., 31.);
         c.line(p(r.x, self.top), p(r.end().x, self.top), 1., EDGE);
@@ -672,7 +683,7 @@ impl Dock {
             );
         }
         if let Some(editor) = self.editor {
-            st.composer(c, editor);
+            st.composer(c, editor, away_from_end);
         }
     }
 }
