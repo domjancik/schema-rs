@@ -14,6 +14,7 @@
     .sh-review{box-sizing:border-box;display:flex;flex-direction:column;gap:12px;color:#edf3fc;background:#101824;
       font:15px/1.45 system-ui,sans-serif;letter-spacing:normal;user-select:text;text-align:left;width:min(660px,96vw);
       max-height:94dvh;padding:18px;margin:auto;overflow:auto;color-scheme:dark;touch-action:auto}
+    dialog.sh-review:not([open]){display:none}
     dialog.sh-review{border:1px solid #394c63;border-radius:15px;box-shadow:0 24px 70px #0009}
     dialog.sh-review::backdrop{background:#030811ad}
     main.sh-review{max-height:none;min-height:100dvh;padding-top:clamp(18px,6vh,56px)}
@@ -71,7 +72,7 @@
     fallback.hidden = true
     fallback.readOnly = true
     fallback.setAttribute('aria-label','Select and copy manually')
-    let selected, link, generation = 0
+    let selected, link, toggle, generation = 0
     function update() {
       generation++
       selected = turns.filter((_,i)=>!edit || checks[i].checked)
@@ -81,9 +82,12 @@
       fallback.value = ''
       feedback.textContent = ''
       if (!edit) return
-      link = new URL('review.html',location.href).href+'#v1='+encodeURIComponent(JSON.stringify(selected))
-      linkButton.disabled = !selected.length || link.length > maxLink
-      if (link.length > maxLink) feedback.textContent = 'Too long for one link. Select fewer exchanges or copy text.'
+      toggle.textContent=selected.length===turns.length?'Clear all':'Select all'
+      const data = encodeURIComponent(JSON.stringify(selected)).replace(/[!'()*]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase())
+      link = new URL('review.html',location.href).href+'#v1='+data
+      const tooLong = link.length > maxLink || selected.length > 100
+      linkButton.disabled = !selected.length || tooLong
+      if (tooLong) feedback.textContent = 'Too long for one link. Select fewer exchanges or copy text.'
     }
     async function copy(value, message) {
       const current = generation
@@ -101,20 +105,17 @@
     textButton.onclick = ()=>copy(selected.map(([p,r,s])=>'You\n'+p+'\n\nStagehand · '+s+'\n'+r).join('\n\n'),'Text copied')
     if (edit) {
       list.onchange = update
-      const toggle = tag(controls,'button','Select all')
+      toggle = tag(controls,'button','Select all')
       toggle.onclick = ()=>{
         const value = !checks.every(box=>box.checked)
         for (const box of checks) box.checked=value
         update()
       }
-      controls.addEventListener('click',()=>{toggle.textContent=checks.every(box=>box.checked)?'Clear all':'Select all'})
-      list.addEventListener('change',()=>{toggle.textContent=checks.every(box=>box.checked)?'Clear all':'Select all'})
-      if (checks.length===1) toggle.textContent='Clear all'
       linkButton.onclick = ()=>copy(link,'Chat link copied')
     }
     update()
   }
-  if (page) {
+  function openSnapshot() {
     try {
       if (location.href.length>maxLink || !location.hash.startsWith('#v1=')) throw Error()
       const rows = JSON.parse(decodeURIComponent(location.hash.slice(4)))
@@ -125,15 +126,25 @@
     } catch {
       page.textContent = 'This chat link is incomplete or invalid. Ask the sender for a new link.'
     }
+  }
+  if (page) {
+    window.addEventListener('hashchange',openSnapshot)
+    openSnapshot()
     return
   }
+  // The author may have pasted a link into the prompt. Show the same
+  // redactions in the picker and both clipboard formats.
+  const redact = text => text
+    .replace(/\b(project|edit|invite|token)=[A-Za-z0-9_-]{32,}/gi,'$1=[hidden]')
+    .replace(/\bsk-[A-Za-z0-9_-]{20,}/g,'[hidden]')
   window.stagehandReview = rows => {
-    if(document.querySelector('dialog.sh-review'))return
+    if(document.querySelector('dialog.sh-review[open]'))return
+    document.querySelector('dialog.sh-review')?.remove()
     const dialog=tag(document.body,'dialog')
     dialog.setAttribute('aria-label','Share chat only')
     dialog.onclose=()=>dialog.remove()
     for(const event of ['keydown','keyup','paste','copy','cut'])dialog.addEventListener(event,e=>e.stopPropagation())
-    render(dialog,rows,true)
+    render(dialog,rows.map(row=>row.map(redact)),true)
     dialog.showModal()
     const list=dialog.querySelector('section')
     list.scrollTop=list.scrollHeight

@@ -1,5 +1,9 @@
 # Implementation developments for scene lab
 
+## Selected chat links · candidate following Temple Preview b715180
+
+In the web Builder, apply two local recipes and open Share → Share chat only. Check the latest exchange alone opens in a private window. Verify that adding the earlier exchange updates the copied text and leaves the next project save preference unchanged. No hardware, project format or cloud write changes. See [hosting](../coordination/hosting.md) for privacy and recovery.
+
 ## Stagehand targeting and conversation review · f86016f
 
 Local integration candidate on top of the Temple Preview at `6bc1eba`. The active scope shows the targeted light count or Object, and the permission labels distinguish lighting edits from fixture placement. The Local and AI controls stay next to the composer. Native Studio tests and desktop and 390 × 844 simulated phone checks passed with capture enabled and physical output disabled.
