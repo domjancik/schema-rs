@@ -25,7 +25,7 @@ function setup(interrupt=()=>false,classic,readPart=bytes=>bytes) {
     },
     async put(key, bytes, options) {
       if(interrupt(key))throw new Error('Connection interrupted')
-      assert.ok(key.startsWith('studio/projects/v1/'))
+      assert.ok(key.startsWith('studio/projects/v1/') || /^invites\/[a-f0-9]{64}\.bin$/.test(key))
       assert.equal(options.access, 'private')
       assert.equal(options.addRandomSuffix, false)
       if (objects.get(key)?.etag !== options.ifMatch) throw new BlobPreconditionFailedError()
@@ -33,14 +33,13 @@ function setup(interrupt=()=>false,classic,readPart=bytes=>bytes) {
       objects.set(key,{bytes,etag:String(++serial)})
     }
   }
-  const handle = createHandler(blob)
-  const request = async (body, headers={}, method='POST') => {
+  const requestFor = handle => async (body, headers={}, method='POST') => {
     const res = {code:200, setHeader(k,v){this[k]=v},status(n){this.code=n;return this},json(v){this.data=v}}
     await handle({method,body,headers:{origin:'https://studio.test',host:'studio.test','content-type':'application/json',...headers}},res)
     assert.match(res['Cache-Control'],/no-store/)
     return res
   }
-  // Exercise both handlers against the same private test store.
-  return Object.assign(request,{blob,objects})
+  // Exercise all handlers against the same private test store.
+  return Object.assign(requestFor(createHandler(blob)),{blob,objects,requestFor})
 }
 module.exports=setup

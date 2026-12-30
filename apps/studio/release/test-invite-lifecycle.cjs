@@ -34,7 +34,7 @@ module.exports=async function inviteLifecycle(page,base){
   await page.evaluate(()=>{
     const original=window.fetch
     window.fetch=(url,options)=>{
-      if(url!=='/api/cloud')return original(url,options)
+      if(url!=='/api/invites')return original(url,options)
       window.issuerSignal=options.signal
       return new Promise(resolve=>{
         window.finishInvite=()=>resolve(Response.json({invite:'x'.repeat(32)}))

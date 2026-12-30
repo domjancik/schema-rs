@@ -59,10 +59,10 @@ if (link) {
   for (const name of (await import('node:fs')).readdirSync(site)){
     if(name!=='vercel.json') copyFileSync(join(site,name),join(host,'public',name))
   }
-  for (const name of ['access','stagehand','projects']) {
+  for (const name of ['access','stagehand','projects','invites']) {
     copyFileSync(join(studio,'release/cloud',name+'.cjs'),join(host,'cloud',name+'.cjs'))
   }
-  for (const [route,handler] of [['projects','projects'],['stagehand','access']]) {
+  for (const [route,handler] of [['projects','projects'],['stagehand','access'],['invites','invites']]) {
     writeFileSync(join(host,'api',route+'.js'),"module.exports=require('../cloud/"+handler+".cjs')\n")
   }
   writeFileSync(join(host,'package.json'),JSON.stringify({private:true,dependencies:{'@vercel/blob':'3.0.1'}}))

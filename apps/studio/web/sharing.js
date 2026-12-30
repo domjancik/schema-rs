@@ -78,7 +78,9 @@
     </style>
     <form autocomplete="off" method="post">
     <header><strong>Stagehand · AI invite</strong><button type="button" aria-label="Close invite panel">×</button></header>
-    <small>Each link lasts seven days. AI requests are billed to the host. Share the link privately.</small>
+    <button type="button" data-mode>Revoke an existing invite…</button>
+    <small data-info>Each link lasts seven days. AI requests are billed to the host. Share the link privately.</small>
+    <label hidden>AI invite link<input type="password" name="targetLink" autocomplete="off" maxlength="2048"></label>
     <label>Administrator code<input type="password" name="code" autocomplete="off" maxlength="512" required></label>
     <label>Draft requests<input name="quota" type="number" min="1" step="1" value="50" required></label>
     <label class="option"><input name="unlimited" type="checkbox">Unlimited drafts</label>
@@ -91,13 +93,16 @@
     </form>`
     document.body.append(panel)
     const form=panel.querySelector('form')
-    const {code,quota,unlimited,project,link}=form.elements
+    const {code,quota,unlimited,project,link,targetLink}=form.elements
+    const mode=form.querySelector('[data-mode]'),info=form.querySelector('[data-info]')
+    const instructions=info.textContent
+    let revoking=false
     const status=form.querySelector('output'), submit=form.querySelector('[type=submit]')
     const copy=form.querySelector('[data-copy]'),tip=form.querySelector('[data-tip]')
     const controller=new AbortController()
     closeInvite=()=>{
       controller.abort()
-      code.value=link.value=''
+      code.value=link.value=targetLink.value=''
       panel.remove()
       closeInvite=()=>{}
     }
@@ -108,7 +113,7 @@
         if(type==='keydown'&&e.key==='Escape')closeInvite()
       })
     }
-    let reviewed=active?.history
+    let reviewed=active?.history,editReplaced=false
     project.disabled=!active?.token
     tip.textContent=project.disabled?'To include editing, save a shared project first.':'Project editing is optional and can outlast AI access.'
     if(!project.disabled && active.history.some(v=>v.chat!==false))
@@ -122,17 +127,65 @@
       for(const input of form.elements)if(input!==panel.querySelector('header button'))input.disabled=true
       return
     }
+    mode.onclick=()=>{
+      revoking=!revoking
+      mode.textContent=revoking?'Create an invite instead':'Revoke an existing invite…'
+      info.textContent=revoking?'Stop new AI requests for everyone using this invite. Existing drafts and project editing access stay intact. To stop editing too, replace the edit link in Share.':instructions
+      for(const input of [quota,project,unlimited])input.parentElement.hidden=revoking
+      tip.hidden=revoking
+      targetLink.parentElement.hidden=!revoking
+      targetLink.required=revoking
+      targetLink.value=revoking?link.value:''
+      link.value=code.value=status.textContent=''
+      link.hidden=copy.hidden=true
+      code.parentElement.hidden=submit.hidden=false
+      submit.textContent=revoking?'Revoke AI access':'Create invite link'
+      quota.disabled=revoking||unlimited.checked
+      project.disabled=revoking||editReplaced||!active?.token
+      unlimited.disabled=revoking
+      const focus=revoking&&!targetLink.value?targetLink:code
+      focus.focus()
+    }
     code.focus()
     form.onsubmit=async e=>{
       e.preventDefault()
       if(submit.disabled)return
+      if(revoking){
+        let token
+        try{
+          const url=new URL(targetLink.value.trim())
+          const params=new URLSearchParams(url.hash.slice(1))
+          if(url.origin===location.origin&&params.getAll('invite').length===1)token=params.get('invite')
+        }catch{}
+        if(!/^[-_a-zA-Z0-9]{32}$/.test(token||'')){
+          status.textContent='Paste an AI invite link from this site.'
+          return
+        }
+        const body=JSON.stringify({action:'revoke',code:code.value,invite:token})
+        code.value=''
+        mode.disabled=submit.disabled=targetLink.disabled=true
+        status.textContent='Revoking AI access…'
+        try{
+          const response=await fetch('/api/invites',{method:'POST',headers:{'Content-Type':'application/json'},body,signal:controller.signal,cache:'no-store',redirect:'error'})
+          const data=await response.json()
+          if(controller.signal.aborted)return
+          if(!response.ok||data.revoked!==true){
+            status.textContent=data.error||'Could not revoke AI access.'
+            return
+          }
+          targetLink.value=''
+          status.textContent='AI access revoked. Project access is unchanged.'
+        }catch{status.textContent='Could not confirm revocation. Try again.'}
+        finally{mode.disabled=submit.disabled=targetLink.disabled=false}
+        return
+      }
       const limit=unlimited.checked?'unlimited':quota.valueAsNumber
       if(limit!=='unlimited'&&(!Number.isSafeInteger(limit)||limit<1))return
       const url=new URL(project.checked&&active?.token?window.location.origin+'/#'+new URLSearchParams({project:active.id,edit:active.token}):window.location.origin+'/')
       const fragment=new URLSearchParams(url.hash.slice(1))
       const body=JSON.stringify({action:'invite',code:code.value,limit})
       code.value=''
-      submit.disabled=true
+      mode.disabled=submit.disabled=unlimited.disabled=project.disabled=quota.disabled=true
       copy.hidden=link.hidden=true
       status.textContent='Creating invite…'
       try{
@@ -140,6 +193,7 @@
           const {history,writable}=await checkLink(active,true,controller.signal)
           if(controller.signal.aborted)return
           if(!writable){
+            editReplaced=true
             project.checked=false
             project.disabled=true
             tip.textContent='This edit link was replaced. You can still invite someone to use AI only.'
@@ -153,7 +207,7 @@
             return
           }
         }
-        const response=await fetch('/api/cloud',{method:'POST',headers:{'Content-Type':'application/json'},body,signal:controller.signal,cache:'no-store',redirect:'error'})
+        const response=await fetch('/api/invites',{method:'POST',headers:{'Content-Type':'application/json'},body,signal:controller.signal,cache:'no-store',redirect:'error'})
         const data=await response.json()
         if(controller.signal.aborted)return
         if(!response.ok||!/^[-_a-zA-Z0-9]{32}$/.test(data.invite||'')){
@@ -168,7 +222,14 @@
         submit.hidden=code.parentElement.hidden=true
         status.textContent=(limit==='unlimited'?'Unlimited drafts':limit+' drafts')+' · 7 days · '+(fragment.has('edit')?'Includes editing':'AI only')
       }catch{status.textContent='Invite service unavailable.'}
-      finally{submit.disabled=false}
+      finally{
+        mode.disabled=submit.disabled=false
+        if(link.hidden){
+          unlimited.disabled=false
+          quota.disabled=unlimited.checked
+          project.disabled=editReplaced||!active?.token
+        }
+      }
     }
     copy.onclick=async()=>{
       link.select()

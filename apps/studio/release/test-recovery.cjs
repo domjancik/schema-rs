@@ -217,7 +217,7 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
     assert.equal(next.code,200)
     if(new URL(base).hostname==='127.0.0.1'){
       let issued=0
-      await context.route('**/api/cloud',async route=>{
+      await context.route('**/api/invites',async route=>{
         issued++
         await route.fulfill({json:{invite:'a'.repeat(32)}})
       })

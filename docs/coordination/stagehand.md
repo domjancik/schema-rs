@@ -26,7 +26,9 @@ The hosted planner receives eligible numeric targets and explicit ranges during 
 
 Mount `apps/studio/release/cloud/access.cjs` with its sibling `stagehand.cjs` and private Vercel Blob. The existing invite rows use `invites/<token SHA-256>.bin`. The server requires `OPENAI_API_KEY` and configured `COMMANDER_ADMIN_CODE` in the environment. `STAGEHAND_MODEL` defaults to `gpt-6.3-astra`. Verify account access before a live test. The standalone Stagehand endpoint does not issue invites.
 
-On the Temple site use **Stagehand → AI assistant → Invite…** or **Share → Create AI invite…**. A non-modal browser form submits the masked admin code directly to the existing Temple issuer at `/api/cloud`. The default is 50 drafts for seven days. Unlimited drafts are optional. Adding project edit access requires an active owned edit link. That access can outlast the AI invite. The preview alias disables issuance.
+On the Temple site use **Stagehand → AI assistant → Invite…** or **Share → Create AI invite…**. A non-modal browser form submits the masked admin code directly to Studio’s administrator endpoint at `/api/invites` (`apps/studio/release/cloud/invites.cjs`). The default is 50 drafts for seven days. Unlimited drafts are optional. Adding project edit access requires an active owned edit link. That access can outlast the AI invite. The public preview disables invite administration.
+
+Choose **Revoke an existing invite…**, paste a link from this site and enter the administrator code. Only the AI token and code are sent with the revoke action. The issuer expires the shared Classic and Studio quota record with a conditional write. New AI drafts are refused. Already authorized requests can finish. The project link is independent. To also withdraw write access, replace the edit link in Share. Revoking an invite does not require a configured OpenAI key.
 
 WASM uses `temple.invite` from session storage. Native uses `STAGEHAND_URL` pointing to the trusted API endpoint and `STAGEHAND_INVITE`. Share links grant project access separately. Invite quotas are reserved before planning, including requests that later fail. Unlimited invites still expire.
 

@@ -199,25 +199,29 @@ test('link checks disclose version flags and current authority without sending t
 })
 test('removing a Stagehand invite leaves editing intact and neither credential grants the other capability',async()=>{
   const api=setup(), document=sample()
-  const invite='private1'.repeat(4)
-  const key='invites/'+require('node:crypto').createHash('sha256').update(invite).digest('hex')+'.bin'
-  const row={remaining:'unlimited',expires:Date.now()+60000}
-  api.objects.set(key,{bytes:require('node:zlib').gzipSync(JSON.stringify(row)),etag:'ai'})
+  const env={OPENAI_API_KEY:'test-provider-key',COMMANDER_ADMIN_CODE:'test-admin-code'}
+  const code=env.COMMANDER_ADMIN_CODE
+  const manage=api.requestFor(require('./invites.cjs').createHandler(api.blob,env))
+  const issued=await manage({action:'invite',code,limit:'unlimited'})
+  assert.equal(issued.code,200)
+  const {invite}=issued.data
   let calls=0
-  const plan=require('./access.cjs').createHandler(api.blob,
-    {OPENAI_API_KEY:'test-provider-key',COMMANDER_ADMIN_CODE:'test-admin-code'},
-    async()=>{calls++;return {actions:[],reply:'ready'}})
+  const plan=api.requestFor(require('./access.cjs').createHandler(api.blob,env,
+    async()=>{calls++;return {actions:[],reply:'ready'}}))
   async function draft(credential){
-    const res={code:200,setHeader(){},status(n){this.code=n;return this},json(v){this.body=v}}
-    await plan({method:'POST',headers:{host:'studio.test',origin:'https://studio.test','content-type':'application/json'},
-      body:{invite:credential,prompt:'private draft',context:{permissions:{lighting:true}}}},res)
-    return res.code
+    return (await plan({invite:credential,prompt:'private draft',context:{permissions:{lighting:true}}})).code
   }
   const {id,token,rev}= (await api({action:'create',document})).data
+  for(const credential of [token,invite]){
+    assert.equal((await manage({action:'invite',code:credential})).code,403)
+    assert.equal((await manage({action:'revoke',code:credential,invite})).code,403)
+  }
   assert.equal(await draft(invite),200)
   assert.equal(await draft(token),403)
   assert.equal((await api({action:'save',id,token:invite,base:rev,document})).code,403)
-  await api.blob.del([key])
+  const revoked=await manage({action:'revoke',code,invite})
+  assert.equal(revoked.code,200)
+  assert.deepEqual(revoked.data,{revoked:true})
   assert.equal(await draft(invite),403)
   assert.equal(calls,1)
   document.name='Still editable'

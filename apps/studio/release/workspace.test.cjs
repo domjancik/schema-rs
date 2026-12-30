@@ -103,6 +103,7 @@ exercise('Stagehand keyboard review keeps focus through comparison, cancel and a
 exercise('Shared projects preserve attached files and library stacks',require('./test-share-files.cjs'))
 exercise('Hosted extensions keep their original wire format, migrate on copy and reject conflicts',
   (page,base)=>require('./test-recovery.cjs')(page,base,{legacy:true}))
+exercise('Stagehand invite administration isolates the AI token when revoking a combined link',require('./test-invite-admin.cjs'))
 exercise('Disabling Share or Stagehand closes invite controls and cancels pending issuance',require('./test-invite-lifecycle.cjs'))
 exercise('Share tracks edits during upload, subsequent save, undo and redo',
   (page,base)=>require('./test-recovery.cjs')(page,base,{duringSave:true}))
