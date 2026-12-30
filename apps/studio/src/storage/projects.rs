@@ -306,6 +306,10 @@ mod backend {
 mod backend {
     use super::*;
     use base64::{Engine as _, engine::general_purpose::STANDARD};
+    use wasm_bindgen::JsCast;
+    const PACKED: &str = "schema-folder-zlib-v1:";
+    const MAX_ROW: usize = 32 * 1024 * 1024;
+    const FULL: &str = "Browser storage full · use Save portable or Share to keep this edit";
     fn storage() -> Result<web_sys::Storage, String> {
         web_sys::window()
             .and_then(|w| w.local_storage().ok().flatten())
@@ -321,6 +325,14 @@ mod backend {
         else {
             return Ok(None);
         };
+        let raw = if let Some(encoded) = raw.strip_prefix(PACKED) {
+            let bytes = STANDARD.decode(encoded).map_err(err)?;
+            let json = miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&bytes, MAX_ROW)
+                .map_err(|_| "Damaged or oversized compressed browser project")?;
+            String::from_utf8(json).map_err(err)?
+        } else {
+            raw
+        };
         let data: BTreeMap<String, String> = serde_json::from_str(&raw).map_err(err)?;
         let files = data
             .into_iter()
@@ -334,9 +346,37 @@ mod backend {
             .into_iter()
             .map(|(k, v)| (k, STANDARD.encode(v)))
             .collect();
-        storage()?
-            .set_item(&key(path), &serde_json::to_string(&files).map_err(err)?)
-            .map_err(|_| "Browser storage full or unavailable".into())
+        let st = storage()?;
+        let key = key(path);
+        let raw = serde_json::to_string(&files).map_err(err)?;
+        // Preserve the original format whenever it fits. A failed setItem
+        // leaves the old row intact, so no eviction or delete is needed.
+        let quota = |error: &wasm_bindgen::JsValue| {
+            error
+                .dyn_ref::<web_sys::DomException>()
+                .is_some_and(|e| e.name() == "QuotaExceededError")
+        };
+        match st.set_item(&key, &raw) {
+            Ok(()) => return Ok(()),
+            Err(e) if quota(&e) => (),
+            Err(_) => return Err("Browser storage unavailable".into()),
+        }
+        if raw.len() > MAX_ROW {
+            return Err(FULL.into());
+        }
+        let compressed = miniz_oxide::deflate::compress_to_vec_zlib(raw.as_bytes(), 1);
+        let packed = format!("{PACKED}{}", STANDARD.encode(compressed));
+        if packed.len() >= raw.len() {
+            return Err(FULL.into());
+        }
+        st.set_item(&key, &packed).map_err(|e| {
+            if quota(&e) {
+                FULL
+            } else {
+                "Browser storage unavailable"
+            }
+            .into()
+        })
     }
     pub(super) fn list(root: &Path) -> Result<Vec<PathBuf>, String> {
         let st = storage()?;

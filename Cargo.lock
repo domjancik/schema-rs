@@ -140,6 +140,7 @@ dependencies = [
  "gltf",
  "if-addrs",
  "image",
+ "miniz_oxide 0.9.1",
  "pollster",
  "qrcode",
  "rustybuzz",

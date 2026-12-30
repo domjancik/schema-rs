@@ -116,6 +116,8 @@ exercise('Hosted extensions keep their original wire format, migrate on copy and
 exercise('Stagehand places a lit door in one approved proposal with one undo',require('./test-lit-door.cjs'))
 exercise('Builder and Stagehand place a separated spotlight pair on a door',(page,base)=>require('./test-lit-door.cjs')(page,base,undefined,true))
 exercise('Local recovery opens an independent copy after current folder damage',require('./test-local-recovery.cjs'))
+exercise('Local recovery retains compressed saves and backups under quota pressure',
+  (page,base)=>require('./test-local-recovery.cjs')(page,base,true))
 exercise('Stagehand invite administration isolates the AI token when revoking a combined link',require('./test-invite-admin.cjs'))
 exercise('Disabling Share or Stagehand closes invite controls and cancels pending issuance',require('./test-invite-lifecycle.cjs'))
 exercise('Share tracks edits during upload, subsequent save, undo and redo',
