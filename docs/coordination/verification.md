@@ -18,7 +18,7 @@ For the storage preview at `d668918`, the first three test commands passed local
 
 ### Desktop transfer check
 
-From `apps/studio`, run `node release/test-transfer.cjs windows.schema.json` with a fresh output path. This reconstructs the digest-checked synthetic Windows export used in browser tests. Set `STUDIO_TEST_WINDOWS_COPY` to its absolute path when running the extracted binary with `--check-workspace`. The check opens the transferred project, adds an amber pulse, disables all optional editors and changes a parent door and its lamp. It then opens the new portable copy with the editors restored. The project stays in memory. No user project folder or output device is required.
+From `apps/studio`, run `node release/test-transfer.cjs windows.schema.json` with a fresh output path. This reconstructs the digest-checked synthetic Windows export used in browser tests. Set `STUDIO_TEST_WINDOWS_COPY` to its absolute path when running the extracted binary with `--check-workspace`. The check opens the transferred project, adds an amber pulse, disables all optional editors and changes a parent door and its lamp. It then opens the new portable copy with the editors restored. By default the project stays in memory. Set `STUDIO_TEST_HANDOFF_FILE` to a new path to export the synthetic result. On a second machine run the capture-only binary with `STUDIO_TEST_HANDOFF_INPUT` pointing to that file and `--check-workspace`. The receiver can run from an empty directory without a bundled Temple kit. It verifies scene resources and parenting, refines the transferred pulse on nine lamps and undoes the edit. No user project folder or output device is required.
 
 The package matrix runs this check on Windows x64, Apple Silicon and Linux x64. The fixed incoming file carries the original geometry, stacks, child transform and opted-in conversation. The receiving process creates and checks the managed effect links. The separate Rust hierarchy test covers Save As and reload on disk.
 
@@ -46,3 +46,7 @@ Paths in the table are relative to [Studio](../../apps/studio/) unless linked el
 The Stagehand command and driver discovery checks use `src/stagehand/driver_tests.rs`, `release/cloud/stagehand.test.cjs` and `release/test-studio-workflow.cjs`. See [workflow inspection](stagehand.md#discovering-studio-workflows) for the request shape and provider boundary.
 
 Review [versioned checks](releases.md) for platform and revision details. Package success from another commit cannot certify this candidate. No live AI call or physical output is required for the local commands above.
+
+## Browser release rollback
+
+From `apps/studio`, run `node release/test-rollback.cjs previous/site candidate/site` with two packaged site directories and distinct workers. The isolated Chrome profile uses only loopback. It installs the previous version, upgrades to the candidate with a simulated host toolbar, adds a door and saves. It opens that project in the prior build, reinstalls the candidate, then starts Temple offline. Each switch waits for the old tab to close and verifies cache replacement. The local project rows must match byte for byte and the offline document must exclude injected host scripts.
