@@ -248,19 +248,25 @@ fn core_group_refinement_is_one_world_preserving_edit() {
     s.set_extension_enabled("schema.builder", false).unwrap();
     let before = s.doc.project.clone();
     let history = s.undo.len();
-    assert!(
-        s.stagehand_submit("Add a group")
-            .unwrap_err()
-            .contains("Scene")
+    s.stagehand_submit("Add a group").unwrap();
+    assert_eq!(
+        s.stagehand.draft.as_ref().unwrap().once,
+        BTreeSet::from(["Scene"])
     );
+    assert!(s.stagehand_preview_doc().is_none());
+    assert!(s.stagehand_action("apply").is_err());
     s.stagehand_action("scene").unwrap();
+    assert!(!s.stagehand_busy());
     s.stagehand_action("example:5").unwrap();
-    assert!(
-        s.stagehand_submit("Parent to Group 01")
-            .unwrap_err()
-            .contains("Lights")
+    s.stagehand_submit("Parent to Group 01").unwrap();
+    assert_eq!(
+        s.stagehand.draft.as_ref().unwrap().once,
+        BTreeSet::from(["Lights"])
     );
+    assert!(s.stagehand_preview_doc().is_none());
+    assert!(s.stagehand_action("apply").is_err());
     s.stagehand_action("lights").unwrap();
+    assert!(!s.stagehand_busy());
     s.stagehand_submit("Add a group").unwrap();
     s.stagehand_submit("Parent to Group 01").unwrap();
     let draft = s.stagehand_preview_doc().unwrap().project.clone();
