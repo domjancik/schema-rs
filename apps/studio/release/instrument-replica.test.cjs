@@ -558,18 +558,23 @@ test('exposed enum uses a chooser, edits the underlying option and undoes', {tim
   assert.deepEqual(errors,[])
 })
 
+async function selectSlash(page,tap,query,command=query){
+  await page.keyboard.type('/'+query)
+  // The unfiltered slash menu also contains this command, at another position.
+  const key='stagehand:slash:'+command
+  await page.waitForFunction(key=>{
+    const hits=JSON.parse(document.querySelector('#studio').dataset.state).hits
+    const commands=hits.filter(h=>h.key.startsWith('stagehand:slash:'))
+    return commands.length===1 && commands[0].key===key
+  },key)
+  await tap(key)
+}
+
 test('Stagehand opens an exposed driver through its typed parameter link', {timeout:120000}, async t=>{
   const {page,state,find,tap,errors}=await session(t,false,false,true)
   await tap('stagehand:prompt')
   const count=(await state()).commands
-  await page.keyboard.type('/para')
-  // The unfiltered slash menu also contains this command, at another position.
-  await page.waitForFunction(()=>{
-    const hits=JSON.parse(document.querySelector('#studio').dataset.state).hits
-    const commands=hits.filter(h=>h.key.startsWith('stagehand:slash:'))
-    return commands.length===1 && commands[0].key==='stagehand:slash:parameters'
-  })
-  await tap('stagehand:slash:parameters')
+  await selectSlash(page,tap,'para','parameters')
   const link=await find('instrument:reveal:', 'Show in Stack')
   assert.deepEqual(JSON.parse(link.key.slice('instrument:reveal:'.length)),[{instance:'wash-a',parameter:'speed'},'stack'])
   await find('instrument:reveal:', 'Show in Inspector')
@@ -584,8 +589,7 @@ test('Stagehand combines an inline edit and surface in one reversible proposal',
   const {page,state,find,tap,errors}=await session(t,false,false,true)
   const count=(await state()).commands
   await tap('stagehand:prompt')
-  await page.keyboard.type('/parameters')
-  await tap('stagehand:slash:parameters')
+  await selectSlash(page,tap,'parameters')
   await tap('stagehand:adjust:', 'Increase Breathing speed')
   await find('stagehand:apply')
   assert.equal((await state()).commands,count)
@@ -648,8 +652,7 @@ test('Stagehand scrubs the offline block trace without editing',{timeout:120000}
   const {page,state,find,tap,errors}=await session(t,false,false,true)
   const before=(await state()).commands
   await tap('stagehand:prompt')
-  await page.keyboard.type('/trace')
-  await tap('stagehand:slash:trace')
+  await selectSlash(page,tap,'trace')
   await find('stagehand:sample:4','1.000 s')
   await tap('stagehand:sample:4')
   await find('stagehand:sample:close')

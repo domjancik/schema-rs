@@ -220,6 +220,10 @@ function createHandler(blob) {
     let token=receipt ? capability('edit') : creating ? uid() : req.body.token
     const key=prefix+id+'.bin'
     const row=creating ? null : await read(key,recovering)
+    // Only an unversioned view link can designate either store. Never forward
+    // an edit capability or retry a write against the Classic namespace.
+    if(!row && action==='open' && revision===undefined && req.body.classicFallback===true)
+      return run({method:req.method,headers:h,body:{action:'classic',id}})
     if(!creating && !row)fail(404,'Project unavailable.')
     const project=creating ? {hash:digest(token).toString('hex'),versions:[]} : row.data
     const writable=valid(token) && timingSafeEqual(digest(token),Buffer.from(project.hash,'hex'))
