@@ -250,6 +250,7 @@
   window.studioCloud=async raw=>{
     const r=JSON.parse(raw)
     const {action}=r
+    if(action==='review'){window.stagehandReview(r.rows);return}
     if(action==='invite'){invitePanel();return}
     if(action==='accept'){active=pending;pending=null;return}
     if(action==='discard'){pending=null;return}

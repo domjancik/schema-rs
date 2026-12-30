@@ -195,6 +195,16 @@ impl Studio {
         self.stagehand_cancel();
         self.stagehand_restore();
     }
+    // Export only the three text fields shown in the conversation. Never
+    // serialize the applied action receipt or any project data for a review.
+    pub(crate) fn review_turns(&self) -> Vec<[&str; 3]> {
+        self.stagehand
+            .transcript
+            .iter()
+            .filter(|t| t.publishable())
+            .map(|t| [t.prompt.as_str(), t.reply.as_str(), t.status.as_str()])
+            .collect()
+    }
     // A reply can arrive after the last Apply. Capture it on explicit chat
     // exports without turning a conversation into a lighting history entry.
     pub(crate) fn include_session_chat(&self, project: &mut Project) -> Result<(), String> {

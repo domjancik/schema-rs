@@ -1008,3 +1008,28 @@ fn temple_recipes_use_existing_physical_lamps() {
         s.stagehand_action("cancel").unwrap();
     }
 }
+#[test]
+fn review_only_exports_visible_finished_text() {
+    let mut s = Studio::new();
+    let turn = |status: &str, prompt: &str| Turn {
+        status: status.into(),
+        prompt: prompt.into(),
+        reply: "Done".into(),
+        applied: None,
+    };
+    s.stagehand.transcript = vec![
+        turn("Discarded", "omit"),
+        turn("Answer", "What changed?"),
+        turn("Draft", "omit"),
+        turn("Draft answer", "omit"),
+        turn("Applied", "Blue"),
+    ];
+    s.stagehand.set_prompt("unsent".into());
+    assert_eq!(
+        s.review_turns(),
+        vec![
+            ["What changed?", "Done", "Answer"],
+            ["Blue", "Done", "Applied"],
+        ]
+    );
+}
