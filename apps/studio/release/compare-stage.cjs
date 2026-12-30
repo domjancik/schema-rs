@@ -32,7 +32,7 @@ async function capture(page,clip,file){
     return {meanLuma:+(luma/n).toFixed(1),darkPct:+(100*black/n).toFixed(2),clippedPct:+(100*clipped/n).toFixed(2)}
   },png.toString('base64'))
 }
-async function studio(page,base,fixture,count,file){
+async function studio(page,base,fixture,count,file,angle){
   await page.addInitScript(probe)
   await page.goto(new URL('?workspace=temple&inspect=motion',base).href)
   const hit=async key=>(await page.waitForFunction(k=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').hits?.find(h=>h.key===k)?.r,key)).jsonValue()
@@ -53,6 +53,12 @@ async function studio(page,base,fixture,count,file){
   await tap('scene:menu')
   await tap('menu:scene:resolution')
   await tap('menu:scene:res-full')
+  if(angle==='corner'){
+    for(const view of ['iso','perspective']){
+      await tap('scene:views')
+      await tap('menu:scene:'+view)
+    }
+  }
   const r=await hit('orbit')
   await page.mouse.move(r.x+r.w/2,r.y+r.h/2)
   await page.keyboard.press('Shift+h')
@@ -73,6 +79,10 @@ async function studio(page,base,fixture,count,file){
   })
   assert.equal(sample.lamps.length,count)
   assert.equal(sample.scale,1)
+  if(angle==='corner'){
+    const offset=sample.eye.map((v,i)=>v-sample.target[i])
+    assert(offset.every(v=>v>0&&Math.abs(v-offset[0])<1e-4))
+  }
   for(const l of sample.lamps)assert.deepEqual(l.rgb[0],[64,32,16])
   sample.metrics={...perf,...await capture(page,sample.clip,file)}
   return sample
@@ -129,10 +139,12 @@ async function classic(page,root,sample,file,box){
   assert(info.eye.every((v,i)=>Math.abs(v-sample.eye[i])<1e-4))
   return {...info,...await timing(page),...await capture(page,{x:0,y:0,width,height},file)}
 }
-module.exports=async function compare(browser,base,root,atlasDir,out,counts=[9,21,57]){
+module.exports=async function compare(browser,base,root,atlasDir,out,counts=[9,21,57],angles=['overview']){
   fs.mkdirSync(out,{recursive:true})
   const rows=[]
-  for(const count of counts){
+  for(const count of counts)for(const angle of angles){
+    assert(['overview','corner'].includes(angle))
+    const prefix=angle==='overview'?String(count):count+'-'+angle
     const fixture=path.resolve(atlasDir,count+'.schema.json')
     const a=JSON.parse(fs.readFileSync(fixture))
     const scene=JSON.parse(Buffer.from(new Map(a.objects).get(new Map(a.files).get('config/scene.json')),'base64'))
@@ -143,12 +155,12 @@ module.exports=async function compare(browser,base,root,atlasDir,out,counts=[9,2
       page.on('pageerror',e=>{console.error(e.message.slice(0,200));errors.push(e.message)})
       try{return await fn(page)}finally{await page.close()}
     }
-    const sample=await run(page=>studio(page,base,fixture,count,path.join(out,count+'-studio.png')))
-    const prior=await run(page=>classic(page,root,sample,path.join(out,count+'-classic.png'),box))
+    const sample=await run(page=>studio(page,base,fixture,count,path.join(out,prefix+'-studio.png'),angle))
+    const prior=await run(page=>classic(page,root,sample,path.join(out,prefix+'-classic.png'),box))
     assert.deepEqual(errors,[])
     assert.equal(sample.triangles,prior.triangles,'Expected the full Temple, door frames and box in both views')
     const {lamps,metrics,...view}=sample
-    const row={count,view,studio:metrics,classic:prior}
+    const row={count,angle,view,studio:metrics,classic:prior}
     console.log(JSON.stringify(row))
     rows.push(row)
   }

@@ -96,12 +96,32 @@ Use the default unrouted test scenes above. Pass a local copy of the archived Te
 
 ```js
 const compare = require('./apps/studio/release/compare-stage.cjs')
-await compare(browser, base, classicRoot, process.env.STAGE_BENCH_DIR, outputDirectory)
+await compare(browser, base, classicRoot, process.env.STAGE_BENCH_DIR, outputDirectory,
+  [9, 21, 57], ['overview', 'corner'])
 ```
 
 The runner saves cropped PNGs and comparison.json. Studio uses Full resolution and Clean view. The classic renderer receives the camera and lights reconstructed from the actual projection uniforms. Checks cover directions, camera position, stack RGB, texture availability, count and render scale. The same box and Temple are present in both views. Ambient is 0.25 with different sky and material models. The comparison uses a common field of view and an 812 × 562 viewport.
 
 The table uses 64 timestamp intervals after 16 warmups. Studio runs the entire 1550 × 960 editor with motion diagnostics and records camera buffer updates. Classic runs its viewport alone. Both intervals include browser scheduling. They measure cadence and cannot establish equivalent GPU cost. The highlight column gives the percentage of pixels with any channel at least 250, including saturated colours. Treat it as a warning about lost detail, alongside visual inspection.
+
+### Two perspectives on 7bad1bd6c1ec
+
+Without the optional angle list the runner keeps the original overview filenames and behaviour. The second view uses Studio’s Isometric preset followed by Perspective. The test checks equal positive offsets from the target along all three axes. A horizontal rear view was discarded because Classic limits the camera to slightly above horizontal and failed the eye position check.
+
+Chrome 159.0.8154.113 on Windows with NVIDIA Lovelace, packaged preview on loopback and archived Classic 30095a4983ef. All six pairs matched at 857 scene triangles. Each pair of figures lists Studio first, then Classic.
+
+| Lamps | Camera | Median ms | p95 ms | Mean luma | Highlights % |
+| ---: | --- | --- | --- | --- | --- |
+| 9 | Overview | 10 / 10 | 10.5 / 10.1 | 27 / 28.6 | 0 / 0.12 |
+| 9 | Corner | 10 / 10 | 10.7 / 10.2 | 20.3 / 26.1 | 0 / 0.10 |
+| 21 | Overview | 9.9 / 10 | 10.5 / 10.2 | 33.1 / 31.9 | 0 / 0.78 |
+| 21 | Corner | 9.9 / 10 | 10.7 / 10.2 | 24.3 / 28.7 | 0 / 0.61 |
+| 57 | Overview | 9.9 / 10 | 10.7 / 10.1 | 70.3 / 65 | 0 / 5.45 |
+| 57 | Corner | 10.1 / 10 | 10.7 / 10.1 | 47.6 / 44.9 | 0 / 2.09 |
+
+Both 57-light views show a brighter foreground floor and softer lattice shadows in Studio. Classic has much brighter roof highlights. A single gain adjustment would push the floor and roof in the same direction. Compare their shading separately in future changes.
+
+### Earlier overview
 
 Windows Chrome on NVIDIA Lovelace. The prior preview was 4a74251538b5. The new one was 3f64ff71d910, served from the exact packaged site on loopback. Studio and Classic both drew 857 scene triangles after restoring the three timber frames.
 
