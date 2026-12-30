@@ -61,12 +61,27 @@ impl Canvas {
         &mut self,
         id: u32,
         requested: f32,
+        paint: impl FnMut(&mut Canvas, f32) -> f32,
+    ) -> (f32, f32) {
+        self.scroll_rows_follow(id, requested, false, paint)
+    }
+    // Pin a conversation to the measured end across reflow. Repaint only if
+    // the offset actually changes, including when the keyboard opens.
+    pub fn scroll_rows_follow(
+        &mut self,
+        id: u32,
+        requested: f32,
+        follow: bool,
         mut paint: impl FnMut(&mut Canvas, f32) -> f32,
     ) -> (f32, f32) {
         let start = (self.ops.len(), self.hits.len(), self.clips.len());
         let hint = self.port_hint.take();
         let limit = paint(self, requested).max(0.);
-        let offset = requested.clamp(0., limit);
+        let offset = if follow {
+            limit
+        } else {
+            requested.clamp(0., limit)
+        };
         if offset != requested {
             self.ops.truncate(start.0);
             self.hits.truncate(start.1);

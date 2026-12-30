@@ -1,7 +1,13 @@
 use crate::*;
 impl Studio {
     pub fn panel(&mut self, c: &mut Canvas, id: u32, r: Box2, kind: &str) {
-        let offset = *self.scroll.get(&id).unwrap_or(&0.);
+        let chat = kind == crate::extensions::STAGEHAND && self.panel_available(kind);
+        let offset = self.scroll.get(&id).copied().unwrap_or_default();
+        let (offset, follow) = if chat {
+            self.stagehand_scroll(id, r, offset)
+        } else {
+            (offset, false)
+        };
         let w = r.w - 24.;
         if kind == "Block library" {
             self.refresh_suggestions();
@@ -145,7 +151,7 @@ impl Studio {
 
             return;
         }
-        let (offset, max) = c.scroll_rows(id, offset, |c, offset| {
+        let (offset, max) = c.scroll_rows_follow(id, offset, follow, |c, offset| {
             let y = match kind {
                 "Fixtures" | "Fixture setup" | "Map" | "Layers" => {
                     self.rig_panel(c, id, r, kind, offset)
@@ -171,7 +177,8 @@ impl Studio {
         });
         self.scroll.insert(id, offset);
         if max > 0. {
-            let h = (r.h * r.h / (r.h + max)).max(20.);
+            let r = if chat { self.stagehand_feed(r) } else { r };
+            let h = (r.h * r.h / (r.h + max)).max(20.).min(r.h);
             c.fill(
                 r.part(r.w - 4., (r.h - h) * offset.min(max) / max, 2., h),
                 1.,

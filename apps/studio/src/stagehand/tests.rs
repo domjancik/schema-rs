@@ -138,7 +138,7 @@ fn inline_chat_keeps_the_stage_open_and_reuses_messages() {
 }
 
 #[test]
-fn chat_starts_with_the_editor_and_animates_into_a_tool_preview() {
+fn chat_anchors_the_editor_below_controls_and_animates_into_a_tool_preview() {
     let mut s = Studio::new();
     let pane = rect(10., 20., 370., 800.);
     let paint = |s: &Studio| {
@@ -149,8 +149,10 @@ fn chat_starts_with_the_editor_and_animates_into_a_tool_preview() {
     let initial = paint(&s);
     let hit = |key: &str| initial.hits.iter().find(|h| h.key == key).unwrap().r;
     let prompt = hit("stagehand:prompt");
-    assert!(prompt.y < pane.y + 10. && prompt.w >= pane.w - 12.);
-    assert!(hit("stagehand:local").y >= prompt.end().y);
+    assert!(prompt.h >= 40., "Empty editor must contain its send arrow");
+    assert!(prompt.end().y >= pane.end().y - 16. && prompt.w >= pane.w - 88.);
+    assert!(hit("stagehand:local").end().y <= prompt.y);
+    assert!(hit("stagehand:scene").end().y <= prompt.y);
     s.stagehand.set_prompt("Full width text ".repeat(40));
     assert!(
         paint(&s)
@@ -226,9 +228,61 @@ fn short_draft_controls_stay_inside_the_pane_and_clear_of_the_composer() {
             );
             assert_eq!(c.find(r.center()).unwrap().key, key);
             if !matches!(key, "stagehand:prompt" | "stagehand:send") {
-                assert!(r.y >= prompt.end().y);
+                assert!(r.end().y <= prompt.y);
             }
         }
+    }
+}
+
+#[test]
+fn chat_scroll_keeps_the_latest_turn_and_separates_the_fixed_actions() {
+    let mut s = Studio::new();
+    s.build_layout();
+    s.reduced = true;
+    s.stagehand_submit("Blue wash").unwrap();
+    s.stagehand_action("apply").unwrap();
+    s.stagehand_submit("Make all lights pulse amber").unwrap();
+    let id = s.layout.phone_id("Stagehand");
+    let paint = |s: &mut Studio, h: f32| {
+        let mut c = Canvas::default();
+        c.pane = id;
+        let area = rect(5., 10., 370., h);
+        c.clip(area);
+        s.panel(&mut c, id, area, "Stagehand");
+        c.pop();
+        c
+    };
+    let c = paint(&mut s, 900.);
+    let y = |label: &str| {
+        c.ops
+            .iter()
+            .find_map(|op| match op {
+                Shape::Text(at, t, ..) if t == label => Some(at.y),
+                _ => None,
+            })
+            .unwrap()
+    };
+    assert!(y("Blue wash") < y("Make all lights pulse amber"));
+    // A paired view or a virtual keyboard can shrink the viewport while reading.
+    s.canvas = c;
+    let latest = paint(&mut s, 260.);
+    assert!(latest.hits.iter().any(|h| h.key == "stagehand:controls"));
+    assert!(latest.scroll_limits[&id] > 0.);
+    assert_eq!(s.scroll[&id], latest.scroll_limits[&id]);
+    s.canvas = latest;
+    s.scroll.insert(id, 0.);
+    let top = paint(&mut s, 260.);
+    let latest = &s.canvas;
+    assert!(top.hits.iter().any(|h| h.key == "stagehand:latest"));
+    for key in [
+        "stagehand:apply",
+        "stagehand:original",
+        "stagehand:cancel",
+        "stagehand:prompt",
+    ] {
+        let pos = |c: &Canvas| c.hits.iter().find(|h| h.key == key).unwrap().r.center();
+        assert_eq!(pos(&top), pos(latest));
+        assert_eq!(latest.find(pos(latest)).unwrap().key, key);
     }
 }
 

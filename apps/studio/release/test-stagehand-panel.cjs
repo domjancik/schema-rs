@@ -1,0 +1,99 @@
+// Panel design review. Use a disposable local preview and simulated touch.
+const assert = require('node:assert/strict')
+const {mkdirSync} = require('node:fs')
+const {join} = require('node:path')
+const {chromium} = require('playwright-core')
+const serve = require('../serve.cjs')
+const ready = require('./browser-port.cjs')
+const folder=process.argv[2]
+assert(folder && process.env.STUDIO_TEST_SITE)
+mkdirSync(folder,{recursive:true})
+async function exercise(browser, base, mobile) {
+  const context=await browser.newContext({serviceWorkers:'block',hasTouch:mobile,isMobile:mobile,
+    viewport: mobile?{width:390,height:844}:{width:1550,height:960}})
+  try {
+    const page=await context.newPage()
+    const errors=[]
+    page.on('pageerror',e=>errors.push(String(e)))
+    await page.goto(base+'?workspace=temple&inspect=motion')
+    const read=()=>page.evaluate(()=>JSON.parse(document.querySelector('#studio').dataset.state))
+    const settle=async(n=2)=>page.waitForFunction(t=>JSON.parse(document.querySelector('#studio').dataset.state).frame>t,(await read()).frame+n)
+    await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').tick>6)
+    const hit=async key=>{
+      const target=(await read()).hits.find(h=>h.key===key)
+      assert(target,'Missing '+key)
+      return target.r
+    }
+    const tap=async key=>{
+      const {x,y,w,h}=await hit(key)
+      if(mobile)await page.touchscreen.tap(x+w/2,y+h/2)
+      else await page.mouse.click(x+w/2,y+h/2)
+      await settle()
+    }
+    const capture=async name=>{
+      await page.waitForTimeout(330)
+      const {x,y,w,h}=name==='access' ? await hit('stagehand:cancel') : await hit('stagehand:prompt')
+      const viewport=page.viewportSize()
+      const clip=mobile?undefined:{x:Math.max(0,x-22),y:45,width:viewport.width-Math.max(0,x-22),height:viewport.height-45}
+      await page.screenshot({path:join(folder,(mobile?'phone-':'desk-')+name+'.png'),clip})
+      console.log(name,{x,y,w,h})
+    }
+    if(mobile) {await tap('widgets');await tap('menu:open:Stagehand')}
+    await capture('start')
+    const initialPrompt=await hit('stagehand:prompt')
+    assert(initialPrompt.h>=40,'Empty composer clips send')
+    if(mobile) {
+      await tap('stagehand:controls')
+      await capture('controls')
+      await tap('menu:stagehand:local')
+    }
+    const initial=(await read()).commands
+    await tap('stagehand:example:1')
+    await capture('review')
+    const fixed=await hit('stagehand:apply')
+    await tap('stagehand:details')
+    await capture('changes')
+    const details=await hit('stagehand:details')
+    assert(details.y+details.h+48<fixed.y,'Show the first change when opening the list')
+    if(mobile) {
+      const latest=await hit('stagehand:latest')
+      assert(latest.y>fixed.y+fixed.h,'Latest must clear the list and review actions')
+      await tap('stagehand:latest')
+      await settle()
+      assert(!(await read()).hits.some(h=>h.key==='stagehand:latest'))
+    }
+    assert.deepEqual(await hit('stagehand:apply'),fixed)
+    assert.deepEqual(await hit('stagehand:prompt'),initialPrompt)
+    await tap('stagehand:original')
+    await capture('original')
+    await tap('stagehand:preview')
+    assert.equal((await read()).commands,initial)
+    await tap('stagehand:apply')
+    assert.equal((await read()).commands,initial+1)
+    await capture('applied')
+    if (!mobile){
+      await tap('stagehand:prompt')
+      await page.keyboard.type('Make all lights pulse amber')
+      await settle()
+      await tap('stagehand:send')
+      await capture('followup')
+      await tap('stagehand:cancel')
+      assert.equal((await read()).commands,initial+1)
+      await tap('stagehand:example:4')
+      await capture('access')
+      await tap('stagehand:once')
+      await tap('stagehand:cancel')
+      assert.equal((await read()).commands,initial+1)
+    }
+    assert.deepEqual(errors,[])
+  } finally {await context.close()}
+}
+async function main(){
+  const server=serve(0,process.env.STUDIO_TEST_SITE)
+  await ready(server)
+  const base='http://127.0.0.1:'+server.address().port+'/'
+  const browser=await chromium.launch(require('./chrome.cjs'))
+  try {for (const mobile of [false,true]) await exercise(browser,base,mobile)}
+  finally {await browser.close();server.close()}
+}
+main().catch(e=>{console.error(e);process.exit(1)})

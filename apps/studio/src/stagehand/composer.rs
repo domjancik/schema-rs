@@ -6,19 +6,18 @@ impl Stagehand {
         self.editor = Editor::new(&text, false);
         self.prompt = text;
     }
-    pub(super) fn composer(&self, c: &mut Canvas, r: Box2) {
+    pub(super) fn composer(&self, c: &mut Canvas, r: Box2, away_from_end: bool) {
         let hot = self.composing || r.has(c.at);
-        if hot {
-            c.line(r.at(), r.at() + p(r.w, 0.), 2., MINT);
-        }
-        let compact = r.h < 60.;
-        let input = if compact {
-            r.part(6., 6., (r.w - 68.).max(1.), r.h - 12.)
-        } else {
-            r.part(8., 6., r.w - 16., r.h - 46.)
-        };
+        c.outline(r, 9., BG, if hot { MINT } else { EDGE });
+        let send = r.part(r.w - 53., r.h - 34., 48., 30.);
+        let input = r.part(
+            10.,
+            (r.h.min(40.) - 20.) * 0.5,
+            r.w - 70.,
+            (r.h - 18.).max(20.),
+        );
         let placeholder = if self.draft.is_some() {
-            "Refine the preview…"
+            "Refine this draft…"
         } else if self.ai {
             "Ask Stagehand…"
         } else {
@@ -28,12 +27,15 @@ impl Stagehand {
             self.editor
                 .draw_wrapped(c, input, &self.prompt, 13., placeholder);
         } else if self.prompt.is_empty() {
-            Editor::preview(c, input.part(0., 0., input.w, 20.), "", 13., placeholder)
+            Editor::preview(c, input, "", 13., placeholder);
         } else {
-            let wrapped = crate::ui_core::interaction::wrap(&self.prompt, input.w - 4., |s| {
+            for (i, line) in crate::ui_core::interaction::wrap(&self.prompt, input.w - 4., |s| {
                 panel_kit::width(s, 13.)
-            });
-            for (i, line) in wrapped.iter().take((input.h / 20.) as usize).enumerate() {
+            })
+            .iter()
+            .take((input.h / 20.) as usize)
+            .enumerate()
+            {
                 c.caption(
                     input.part(2., i as f32 * 20., input.w - 2., 20.),
                     line,
@@ -42,48 +44,43 @@ impl Stagehand {
                 );
             }
         }
-        if compact {
-            c.hit(
-                r.part(0., 0., r.w - 58., r.h),
-                "stagehand:prompt",
-                "Message Stagehand",
-            );
-            let send = r.part(r.w - 56., 3., 53., r.h - 6.);
-            if self.prompt.trim().is_empty() {
-                c.label(send, "Send", 12., MUTED);
-            } else {
-                c.action(send, "stagehand:send", "", "Send", MINT);
-            }
-            return;
-        }
         c.hit(
-            r.part(0., 0., r.w, r.h - 37.),
+            r.part(0., 0., r.w - 56., r.h),
             "stagehand:prompt",
             "Message Stagehand",
         );
-        let line = r.part(8., r.h - 35., r.w - 16., 28.);
-        let w = 68f32.min(line.w * 0.42);
         let count = self.prompt.chars().count();
-        let hint = if count >= 1700 {
-            format!("{count} / 2000")
-        } else if line.w > 292. {
-            "Shift + Enter · New line".into()
-        } else {
-            "Enter to send".into()
-        };
-        let start = if line.w > 155. { 69. } else { 2. };
-        c.caption(
-            line.part(start, 0., (line.w - w - start - 6.).max(0.), line.h),
-            &hint,
-            11.,
-            if count >= 2000 { GOLD } else { DIM },
-        );
-        let send = line.part(line.w - w, 0., w, line.h);
-        if self.prompt.trim().is_empty() {
-            c.fill(send, 6., 0x16232f);
-            c.label(send, "Send", 12., MUTED);
-        } else {
-            c.action(send, "stagehand:send", "", "Send", MINT);
+        if count >= 1700 && r.h >= 57. {
+            c.right(
+                r.part(r.w - 59., 4., 52., 18.),
+                &format!("{count}/2k"),
+                11.,
+                if count >= 2000 { GOLD } else { DIM },
+            );
+        }
+        let ready = !self.prompt.trim().is_empty();
+        if !ready && away_from_end {
+            c.action(
+                send,
+                "stagehand:latest",
+                "chevron-down",
+                "Latest message",
+                MINT,
+            );
+            return;
+        }
+        c.fill(send, 7., if ready { MINT } else { 0x202d3e });
+        let color = if ready { BG } else { MUTED };
+        let a = send.center();
+        c.line(a + p(0., 7.), a - p(0., 7.), 2., color);
+        for dx in [-6., 6.] {
+            c.line(a + p(dx, -1.), a - p(0., 7.), 2., color);
+        }
+        if ready {
+            c.hit(send, "stagehand:send", "Send message");
+            if send.has(c.at) {
+                c.port_hint = Some("Enter to send · Shift + Enter for a new line".into());
+            }
         }
     }
 }
@@ -125,9 +122,12 @@ impl Studio {
         self.focus = "stagehand:prompt".into();
     }
     pub(super) fn stagehand_reveal(&mut self) {
+        self.stagehand.reveal_list = None;
+        self.scroll
+            .remove(&self.layout.phone_id(crate::extensions::STAGEHAND));
         for (id, title) in &self.layout.items {
             if title == crate::extensions::STAGEHAND {
-                self.scroll.insert(*id, 0.);
+                self.scroll.remove(id);
                 self.motions.remove(id);
             }
         }
