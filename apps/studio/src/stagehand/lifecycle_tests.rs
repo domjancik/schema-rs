@@ -1,6 +1,64 @@
 use super::*;
 
 #[test]
+fn one_time_access_is_limited_to_one_reviewed_proposal() {
+    let mut s = Studio::new();
+    s.build_layout();
+    s.action("builder:add:box");
+    let id = s.hierarchy.selected.clone().unwrap();
+    let original = s.doc.project.clone();
+    let history = s.undo.len();
+    let plan = || Plan {
+        actions: vec![json!({"op":"addLight","topOf":id,"follow":true})],
+        reply: "Parent a lamp to this box.".into(),
+    };
+    let scope = Scope::from_studio(&s);
+    s.stagehand_finish("Add one light".into(), scope.clone(), plan())
+        .unwrap();
+    let draft = s.stagehand.draft.as_ref().unwrap();
+    assert_eq!(draft.once, BTreeSet::from(["Lights", "Scene"]));
+    assert!(draft.awaiting);
+    assert!(s.stagehand_preview_doc().is_none());
+    for key in ["apply", "preview", "original"] {
+        assert!(s.stagehand_action(key).is_err());
+    }
+    assert_eq!(s.doc.project, original);
+    assert_eq!(s.undo.len(), history);
+    s.stagehand_action("once").unwrap();
+    assert!(s.stagehand_preview_doc().is_some());
+    assert_eq!(scope, Scope::from_studio(&s));
+    assert!(s.stagehand_action("once").is_err());
+    s.stagehand_submit("Make all lights pulse amber").unwrap();
+    assert!(s.stagehand_preview_doc().is_none());
+    assert!(s.stagehand_action("apply").is_err());
+    s.stagehand_action("once").unwrap();
+    s.stagehand_action("apply").unwrap();
+    assert_eq!(s.undo.len(), history + 1);
+    assert_eq!(s.doc.project.fixtures.len(), original.fixtures.len() + 1);
+    assert!(!s.stagehand.lights && !s.stagehand.scene);
+    s.action("undo");
+    assert_eq!(s.doc.project, original);
+}
+
+#[test]
+fn one_time_review_never_widens_selection_or_survives_revocation() {
+    let mut s = Studio::new();
+    let before = s.doc.project.clone();
+    s.stagehand_submit("Add a spotlight").unwrap();
+    assert!(s.stagehand.draft.as_ref().unwrap().awaiting);
+    s.stagehand_action("selected").unwrap();
+    assert!(s.stagehand_action("once").is_err());
+    assert!(s.stagehand_submit("Add a spotlight").is_err());
+    assert!(!s.stagehand_busy());
+    s.stagehand_action("all").unwrap();
+    s.stagehand_submit("Add a spotlight").unwrap();
+    s.publish(true);
+    assert!(s.stagehand_action("once").is_err());
+    assert!(!s.stagehand_busy());
+    assert_eq!(before, s.doc.project);
+}
+
+#[test]
 fn unavailable_provider_refuses_mixed_deletion_before_preview() {
     let mut s = Studio::new();
     s.action("builder:add:box");

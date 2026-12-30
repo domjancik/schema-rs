@@ -13,6 +13,10 @@ pub(super) struct Scope {
     pub selected_only: bool,
     pub fixtures: BTreeSet<String>,
     pub object: Option<String>,
+    // Only a disposable proposal may collect missing categories. Selection,
+    // provider availability, output and document checks always remain strict.
+    #[serde(skip)]
+    pub(super) review: Option<std::cell::RefCell<BTreeSet<&'static str>>>,
 }
 
 impl Scope {
@@ -36,16 +40,30 @@ impl Scope {
             selected_only: st.selected_only,
             fixtures,
             object,
+            review: None,
         }
     }
-    fn allow(&self, category: &str) -> Result<(), String> {
+    pub(super) fn approved(&self, categories: &BTreeSet<&str>) -> Self {
+        Self {
+            lighting: self.lighting || categories.contains("Lighting"),
+            lights: self.lights || categories.contains("Lights"),
+            emitters: self.emitters || categories.contains("Emitters"),
+            scene: self.scene || categories.contains("Scene"),
+            review: None,
+            ..self.clone()
+        }
+    }
+    fn allow(&self, category: &'static str) -> Result<(), String> {
         if match category {
             "Lighting" => self.lighting,
             "Emitters" => self.emitters,
             "Lights" => self.lights,
             "Scene" => self.scene,
-            _ => false,
+            _ => return Err("Unknown editing permission".into()),
         } {
+            Ok(())
+        } else if let Some(review) = &self.review {
+            review.borrow_mut().insert(category);
             Ok(())
         } else {
             Err(format!("Enable {category} to make this change."))

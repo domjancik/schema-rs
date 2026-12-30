@@ -102,7 +102,7 @@ pub(super) fn context(
         })
         .collect::<Vec<_>>();
     json!({"prompt":prompt,"history":history.iter().rev().take(8).rev().collect::<Vec<_>>(),
-   "context":{"hierarchy":true,"permissions":scope,"pending":pending,"fixtures":fixtures,"objects":scene,"effects":managed::cues(d),
+   "context":{"hierarchy":true,"allowOnce":true,"permissions":scope,"pending":pending,"fixtures":fixtures,"objects":scene,"effects":managed::cues(d),
    "sources":spatial::paths(d),"active":{"fixture":d.fixture,"layer":d.layer+1,"node":d.selection}},
    "editorCommands":crate::commands::catalog().iter()
        .filter(|e|scope.lighting && matches!(e.id.as_str(),"keyinsert"|"keywrap"|"keymove"|"duplicate"|"bypass"|"remove:one"|"blockmenu"|"drivers"|"keystack"))

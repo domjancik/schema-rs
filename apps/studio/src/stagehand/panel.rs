@@ -84,6 +84,7 @@ impl Studio {
     }
     pub(crate) fn stagehand_panel(&self, c: &mut Canvas, r: Box2, offset: f32) -> f32 {
         let st = &self.stagehand;
+        let access = st.draft.as_ref().filter(|d| d.awaiting);
         if r.w < 80. || r.h < 100. {
             return 0.;
         }
@@ -102,7 +103,9 @@ impl Studio {
         } else {
             0.
         };
-        let dock = if st.pending.is_some() {
+        let dock = if access.is_some() {
+            70.
+        } else if st.pending.is_some() {
             47.
         } else {
             editor_h + 17. + draft_h
@@ -196,10 +199,37 @@ impl Studio {
             c.section(rows.row(20.), "", "You", "Sending");
             rows.note(c, &pending.prompt, WHITE, usize::MAX);
         }
+        if let Some(draft) = access {
+            rows.note(
+                c,
+                &format!(
+                    "Allow {} for this draft? Review the changes before previewing.",
+                    draft.once.iter().copied().collect::<Vec<_>>().join(", ")
+                ),
+                GOLD,
+                usize::MAX,
+            );
+        }
         if let Some(last) = st.transcript.last() {
-            rows.message(c, st.transcript.len() - 1, last, st.pending.is_none());
+            rows.message(
+                c,
+                st.transcript.len() - 1,
+                last,
+                st.pending.is_none() && access.is_none(),
+            );
         }
         if let Some(draft) = &st.draft {
+            if !draft.awaiting && !draft.once.is_empty() {
+                rows.note(
+                    c,
+                    &format!(
+                        "This draft only · {}",
+                        draft.once.iter().copied().collect::<Vec<_>>().join(", ")
+                    ),
+                    GOLD,
+                    3,
+                );
+            }
             if draft.impact.len() > 3 {
                 let label = if draft.expanded {
                     "Show fewer".into()
@@ -224,7 +254,7 @@ impl Studio {
                 }
             }
         }
-        if st.pending.is_none() && !st.ai {
+        if st.pending.is_none() && !st.ai && access.is_none() {
             c.section(rows.row(18.), "", "Try a recipe", "");
             let mut line = rows.row(29.);
             for (index, (label, _)) in self.stagehand_examples().enumerate() {
@@ -256,7 +286,7 @@ impl Studio {
                 .skip(1)
                 .take(st.history_count)
             {
-                rows.message(c, index, turn, st.pending.is_none());
+                rows.message(c, index, turn, st.pending.is_none() && access.is_none());
             }
             if st.transcript.len() > st.history_count + 1 {
                 c.action(
@@ -271,7 +301,14 @@ impl Studio {
         c.pop();
         let limit = rows.y + 20. + dock;
         rows.y = body.h - 4.;
-        if st.pending.is_some() {
+        if let Some(draft) = access {
+            let names = draft.once.iter().copied().collect::<Vec<_>>().join(", ");
+            let row = rows.row(25.);
+            c.caption(row, &names, 12., GOLD);
+            let line = rows.row(30.);
+            c.action(cell(line, 0, 2), "stagehand:cancel", "", "Cancel", DIM);
+            c.action(cell(line, 1, 2), "stagehand:once", "", "Allow once", GOLD);
+        } else if st.pending.is_some() {
             let line = rows.row(30.);
             c.caption(
                 line.part(0., 0., line.w - 77., line.h),
@@ -311,7 +348,7 @@ impl Studio {
             c.action(cell(line, 1, 3), "stagehand:cancel", "", "Cancel", DIM);
             c.action(cell(line, 2, 3), "stagehand:apply", "", "Apply", MINT);
         }
-        if st.pending.is_none() {
+        if st.pending.is_none() && access.is_none() {
             st.composer(c, r.part(10., r.h - editor_h - 9., r.w - 20., editor_h));
         }
         limit

@@ -62,6 +62,8 @@ struct Plan {
 struct Draft {
     doc: Doc,
     scope: Scope,
+    once: BTreeSet<&'static str>,
+    awaiting: bool,
     revision: u64,
     impact: Vec<String>,
     title: String,
@@ -189,7 +191,7 @@ impl Studio {
         self.stagehand
             .draft
             .as_ref()
-            .filter(|draft| draft.visible && draft.revision == self.serial)
+            .filter(|draft| !draft.awaiting && draft.visible && draft.revision == self.serial)
             .map(|x| &x.doc)
     }
     fn stagehand_check(&self) -> Result<(), String> {
@@ -216,6 +218,9 @@ impl Studio {
     }
     fn stagehand_render(&mut self, visible: bool) {
         if let Some(draft) = self.stagehand.draft.as_mut() {
+            if visible && draft.awaiting {
+                return;
+            }
             self.serial += 1;
             self.spp = 0;
             let serial = self.serial;
@@ -268,9 +273,22 @@ impl Studio {
                 .as_ref()
                 .map(|d| &d.doc)
                 .unwrap_or(&self.doc);
-            let (mut doc, _) = edits::candidate_with(base, &plan.actions, &scope, &self.providers)?;
+            // Re-approve the entire replacement draft, including dependencies
+            // of earlier steps which may not be apparent in the final diff.
+            let inherited = self
+                .stagehand
+                .draft
+                .as_ref()
+                .map(|d| d.once.clone())
+                .unwrap_or_default();
+            let review = Scope {
+                review: Some(inherited.into()),
+                ..scope.clone()
+            };
+            let (mut doc, _) =
+                edits::candidate_with(base, &plan.actions, &review, &self.providers)?;
             self.guard_extension_links(&mut doc)?;
-            let impact = edits::audit(&self.doc.project, &doc.project, &scope)?;
+            let impact = edits::audit(&self.doc.project, &doc.project, &review)?;
             if impact.is_empty() {
                 return Err(
                     "This refinement cancels out the draft. Choose Cancel to keep the original."
@@ -278,16 +296,25 @@ impl Studio {
                 );
             }
             let title = short(&prompt, 70);
+            let once = review.review.unwrap().into_inner();
+            let awaiting = !once.is_empty();
+            if awaiting && self.stagehand_preview_doc().is_some() {
+                self.stagehand_render(false);
+            }
             self.stagehand.draft = Some(Draft {
                 doc,
                 scope,
+                once,
+                awaiting,
                 revision: self.serial,
                 impact,
                 title,
                 visible: false,
                 expanded: false,
             });
-            self.stagehand_render(true)
+            if !awaiting {
+                self.stagehand_render(true)
+            }
         }
         self.stagehand.transcript.push(Turn {
             prompt,
@@ -321,6 +348,11 @@ impl Studio {
     fn stagehand_request(&mut self, prompt: String) -> Result<(), String> {
         self.stagehand_check()?;
         self.stagehand_validate_context()?;
+        if self.stagehand.draft.as_ref().is_some_and(|d| d.awaiting) {
+            return Err(
+                "Allow this proposal once or cancel before sending another request.".into(),
+            );
+        }
         if self.stagehand.pending.is_some() {
             return Err("Wait for the current draft or cancel it.".into());
         }
@@ -484,16 +516,25 @@ impl Studio {
             draft.expanded = !draft.expanded;
             return Ok(());
         }
-        if matches!(key, "preview" | "original" | "apply") {
+        if matches!(key, "once" | "preview" | "original" | "apply") {
             self.stagehand_check()?;
             let draft = self.stagehand.draft.as_ref().ok_or("No active draft")?;
-            if key != "apply" {
+            if draft.awaiting != (key == "once") {
+                return Err("Review the requested access first.".into());
+            }
+            if matches!(key, "preview" | "original") {
                 self.stagehand_render(key == "preview");
                 return Ok(());
             }
-            let impact = edits::audit(&self.doc.project, &draft.doc.project, &draft.scope)?;
+            let effective = draft.scope.approved(&draft.once);
+            let impact = edits::audit(&self.doc.project, &draft.doc.project, &effective)?;
             if impact != draft.impact {
                 return Err("The draft changed. Review it again.".into());
+            }
+            if key == "once" {
+                self.stagehand.draft.as_mut().unwrap().awaiting = false;
+                self.stagehand_render(true);
+                return Ok(());
             }
             let mut doc = draft.doc.clone();
             let title = format!("Stagehand · {}", draft.title);

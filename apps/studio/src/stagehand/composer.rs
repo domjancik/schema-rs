@@ -92,8 +92,14 @@ impl Studio {
         let fallback = match self.focus.as_str() {
             "stagehand:original" => "stagehand:preview",
             "stagehand:preview" => "stagehand:original",
+            "stagehand:once" => "stagehand:original",
             "stagehand:cancel" | "stagehand:apply" | "stagehand:send" => "stagehand:prompt",
-            "stagehand:prompt" if self.stagehand.pending.is_some() => "stagehand:cancel",
+            "stagehand:prompt"
+                if self.stagehand.pending.is_some()
+                    || self.stagehand.draft.as_ref().is_some_and(|d| d.awaiting) =>
+            {
+                "stagehand:cancel"
+            }
             _ => return,
         };
         let has = |key: &str| {

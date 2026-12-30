@@ -187,6 +187,7 @@ fn permissions() -> Scope {
         selected_only: false,
         fixtures: Default::default(),
         object: None,
+        review: None,
     }
 }
 #[test]

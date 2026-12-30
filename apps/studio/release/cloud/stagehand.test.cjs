@@ -154,6 +154,16 @@ test('core hierarchy access never grants geometry operations or module placement
  const {options}=provider({reply:'Create group.',actions:[{op:'place',kind:'group'}]})
  await assert.rejects(plan({...input,context},options),/Enable Scene/)
 })
+test('one-time review allows proposing a protected group but never activates Builder',async()=>{
+ const context={...coreContext,allowOnce:true,permissions:{...coreContext.permissions,scene:false}}
+ const actions=[{op:'place',kind:'group'}]
+ const {calls,options}=provider({reply:'Review Scene access',actions})
+ assert.deepEqual((await plan({...input,context},options)).actions,actions)
+ assert.match(calls[0].instructions,/one-time approval/)
+ assert.equal(requestData(calls[0]).context.permissions.scene,false)
+ const blocked=provider({actions:[{op:'place',kind:'box'}],reply:'Place box'})
+ await assert.rejects(plan({...input,context},blocked.options),/Builder is disabled/)
+})
 test('selected inspection omits other stacks and teaches numeric driver edits',async()=>{
  const context={...input.context,fixtures:[{id:'wash-1'},{id:'wash-2',layers:[{name:'private-layer'}]}]}
  const action={op:'block',ids:['wash-1'],node:7,behavior:'Modify.Color.Dim',layer:1,action:'animate',
