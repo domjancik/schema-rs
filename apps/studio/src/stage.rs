@@ -342,7 +342,7 @@ impl Studio {
                 MINT,
             );
             if b.has(c.at) {
-                c.port_hint = Some("View mode · Alt+7 / 8 / 9 / 0".into());
+                c.port_hint = Some("Choose a Stage view mode".into());
             }
         }
         if self.stage_layers.lit()

@@ -12,7 +12,7 @@ impl Button {
         Self { key, title, on }
     }
 
-    fn paint(&self, c: &mut Canvas, r: Box2, can_scale: bool) {
+    fn paint(&self, c: &mut Canvas, r: Box2, can_scale: bool, keys: &commands::Bindings) {
         let enabled = self.key != "builder:tool:s" || can_scale;
         let hot = r.has(c.at);
         let active = self.on && enabled;
@@ -41,12 +41,13 @@ impl Button {
             symbol(c, r.center(), self.key, tone);
         }
         let title = if !enabled {
-            "Select a scene object to scale  ·  R"
+            "Select a scene object to scale"
         } else {
             self.title
         };
+        let title = keys.tooltip(self.key, title);
         if hot {
-            c.port_hint = Some(title.into());
+            c.port_hint = Some(title.clone());
         }
         // The Builder handler explains why fixtures cannot be scaled.
         c.hit(r, self.key, title);
@@ -187,32 +188,28 @@ impl Studio {
             !layers.grid_off
         };
         let transforms = [
-            Button::new("builder:tool:m", "Move  ·  W", tool == "m"),
-            Button::new("builder:tool:r", "Rotate  ·  E", tool == "r"),
+            Button::new("builder:tool:m", "Move", tool == "m"),
+            Button::new("builder:tool:r", "Rotate", tool == "r"),
             Button::new(
                 "builder:tool:s",
                 if self.builder_is_box() {
-                    "Stretch  ·  R"
+                    "Stretch"
                 } else {
-                    "Scale  ·  R"
+                    "Scale"
                 },
                 tool == "s",
             ),
         ];
         let switches = [
-            Button::new("scene:grid", "Grid  ·  Alt+1", grid_visible),
-            Button::new("scene:lamps", "Light markers  ·  Alt+2", layers.lamps()),
-            Button::new(
-                "scene:helpers",
-                "Virtual fixtures  ·  Alt+3",
-                layers.helpers(),
-            ),
-            Button::new("scene:labels", "Labels  ·  Alt+4", layers.labels()),
-            Button::new("scene:guides", "Light guides  ·  Alt+5", layers.guides()),
-            Button::new("scene:gizmos", "Gizmos  ·  Alt+6", layers.gizmos()),
+            Button::new("scene:grid", "Grid", grid_visible),
+            Button::new("scene:lamps", "Light markers", layers.lamps()),
+            Button::new("scene:helpers", "Virtual fixtures", layers.helpers()),
+            Button::new("scene:labels", "Labels", layers.labels()),
+            Button::new("scene:guides", "Light guides", layers.guides()),
+            Button::new("scene:gizmos", "Gizmos", layers.gizmos()),
         ];
         let menu = Button::new("scene:layers", "Stage layers", false);
-        let clean = Button::new("scene:clean", "Clean view  ·  Shift+H", false);
+        let clean = Button::new("scene:clean", "Clean view", false);
         let preferred: f32 = if self.touch_input || self.display.touch {
             36.
         } else {
@@ -276,7 +273,7 @@ impl Studio {
                     size,
                     size,
                 );
-                button.paint(c, button_box, can_scale);
+                button.paint(c, button_box, can_scale, &self.bindings);
                 offset += size;
             }
         }

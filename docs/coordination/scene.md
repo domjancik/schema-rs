@@ -4,6 +4,10 @@ The [integration plan](../studio-integration-plan.md) sets the target. This note
 
 ## Editing
 
+Use **Commands → Shortcuts** or **Ctrl+,** (Cmd+, on Mac) and search for “Rotate tool”, “Toggle drag to move”, “Toggle grid” or “Toggle clean view”. The Stage tooltips and layer menus follow your saved choices. Bindings stay on this device and never enter the project or its undo history. Stage defaults use W/E/R for Move, Rotate and Scale or Stretch, Shift+H for clean view, Alt+1 through Alt+6 for layers and Alt+7/8/9/0 for Diagram, Solid, Lighting and Presentation. Escape restores controls.
+
+With Builder open, point at the Stage or focus the Builder panel to switch tools. The original W/E/R and Shift+H actions still work in the editor outside the Stage context. Studio asks before reassigning other occupied keys. Disable Builder to hide its tool bindings while keeping the core Stage commands. Test with `node --test --test-name-pattern=shortcuts release/workspace.test.cjs` from `apps/studio` against the packaged site.
+
 Drag the body of an object to move it on the ground plane. Switch the handles with **W** for Move, **E** for Rotate and **R** for Stretch on boxes or Scale on other meshes. Alt + wheel over Stage cycles the available tools. The Drag to move switch leaves the handles active when body dragging is off.
 
 ### Import a GLB module

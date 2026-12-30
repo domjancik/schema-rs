@@ -103,12 +103,27 @@ impl Studio {
             if m.settings && i >= catalog().len() {
                 continue;
             }
+            if e.scope == commands::STAGE {
+                if e.id.starts_with("builder:")
+                    && (!self.extension_enabled("schema.builder")
+                        || (!m.settings && !self.builder_object_selected()))
+                {
+                    continue;
+                }
+                if !m.settings
+                    && (context != commands::EDIT || self.stage.w < 1. || self.trace_mode)
+                {
+                    continue;
+                }
+            }
             if let Some(kind) = e.id.strip_prefix("open:")
                 && !self.panel_available(kind)
             {
                 continue;
             }
-            if !m.settings && (e.scope & context == 0 || e.id == "palette") {
+            if !m.settings
+                && ((e.scope != commands::STAGE && e.scope & context == 0) || e.id == "palette")
+            {
                 continue;
             }
             let rank = if q.is_empty() {

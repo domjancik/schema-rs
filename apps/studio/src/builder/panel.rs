@@ -164,12 +164,14 @@ pub(crate) fn transform_icon(c: &mut Canvas, center: P, tool: &str, tone: u32) {
     }
 }
 
-fn direct_row(c: &mut Canvas, r: Box2, direct: bool) {
+fn direct_row(c: &mut Canvas, r: Box2, direct: bool, keys: &commands::Bindings) {
     let a = r.part(0., 0., r.w.min(125.), r.h);
     if a.has(c.at) {
         c.fill(a, 5., HOVER);
-        c.port_hint =
-            Some("Dragging the object moves it · The gizmo uses the selected tool".into());
+        c.port_hint = Some(keys.tooltip(
+            "builder:direct",
+            "Dragging the object moves it · The gizmo uses the selected tool",
+        ));
     }
     let track = a.part(4., 6., 26., 14.);
     c.fill(track, 7., if direct { MINT } else { MUTED });
@@ -245,7 +247,14 @@ fn finish_row(c: &mut Canvas, r: Box2, selected: usize) {
     }
 }
 
-fn tool_row(c: &mut Canvas, r: Box2, selected: Tool, light: bool, is_box: bool) {
+fn tool_row(
+    c: &mut Canvas,
+    r: Box2,
+    selected: Tool,
+    light: bool,
+    is_box: bool,
+    keys: &commands::Bindings,
+) {
     let tools = if light {
         &[Tool::Move, Tool::Rotate][..]
     } else {
@@ -254,11 +263,6 @@ fn tool_row(c: &mut Canvas, r: Box2, selected: Tool, light: bool, is_box: bool) 
     let pitch = (r.w + 4.) / tools.len() as f32;
     for (i, t) in tools.iter().enumerate() {
         let a = r.part(i as f32 * pitch, 0., pitch - 4., r.h);
-        let shortcut = match t {
-            Tool::Move => "W",
-            Tool::Rotate => "E",
-            Tool::Scale => "R",
-        };
         let on = *t == selected;
         let hot = a.has(c.at);
         let label = if is_box && *t == Tool::Scale {
@@ -280,7 +284,7 @@ fn tool_row(c: &mut Canvas, r: Box2, selected: Tool, light: bool, is_box: bool) 
             if on { MINT } else { EDGE },
         );
         transform_icon(c, a.center(), t.field(), tone);
-        let hint = format!("{label}  ·  {shortcut}");
+        let hint = keys.tooltip(&format!("builder:tool:{}", t.field()), label);
         if hot {
             c.port_hint = Some(hint.clone());
         }
@@ -462,7 +466,7 @@ impl Studio {
             c.port_hint = Some("Build level  ·  ±15 cm  ·  Top aligns to the selection".into());
         }
         y += 30.;
-        direct_row(c, r.part(0., y, r.w, 26.), b.direct());
+        direct_row(c, r.part(0., y, r.w, 26.), b.direct(), &self.bindings);
         y += 30.;
         let selected = self.scene_target();
         if let Some(target) = &selected
@@ -491,7 +495,14 @@ impl Studio {
                 31.
             };
             let is_box = self.builder_is_box();
-            tool_row(c, r.part(0., y, r.w, tool_height), b.tool, light, is_box);
+            tool_row(
+                c,
+                r.part(0., y, r.w, tool_height),
+                b.tool,
+                light,
+                is_box,
+                &self.bindings,
+            );
             y += tool_height + 5.;
             row(
                 "builder",

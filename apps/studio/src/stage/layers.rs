@@ -95,7 +95,7 @@ impl Studio {
             .split_registered_widget(source, side, "Stage", &[])?;
         self.nav.windows.keep(source);
         self.selection_ui.cameras.insert(next, view);
-        self.say("Clean view added · Shift+H over that view restores controls");
+        self.say("Clean view added · Press Escape over that view to restore controls");
         Ok(())
     }
     pub(crate) fn stage_view(&self) -> StageView {
@@ -163,17 +163,18 @@ impl Studio {
         if key == "mode" {
             let current = self.stage_layers.mode_name();
             let rows = [
-                ("diagram", "Diagram", 7),
-                ("solid", "Solid", 8),
-                ("lighting", "Lighting", 9),
-                ("presentation", "Presentation", 0),
+                ("diagram", "Diagram"),
+                ("solid", "Solid"),
+                ("lighting", "Lighting"),
+                ("presentation", "Presentation"),
             ]
-            .map(|(k, label, n)| {
+            .map(|(k, label)| {
                 (
                     format!("scene:{k}"),
                     format!(
-                        "{}{label}    Alt+{n}",
-                        if label == current { "✓ " } else { "" }
+                        "{}{label}    {}",
+                        if label == current { "✓ " } else { "" },
+                        self.bindings.hint(&format!("scene:{k}"))
                     ),
                 )
             });
@@ -185,7 +186,7 @@ impl Studio {
         l.presenting = key == "presentation";
         l.clean = l.presenting;
         if l.presenting {
-            self.say("Presentation · Escape or Shift+H to restore");
+            self.say("Presentation · Escape to restore");
             return;
         }
         l.mode = match key {
@@ -218,7 +219,7 @@ impl Studio {
             self.stage_layers.presenting = false;
             self.stage_layers.clean = !self.stage_layers.clean;
             if self.stage_layers.clean {
-                self.say("Clean Stage · Shift+H or Escape to restore")
+                self.say("Clean Stage · Escape to restore")
             } else {
                 self.say("Stage controls restored")
             }
@@ -233,27 +234,27 @@ impl Studio {
                 !l.grid_off
             };
             let mut rows = vec![];
-            for (i, (name, label, on)) in [
+            for (name, label, on) in [
                 ("grid", "Grid", grid),
                 ("lamps", "Lamps", l.lamps()),
                 ("helpers", "Helpers", l.helpers()),
                 ("labels", "Numbers", l.labels()),
                 ("guides", "Guides", l.guides()),
                 ("gizmos", "Gizmos", l.gizmos()),
-            ]
-            .into_iter()
-            .enumerate()
-            {
+            ] {
                 rows.push((
                     format!("scene:{name}"),
                     format!(
-                        "{} {label}    Alt+{}",
+                        "{} {label}    {}",
                         if on { "Hide" } else { "Show" },
-                        i + 1
+                        self.bindings.hint(&format!("scene:{name}"))
                     ),
                 ));
             }
-            rows.push(("scene:clean".into(), "Clean view    Shift+H".into()));
+            rows.push((
+                "scene:clean".into(),
+                self.bindings.tooltip("scene:clean", "Clean view"),
+            ));
             self.menu(rows);
             return;
         }
@@ -284,13 +285,16 @@ impl Studio {
         alt: bool,
         repeat: bool,
     ) -> bool {
-        if self.desk.open || ctrl || self.popup.is_some() || self.stage.w < 1. || self.trace_mode {
+        if self.desk.open || self.popup.is_some() || self.stage.w < 1. || self.trace_mode {
             return false;
         }
-        if ((shift && k == "h")
-            || (alt && matches!(k, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "0"))
-            || matches!(k, "w" | "e" | "r"))
-            && let Some(h) = self.canvas.find(self.at)
+        let Some(key) = commands::Trigger::chord(k, ctrl, shift, alt) else {
+            return false;
+        };
+        let Some(action) = self.bindings.resolve(&key, commands::STAGE) else {
+            return false;
+        };
+        if let Some(h) = self.canvas.find(self.at)
             && self.layout.kind(h.pane) == Some("Stage")
         {
             self.camera_for(h.pane);
@@ -304,33 +308,15 @@ impl Studio {
             || self.focus.starts_with("builder:");
         if !over
             && !self.stage_layers.clean
-            && !(self.builder_object_selected() && shift && k == "h")
+            && !(self.builder_object_selected() && action == "scene:clean")
         {
             return false;
         }
-        let action = match (k, shift, alt) {
-            ("h", true, false) => "scene:clean",
-            ("1", false, true) => "scene:grid",
-            ("2", false, true) => "scene:lamps",
-            ("3", false, true) => "scene:helpers",
-            ("4", false, true) => "scene:labels",
-            ("5", false, true) => "scene:guides",
-            ("6", false, true) => "scene:gizmos",
-            ("7", false, true) => "scene:diagram",
-            ("8", false, true) => "scene:solid",
-            ("9", false, true) => "scene:lighting",
-            ("0", false, true) => "scene:presentation",
-            ("w" | "e" | "r", false, false)
-                if self.builder_object_selected() && !self.stage_layers.clean =>
-            {
-                match k {
-                    "w" => "builder:tool:m",
-                    "e" => "builder:tool:r",
-                    _ => "builder:tool:s",
-                }
-            }
-            _ => return false,
-        };
+        if action.starts_with("builder:")
+            && (!self.builder_object_selected() || self.stage_layers.clean)
+        {
+            return false;
+        }
         if !repeat {
             self.action(action)
         }

@@ -144,6 +144,7 @@ exercise('Classic channel review retains the saved view only after approval',asy
   }
 })
 exercise('Stage switches between editing and presentation views per pane',require('./test-stage-modes.cjs'))
+exercise('Stage shortcuts persist across reloads and update both toolbars',require('./test-stage-keys.cjs'))
 exercise('Unknown extensions survive editing and private history stays opt-in',async(page,base)=>{
   await temple(page,base)
   await require('./test-opaque.cjs')(page)
