@@ -146,10 +146,22 @@ if(process.env.STUDIO_TEST_DESKTOP) test('web client pairs with the running desk
      await hasControl('dial:child')
      await touch('touchEnd',[])
      await tap('dial:child')
+     // A color swatch alone does not identify the active parameter. Let
+     // the child selection and its touch layout settle before advancing.
+     const waitDial=async suffix=>{
+       await page.waitForFunction(suffix=>{
+         const {hits}=JSON.parse(document.querySelector('#studio').dataset.state)
+         return hits.some(h=>h.key==='dial:turn' && h.label.endsWith(suffix))
+       },suffix,{timeout:12000})
+     }
+     await waitDial('°')
+     const hue=await state()
+     await page.waitForFunction(frame=>JSON.parse(document.querySelector('#studio').dataset.state).frame>frame,
+       hue.frame,{timeout:12000})
      await hasControl('dial:color')
      await tap('dial:next')
      // The first wash starts at #9f78ff. Wait for Red (159), after Hue.
-     await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='dial:turn'&&JSON.stringify(h).includes('159')),null,{timeout:3000})
+     await waitDial('· 159')
      const at=await center('dial:turn')
      const before=await state()
      await touch('touchStart',[at])
