@@ -346,9 +346,11 @@ window.atelierNodeRequest=async (url,body,limit,mode,credential)=>{
    return
   }
   const headers=body?{'Content-Type':'application/json'}:{Accept:'application/json'}
-  if(mode==='engine')headers['X-Schema-Token']=credential
-  const res=await fetch(url,{...options,method:body?'POST':'GET',body:body||undefined,headers})
+  const revoke=mode==='revoke'
+  if(mode==='engine'||revoke)headers['X-Schema-Token']=credential
+  const res=await fetch(url,{...options,method:body||revoke?'POST':'GET',body:body||undefined,headers})
   status=res.status
+  if(revoke)return
   if(status===200)text=await bounded(res,limit)
   else current.abort()
   async function bounded(res,limit){

@@ -20,6 +20,94 @@ fn connect(s: &mut Studio) -> EngineSession {
 }
 
 #[test]
+fn paired_logout_needs_the_host_acknowledgment_and_always_forgets_the_session() {
+    for status in [0, 200, 204, 303, 401, 403, 503] {
+        let mut node = Connection {
+            active: true,
+            access: Access::Pair,
+            credential: "synthetic-session".into(),
+            ..Default::default()
+        };
+        node.receive(Request::Revoke, status, "<html>Unexpected page</html>");
+        assert!(!node.active && node.credential.is_empty());
+        assert_eq!(node.notice == "Signed out", status == 204);
+        if status != 204 {
+            assert!(node.notice.contains("Revocation unconfirmed"));
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn paired_logout_does_not_wait_for_an_inflight_output_read() {
+    use std::{
+        io::{BufRead, BufReader, Write},
+        net::TcpListener,
+        sync::mpsc,
+        time::Duration,
+    };
+    let server = TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut node = Connection {
+        address: format!("http://{}", server.local_addr().unwrap()),
+        access: Access::Pair,
+        credential: "synthetic-session".into(),
+        active: true,
+        ..Default::default()
+    };
+    let (started, ready) = mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        let read = || {
+            let (stream, _) = server.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(3)))
+                .unwrap();
+            let mut reader = BufReader::new(stream);
+            let mut lines = Vec::new();
+            loop {
+                let mut line = String::new();
+                assert!(reader.read_line(&mut line).unwrap() > 0);
+                if line == "\r\n" {
+                    break;
+                }
+                lines.push(line.trim().to_ascii_lowercase());
+            }
+            (reader.into_inner(), lines)
+        };
+        let (mut delayed, first) = read();
+        assert!(first[0].starts_with("get /api/remote/output "));
+        started.send(()).unwrap();
+        let (mut logout, headers) = read();
+        assert!(headers[0].starts_with("post /api/remote/logout "));
+        assert!(
+            headers
+                .iter()
+                .any(|h| h == "x-schema-token: synthetic-session")
+        );
+        assert!(!headers.iter().any(|h| h.starts_with("cookie:")
+            || h.starts_with("transfer-encoding:")
+            || h.starts_with("content-length:") && h != "content-length: 0"));
+        // The old response arrives first and cannot acknowledge the new request.
+        let _ = delayed.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}");
+        logout
+            .write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+            .unwrap();
+    });
+    node.start(Request::Output, String::new());
+    ready.recv_timeout(Duration::from_secs(4)).unwrap();
+    node.disconnect();
+    assert_eq!(node.badge().0, "Signing out");
+    let started = std::time::Instant::now();
+    while node.active {
+        node.tick();
+        assert!(started.elapsed() < Duration::from_secs(8));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    worker.join().unwrap();
+    assert_eq!(node.notice, "Signed out");
+    assert!(node.credential.is_empty() && node.pending.is_none());
+}
+
+#[test]
 fn remote_inventory_is_independent_of_sender_support() {
     let mut s = Studio::new();
     let _remote = connect(&mut s);

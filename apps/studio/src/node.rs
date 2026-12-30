@@ -354,7 +354,7 @@ impl Connection {
             self.latest = None;
             self.following = None;
             self.proposal = None;
-            self.start(Request::Revoke, "{}".into());
+            self.start(Request::Revoke, String::new());
         } else if self.access == Access::Portal
             && self.active
             && self.pending != Some(Request::Login)

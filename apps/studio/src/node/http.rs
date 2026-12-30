@@ -87,7 +87,8 @@ mod native {
         if kind == Request::Login {
             return login(agent, &url, &body);
         }
-        let response = if body.is_empty() && kind != Request::Logout {
+        let empty_post = matches!(kind, Request::Logout | Request::Revoke);
+        let response = if body.is_empty() && !empty_post {
             let mut req = agent
                 .get(&url)
                 .header("Accept", "application/json")
@@ -117,7 +118,9 @@ mod native {
                 }
                 Access::Open => {}
             }
-            if kind == Request::Logout {
+            // Revocation uses the session header only. The host can return
+            // 204 immediately without waiting for any request payload.
+            if empty_post {
                 req.send_empty()
             } else {
                 req.header("Content-Type", "application/json")
@@ -208,6 +211,7 @@ mod web {
             let mode = match (job.kind, job.access) {
                 (Request::Login, _) => "login",
                 (Request::Logout, _) => "logout",
+                (Request::Revoke, Access::Pair) => "revoke",
                 (_, Access::Portal) => "portal",
                 (_, Access::Pair) if !job.credential.is_empty() => "engine",
                 (_, Access::Engine) => "engine",

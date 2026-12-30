@@ -21,7 +21,7 @@ impl Connection {
     pub(super) fn pair_reply(&mut self, kind: Request, code: u16, text: &str) {
         if kind == Request::Revoke {
             self.stop();
-            self.notice = if matches!(code, 200 | 204) {
+            self.notice = if code == 204 {
                 "Signed out"
             } else {
                 "Disconnected. Revocation unconfirmed. Stop sharing on the host."

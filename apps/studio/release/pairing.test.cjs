@@ -173,8 +173,13 @@ if(process.env.STUDIO_TEST_DESKTOP) test('web client pairs with the running desk
      throw e
    }
  }
+ const signedOut=page.waitForResponse(r=>r.request().method()==='POST'&&r.url()===host+'/api/remote/logout')
  await tap('node:disconnect')
+ const ack=await signedOut
+ assert.equal(ack.request().postData(),null)
+ assert.equal(ack.status(),204)
  await waitStatus('Local')
+ assert.equal((await state()).node.message,'Signed out')
  assert.ok(requests.some(([m,path])=>m==='POST'&&path==='/api/remote/logout'))
  assert.ok(!JSON.stringify(await page.evaluate(()=>Object.entries(localStorage))).includes(host))
 })
