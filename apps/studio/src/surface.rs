@@ -17,6 +17,7 @@ pub(crate) fn is_gesture(key: &str) -> bool {
 mod portable;
 mod profiles;
 mod replica;
+mod tabs;
 mod view;
 
 #[derive(Default)]
@@ -25,6 +26,7 @@ pub(crate) struct Panel {
     setup: Option<buttons::Setup>,
     pub(crate) learn: Option<(u64, schema_rs::parameters::ParameterRef)>,
     selected: Option<u64>,
+    tab: Option<u64>,
     replica: replica::Replica,
     profile: Option<schema_rs::bindings::Profile>,
     pub page: usize,
@@ -33,6 +35,8 @@ pub(crate) struct Panel {
     pub pending: Option<Command>,
 }
 
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tab_tests;
 #[cfg(test)]
 mod tests;
 
@@ -92,16 +96,19 @@ fn parent(n: &mut Node, id: u64) -> Option<(&mut Node, usize)> {
 
 impl Studio {
     fn surface_stack(&self) -> Result<Option<Stack>, String> {
-        surface::load(self.doc.source.as_deref())
+        let pages = schema_rs::surface_tabs::load(self.doc.source.as_deref())?;
+        Ok(pages.get(self.tab_index(&pages)).cloned())
     }
-    fn save_surface(&mut self, stack: Stack) -> Result<(), String> {
-        let authoring = surface::store(self.doc.authored()?.authoring.as_ref(), stack)?;
-        self.save_instrument_metadata(
-            Command::SetAuthoring {
-                authoring: Some(authoring),
-            },
-            "Edited instrument surface",
-        )
+    fn save_surface(&mut self, mut stack: Stack) -> Result<(), String> {
+        let mut pages = schema_rs::surface_tabs::load(self.doc.source.as_deref())?;
+        if pages.is_empty() {
+            pages.push(stack)
+        } else {
+            let i = self.tab_index(&pages);
+            stack.root.id = pages[i].root.id;
+            pages[i] = stack;
+        }
+        self.store_tabs(pages)
     }
     // Preserve the editor envelope in Studio's timeline. Layout is never playback state.
     pub(crate) fn save_instrument_metadata(
@@ -141,6 +148,9 @@ impl Studio {
         Ok(())
     }
     pub(crate) fn surface_action(&mut self, op: &str) -> Result<(), String> {
+        if let Some(action) = op.strip_prefix("tab:") {
+            return self.tab_action(action);
+        }
         if let Some(action) = op.strip_prefix("button:") {
             return self.button_action(action);
         }
@@ -191,14 +201,21 @@ impl Studio {
         #[cfg(target_os = "windows")]
         if op == "paste" {
             let text = bridge::paste().ok_or("Copy a surface script first")?;
-            return self.save_surface(surface::parse(&text)?);
+            let mut parsed = surface::parse(&text)?;
+            if schema_rs::surface_tabs::load(self.doc.source.as_deref())?.len() > 1
+                && let Some(old) = self.surface_stack()?
+            {
+                parsed.root.reidentify(&mut self.next_surface_id(&old)?);
+                parsed.name = old.name;
+            }
+            return self.save_surface(parsed);
         }
         if op == "generate" {
             let items = catalogue(&self.doc.project);
             let mut s = surface::parse(surface::EXAMPLE)?;
             let template = s.root.find(4).ok_or("Missing slider")?.clone();
             s.root.children.clear();
-            let mut next = s.root.id + 1;
+            let mut next = self.next_surface_id(&s)?;
             for d in items
                 .iter()
                 .filter(|d| d.writable && typed::numeric(d))
@@ -281,7 +298,7 @@ impl Studio {
             let id = self.tools.surface.selected.ok_or("Choose a widget")?;
             let mut row = surface::parse(surface::EXAMPLE)?.root.children.remove(0);
             row.children.clear();
-            row.id = stack.root.max_id() + 1;
+            row.id = self.next_surface_id(&stack)?;
             let selected = row.id;
             let (container, i) = parent(&mut stack.root, id).ok_or("Choose a widget")?;
             row.children.push(container.children.remove(i));
@@ -312,7 +329,7 @@ impl Studio {
             } else {
                 bind(&mut widget, "Target", json!(first.reference))
             }
-            widget.reidentify(&mut (stack.root.max_id() + 1));
+            widget.reidentify(&mut self.next_surface_id(&stack)?);
             let id = widget.id;
             let container = self
                 .tools
@@ -331,7 +348,7 @@ impl Studio {
             return Ok(());
         }
         let id = self.tools.surface.selected.ok_or("Select a block")?;
-        let mut next = stack.root.max_id() + 1;
+        let mut next = self.next_surface_id(&stack)?;
         let (container, i) = parent(&mut stack.root, id).ok_or("Select a surface child")?;
         match op {
             "duplicate" => {
@@ -376,7 +393,8 @@ impl Studio {
 
     pub(crate) fn surface_panel(&self, c: &mut Canvas, r: Box2, mut y: f32) -> f32 {
         let two = r.w >= 660.;
-        let surface = self.surface_stack();
+        let pages = schema_rs::surface_tabs::load(self.doc.source.as_deref());
+        let surface = pages.as_ref().map(|p| p.get(self.tab_index(p)).cloned());
         let scroll = -y;
         // Keep drop targets in reach while a long list scrolls beside them.
         let sticky = two
@@ -387,7 +405,7 @@ impl Studio {
                         .as_ref()
                         .ok()
                         .and_then(|s| s.as_ref())
-                        .is_some_and(|s| surface_height(&s.root) * 0.55 <= r.h - 56.));
+                        .is_some_and(|s| surface_height(&s.root) * 0.55 <= r.h - 91.));
         if sticky {
             y = 0.;
         }
@@ -397,7 +415,7 @@ impl Studio {
             q
         };
         let page = self.tools.surface.page;
-        let bar = row(36.);
+        let bar = row(if r.w < 470. { 30. } else { 34. });
         let back = if r.w < 470. { 64. } else { 102. };
         c.action(
             bar.part(0., 0., back - 5., bar.h),
@@ -418,10 +436,16 @@ impl Studio {
         let stack = match surface {
             Ok(s) => s,
             Err(e) => {
-                c.caption(row(32.), &e, 12., GOLD);
+                c.caption(row(32.), e, 12., GOLD);
                 return y + 12.;
             }
         };
+        if page != 1
+            && let Ok(pages) = &pages
+            && !pages.is_empty()
+        {
+            self.tab_strip(c, row(30.), pages);
+        }
         let mut items = catalogue(&self.doc.project);
         self.overlay_parameters(&mut items);
         let start = y;
@@ -448,7 +472,7 @@ impl Studio {
                 |d| self.parameter_context(d),
                 c,
                 row(surface_height(&s.root).min(3000.).min(
-                    (r.h - if two { 54. } else { 164. })
+                    (r.h - if two { 89. } else { 199. })
                         .max(278.)
                         .max(surface_height(&s.root) * 0.55),
                 )),

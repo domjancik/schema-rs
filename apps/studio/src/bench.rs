@@ -3,6 +3,11 @@ use crate::*;
 mod live;
 impl Studio {
     pub fn scenario(&mut self) {
+        #[cfg(debug_assertions)]
+        if self.mode == "timeline-curves" {
+            self.curve_trial().expect("disposable timeline");
+            return;
+        }
         let mode = self.mode.as_str();
         let count = match mode {
             "scale" | "scale100" => 1250,

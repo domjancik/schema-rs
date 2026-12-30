@@ -16,6 +16,7 @@ path="src/main.rs"
 name="capture_node"
 path="Examples/capture_node.rs"
 [dependencies]
+schema-audio={path="../../crates/schema-audio"}
 schema-studio-extensions={path="../../crates/studio-extensions"}
 serde={version="1",features=["derive"]}
 serde_json="1"

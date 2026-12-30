@@ -148,6 +148,7 @@ enum Op {
     Command(Box<CommandRequest>),
     Preview(Option<installation_preview::Control>),
     History(Option<crate::history::Control>),
+    Timeline(Option<crate::timeline::Control>),
     Performance(Option<crate::performance::Control>),
 }
 enum Data {
@@ -252,6 +253,7 @@ impl Pending {
                 json!({"revision":engine.remote_history(control).map_err(failure)?})
             }
             Op::Preview(control) => json!(preview.paired(engine, now, control, &self.grant)?),
+            Op::Timeline(control) => engine.timeline_request(control, busy).map_err(failure)?,
             Op::Performance(control) => preview.performance(engine, control).map_err(failure)?,
         };
         Ok(Data::Json(data))
@@ -277,7 +279,7 @@ fn error(status: StatusCode, text: &str) -> Response {
 fn allowed(path: &str, method: &str) -> bool {
     match path {
         INSTRUMENTS | "/api/remote/login" | "/api/history" | "/api/performance"
-        | "/api/preview" => {
+        | "/api/timeline" | "/api/preview" => {
             matches!(method, "GET" | "POST")
         }
         "/api/recipes" | "/api/catalog" | "/api/state" | "/api/state/compact"
@@ -598,6 +600,7 @@ impl Gateway {
             "/api/command" => Op::Command(parse!()),
             "/api/history" => Op::History(if post { Some(parse!()) } else { None }),
             "/api/preview" => Op::Preview(if post { Some(parse!()) } else { None }),
+            "/api/timeline" => Op::Timeline(if post { Some(parse!()) } else { None }),
             "/api/performance" => Op::Performance(if post { Some(parse!()) } else { None }),
             _ => return StatusCode::NOT_FOUND.into_response(),
         };

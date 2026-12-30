@@ -107,6 +107,7 @@ mod stage;
 mod stagehand;
 mod storage;
 mod text_edit;
+mod timeline;
 mod tools_panel;
 mod touch;
 mod transport;

@@ -148,6 +148,38 @@ test('touch switches banks without moving a pinned assignment', {timeout:90000},
   assert.deepEqual(errors,[])
 })
 
+for(const touch of [false,true])test('surface tabs switch independently on '+(touch?'touch':'desktop'),{timeout:90000},async t=>{
+  const {page,state,find,tap,errors}=await session(t,touch)
+  const tab='event:surface:tab:', widget='instrument:widget:'
+  await tap('event:surface:page:0')
+  await tap('event:surface:generate')
+  const first=await find(tab+'pick:')
+  const original=await find(widget)
+  await tap(tab+'new')
+  await tap('menu:'+tab+'start:')
+  const single=async()=>page.waitForFunction(prefix=>{
+    const hits=JSON.parse(document.querySelector('#studio').dataset.state).hits
+    return hits.filter(h=>h.key.startsWith(prefix)).length===1
+  },widget)
+  await single()
+  const second=(await state()).hits.find(h=>h.key.startsWith(tab+'pick:')&&h.key!==first.key)
+  assert.ok(second)
+  const created=await find(widget)
+  assert.notEqual(original.key,created.key)
+  const edits=(await state()).commands
+  await tap(first.key)
+  await find(original.key)
+  await tap(second.key)
+  await find(created.key)
+  assert.equal((await state()).commands,edits)
+  await tap('event:surface:page:2')
+  await tap('event:surface:add:slider')
+  await page.waitForFunction(prefix=>JSON.parse(document.querySelector('#studio').dataset.state).hits.filter(h=>h.key.startsWith(prefix)).length===2,widget)
+  await page.keyboard.press('Control+z')
+  await single()
+  assert.deepEqual(errors,[])
+})
+
 test('touch on a generated surface previews, cancels, commits once and undoes', {timeout:90000}, async t=>{
   const {page,state,find,tap,errors,capture}=await session(t,true)
   await tap('event:surface:page:0')

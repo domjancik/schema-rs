@@ -347,7 +347,7 @@ impl Studio {
                 id
             } else {
                 let template = surface::parse(surface::EXAMPLE)?;
-                let mut next = s.root.max_id() + 1;
+                let mut next = self.next_surface_id(&s)?;
                 let mut n = template
                     .root
                     .find(6)

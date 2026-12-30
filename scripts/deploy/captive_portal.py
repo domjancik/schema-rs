@@ -250,7 +250,7 @@ class PortalHandler(http.server.BaseHTTPRequestHandler):
                 or not self.host() or self.path not in {
                     "/api/remote/login", "/api/remote/logout", "/api/remote/output",
                     "/api/state", "/api/state/compact", "/api/command", "/api/history",
-                    "/api/performance", "/api/preview"}):
+                    "/api/performance", "/api/timeline", "/api/preview"}):
             return False
         if self.command not in ("GET", "POST", "OPTIONS"):
             self.respond(405, "Invalid Studio method")
