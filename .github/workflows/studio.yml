@@ -220,8 +220,15 @@ jobs:
     # Collect evidence from the other platforms even when a runner is unavailable.
     # A skipped matrix (ordinary PR verification) must not start this job.
     if: ${{ !cancelled() && (needs.packages.result == 'success' || needs.packages.result == 'failure') }}
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
     env:
       RUSTUP_TOOLCHAIN: 1.96.0
       CARGO_BUILD_JOBS: 2
@@ -243,4 +250,7 @@ jobs:
           pattern: handoff-*
           path: ${{ runner.temp }}/handoffs
       - name: Reopen each edited project in a fresh process and refine its pulse
-        run: node apps/studio/release/receive-handoffs.cjs "$RUNNER_TEMP/handoffs" "$GITHUB_WORKSPACE/target/debug/atelier"
+        run: |
+          binary=atelier
+          if [[ "$RUNNER_OS" == Windows ]]; then binary=atelier.exe; fi
+          node apps/studio/release/receive-handoffs.cjs "$RUNNER_TEMP/handoffs" "target/debug/$binary"
