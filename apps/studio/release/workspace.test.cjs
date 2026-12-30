@@ -189,6 +189,32 @@ exercise('Builder places and transforms meshes and Stagehand changes evaluated l
   await temple(page,base)
   await require('./test-tools.cjs')(page)
 })
+exercise('Frame queue waits for a slow first submission before drawing again',async(page,base)=>{
+  await page.addInitScript(()=>{
+    const done=GPUQueue.prototype.onSubmittedWorkDone
+    window.queuedFrames=0
+    GPUQueue.prototype.onSubmittedWorkDone=function(...args){
+      const work=done.apply(this,args)
+      if(++window.queuedFrames>2)return work
+      const gate=new Promise(resolve=>{window.releaseFrame=resolve})
+      return Promise.all([work,gate]).then(()=>{})
+    }
+  })
+  await page.goto(base+'?workspace=temple&inspect=motion')
+  for(const expected of [1,2]){
+    await page.waitForFunction(n=>window.queuedFrames>=n,expected)
+    // Delay only the completion callback. The browser must keep processing
+    // animation frames without submitting another copy of the scene.
+    await page.evaluate(async()=>{
+      await new Promise(resolve=>setTimeout(resolve,100))
+      for(let i=0;i<4;i++)await new Promise(requestAnimationFrame)
+    })
+    assert.equal(await page.evaluate(()=>window.queuedFrames),expected)
+    await page.evaluate(()=>window.releaseFrame())
+  }
+  await page.waitForFunction(()=>window.queuedFrames>=5)
+})
+
 exercise('Device loss preserves applied edits with conversation opt-in',require('./test-device-recovery.cjs'))
 for(const failure of ['unavailable','unresponsive']){
  exercise('Device replacement offers a recovery file when '+failure,async(page,base)=>{
