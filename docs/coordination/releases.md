@@ -1,5 +1,21 @@
 # Studio pilot release notes
 
+## 2026-12-30 · Temple Preview and navigation
+
+Temple Preview `65b103ee7d52.029e7cf7025a` includes main `845797e`. Browser checks on the public alias confirmed anonymous startup, chat review, enabled invitation controls and denial of same-origin requests lacking an invite or administrator code. The four-lamp targeting exercise used a simulated planner. It verified the beam directions from the next request and restored the original fixture count with one undo. No paid provider call was made.
+
+The Windows and Linux x64 jobs in [desktop run 52778448002](https://github.com/domjancik/schema-rs/actions/runs/52778448002) exported synthetic projects. Both opened independently on the Windows receiver at `514f42f` built without bundled Temple assets. Each restored 883 triangles and three textures. The receiver checked chat omission, retained opaque data, kept the map out of playback, refined nine linked lamps and undid the change. Output was disabled. This evidence covers those two source platforms only.
+
+The navigation build `514f42f` passed 574 native tests with six ignored, 16 browser instrument tests and the 100-test browser and cloud suite after the recovery test waited for Studio’s confirmation state. Chrome exported a paired door to the capture-only Windows ZIP. After the native edit Chrome reopened it offline with both child lamps moved and all other fixture poses unchanged.
+
+Chrome 159.0.8154.113 on NVIDIA Lovelace tested the packaged `65b103e` site at 1550 × 960. Both cameras, caster motion, undo and offline depth checks passed. Median frame times in milliseconds over 32 samples are below. The separate compact SwiftShader run completed only the nine-light case before interruption.
+
+| Lights | Shadow tile | Initial | Front | Drag | Redrawn area during motion |
+|---|---|---|---|---|---|
+| 9 | 512 | 10.00 | 10.00 | 10.10 | 2.02% |
+| 21 | 256 | 10.05 | 10.00 | 10.40 | 2.19% |
+| 57 | 256 | 10.00 | 10.05 | 18.80 | 2.41% |
+
 The Temple Builder site has two entry points in the integrated deployment. The root serves the Rust Studio using WASM and WebGPU. The classic editor at `/classic.html` and its original `/api/cloud` remain available to readers of older projects and for issuing invites. When the new store cannot find a project, the production client forwards its fragment to the classic editor on the same origin. Do not treat that fallback as a format converter. Preview URLs use the new store only.
 
 ## Preview b90c82ef18fa
