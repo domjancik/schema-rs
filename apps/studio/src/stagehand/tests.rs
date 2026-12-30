@@ -240,7 +240,7 @@ fn short_draft_controls_stay_inside_the_pane_and_clear_of_the_composer() {
             );
             assert_eq!(c.find(r.center()).unwrap().key, key);
             if !matches!(key, "stagehand:prompt" | "stagehand:send") {
-                assert!(r.y >= prompt.end().y + 5.);
+                assert!(r.end().y + 5. <= prompt.y);
             }
         }
     }
@@ -275,10 +275,20 @@ fn chat_scroll_keeps_the_latest_turn_and_separates_the_fixed_actions() {
             .unwrap()
     };
     assert!(y("Blue wash") < y("Make all lights pulse amber"));
+    let at = |key: &str| c.hits.iter().find(|h| h.key == key).unwrap().r;
+    let apply = at("stagehand:apply");
+    assert!(
+        apply.end().y < at("stagehand:prompt").y - 40.,
+        "Short proposals own their controls"
+    );
+    assert!(at("stagehand:local").y > at("stagehand:prompt").end().y);
     // A paired view or a virtual keyboard can shrink the viewport while reading.
     s.canvas = c;
     let latest = paint(&mut s, 260.);
     assert!(latest.hits.iter().any(|h| h.key == "stagehand:controls"));
+    let at = |key: &str| latest.hits.iter().find(|h| h.key == key).unwrap().r;
+    assert!(at("stagehand:apply").end().y < at("stagehand:prompt").y);
+    assert!(at("stagehand:controls").y > at("stagehand:prompt").end().y);
     assert!(latest.scroll_limits[&id] > 0.);
     assert_eq!(s.scroll[&id], latest.scroll_limits[&id]);
     s.canvas = latest;

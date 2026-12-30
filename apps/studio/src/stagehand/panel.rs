@@ -196,7 +196,7 @@ impl Studio {
     }
     pub(crate) fn stagehand_feed(&self, r: Box2) -> Box2 {
         let dock = Dock::layout(&self.stagehand, r);
-        r.part(0., 0., r.w, (dock.top - r.y).max(0.))
+        dock.feed(r)
     }
     // Expanding a list in place should reveal its beginning, even if the
     // previous compact summary ended at the bottom of the viewport.
@@ -256,7 +256,7 @@ impl Studio {
         }
         let st = &self.stagehand;
         let dock = Dock::layout(st, r);
-        let body = self.stagehand_feed(r);
+        let body = dock.feed(r);
         let inset = if r.w >= 260. { 12. } else { 7. };
         let mut rows = Rows {
             r: body.part(inset, 0., body.w - inset * 2., body.h),
@@ -294,9 +294,7 @@ impl Studio {
         if let Some(pending) = &st.pending {
             rows.bubble(c, &pending.prompt, travel);
         }
-        if let Some(draft) = &st.draft {
-            rows.proposal(c, draft, body.h);
-        } else if st.pending.is_none() {
+        if st.draft.is_none() && st.pending.is_none() {
             if st.transcript.is_empty() && body.h >= 198. {
                 rows.y += 8.;
                 let title = rows.row(30.);
@@ -348,12 +346,20 @@ impl Studio {
                 usize::MAX,
             );
         }
+        if let Some(draft) = &st.draft {
+            rows.proposal(c, draft, body.h);
+        }
         if !st.error.is_empty() {
             rows.note(c, &st.error, DANGER, usize::MAX)
         }
         let remaining = rows.y + 6. - body.h;
         c.pop();
-        dock.paint(self, c, r, remaining > 36.);
+        // Keep the actions directly beneath a short proposal. When the
+        // list overflows, reserve the last visible row for those actions.
+        let review = rows
+            .r
+            .part(0., (rows.y + 2.).clamp(0., body.h), rows.r.w, 31.);
+        dock.paint(self, c, r, review, remaining > 36.);
         rows.y + 6. + r.h - body.h - 8.
     }
 
@@ -496,6 +502,7 @@ fn toggles(st: &Stagehand) -> [Toggle; 4] {
 
 struct Dock {
     top: f32,
+    review_height: f32,
     editor: Option<Box2>,
     access: bool,
     toolbar: usize,
@@ -513,12 +520,16 @@ impl Dock {
             let h = (20. + 20. * lines.max(1) as f32).min((r.h * 0.24).clamp(40., 140.));
             Some(h)
         };
-        let review = st.pending.is_some() || st.draft.is_some();
+        let review_height = if st.pending.is_some() || st.draft.is_some() {
+            36.
+        } else {
+            0.
+        };
         let editor_space = editor_height.map_or(0., |h| h + 5.);
-        let space = r.h - 7. - editor_space - if review { 36. } else { 0. };
+        let space = r.h - 7. - editor_space;
         let toolbar = if space >= 320. && r.w >= 240. {
             3
-        } else if space >= 80. && !review {
+        } else if space - review_height >= 80. {
             1
         } else {
             0
@@ -528,17 +539,20 @@ impl Dock {
         let top = r.y + space - 36. * toolbar as f32;
         Self {
             top,
+            review_height,
             editor: editor_height.map(|h| rect(r.x + 7., top + 5., r.w - 14., h)),
             access,
             toolbar,
         }
     }
-    fn paint(&self, s: &Studio, c: &mut Canvas, r: Box2, away_from_end: bool) {
+    fn feed(&self, r: Box2) -> Box2 {
+        r.part(0., 0., r.w, (self.top - self.review_height - r.y).max(0.))
+    }
+    fn paint(&self, s: &Studio, c: &mut Canvas, r: Box2, review: Box2, away_from_end: bool) {
         let st = &s.stagehand;
         let controls_y = self.editor.map_or(self.top, |editor| editor.end().y) + 5.;
         let mut line = rect(r.x + 7., controls_y, r.w - 14., 31.);
         c.line(p(r.x, self.top), p(r.end().x, self.top), 1., EDGE);
-        let compact_review = self.toolbar == 0 && (st.pending.is_some() || st.draft.is_some());
         if self.toolbar > 0 {
             let compact = self.toolbar == 1;
             if !compact {
@@ -630,18 +644,8 @@ impl Dock {
                     WHITE,
                 );
             }
-            line.y += 36.;
         }
-        if compact_review && line.w >= 196. {
-            c.action(
-                line.part(0., 0., 36., 31.),
-                "stagehand:controls",
-                "sliders-horizontal",
-                "Controls",
-                WHITE,
-            );
-            line = line.part(41., 0., line.w - 41., line.h);
-        }
+        let line = review;
         if let Some(draft) = st.draft.as_ref().filter(|_| st.pending.is_none()) {
             if self.access {
                 c.action(cell(line, 0, 2), "stagehand:cancel", "x", "Cancel", DIM);
