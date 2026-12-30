@@ -1,5 +1,43 @@
 //! Hosted handoff. Link capabilities live in browser memory only.
 #[test]
+fn share_only_committed_stacks_and_round_trip_attachments_separately() {
+    let mut s = Studio::new();
+    s.action("savecontent");
+    let original = s.authored_bundle().unwrap();
+    assert_eq!(original.assets.stacks.len(), 1);
+    s.stagehand_submit("Make all lights pulse blue").unwrap();
+    assert_ne!(
+        s.stagehand_preview_doc().unwrap().project.content,
+        original.project.content
+    );
+    let request = s.hosted_document("create", true).unwrap();
+    assert_eq!(
+        request["document"]["bundle"]["assets"]["stacks"],
+        json!(original.assets.stacks)
+    );
+    assert_eq!(
+        request["document"]["bundle"]["project"]["content"],
+        json!(original.project.content)
+    );
+    assert!(!request.to_string().contains("Make all lights pulse blue"));
+    let mut b = original.clone();
+    let name = "vendor/file.bin".to_string();
+    b.resources.insert(name.clone(), vec![9, 7]);
+    let extras = Files::from([(name.clone(), vec![1, 0, 255]), ("empty".into(), vec![])]);
+    let mut req = json!({});
+    pack_files(&mut b, &extras, &mut req).unwrap();
+    assert_eq!(unpack_files(&mut b, &req).unwrap(), extras);
+    assert_eq!(b.resources[&name], [9, 7]);
+    let empty = Files::from([("zero".into(), vec![])]);
+    b.resources.clear();
+    pack_files(&mut b, &empty, &mut req).unwrap();
+    assert_eq!(unpack_files(&mut b, &req).unwrap(), empty);
+    for path in ["EDITOR.JSON", "editor.json/prompt", "../bad", "a//b"] {
+        assert!(pack_files(&mut b, &Files::from([(path.to_string(), vec![])]), &mut req).is_err());
+        assert!(unpack_files(&mut b, &json!({"files":[["studio",path,0]],"parts":[]})).is_err());
+    }
+}
+#[test]
 fn hosted_resources_round_trip_at_the_bundle_limit() {
     let mut b = Studio::new().doc.engine_bundle().unwrap();
     b.resources = BTreeMap::from([
@@ -8,7 +46,7 @@ fn hosted_resources_round_trip_at_the_bundle_limit() {
     ]);
     let expected = b.resources.clone();
     let mut request = json!({});
-    pack_files(&mut b, &mut request).unwrap();
+    pack_files(&mut b, &Files::new(), &mut request).unwrap();
     assert!(b.resources.is_empty());
     assert_eq!(request["parts"].as_array().unwrap().len(), 4);
     unpack_files(&mut b, &request).unwrap();
@@ -19,19 +57,73 @@ fn hosted_resources_round_trip_at_the_bundle_limit() {
 }
 use crate::*;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
+use schema_rs::project_folder::{Files, validate_paths};
 
 // Keep large byte arrays out of serde_json::Value on the WASM heap.
 const PART: usize = 2 * 1024 * 1024;
-fn pack_files(b: &mut schema_rs::bundle::Bundle, request: &mut Value) -> Result<(), String> {
-    schema_rs::bundle::validate_resources(&b.resources)?;
-    if b.resources.values().map(Vec::len).sum::<usize>() <= 256 * 1024 {
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+enum Entry {
+    Resource(String, usize),
+    Attachment(Partition, String, usize),
+}
+#[derive(Serialize, Deserialize)]
+enum Partition {
+    #[serde(rename = "studio")]
+    Studio,
+}
+fn validate_inventory(resources: &Files, attachments: &Files) -> Result<(), String> {
+    schema_rs::bundle::validate_resources(resources)?;
+    if resources.len() + attachments.len() > 256
+        || resources
+            .values()
+            .chain(attachments.values())
+            .map(Vec::len)
+            .sum::<usize>()
+            > 4 * PART
+    {
+        return Err(
+            "Sharing supports 256 files and 8 MiB total · save a portable file instead".into(),
+        );
+    }
+    let mut paths = Files::new();
+    for name in resources.keys() {
+        paths.insert(format!("resources/{name}"), vec![]);
+    }
+    for name in attachments.keys() {
+        if name
+            .split('/')
+            .next()
+            .is_some_and(|s| s.eq_ignore_ascii_case("editor.json"))
+        {
+            return Err("Editor history cannot be shared as an attachment".into());
+        }
+        paths.insert(format!("studio/{name}"), vec![]);
+    }
+    validate_paths(&paths)
+}
+fn pack_files(
+    b: &mut schema_rs::bundle::Bundle,
+    attachments: &Files,
+    request: &mut Value,
+) -> Result<(), String> {
+    validate_inventory(&b.resources, attachments)?;
+    if attachments.is_empty() && b.resources.values().map(Vec::len).sum::<usize>() <= 256 * 1024 {
         return Ok(());
     }
     let mut bytes = Vec::new();
     let mut files = vec![];
     for (name, data) in std::mem::take(&mut b.resources) {
-        files.push((name, data.len()));
+        files.push(Entry::Resource(name, data.len()));
         bytes.extend(data);
+    }
+    for (name, data) in attachments {
+        files.push(Entry::Attachment(
+            Partition::Studio,
+            name.clone(),
+            data.len(),
+        ));
+        bytes.extend_from_slice(data);
     }
     request["files"] = json!(files);
     request["parts"] = json!(
@@ -43,18 +135,17 @@ fn pack_files(b: &mut schema_rs::bundle::Bundle, request: &mut Value) -> Result<
     Ok(())
 }
 #[cfg(any(test, target_arch = "wasm32"))]
-fn unpack_files(b: &mut schema_rs::bundle::Bundle, r: &Value) -> Result<(), String> {
+fn unpack_files(b: &mut schema_rs::bundle::Bundle, r: &Value) -> Result<Files, String> {
     let error = "Incomplete project resources. Reopen the project.";
     if r.get("files").is_none() && r.get("parts").is_none() {
-        return Ok(());
+        return Ok(Files::new());
     }
-    let files: Vec<(String, usize)> =
-        serde_json::from_value(r["files"].clone()).map_err(|_| error)?;
+    let files: Vec<Entry> = serde_json::from_value(r["files"].clone()).map_err(|_| error)?;
     let parts = r["parts"].as_array().ok_or(error)?;
     if !b.resources.is_empty()
         || files.is_empty()
         || files.len() > 256
-        || parts.is_empty()
+        || (parts.is_empty() && !files.iter().any(|e| matches!(e, Entry::Attachment(..))))
         || parts.len() > 4
     {
         return Err(error.into());
@@ -70,9 +161,14 @@ fn unpack_files(b: &mut schema_rs::bundle::Bundle, r: &Value) -> Result<(), Stri
         bytes.extend(data);
     }
     let mut rest = bytes.as_slice();
-    for (name, n) in files {
+    let mut attachments = Files::new();
+    for entry in files {
+        let (dest, name, n) = match entry {
+            Entry::Resource(name, n) => (&mut b.resources, name, n),
+            Entry::Attachment(Partition::Studio, name, n) => (&mut attachments, name, n),
+        };
         let (file, tail) = rest.split_at_checked(n).ok_or(error)?;
-        if b.resources.insert(name, file.to_vec()).is_some() {
+        if dest.insert(name, file.to_vec()).is_some() {
             return Err(error.into());
         }
         rest = tail;
@@ -80,7 +176,8 @@ fn unpack_files(b: &mut schema_rs::bundle::Bundle, r: &Value) -> Result<(), Stri
     if !rest.is_empty() {
         return Err(error.into());
     }
-    schema_rs::bundle::validate_resources(&b.resources)
+    validate_inventory(&b.resources, &attachments)?;
+    Ok(attachments)
 }
 #[derive(Default)]
 pub(crate) struct Cloud {
@@ -152,6 +249,20 @@ impl Studio {
             return y;
         }
         let h = &self.cloud;
+        if !self.doc.portable_files.is_empty() {
+            c.label(
+                row(),
+                &format!(
+                    "Shares all {} attached files",
+                    self.doc.portable_files.len()
+                ),
+                12.,
+                GOLD,
+            );
+        }
+        if self.stagehand_preview_doc().is_some() {
+            c.label(row(), "Saves the project before Preview", 12., GOLD);
+        }
         c.label(
             row(),
             if h.snapshot {
@@ -255,6 +366,17 @@ impl Studio {
         }
         y
     }
+    fn hosted_document(&self, op: &str, include_chat: bool) -> Result<Value, String> {
+        let mut request = json!({"action":op,"includeChat":include_chat});
+        let mut b = self.hosted_bundle()?;
+        b.project.output.enabled = false;
+        if !include_chat {
+            crate::stagehand::omit_conversation(&mut b.project);
+        }
+        pack_files(&mut b, &self.doc.portable_files, &mut request)?;
+        request["document"] = json!({"name":b.project.name,"bundle":b});
+        Ok(request)
+    }
     pub(crate) fn cloud_action(&mut self, op: &str) -> Result<(), String> {
         if self.cloud.pending {
             return Err("Another sharing request is in progress".into());
@@ -274,34 +396,21 @@ impl Studio {
             studioCloud("{\"action\":\"invite\"}");
             return Ok(());
         }
-        let mut request = json!({"action":op});
-        if let Some(index) = op.strip_prefix("version:") {
+        let _request = if let Some(index) = op.strip_prefix("version:") {
             let index = index
                 .parse::<usize>()
                 .ok()
                 .filter(|&i| i < self.cloud.versions.len())
                 .ok_or("Version unavailable")?;
-            request = json!({"action":"version","index":index});
-        }
-        if op == "create" || op == "save" {
-            if !self.doc.portable_files.is_empty() {
-                return Err(
-                    "This project includes extra files · use Projects → Save portable to keep them"
-                        .into(),
-                );
-            }
+            json!({"action":"version","index":index})
+        } else if op == "create" || op == "save" {
             self.sync_view();
-            let mut b = self.doc.engine_bundle()?;
-            b.project.output.enabled = false;
-            if !self.cloud.include_chat {
-                crate::stagehand::omit_conversation(&mut b.project);
-            }
-            pack_files(&mut b, &mut request)?;
-            request["document"] = json!({"name":b.project.name,"bundle":b});
-            request["includeChat"] = json!(self.cloud.include_chat);
-        }
+            self.hosted_document(op, self.cloud.include_chat)?
+        } else {
+            json!({"action":op})
+        };
         #[cfg(target_arch = "wasm32")]
-        studioCloud(&request.to_string());
+        studioCloud(&_request.to_string());
         self.cloud.pending = true;
         self.cloud.revision = self.serial;
         Ok(())
@@ -341,8 +450,8 @@ impl Studio {
                 let opened = (|| -> Result<(), String> {
                     let mut bundle =
                         serde_json::from_value(b.clone()).map_err(|e| e.to_string())?;
-                    unpack_files(&mut bundle, &r)?;
-                    self.open_engine_bundle(bundle, Default::default(), false, false)
+                    let attachments = unpack_files(&mut bundle, &r)?;
+                    self.open_engine_bundle(bundle, attachments, false, false)
                 })();
                 if let Err(e) = opened {
                     self.say(e);

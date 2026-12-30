@@ -6,24 +6,44 @@ const prefix = 'studio/projects/v1/'
 const limit = 2_000_000
 const partSize=2*1024*1024
 const resourceLimit=8*1024*1024
-function filename(name) {
-  check(typeof name==='string' && Buffer.byteLength(name)<=200 && !/[\\:\x00-\x1f\x7f]/.test(name))
-  check(name.split('/').every(v=>v && v!=='.' && v!=='..'))
+// A hosted project must also be safe to reopen as a native Studio folder.
+function filename(names,name,studio=false) {
+  check(typeof name==='string' && Buffer.byteLength(name)<=(studio?505:200))
+  check(!/[\\:*?"<>|\p{Cc}\p{Cs}]/u.test(name))
+  const parts=name.split('/')
+  check(parts.length<=23)
+  for(const part of parts) {
+    check(part && Buffer.byteLength(part)<=255 && !/[. ]$/.test(part))
+    const stem=part.split('.')[0].trimEnd()
+    check(!/^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM\d|LPT\d)$/i.test(stem))
+  }
+  const path=(studio?'studio/':'resources/')+name.toLowerCase()
+  check(!names.has(path))
+  names.add(path)
+}
+function checkDirectories(names) {
+  for(const path of names) {
+    for(let i=path.indexOf('/');i>=0;i=path.indexOf('/',i+1))check(!names.has(path.slice(0,i)))
+  }
 }
 function manifest(files) {
   check(Array.isArray(files) && files.length>0 && files.length<=256)
-  const names=new Set()
-  let total=0
+  // Keep the editor's local undo history out of the hosted inventory.
+  const names=new Set(['studio/editor.json'])
+  let total=0,attachments=false
   for(const entry of files) {
-    check(Array.isArray(entry) && entry.length===2)
-    const [name,n]=entry
-    filename(name)
-    check(!names.has(name) && Number.isSafeInteger(n) && n>=0)
-    names.add(name)
+    check(Array.isArray(entry))
+    const studio=entry.length===3 && entry[0]==='studio'
+    check(studio || entry.length===2)
+    const [name,n]=studio?entry.slice(1):entry
+    filename(names,name,studio)
+    if(studio)attachments=true
+    check(Number.isSafeInteger(n) && n>=0)
     total+=n
   }
+  checkDirectories(names)
   if(total>resourceLimit)fail(413,'Project resources exceed 8 MiB.')
-  check(total>0)
+  check(total>0 || attachments)
   return total
 }
 const uid = () => randomBytes(24).toString('base64url')
@@ -67,10 +87,12 @@ function portable(document,includeChat) {
     ids.add(f.id)
   }
   check(Object.keys(b.resources).length<=256)
+  const names=new Set()
   for(const [name,bytes] of Object.entries(b.resources)) {
-    filename(name)
+    filename(names,name)
     check(Array.isArray(bytes) && bytes.every(n=>Number.isInteger(n)&&n>=0&&n<=255))
   }
+  checkDirectories(names)
   check(object(o) && o.enabled===false)
   o.target='127.0.0.1:6454'
   check(['art_net','open_dmx',undefined].includes(o.transport))
@@ -177,6 +199,8 @@ function createHandler(blob) {
       }
       if(version.pack){
         if(req.body.transfer!==1)fail(409,'Update Studio to open this project with embedded files.')
+        if(req.body.studioFiles!==1 && version.pack.files.some(entry=>entry.length===3))
+          fail(409,'Update Studio to open this project with attachments.')
         version.document.bundle.resources={}
         return {document:version.document,files:version.pack.files,count:version.pack.parts.length,rev:version.rev,writable,history:history()}
       }

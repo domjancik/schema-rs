@@ -35,12 +35,20 @@ pub(super) fn unpack(b: &mut Bundle) -> Result<Option<Arc<[u8]>>, String> {
 }
 
 impl Studio {
+    pub(crate) fn hosted_bundle(&self) -> Result<Bundle, String> {
+        let mut bundle = self.authored_bundle()?;
+        // Full Studio ships the verified kit. Project-only hosts must carry
+        // the loaded copy across an independent link handoff.
+        if INSTALLED.is_none() {
+            pack(&mut bundle, &self.doc)?;
+        }
+        Ok(bundle)
+    }
     pub(crate) fn portable_project(&self) -> Result<String, String> {
         self.portable_copy(self.projects.portable_chat)
     }
     pub(crate) fn portable_copy(&self, include_chat: bool) -> Result<String, String> {
-        let mut bundle = self.doc.engine_bundle()?;
-        include_stacks(&mut bundle, &self.library);
+        let mut bundle = self.authored_bundle()?;
         if !include_chat {
             crate::stagehand::omit_conversation(&mut bundle.project);
         }

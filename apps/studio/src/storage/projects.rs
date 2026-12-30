@@ -492,14 +492,17 @@ impl Studio {
             .entries
             .sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
     }
-    pub(crate) fn lighting_bundle(&self) -> Result<Value, String> {
+    pub(crate) fn authored_bundle(&self) -> Result<schema_rs::bundle::Bundle, String> {
         let mut bundle = self.doc.engine_bundle()?;
         include_stacks(&mut bundle, &self.library);
+        Ok(bundle)
+    }
+    pub(crate) fn lighting_bundle(&self) -> Result<Value, String> {
+        let bundle = self.authored_bundle()?;
         Ok(json!(bundle.into_playback()?))
     }
     pub(crate) fn transfer_bundle(&self) -> Result<Value, String> {
-        let mut bundle = self.doc.engine_bundle()?;
-        include_stacks(&mut bundle, &self.library);
+        let bundle = self.authored_bundle()?;
         if self.projects.id.is_empty() {
             return Ok(json!(bundle));
         }

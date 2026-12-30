@@ -210,7 +210,7 @@
         return {res,reply}
       }
       const {parts,...request}=r
-      if(action==='open')request.transfer=1
+      if(action==='open'){request.transfer=1;request.studioFiles=1}
       let {res,reply}=await post(request)
       if(action==='classic'){
         if(base!==epoch)return
@@ -239,7 +239,8 @@
       if(action==='open'){
         let resources={}
         if(reply.files){
-          if(!Number.isInteger(reply.count)||reply.count<1||reply.count>4)throw Error('Invalid project resource count')
+          const emptyAllowed=reply.files.some(entry=>entry[0]==='studio'&&entry.length===3)
+          if(!Number.isInteger(reply.count)||reply.count<(emptyAllowed?0:1)||reply.count>4)throw Error('Invalid project resource count')
           const parts=[]
           for(let index=0;index<reply.count;index++){
             const part=await post({action:'download',id:r.id,revision:reply.rev,index})

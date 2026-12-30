@@ -1,44 +1,6 @@
 const {test} = require('node:test')
 const assert = require('node:assert/strict')
-const {createHandler} = require('./projects.cjs')
-function setup(interrupt=()=>false,classic) {
-  const objects = new Map()
-  if(classic)objects.set('projects/'+classic.id+'.bin',{
-    bytes:require('node:zlib').gzipSync(JSON.stringify(classic)),etag:'original'
-  })
-  class BlobNotFoundError extends Error {}
-  class BlobPreconditionFailedError extends Error {}
-  let serial = 0
-  const blob = {
-    BlobNotFoundError, BlobPreconditionFailedError,
-    async del(keys){for(const key of keys)objects.delete(key)},
-    async head(key) {
-      if (!objects.has(key)) throw new BlobNotFoundError()
-      return {etag: objects.get(key).etag}
-    },
-    async get(key, options) {
-      assert.equal(options.access, 'private')
-      assert.equal(options.useCache, false)
-      return {blob:{etag:"transport-encoding"},stream: new Response(objects.get(key).bytes).body}
-    },
-    async put(key, bytes, options) {
-      if(interrupt(key))throw new Error('Connection interrupted')
-      assert.ok(key.startsWith('studio/projects/v1/'))
-      assert.equal(options.access, 'private')
-      assert.equal(options.addRandomSuffix, false)
-      if (objects.get(key)?.etag !== options.ifMatch) throw new BlobPreconditionFailedError()
-      if (objects.has(key)) assert.equal(options.allowOverwrite,true)
-      objects.set(key,{bytes,etag:String(++serial)})
-    }
-  }
-  const handle = createHandler(blob)
-  return async (body, headers={}, method='POST') => {
-    const res = {code:200, setHeader(k,v){this[k]=v},status(n){this.code=n;return this},json(v){this.data=v}}
-    await handle({method,body,headers:{origin:'https://studio.test',host:'studio.test','content-type':'application/json',...headers}},res)
-    assert.match(res['Cache-Control'],/no-store/)
-    return res
-  }
-}
+const setup = require('./test-store.cjs')
 function sample() {
   return {name:'Stage',extensions:{future:{version:8,data:[1,2]}},bundle:{version:2,assets:{},plugins:{generation:0,packages:{}},resources:{'a/light.dat':[255,0]},
     project:{name:'Stage',version:2,fixtures:[{id:'wash'}],content:{wash:[null]},authoring:{version:1,custom:{n:5}},
@@ -108,6 +70,75 @@ test('multipart files stay private until publish, tied to the exact revision and
   let base=saved.data.rev
   for(let i=0;i<4;i++)base=(await api({action:'save',id,token,base,document})).data.rev
   assert.equal((await api(get)).code,404)
+})
+
+test('mixed resource and attachment revisions require a capable reader and verify the stored bytes',async()=>{
+  let damage
+  const api=setup(undefined,undefined,bytes=>damage==='missing'?null:damage==='changed'?Buffer.alloc(bytes.length):bytes)
+  const document=sample()
+  document.bundle.resources={}
+  const files=[['rig/data',2],['studio','rig/data',3],['studio','other/empty',0]]
+  const {id,token,upload}=(await api({action:'create',document,files})).data
+  const bytes=Buffer.from([255,0,1,2,3]).toString('base64')
+  const part={action:'upload',id,token,upload,index:0,data:bytes}
+  assert.equal((await api(part)).code,200)
+  const first=await api({action:'publish',id,token,upload,document})
+  assert.equal(first.code,200)
+  const revision=first.data.rev,open={action:'open',id,transfer:1,studioFiles:1}
+  for(const flags of [{transfer:undefined},{studioFiles:undefined},{studioFiles:true},{transfer:2}])
+    assert.equal((await api({...open,...flags})).code,409)
+  const read=(await api(open)).data
+  assert.deepEqual(read.files,files)
+  assert.equal(read.count,1)
+  assert.equal(read.writable,false)
+  assert(!JSON.stringify(read).includes(token))
+  const download={action:'download',id,revision,index:0}
+  assert.equal((await api(download)).data.data,bytes)
+  const saved=await api({action:'save',id,token,base:revision,document})
+  assert.equal(saved.code,200)
+  assert.equal((await api({action:'open',id})).data.rev,saved.data.rev)
+  assert.equal((await api({action:'open',id,revision,transfer:1})).code,409)
+  assert.deepEqual((await api({...open,revision})).data.files,files)
+  for(damage of ['missing','changed'])assert.equal((await api(download)).code,409)
+  damage=null
+  assert.equal((await api(download)).data.data,bytes)
+})
+
+test('zero-length Studio attachments survive publication with no binary parts',async()=>{
+  const api=setup(),document=sample()
+  document.bundle.resources={}
+  const files=[['studio','notes/empty.bin',0]]
+  const {id,token,upload}=(await api({action:'create',document,files})).data
+  const open={action:'open',id,token,transfer:1,studioFiles:1}
+  assert.equal((await api(open)).code,404)
+  assert.equal((await api({action:'upload',id,token,upload,index:0,data:''})).code,400)
+  const {data:{rev}}=await api({action:'publish',id,token,upload,document})
+  const {data}=await api(open)
+  assert.equal(data.rev,rev)
+  assert.deepEqual(data.files,files)
+  assert.equal(data.count,0)
+  assert.equal(data.writable,true)
+  assert.equal((await api({...open,studioFiles:undefined})).code,409)
+  assert.equal((await api({action:'download',id,revision:rev,index:0})).code,400)
+})
+
+test('shared inventories enforce portable paths, namespace separation and combined quotas',async()=>{
+  const api=setup(),document=sample()
+  document.bundle.resources={}
+  const create=files=>api({action:'create',document,files})
+  const studio=name=>['studio',name,1]
+  const invalid=['','..','a/..','/x','y//z','a:b','a\\b','a\u0085b','x?','a.','a ','con.in','x/AUX','COM1.txt',
+    'EDItor.JSON','editor.json/deeper','x/'.repeat(23)+'y','ä'.repeat(128),'x'.repeat(255)+'/'+'y'.repeat(250)]
+  for(const name of invalid)assert.equal((await create([studio(name)])).code,400,name)
+  for(const files of [
+    [studio('a/b'),studio('A/B')],[studio('A'),studio('a/b')],[studio('a/b/c'),studio('A')],
+    [['a',1],['A',1]],[['A/b',1],['a',1]],[['x',0]],[['extra','a',1]],[['studio','a',-1]],
+    [['studio','a',1,2]],[['studio','a','1']],[[null,2]],[studio('a'),...Array.from({length:256},(_,i)=>[String(i),1])]
+  ])assert.equal((await create(files)).code,400)
+  assert.equal((await create([['a',8388608],studio('a')])).code,413)
+  assert.equal((await create([['a',8388607],studio('a')])).code,200)
+  assert.equal((await create([['editor.json',1],studio('nested/editor.json')])).code,200)
+  assert.equal((await create([studio('x'.repeat(255)+'/'+'y'.repeat(249))])).code,200)
 })
 
 test('multipart limits, interrupted writes and link rotation preserve the published head',async()=>{
