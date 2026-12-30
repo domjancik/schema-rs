@@ -770,3 +770,9 @@ Activate with workspace=temple in the unified Studio preview. Builder and Stageh
 Integration PR #12, revision `cf579f0`, 30 December 2026. The engine now understands Studio's reserved `:none` output for unpatched fixtures. It requires U0/1, validates the model, and keeps preview bytes outside routed universes. Empty output still selects the default route. Existing zero-pixel helpers require no migration. No live server or device configuration changed.
 
 Retest on a disposable output-disabled copy of `examples/scene-lab/midburn-temple-apex`. Add a door and use **Light + parent**, apply a local Stagehand look, and compare full and lighting-only exports with `compare_playback`. Expect 16 fixtures including six zero-pixel helpers, one new preview lamp and nine existing lamps. Check the original routed bytes against the same edit without that extra lamp. See [the comparison procedure](../coordination/scene.md).
+
+## Shared engine for Studio and playback
+
+Integration PR #12, revision `bf32861`, 30 December 2026. Native and browser Studio use the workspace engine directly. The engine now owns live trims, authoring history access and the playback edit path. Existing bundles retain their fixture IDs and output settings.
+
+Retest with outputs disabled on a copy of the Temple scene. Scrub a parameter driven by a stack, release it and undo once. Check that playback continues without an extra history step. Check show progress during a fade and compare full and lighting-only exports as above. The Stage transform icons expose W/E/R on hover. Drag the object body to move it in any mode.

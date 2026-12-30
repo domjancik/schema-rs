@@ -25,7 +25,7 @@ The Stagehand panel keeps the editor in place while composing. Enter submits, Sh
 
 ## Stage shortcuts
 
-Drag an object to move it in any gizmo mode. Turn off **Drag to move** to orbit over objects while keeping the handles active. Right-drag pans. Choose the gizmo with the labeled buttons, W/E/R, the wheel over a tool, or Alt+wheel over Stage. Plain wheel over the scene zooms. Drag a colored stem or its end to constrain the edit to one axis. Rotate follows the tangent. For Box and Open box, Stretch adjusts one dimension along the object's local axes. Mesh preview stays transient until release, which commits one undoable change.
+Drag an object to move it in any gizmo mode. Turn off **Drag to move** to orbit over objects while keeping the handles active. Right-drag pans. Choose the gizmo with the toolbar icons, W/E/R, the wheel over a tool, or Alt+wheel over Stage. Plain wheel over the scene zooms. Drag a colored stem or its end to constrain the edit to one axis. Rotate follows the tangent. For Box and Open box, Stretch adjusts one dimension along the object's local axes. Mesh preview stays transient until release, which commits one undoable change.
 
 Use Shift+H to hide or restore overlays. Escape also restores a clean view. With the Stage or Builder focused, W moves, E rotates, and R scales eligible objects. Alt+1 through Alt+6 toggle the grid, lamp markers, helpers, labels, guides and gizmos respectively. The small Stage uses a layers menu when the entire strip cannot fit. Delete or Backspace on a selected object operates on that object. Deleting the last object does not target the underlying lamp.
 
@@ -306,3 +306,9 @@ The [desktop transfer run](https://github.com/domjancik/schema-rs/actions/runs/5
 ## 0.4.1-preview+1138cb47f2e9.6bdfa46ed309
 
 [Preview deployment](https://schema-temple-builder-gflrwg1wd-domjanciks-projects.vercel.app) followed cf579f0. Floor plans and calibration now survive editable folders and portable archives. The public Chrome check verified that the lighting copy omitted the synthetic PNG. Local checks passed 513 active Studio tests, 65 browser and service tests, and 16 engine integration tests. The [Windows, macOS and Linux archive check](https://github.com/domjancik/schema-rs/actions/runs/52681727170) verified a clean receiver for each export, including map separation, restored geometry and one undo after refinement. Production remained on 30095a4.
+
+## 0.4.1-preview+bf32861c9c12.427ac439f6b9
+
+[Temple preview](https://schema-temple-builder-studio-preview.vercel.app/?workspace=temple) · [Vercel build](https://schema-temple-builder-ibnk2w9ca-domjanciks-projects.vercel.app) · WASM `feef9055d24a`. Restore the preview alias to [1138cb4](https://schema-temple-builder-gflrwg1wd-domjanciks-projects.vercel.app) for rollback. Production remains at `30095a4983ef`.
+
+Studio links the workspace engine directly. The packaged site passed 65 Chrome tests including device recovery. On the public alias, Chrome exercised the icon toolbar, Alt+wheel, W/E/R, direct dragging, undo and constrained Move, Rotate and Stretch. Native Studio passed 513 tests with five ignored. Three scoped controller tests passed over loopback. No live output or hosted AI was used.
