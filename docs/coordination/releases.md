@@ -138,3 +138,9 @@ Stage now offers Diagram, Solid, Lighting and Presentation per pane. Both transf
 The native binary accepts `--workspace=temple` and `--workspace=build`. Verified both main windows on Windows x64 with the capture setting. The local optimized archive passed the extracted binary check with 883 triangles, three textures, 15 fixtures and output disabled. Its SHA-256 is `a39998ec95e44934e99826632f697e08ed4a76f8fc6ddc902f600a7264676524`. This digest is specific to the local ZIP. The packaging workflow logs a separate digest for each checkout and platform.
 
 Linux x64 passed the [matrix run](https://github.com/domjancik/schema-rs/actions/runs/52645235469). Windows built and ran the engine but the runner lacked unzip. Use Windows System32 bsdtar for both creating and extracting ZIP files, as verified locally. macOS verification is still pending. No public desktop release or change to the browser alias.
+
+## 0.4.1-preview+9c585201c528.3a5ecdd9144d
+
+Projects now checks compatibility on demand and reuses its window. Desktop Share uses the portable archive. Portable chat inclusion expires after one export. Verified in Chrome on the [public test alias](https://schema-temple-builder-studio-preview.vercel.app/) by inspecting three archives with the same applied conversation. Only the explicitly included one contained the prompt and reply. Production remained at 30095a4983ef.
+
+Local tests passed for 492 native cases and 14 Chrome workspace and project cases. The Windows x64 optimized ZIP passed extraction and the offline workspace check with 883 triangles, three textures and 15 fixtures. SHA-256 `dc53fca391e2be9c60a6c2fbc3c8d0bc07a821a1dc983c19be3dc382c2a1fb17`. The first Apple Silicon CI job was cancelled before execution due to hosted runner capacity. [Packaging follow-up](https://github.com/domjancik/schema-rs/actions/runs/52646824509) covers the earlier archiver change. No macOS verification claimed.
