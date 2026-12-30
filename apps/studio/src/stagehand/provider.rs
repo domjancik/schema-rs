@@ -256,6 +256,14 @@ pub(super) fn start(
     pending: bool,
 ) -> Result<Response, String> {
     let mut data = context(d, prompt, scope, history, pending);
+    data["context"]["revision"] = json!(studio.serial);
+    if let Some(draft) = &studio.stagehand.draft {
+        data["context"]["draftSummary"] = json!({"revision":draft.revision,"changeCount":draft.impact.len(),"toolCount":draft.tools.len()});
+    }
+    if let Some(issue) = &studio.stagehand.validation {
+        data["context"]["validation"] = issue.clone();
+        privacy::mask(&mut data["context"]["validation"]);
+    }
     if capture::allowed(d, scope)
         && studio.stagehand.window_target == Some((d.fixture.clone(), d.layer, d.selection))
     {

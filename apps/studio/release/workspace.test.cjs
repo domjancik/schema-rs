@@ -99,6 +99,7 @@ exercise('Editor providers mount independently without hosted services',require(
 exercise('Assembly import previews a parented lamp and preserves the destination',
   require('./test-assembly.cjs'),{timeout:process.env.STUDIO_TEST_MESA?360000:180000})
 exercise('Stagehand discovers Studio workflows before drafting a block edit',require('./test-studio-workflow.cjs'))
+exercise('Stagehand offers manual transcript copy when clipboard access fails',require('./test-copy-denial.cjs'))
 exercise('Stagehand repairs one invalid tint and masks copied transcript credentials',require('./test-repair-copy.cjs'))
 exercise('Stagehand aims four ground lights at a raised box in one edit',require('./test-world-aim.cjs'))
 exercise('Stagehand driver replacement preserves mapping and undoes exactly',require('./test-driver-replacement.cjs'))

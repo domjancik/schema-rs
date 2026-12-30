@@ -1,9 +1,15 @@
 //! Stagehand is a Studio editing client. Proposals never alter the committed
 //! document until Apply and never invoke transport or arbitrary UI actions.
 use crate::*;
+#[cfg(test)]
+mod acceptance;
 mod blocks;
 mod capture;
 mod classic;
+#[cfg(test)]
+mod signal_gates;
+#[cfg(test)]
+mod spatial_gates;
 pub(crate) use classic::import_classic;
 mod compare;
 mod composer;
@@ -114,6 +120,7 @@ pub(crate) struct Stagehand {
     transcript: Vec<Turn>,
     draft: Option<Draft>,
     pending: Option<Pending>,
+    validation: Option<Value>,
     repair_hints: Vec<&'static str>,
     error: String,
 }
@@ -145,6 +152,7 @@ impl Default for Stagehand {
             transcript: vec![],
             draft: None,
             pending: None,
+            validation: None,
             repair_hints: Vec::new(),
             error: String::new(),
         }
@@ -171,9 +179,23 @@ impl Studio {
         let Some((revision, scope)) = current else {
             return Ok(());
         };
+        let base = self
+            .stagehand
+            .draft
+            .as_ref()
+            .map(|d| &d.doc)
+            .unwrap_or(&self.doc);
+        let moved = self.stagehand.pending.is_some()
+            && self
+                .stagehand
+                .window_target
+                .as_ref()
+                .is_some_and(|(fixture, layer, node)| {
+                    fixture != &base.fixture || *layer != base.layer || *node != base.selection
+                });
         let reason = if revision != self.serial {
             "The project changed. Draft discarded."
-        } else if scope != &Scope::from_studio(self) {
+        } else if moved || scope != &Scope::from_studio(self) {
             "The selection or permissions changed. Draft discarded."
         } else {
             return Ok(());
@@ -525,6 +547,7 @@ impl Studio {
             .unwrap_or(&self.doc);
         if self.stagehand.ai && !local_only {
             self.stagehand.repair_hints.clear();
+            self.stagehand.validation = None;
             self.stagehand.windows.clear();
             self.stagehand.window_target = Some((base.fixture.clone(), base.layer, base.selection));
             let rx = provider::start(

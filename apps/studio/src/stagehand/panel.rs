@@ -196,7 +196,13 @@ impl Studio {
     }
     pub(crate) fn stagehand_feed(&self, r: Box2) -> Box2 {
         let dock = Dock::layout(&self.stagehand, r);
-        dock.feed(r)
+        let feed = dock.feed(r);
+        let header = if self.stagehand.transcript.iter().any(Turn::publishable) {
+            32_f32.min(feed.h)
+        } else {
+            0.
+        };
+        feed.part(0., header, feed.w, feed.h - header)
     }
     // Expanding a list in place should reveal its beginning, even if the
     // previous compact summary ended at the bottom of the viewport.
@@ -265,8 +271,30 @@ impl Studio {
         }
         let st = &self.stagehand;
         let dock = Dock::layout(st, r);
-        let body = dock.feed(r);
+        let feed = dock.feed(r);
+        let body = self.stagehand_feed(r);
         let inset = if r.w >= 260. { 12. } else { 7. };
+        if st.transcript.iter().any(Turn::publishable) {
+            c.action(
+                feed.part(inset, 2., feed.w - inset * 2., 28.),
+                "stagehand:copy-transcript",
+                "copy",
+                &format!(
+                    "Copy transcript · {}{}",
+                    st.transcript.iter().filter(|t| t.publishable()).count(),
+                    if st.truncated {
+                        if r.w < 300. {
+                            " · Partial"
+                        } else {
+                            " · Earlier turns omitted"
+                        }
+                    } else {
+                        ""
+                    }
+                ),
+                WHITE,
+            );
+        }
         let mut rows = Rows {
             r: body.part(inset, 0., body.w - inset * 2., body.h),
             y: 10. - offset,
@@ -284,23 +312,6 @@ impl Studio {
                 "rotate-ccw",
                 "Earlier messages",
                 DIM,
-            );
-        }
-        if st.transcript.iter().any(Turn::publishable) {
-            c.action(
-                rows.row(28.),
-                "stagehand:copy-transcript",
-                "copy",
-                &format!(
-                    "Copy transcript · {}{}",
-                    st.transcript.iter().filter(|t| t.publishable()).count(),
-                    if st.truncated {
-                        " · Earlier turns omitted"
-                    } else {
-                        ""
-                    }
-                ),
-                WHITE,
             );
         }
         for (index, turn) in st.transcript.iter().enumerate().skip(start) {

@@ -133,7 +133,45 @@ function discover(ref,context,trees){
  if(!node)return {...result,missing:true,truncated:!!tree?.truncated}
  return {...result,id:ref.id,layer:ref.layer,node:node.id,behavior:node.behavior,edits:node.edits||{}}
 }
-async function plan(payload,{apiKey,model,fetchImpl=globalThis.fetch}={}) {
+// Opt in via trusted host options only. No payload fields, IDs, URLs, model
+// strings, provider diagnostics or user text leave the planner through this hook.
+async function plan(payload,options={}){
+ const {onMetrics}=options
+ if(typeof onMetrics!=='function')return runPlan(payload,options)
+ const started=performance.now()
+ const stats={outcome:'failed',calls:0,requestBytes:0,inspections:0,continuations:0,retries:0,
+   inputTokens:null,outputTokens:null,actions:0,eligibleFixtures:null,targetedFixtures:null}
+ const state={stats,lightingTargets:[],focusedFixtures:[],usageCalls:0,input:0,output:0}
+ try{
+  const result=await runPlan(payload,options,state)
+  stats.outcome=result.actions[0]?.op==='inspectAnimation'?'inspection':result.actions.length?'proposal':'answer'
+  stats.actions=result.actions.length
+  stats.targetedFixtures=fixtureCount(result.actions,state)
+  return result
+ }finally{
+  if(stats.calls&&stats.calls===state.usageCalls){
+   stats.inputTokens=state.input
+   stats.outputTokens=state.output
+  }
+  stats.latencyMs=Math.round(performance.now()-started)
+  // Diagnostics must never prevent or change a proposal, including async sinks.
+  try{Promise.resolve(onMetrics(Object.freeze(stats))).catch(()=>{})}catch{}
+ }
+}
+// Count distinct directly targeted lighting fixtures. Only Rust can resolve
+// indirect effects, generated IDs and the actual impact of a validated edit.
+function fixtureCount(actions,state){
+ const targets=new Set()
+ for(const action of actions){
+  if(!['tint','color','cue','removeCue','updateCue','copyStack','block','spatial'].includes(action.op))return null
+  const ids=action.ids==='all'?state.lightingTargets:action.ids==='selected'?state.focusedFixtures:action.ids
+  if(!Array.isArray(ids)||ids.some(id=>typeof id!=='string'))return null
+  for(const id of ids)targets.add(id)
+ }
+ return targets.size
+}
+
+async function runPlan(payload,{apiKey,model,fetchImpl=globalThis.fetch},metrics) {
  if(!apiKey||!model) throw Error('AI is unavailable. Choose Local recipes.')
  const {prompt,context,history=[],trees=[]}=payload||{}
  if(typeof prompt!=='string'||!prompt.trim()||prompt.length>4000||!context?.permissions||
@@ -198,6 +236,11 @@ For block animations inspect the exact owner first. Only use keys listed in nume
   (!permissions.selected_only||focusedFixtures.includes(f.id))&&
   (!Array.isArray(context.lightingTargets)||context.lightingTargets.includes(f.id))).map(f=>f.id):[]
  current.context={...current.context,permissions,focusedFixtures,lightingTargets}
+ if(metrics){
+  metrics.stats.eligibleFixtures=new Set(lightingTargets).size
+  metrics.lightingTargets=lightingTargets
+  metrics.focusedFixtures=focusedFixtures
+ }
  const signal=AbortSignal.timeout(65000)
  const enabled=context.actionBatches===true
  const batching=enabled?
@@ -222,15 +265,30 @@ For block animations inspect the exact owner first. Only use keys listed in nume
  for(let pass=0;pass<MAX_BATCHES+1;pass++){
    const input=JSON.stringify(current)
    if(input.length>155000)throw Error('Too much context. Choose a smaller project.')
+   const body=JSON.stringify({model,store:false,max_output_tokens:5800,reasoning:{effort:'low'},instructions:instructions+batching+
+     (current.continuation?.correction?' The last suffix was rejected. Fix continuation.correction. Resume at the exact offset without repeating previous actions, changing targets or dropping work.':''),
+     input:'Return JSON for this request: '+input,text:{format:{type:'json_object'}}})
+   if(metrics){
+    metrics.stats.calls++
+    metrics.stats.requestBytes+=Buffer.byteLength(body)
+    if(current.continuation?.correction)metrics.stats.retries++
+    else if(current.continuation)metrics.stats.continuations++
+   }
    const response=await fetchImpl('https://api.openai.com/v1/responses',{
     method:'POST',signal,redirect:'error',
     headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
-    body:JSON.stringify({model,store:false,max_output_tokens:5800,reasoning:{effort:'low'},instructions:instructions+batching+
-     (current.continuation?.correction?' The last suffix was rejected. Fix continuation.correction. Resume at the exact offset without repeating previous actions, changing targets or dropping work.':''),
-     input:'Return JSON for this request: '+input,text:{format:{type:'json_object'}}})
+    body
    })
    if(!response.ok) throw Error('AI service unavailable ('+response.status+'). Try Local recipes.')
    const result=await response.json()
+   if(metrics){
+    const usage=result?.usage
+    if([usage?.input_tokens,usage?.output_tokens].every(n=>Number.isSafeInteger(n)&&n>=0)){
+     metrics.usageCalls++
+     metrics.input+=usage.input_tokens
+     metrics.output+=usage.output_tokens
+    }
+   }
    const text=result.output?.find(x=>x.type==='message')?.content?.find(x=>x.type==='output_text')?.text
    if(result.status!=='completed'||!text)throw Error('Incomplete AI draft. Try a more focused request.')
    let answer
@@ -284,6 +342,7 @@ For block animations inspect the exact owner first. Only use keys listed in nume
     discoveryOnly=pass===0&&commands.length===answer.inspect.length
     const scope=context.permissions
     const seen=new Map()
+    if(metrics)metrics.stats.inspections++
     current.inspection=answer.inspect.map(ref=>{
       if(ref?.workflow==='commands')return discover(ref,current.context,trees)
       let help
