@@ -15,8 +15,8 @@ after(async()=>{
   try {await browser?.close()} finally {server?.close()}
 })
 
-function exercise(name,run,{expectSaveConflict=false,isolatedGPU=false,...options}={}){
-  test(name,{timeout:180000},async t=>{
+function exercise(name,run,{expectSaveConflict=false,isolatedGPU=false,timeout=180000,...options}={}){
+  test(name,{timeout},async t=>{
     // Destroying multiple devices in one Chrome GPU process affects later
     // software-renderer sessions, even in fresh browser contexts.
     const host=isolatedGPU?await chromium.launch(require('./chrome.cjs')):browser
@@ -93,7 +93,9 @@ exercise('Stagehand change lists are included only with an opted-in conversation
   await temple(page,base)
   await require('./test-portable.cjs').conversation(page)
 })
-exercise('Stagehand keyboard review keeps focus through comparison, cancel and apply',require('./test-review-keys.cjs'))
+// The full keyboard journey waits through dozens of rendered focus changes.
+// Keep the individual Playwright deadlines, even on software WebGPU.
+exercise('Stagehand keyboard review keeps focus through comparison, cancel and apply',require('./test-review-keys.cjs'),{timeout:process.env.STUDIO_TEST_MESA?360000:180000})
 exercise('Shared projects preserve attached files and library stacks',require('./test-share-files.cjs'))
 exercise('Hosted extensions keep their original wire format, migrate on copy and reject conflicts',
   (page,base)=>require('./test-recovery.cjs')(page,base,{legacy:true}))

@@ -16,7 +16,9 @@ jobs:
   verify:
     if: github.event_name != 'push'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # SwiftShader alone needed 31 minutes for the first 21 browser journeys.
+    # Leave room for the remaining journeys, playback and the Mesa atlas.
+    timeout-minutes: 75
     env:
       RUSTUP_TOOLCHAIN: 1.96.0
       CARGO_BUILD_JOBS: 2
@@ -51,6 +53,15 @@ jobs:
               exit 1
             fi
           done
+          # Check the union too. The legacy browser crate joins native
+          # workspace builds and must not enable Rhai's wasm-only bindings.
+          cargo tree --locked --workspace -e features -i rhai > "$RUNNER_TEMP/rhai-native.txt"
+          if grep -F 'rhai feature "wasm-bindgen"' "$RUNNER_TEMP/rhai-native.txt"; then
+            echo "Browser bindings leaked into the native workspace"
+            exit 1
+          fi
+          cargo tree --locked -p atelier -p schema-web --target wasm32-unknown-unknown -e features -i rhai > "$RUNNER_TEMP/rhai-web.txt"
+          grep -F 'rhai feature "wasm-bindgen"' "$RUNNER_TEMP/rhai-web.txt"
       - name: Test Studio and run capture from an empty directory
         run: |
           node apps/studio/release/prepare.mjs

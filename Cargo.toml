@@ -15,7 +15,7 @@ default = ["native"]
 remote = ["dep:axum", "dep:tokio", "dep:getrandom"]
 output-drivers = []
 native = ["remote", "output-drivers", "dep:crossterm", "dep:reqwest"]
-browser = ["rhai/wasm-bindgen", "dep:web-time"]
+browser = ["dep:web-time"]
 
 [[bin]]
 name = "schema-rs"
@@ -23,6 +23,9 @@ path = "src/main.rs"
 required-features = ["native"]
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+# schema-web also participates in native workspace checks. Cargo unifies
+# engine features across consumers, but Rhai rejects this flag on native.
+rhai = { version = "1", features = ["wasm-bindgen"] }
 web-time = { version = "1", optional = true }
 
 [dependencies]

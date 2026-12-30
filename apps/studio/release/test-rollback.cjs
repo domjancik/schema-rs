@@ -35,8 +35,21 @@ async function run(){
   const change=async dir=>{
     const saved=await rows()
     site=dir
-    await page.evaluate(async()=>{await (await navigator.serviceWorker.ready).update()})
+    // Chrome may defer an explicit update for over a minute. Keep the
+    // installation deadline separate from activation after closing the tab.
+    const target=version(dir).slice(0,12)
+    console.log('Requesting worker',target)
+    let timeout
+    try{
+      await Promise.race([
+        page.evaluate(async()=>{await (await navigator.serviceWorker.ready).update()}),
+        new Promise((_,reject)=>{
+          timeout=setTimeout(()=>reject(Error('Worker update request timed out for '+target)),150000)
+        })
+      ])
+    }finally{clearTimeout(timeout)}
     await page.waitForFunction(async()=>!!(await navigator.serviceWorker.ready).waiting)
+    console.log('Worker installed, closing prior tab',target)
     assert.ok(saved===await rows())
     await page.close()
     const worker=ctx.serviceWorkers().at(-1)
