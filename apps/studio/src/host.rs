@@ -378,6 +378,8 @@ pub async fn start() {
     // queue, while still allowing input events and the capture worker to run.
     #[cfg(target_arch = "wasm32")]
     let mut inflight = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    #[cfg(target_arch = "wasm32")]
+    let mut frame_limit = 1;
     #[cfg(target_os = "windows")]
     let mut access = access::Access::new(&win);
     #[cfg(target_os = "windows")]
@@ -417,6 +419,7 @@ pub async fn start() {
                 // Late completions on the old queue must never decrement the
                 // new device's in-flight count or block its first frame.
                 inflight = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+                frame_limit = 1;
                 let scale = gpu.scale;
                 gpu = Gpu::new(device, queue, gpu.config.clone());
                 gpu.scale = scale;
@@ -505,7 +508,7 @@ pub async fn start() {
             }
             WindowEvent::RedrawRequested => {
                 #[cfg(target_arch = "wasm32")]
-                if inflight.load(std::sync::atomic::Ordering::Relaxed) >= 2 {
+                if inflight.load(std::sync::atomic::Ordering::Relaxed) >= frame_limit {
                     win.request_redraw();
                     return;
                 }
@@ -530,6 +533,16 @@ pub async fn start() {
                 // starts after surface acquisition and message processing,
                 // so using it here omits time spent waiting for the GPU.
                 let redraw = now();
+                // Start new devices with a single submission. Only pipeline
+                // frames when the last redraw completed at interactive speed.
+                #[cfg(target_arch = "wasm32")]
+                {
+                    frame_limit = if !dirty && redraw - last_redraw < 0.05 {
+                        2
+                    } else {
+                        1
+                    };
+                }
                 let dt = if s.paused || dirty || s.mode == "idle" {
                     0.
                 } else {
