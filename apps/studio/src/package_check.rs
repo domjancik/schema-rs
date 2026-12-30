@@ -7,6 +7,18 @@ fn mesh(s: &Studio) -> Result<(usize, usize), String> {
 }
 
 pub fn check_workspace() -> Result<(), String> {
+    if let Some(revision) = crate::CAPTURE_REVISION {
+        let mut pilot = Studio::new();
+        for action in ["output:review", "output:quick"] {
+            if pilot.transport_action(action).err().as_deref() != Some(crate::CAPTURE_NOTICE)
+                || pilot.output_state().busy()
+            {
+                return Err("Desktop preview must reject local output".into());
+            }
+            pilot.transport_action("output:cancel")?;
+        }
+        println!("Capture preview OK: {revision}");
+    }
     if let Some(path) = std::env::var_os("STUDIO_TEST_BROWSER_INPUT") {
         let raw = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
         let edited = browser_pair(&raw)?;

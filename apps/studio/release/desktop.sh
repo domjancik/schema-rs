@@ -19,6 +19,33 @@ if [[ "$PLATFORM" == macos-arm64 ]]; then
   codesign --force --sign - "$bin"
   codesign --verify "$bin"
 fi
+if [[ -n "${SCHEMA_CAPTURE_REVISION:-}" ]]; then
+  [[ "$SCHEMA_CAPTURE_REVISION" == "$GITHUB_SHA" ]]
+  version=$("./$bin" --version | tr -d '\r')
+  [[ "$version" == "Schema Studio "*' capture-preview '"$GITHUB_SHA" ]]
+  for mode in temple build; do
+    if [[ "$mode" == temple ]]; then title=Temple; else title=Builder; fi
+    case "$PLATFORM" in
+      windows-x64)
+        printf '@echo off\r\n"%%~dp0Schema-Studio.exe" --workspace=%s\r\n' "$mode" > "Schema-Studio/Open $title.cmd"
+        ;;
+      *)
+        if [[ "$PLATFORM" == macos-arm64 ]]; then ext=command; else ext=sh; fi
+        launcher="Schema-Studio/Open $title.$ext"
+        printf '#!/bin/sh\nexec "$(dirname "$0")/Schema-Studio" --workspace=%s\n' "$mode" > "$launcher"
+        chmod +x "$launcher"
+        ;;
+    esac
+  done
+  cat >> Schema-Studio/START.txt <<'EOF'
+
+This desktop preview cannot send local lighting output.
+Extract the full folder somewhere writable. Open Temple starts the example.
+Open Builder starts a new layout. Run Schema-Studio for standard Studio.
+Use W, E or R for Move, Rotate or Scale. Drag an object directly to move it.
+Use Projects to save a portable file. Keep the saves folder when upgrading.
+EOF
+fi
 # Run from an empty directory so a local save can never enter the archive.
 mkdir smoke
 tick=$(cd smoke && "../$bin" --headless | tr -d '\r' | tail -n 1)

@@ -281,6 +281,9 @@ fn send_loop<T: Sink>(
 }
 impl Port {
     pub(super) fn start(&mut self, plan: Plan) -> Result<(), String> {
+        if crate::CAPTURE_REVISION.is_some() {
+            return Err(crate::CAPTURE_NOTICE.into());
+        }
         #[cfg(test)]
         if !plan.config.transport.is_art_net()
             || !plan.config.destinations.is_empty()

@@ -20,6 +20,14 @@ mod authoring;
 mod package_check;
 #[cfg(not(target_arch = "wasm32"))]
 pub use package_check::check_workspace;
+// Only the integrated desktop pilot sets this at compile time. A project,
+// shortcut or runtime environment cannot opt the binary back into output.
+pub const CAPTURE_REVISION: Option<&str> = if cfg!(target_arch = "wasm32") {
+    None
+} else {
+    option_env!("SCHEMA_CAPTURE_REVISION")
+};
+pub(crate) const CAPTURE_NOTICE: &str = "Studio preview · local output disabled";
 mod base_colors;
 mod bench;
 mod block;

@@ -238,7 +238,13 @@ pub async fn start() {
     let ev = builder.build().unwrap();
     let attrs = Window::default_attributes()
         .with_visible(!cfg!(target_os = "windows"))
-        .with_title("Schéma Studio")
+        .with_title(match CAPTURE_REVISION {
+            Some(rev) => format!(
+                "Schéma Studio · Capture preview · {}",
+                rev.chars().take(12).collect::<String>()
+            ),
+            None => "Schéma Studio".to_owned(),
+        })
         .with_inner_size(if setting("trial").is_some() {
             LogicalSize::new(1280., 800.)
         } else {

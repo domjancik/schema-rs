@@ -166,6 +166,9 @@ impl Studio {
         if cfg!(target_arch = "wasm32") {
             return Some("Use desktop for local output");
         }
+        if crate::CAPTURE_REVISION.is_some() {
+            return Some(crate::CAPTURE_NOTICE);
+        }
         if self.node.devices_remote() {
             return Some("Disconnect node to send locally");
         }
