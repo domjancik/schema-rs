@@ -16,10 +16,7 @@ fn previous_editor_snapshots_migrate_resources_without_dropping_other_data() {
         Ok(())
     })
     .unwrap();
-    let folder = s
-        .snapshot_save()
-        .folder(new_id().unwrap(), Default::default())
-        .unwrap();
+    let folder = s.snapshot_save().folder(new_id().unwrap()).unwrap();
     let restored = Save::from_folder(folder).unwrap();
     let previous = &restored.undo[0].0;
     assert!(Arc::ptr_eq(
@@ -27,9 +24,7 @@ fn previous_editor_snapshots_migrate_resources_without_dropping_other_data() {
         &previous.modules[&key]
     ));
     assert_eq!(previous.engine_bundle().unwrap().resources, old.resources);
-    let new_folder = restored
-        .folder(new_id().unwrap(), Default::default())
-        .unwrap();
+    let new_folder = restored.folder(new_id().unwrap()).unwrap();
     let again = Save::from_folder(new_folder).unwrap();
     assert_eq!(
         again.undo[0].0.engine_bundle().unwrap().resources,
@@ -56,10 +51,7 @@ fn project_history_shares_bytes_even_when_an_import_is_undone_before_save() {
         })
         .unwrap();
     }
-    let folder = s
-        .snapshot_save()
-        .folder(new_id().unwrap(), Default::default())
-        .unwrap();
+    let folder = s.snapshot_save().folder(new_id().unwrap()).unwrap();
     let size = folder.extras[EDITOR].len();
     println!("12 edits, 512 KiB module, {size} editor bytes");
     assert!(size < bytes.len());
@@ -73,10 +65,7 @@ fn project_history_shares_bytes_even_when_an_import_is_undone_before_save() {
     }
     t.history_step(false);
     assert!(t.doc.modules.is_empty());
-    let folder = t
-        .snapshot_save()
-        .folder(new_id().unwrap(), Default::default())
-        .unwrap();
+    let folder = t.snapshot_save().folder(new_id().unwrap()).unwrap();
     assert!(!folder.bundle.resources.contains_key(&key));
     let mut u = Studio::new();
     u.install_save(Save::from_folder(folder).unwrap()).unwrap();

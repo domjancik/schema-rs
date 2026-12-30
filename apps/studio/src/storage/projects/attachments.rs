@@ -91,10 +91,7 @@ fn attachments_survive_cross_project_undo_redo_and_reopen() {
     s.commit(second, "Bundle loaded").unwrap();
     s.history_step(false);
     assert_eq!(s.doc.portable_files, files(1));
-    let folder = s
-        .snapshot_save()
-        .folder(new_id().unwrap(), Default::default())
-        .unwrap();
+    let folder = s.snapshot_save().folder(new_id().unwrap()).unwrap();
     let mut t = Studio::new();
     t.install_save(Save::from_folder(folder).unwrap()).unwrap();
     t.history_step(true);

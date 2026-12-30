@@ -67,18 +67,11 @@ fn include_stacks(bundle: &mut schema_rs::bundle::Bundle, library: &[Stack]) -> 
 }
 
 impl Save {
-    fn folder(
-        mut self,
-        id: String,
-        mut extras: BTreeMap<String, Vec<u8>>,
-    ) -> Result<Folder, String> {
+    fn folder(mut self, id: String) -> Result<Folder, String> {
         let mut bundle = self.doc.engine_bundle()?;
-        extras.extend(
-            self.doc
-                .portable_files
-                .iter()
-                .map(|(k, v)| (k.clone(), v.clone())),
-        );
+        // Attachments follow the authored revision, including Undo and Save a copy.
+        // Never merge files from a different revision on disk into this snapshot.
+        let mut extras = (*self.doc.portable_files).clone();
         #[cfg(not(target_arch = "wasm32"))]
         portable::pack(&mut bundle, &self.doc)?;
         let stack_order = include_stacks(&mut bundle, &self.library);
@@ -153,6 +146,18 @@ impl Save {
         };
         if let Some(attachments) = editor.attachments {
             attachments.restore(&mut save)?;
+        } else if !save.doc.portable_files.is_empty() {
+            // Older editors and folders enriched after the last Studio save
+            // have no attachment history. All entries inherit the open set.
+            for doc in save
+                .undo
+                .iter_mut()
+                .map(|e| &mut e.0)
+                .chain(save.redo.iter_mut().map(|e| &mut e.0))
+                .chain(save.history.iter_mut().map(|e| &mut e.1))
+            {
+                doc.portable_files = save.doc.portable_files.clone();
+            }
         }
         if let Some(history) = editor.modules {
             history.restore(&mut save)?;
@@ -217,6 +222,41 @@ impl Default for Projects {
 mod backend {
     use super::*;
     use std::fs;
+    // Hold the same inode across validation, recovery and publication. Removing
+    // the lock file on release would allow two writers to lock different files.
+    pub(super) fn writer(path: &Path) -> Result<fs::File, String> {
+        let lock = path.join(".schema-studio.lock");
+        match fs::symlink_metadata(&lock) {
+            Ok(meta) => {
+                if !meta.is_file() {
+                    return Err("Invalid Studio project lock file".into());
+                }
+                #[cfg(windows)]
+                {
+                    use std::os::windows::fs::MetadataExt;
+                    if meta.file_attributes() & 0x400 != 0 {
+                        return Err("Invalid Studio project lock file".into());
+                    }
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+            Err(e) => return Err(err(e)),
+        }
+        let file = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(lock)
+            .map_err(err)?;
+        file.try_lock().map_err(|e| match e {
+            std::fs::TryLockError::WouldBlock => {
+                "Another Studio is saving this project · retry or save a copy".to_string()
+            }
+            std::fs::TryLockError::Error(e) => err(e),
+        })?;
+        Ok(file)
+    }
     pub(super) fn read(path: &Path) -> Result<Option<Folder>, String> {
         if !path.try_exists().map_err(err)? {
             return Ok(None);
@@ -314,14 +354,14 @@ mod backend {
     }
 }
 
-// This is a stale-write check for single-writer folders, not a persisted revision.
+// The comparison covers every authored partition. It is local to this process.
 fn baseline(folder: &Folder) -> Result<u64, String> {
     use std::hash::{DefaultHasher, Hash, Hasher};
     let mut hash = DefaultHasher::new();
     serde_json::to_vec(&folder.bundle)
         .map_err(err)?
         .hash(&mut hash);
-    folder.extras.get(EDITOR).hash(&mut hash);
+    folder.extras.hash(&mut hash);
     Ok(hash.finish())
 }
 
@@ -352,17 +392,14 @@ impl Projects {
         {
             Ok(s) => {
                 if let Some(save) = previous {
-                    backend::write(
-                        &self.backup(&id),
-                        &save.folder(id.clone(), Default::default())?,
-                    )?;
+                    backend::write(&self.backup(&id), &save.folder(id.clone())?)?;
                 }
                 s
             }
             Err(e) => previous.ok_or(e)?,
         };
         let path = self.library().join(&id);
-        let folder = current.folder(id.clone(), Default::default())?;
+        let folder = current.folder(id.clone())?;
         backend::write(&path, &folder)?;
         let check = backend::read(&path)?.ok_or("Conversion failed")?;
         Save::from_folder(check)?;
@@ -485,6 +522,26 @@ impl Studio {
                 self.projects.path.clone()
             }
         });
+        // Validate the transferred identity before using it in a path.
+        let folder = self.snapshot_save().folder(id.clone())?;
+        let files = folder.files()?;
+        #[cfg(not(target_arch = "wasm32"))]
+        let _writer = if new {
+            // Claim a fresh destination atomically, including concurrent Save As.
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent).map_err(err)?;
+            }
+            std::fs::create_dir(&path).map_err(|e| {
+                if e.kind() == std::io::ErrorKind::AlreadyExists {
+                    "Project already exists · open it or save a copy".to_string()
+                } else {
+                    err(e)
+                }
+            })?;
+            None
+        } else {
+            Some(backend::writer(&path)?)
+        };
         let old = if new {
             None
         } else {
@@ -497,20 +554,8 @@ impl Studio {
             }
             Some(prior)
         };
-        let mut extra = if let Some(ref f) = old {
-            f.extras.clone()
-        } else if copy && !self.projects.id.is_empty() {
-            backend::read(&self.projects.path)?
-                .map(|f| f.extras)
-                .unwrap_or_default()
-        } else {
-            Default::default()
-        };
-        extra.remove(EDITOR);
-        let folder = self.snapshot_save().folder(id.clone(), extra)?;
         let mut previous = !new && self.revisions.previous;
-        // Validate a transferred identity before using it in any filesystem lookup.
-        let files = folder.files()?;
+        #[cfg(target_arch = "wasm32")]
         if new && backend::read(&path)?.is_some() {
             return Err("Project already exists · open it or save a copy".into());
         }
@@ -718,9 +763,7 @@ mod tests {
             .to_string()
             .replace("\"Modify.Value.Map\"", "\"Modify.Value.MapTo\"");
         let save = Save::decode(&raw).unwrap();
-        let folder = save
-            .folder(project_folder::uuid([22; 16]), Default::default())
-            .unwrap();
+        let folder = save.folder(project_folder::uuid([22; 16])).unwrap();
         let loaded =
             Save::from_folder(Folder::from_files(&folder.files().unwrap()).unwrap()).unwrap();
         let pin = loaded.layout.pins.values().next().unwrap();
@@ -857,6 +900,65 @@ mod tests {
         assert_eq!(s.projects.entries.len(), 2);
     }
     #[test]
+    fn attachment_conflicts_and_copy_use_the_open_revision() {
+        let mut first = Studio::new();
+        let mut second = Studio::new();
+        let original = BTreeMap::from([("vendor/state.bin".into(), vec![1, 2, 3])]);
+        first.doc.portable_files = Arc::new(original.clone());
+        first.save().unwrap();
+        let path = first.projects.path.clone();
+        second.open_folder(path.clone(), false).unwrap();
+        second.write("name", json!("Local draft")).unwrap();
+        let writer = backend::writer(&path).unwrap();
+        assert!(second.save().unwrap_err().contains("Another Studio"));
+        drop(writer);
+        // An external editor changes only an attachment and adds another.
+        let mut changed = Folder::load(&path).unwrap();
+        changed.extras.insert("vendor/state.bin".into(), vec![4]);
+        changed.extras.insert("vendor/remote.bin".into(), vec![5]);
+        changed.save(&path).unwrap();
+        assert!(second.save().unwrap_err().contains("changed outside"));
+        assert_eq!(second.doc.project.name, "Local draft");
+        assert!(!second.save_status().1);
+        second.project_action("copy").unwrap();
+        let mut copy = Folder::load(&second.projects.path).unwrap();
+        assert_ne!(copy.id, changed.id);
+        copy.extras.remove(EDITOR);
+        assert_eq!(copy.extras, original);
+        assert_eq!(Folder::load(&path).unwrap().extras, changed.extras);
+        // A deleted attachment cannot be resurrected by a normal save.
+        second.doc.portable_files = Default::default();
+        second.save().unwrap();
+        let clean = Folder::load(&second.projects.path).unwrap();
+        assert_eq!(clean.extras.len(), 1);
+        assert!(clean.extras.contains_key(EDITOR));
+        second.restore_save(true).unwrap();
+        assert_eq!(*second.doc.portable_files, original);
+    }
+
+    #[test]
+    fn two_editors_cannot_publish_over_the_same_baseline() {
+        let mut a = Studio::new();
+        a.save().unwrap();
+        let path = a.projects.path.clone();
+        let mut b = Studio::new();
+        b.open_folder(path.clone(), false).unwrap();
+        a.write("name", json!("First edit")).unwrap();
+        b.write("name", json!("Second edit")).unwrap();
+        a.save().unwrap();
+        assert!(b.save().unwrap_err().contains("changed outside"));
+        b.project_action("copy").unwrap();
+        assert_eq!(
+            Folder::load(&path).unwrap().bundle.project.name,
+            "First edit"
+        );
+        assert_eq!(
+            Folder::load(&b.projects.path).unwrap().bundle.project.name,
+            "Second edit"
+        );
+    }
+
+    #[test]
     fn external_edit_prevents_overwrite_without_losing_local_draft() {
         let mut s = Studio::new();
         s.save().unwrap();
@@ -948,6 +1050,7 @@ mod tests {
         assert_eq!(s.doc.authored().unwrap(), project);
         s.action("redo");
         assert_eq!(s.doc.project.name, "Amber room");
+        assert_eq!(s.doc.portable_files["other.txt"], b"preserve");
         s.save().unwrap();
         assert_eq!(s.projects.id, id);
         assert_eq!(
