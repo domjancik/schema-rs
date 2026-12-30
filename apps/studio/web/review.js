@@ -135,7 +135,7 @@
   // The author may have pasted a link into the prompt. Show the same
   // redactions in the picker and both clipboard formats.
   const redact = text => text
-    .replace(/\b(project|edit|invite|token)=[A-Za-z0-9_-]{32,}/gi,'$1=[hidden]')
+    .replace(/\b(project|classic|edit|invite|token)=[A-Za-z0-9_-]{32,}/gi,'$1=[hidden]')
     .replace(/\bsk-[A-Za-z0-9_-]{20,}/g,'[hidden]')
   window.stagehandReview = rows => {
     if(document.querySelector('dialog.sh-review[open]'))return

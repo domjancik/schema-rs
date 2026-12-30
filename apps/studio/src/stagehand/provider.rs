@@ -121,7 +121,7 @@ pub(super) fn context(
         .map(|t| json!({"prompt":t.prompt,"reply":t.reply,"status":t.status}))
         .collect::<Vec<_>>();
     recent.reverse();
-    json!({"prompt":prompt,"history":recent,
+    let mut request = json!({"prompt":prompt,"history":recent,
    "context":{"hierarchy":true,"draftRefs":true,"topSides":scope.builder,"allowOnce":true,"permissions":scope,"pending":pending,"fixtures":fixtures,"objects":scene,"effects":managed::cues(d),
    "selection":{"fixtures":scope.fixtures,"object":scope.object},
    "lightingTargets":if scope.lighting {scope.targets(d)} else {vec![]},
@@ -129,7 +129,10 @@ pub(super) fn context(
    "editorCommands":crate::commands::catalog().iter()
        .filter(|e|scope.lighting && matches!(e.id.as_str(),"keyinsert"|"keywrap"|"keymove"|"duplicate"|"bypass"|"remove:one"|"blockmenu"|"drivers"|"keystack"))
        .map(|e|(&e.id,&e.name)).collect::<BTreeMap<_,_>>(),
-   "blockCatalog":blocks::catalog(),"trees":trees})
+   "blockCatalog":blocks::catalog(),"trees":trees});
+    // The separate authentication field is added only after this step.
+    privacy::mask(&mut request);
+    request
 }
 // Preserve at least the previous 48-node window for every inspected layer.
 // Shrink only expanded trees when a large rig exceeds the hosted byte limit.

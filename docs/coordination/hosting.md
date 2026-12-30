@@ -8,6 +8,8 @@ The link contains readable text in its URL fragment. Anyone with the link can re
 
 ## Browser recovery
 
+Stagehand masks common pasted Schéma access links and key-shaped strings in outgoing AI context and supported conversation records on shared projects and portable copies. Local history keeps the original text. Check for private details before sharing. This filter cannot recognize every credential or inspect arbitrary attachments, unknown extension formats or previous saves.
+
 If saving stalls, keep the current tab open. In **Share**, choose whether the file should include chat, then select **Download backup**. The download works while the upload is still waiting. It creates an independent portable project with the applied scene and effects. To check the file without losing your current work, open Studio in another tab, go to **Projects** and import the downloaded `.schema.json` file. After Studio has loaded, this also works offline.
 
 The backup has no edit link. Downloading does not acknowledge a server save or cancel an upload. When the connection returns, check the original link before attempting another save. Each link keeps the last five successful versions. Keep portable copies of milestones you want to retain longer.
