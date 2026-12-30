@@ -76,13 +76,6 @@ impl Review {
             false,
         );
         c.label(row(26.), "Share chat only", 15., WHITE);
-        c.label(
-            row(22.),
-            "Check for private details before saving.",
-            12.,
-            GOLD,
-        );
-        c.label(row(22.), "Plain text in the saves folder", 12., DIM);
         if count > 0 {
             c.btn(
                 row(32.),
@@ -102,6 +95,15 @@ impl Review {
                 "Select all"
             },
             false,
+        );
+        // The button opening this view sits here. A second click must
+        // neither save the file nor expand the selection.
+        c.label(row(22.), "Plain text in the saves folder", 12., DIM);
+        c.label(
+            row(22.),
+            "Check for private details before saving.",
+            12.,
+            GOLD,
         );
         for (i, text) in self.rows.iter().enumerate().rev() {
             let on = self.selected[i];
@@ -205,17 +207,23 @@ mod tests {
         let before = s.doc.project.clone();
         let depth = s.undo.len();
         s.projects.portable_chat = true;
+        let area = rect(0., 0., 320., 800.);
+        let mut share = Canvas::default();
+        s.cloud_panel(&mut share, area, 0.);
+        let open = share
+            .hits
+            .iter()
+            .find(|h| h.key == "cloud:review")
+            .unwrap()
+            .r;
         s.cloud_action("review").unwrap();
         let mut canvas = Canvas::default();
-        s.cloud_panel(
-            &mut canvas,
-            Box2 {
-                x: 0.,
-                y: 0.,
-                w: 320.,
-                h: 800.,
-            },
-            0.,
+        s.cloud_panel(&mut canvas, area, 0.);
+        assert!(
+            canvas
+                .hits
+                .iter()
+                .all(|h| h.r.y + h.r.h <= open.y || h.r.y >= open.y + open.h)
         );
         for key in ["cloud:review:0", "cloud:review:1", "cloud:review:save"] {
             assert!(canvas.hits.iter().any(|h| h.key == key));
