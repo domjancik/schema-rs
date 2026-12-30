@@ -13,6 +13,15 @@ function probe() {
     })
     return device
   }
+  const createTexture = GPUDevice.prototype.createTexture
+  GPUDevice.prototype.createTexture = function (desc) {
+    const texture = createTexture.apply(this, arguments)
+    if(desc.label === 'Stage shadow atlas'){
+      stats.device=this
+      stats.size=texture.width
+    }
+    return texture
+  }
   const createBuffer = GPUDevice.prototype.createBuffer
   GPUDevice.prototype.createBuffer = function (desc) {
     if (desc.label === 'Stage camera and spotlights' && this.adapterInfo) {
@@ -46,6 +55,7 @@ function probe() {
     const pass = begin.apply(this, arguments)
     if (desc.label === 'Stage shadow updates') {
       stats.passes++
+      stats.view = desc.depthStencilAttachment.view
       shadowPasses.add(pass)
     }
     return pass
@@ -57,7 +67,55 @@ function probe() {
   }
 }
 
-async function dragBox(page,tap,lights,samples,warmup) {
+// Read Depth24Plus through the same texture binding as the receivers. No
+// changes to production texture usage, render passes or shader code.
+async function shadowDigest() {
+  const {device,view,queue} = window.atlas
+  const size = window.atlas.size
+  await queue.onSubmittedWorkDone()
+  const bytes = size * size * 4
+  const storage = device.createBuffer({size:bytes,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC})
+  const read = device.createBuffer({size:bytes,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST})
+  try {
+    const module = device.createShaderModule({code:`
+      @group(0) @binding(0) var atlas:texture_depth_2d;
+      @group(0) @binding(1) var<storage,read_write> depths:array<f32>;
+      @compute @workgroup_size(8,8)
+      fn main(@builtin(global_invocation_id) p:vec3u) {
+        depths[p.y*textureDimensions(atlas).x+p.x] = textureLoad(atlas,vec2i(p.xy),0);
+      }`})
+    const pipeline = await device.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint:'main'}})
+    const group = device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:[
+      {binding:0,resource:view},{binding:1,resource:{buffer:storage}}
+    ]})
+    const encoder = device.createCommandEncoder()
+    const pass = encoder.beginComputePass()
+    pass.setPipeline(pipeline)
+    pass.setBindGroup(0,group)
+    pass.dispatchWorkgroups(size/8,size/8)
+    pass.end()
+    encoder.copyBufferToBuffer(storage,0,read,0,bytes)
+    queue.submit([encoder.finish()])
+    await read.mapAsync(GPUMapMode.READ)
+    const data = read.getMappedRange()
+    if(!new Float32Array(data).some(v=>v>0 && v<1))throw Error('No caster depth in shadow atlas')
+    const digest = await crypto.subtle.digest('SHA-256',data)
+    return Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('')
+  } finally {
+    read.destroy()
+    storage.destroy()
+  }
+}
+
+async function settledDepth(page) {
+  // Studio exposes updated hit targets before submitting the corresponding
+  // GPU work. Wait for two more Stage uploads before fencing the queue.
+  const count = await page.evaluate(()=>window.atlas.times.length)
+  await page.waitForFunction(n=>window.atlas.times.length>=n+2,count)
+  return page.evaluate(shadowDigest)
+}
+
+async function dragBox(page,tap,lights,samples,warmup,reopen) {
   const state=()=>page.evaluate(()=>JSON.parse(document.querySelector('#studio').dataset.state))
   const center=({r})=>[r.x+r.w/2,r.y+r.h/2]
   const projects=(await state()).hits.find(h=>h.key==='import:portable')
@@ -77,6 +135,7 @@ async function dragBox(page,tap,lights,samples,warmup) {
   const id=placed.hits.find(h=>h.key.startsWith('builder:axis:0:object:')).key.split(':').pop()
   const box=s=>s.hits.filter(h=>h.key==='builder:drag:object:'+id).sort((a,b)=>b.r.w*b.r.h-a.r.w*a.r.h)[0]
   const [a,b]=center(box(placed))
+  const original = reopen && await settledDepth(page)
   await page.mouse.move(a,b)
   await page.mouse.down()
   await page.mouse.move(a-12,b,{steps:3})
@@ -105,14 +164,20 @@ async function dragBox(page,tap,lights,samples,warmup) {
     w.offset%64===0 && w.offset+w.bytes<=w.capacity),'Expected just the moving box matrix')
   const dt=writes.map((w,i)=>w.time-result.motion[i+warmup-1].time).sort((a,b)=>a-b)
   const percentile=p=>+dt[Math.ceil(dt.length*p)-1].toFixed(2)
+  if(reopen){
+    const movedDepth = await settledDepth(page)
+    assert.notEqual(movedDepth,original,'Moving the box did not change shadow depth')
+    await reopen(movedDepth)
+  }
   await tap('stagehand:undo')
   await page.waitForFunction(({id,a,b})=>JSON.parse(document.querySelector('#studio').dataset.state).hits
     .some(h=>h.key==='builder:drag:object:'+id && h.r.x+h.r.w/2===a && h.r.y+h.r.h/2===b),{id,a,b})
+  if(reopen)assert.equal(await settledDepth(page),original,'Undo changed the original shadow map')
   return {updates:writes.length,medianMs:percentile(.5),p95Ms:percentile(.95),tiles:result.tiles,
     writeBytes:[...new Set(writes.map(w=>w.bytes))],capacity:writes[0].capacity}
 }
 
-async function run(page, base, directory, lights, suffix, samples, warmup, timeout, motion) {
+async function run(page, base, directory, lights, suffix, samples, warmup, timeout, motion, reopen, archive) {
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
   page.on('console', m => {
@@ -129,9 +194,10 @@ async function run(page, base, directory, lights, suffix, samples, warmup, timeo
     await page.mouse.click(x + w / 2, y + h / 2)
   }
   await tap('open:Projects')
+  if(archive)await page.context().setOffline(true)
   const [picker] = await Promise.all([page.waitForEvent('filechooser'), tap('import:portable')])
   await page.evaluate(() => { window.atlas.tiles = [] })
-  await picker.setFiles(path.resolve(directory, lights + suffix + '.schema.json'))
+  await picker.setFiles(archive || path.resolve(directory, lights + suffix + '.schema.json'))
   await page.waitForFunction(() =>
     JSON.parse(document.querySelector('#studio').dataset.state).notice === 'Bundle loaded')
   await page.keyboard.press('Escape')
@@ -183,7 +249,27 @@ async function run(page, base, directory, lights, suffix, samples, warmup, timeo
   // reversing capture::Light::color's conversion to normalized shader values.
   for (const c of first.rgb) assert.deepEqual(c.map(v => Math.round(v * 255)), [64,32,16])
   assert.equal(new Set(first.slots.map(t => t.join(','))).size, lights)
-  const drag=motion ? await dragBox(page,tap,lights,samples,warmup) : undefined
+  if(archive)return {depth:await page.evaluate(shadowDigest),slots:first.slots,rgb:first.rgb,errors}
+  let reopenedDepth
+  const roundTrip = async expected => {
+    await tap('open:Projects')
+    const [copy] = await Promise.all([page.waitForEvent('download'),tap('export:portable')])
+    const file = {name:copy.suggestedFilename(),mimeType:'application/json',
+      buffer:await require('node:fs/promises').readFile(await copy.path())}
+    const projects = await page.evaluate(()=>JSON.parse(document.querySelector('#studio').dataset.state)
+      .hits.find(h=>h.key==='export:portable'))
+    if(projects)await tap('close:'+projects.pane)
+    const fresh = await page.context().browser().newPage({viewport:page.viewportSize(),serviceWorkers:'block'})
+    try {
+      const saved = await run(fresh,base,directory,lights,suffix,4,2,timeout,false,false,file)
+      assert.deepEqual(saved.errors,[])
+      assert.deepEqual(saved.slots,first.slots)
+      assert.deepEqual(saved.rgb,first.rgb)
+      assert.equal(saved.depth,expected,'Offline reopen changed the moved shadow map')
+      reopenedDepth=saved.depth
+    } finally { await fresh.close() }
+  }
+  const drag=motion ? await dragBox(page,tap,lights,samples,warmup,reopen && roundTrip) : undefined
   const settled=motion ? await sample() : first
   await tap('cube:front')
   await page.waitForFunction(camera=>camera.some((v,i)=>v!==window.atlas.frame[i]),first.camera,{timeout:15000})
@@ -197,15 +283,16 @@ async function run(page, base, directory, lights, suffix, samples, warmup, timeo
   assert.deepEqual(errors, [])
   const summary = ({medianMs,p95Ms,jsHeapMiB}) => ({medianMs,p95Ms,jsHeapMiB})
   return {lights, samples, warmup, adapter:first.adapter, viewport:first.viewport, tile:side,
-    initial:summary(first), front:summary(front),drag}
+    initial:summary(first), front:summary(front),drag,reopenedDepth}
 }
 
-module.exports = async function stageAtlas(browser, base, directory, {counts = [9,21,57], suffix = '', samples=32, warmup=8, timeout=60000, viewport={width:1550,height:960},motion=false} = {}) {
+module.exports = async function stageAtlas(browser, base, directory, {counts = [9,21,57], suffix = '', samples=32, warmup=8, timeout=60000, viewport={width:1550,height:960},motion=false,reopen=false} = {}) {
+  assert(!reopen || motion,'Offline comparison requires a moving caster')
   assert(Number.isInteger(samples) && samples>=2 && Number.isInteger(warmup) && warmup>=1)
   for (const lights of counts) {
     const page = await browser.newPage({viewport, serviceWorkers:'block'})
     try {
-      const result = await run(page, base, directory, lights, suffix, samples, warmup, timeout,motion)
+      const result = await run(page, base, directory, lights, suffix, samples, warmup, timeout,motion,reopen)
       console.log(JSON.stringify(result))
     } finally {
       await page.close()

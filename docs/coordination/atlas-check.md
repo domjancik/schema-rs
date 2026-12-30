@@ -15,9 +15,14 @@ const check = require('./apps/studio/release/test-stage-atlas.cjs')
 await check(browser, base, process.env.STAGE_BENCH_DIR)
 await check(browser, base, process.env.STAGE_BENCH_DIR, { suffix: '-patched' })
 await check(browser, base, process.env.STAGE_BENCH_DIR, { motion: true, suffix: '-patched' })
+await check(browser, base, process.env.STAGE_BENCH_DIR, { motion: true, reopen: true, suffix: '-patched' })
 ```
 
 ## Test scenes
+
+The optional `reopen` check requires motion, WebGPU compute and a secure context (HTTPS or loopback). It reads the full Depth24Plus texture through a test-only compute shader into 32-bit floats. Expect an extra two 16 MiB buffers during readback at 2048 × 2048. Each measurement waits for two fresh Stage uploads before fencing the GPU queue. Updated hit targets alone can arrive while the previous frame is still visible.
+
+The check requires a nonempty depth map that changes with the drag. It exports the moved project, starts a separate browser context, loads Studio and switches that context offline before import. The receiver must reproduce all captured colors, tile assignments and the SHA-256 digest of every depth sample. Undo in the original window must restore the exact initial depth. Digests are compared on one adapter within the run. Different platforms may round differently. Collect performance numbers separately without readback.
 
 The optional motion run closes Projects, selects free placement, drags a new box into Stage and moves it with real pointer events. It checks the captured light count, nonempty shadow updates, one transform transaction and undo. After eight warmup steps it expects each mesh upload to update just one 64-byte matrix, at a stable offset in the instance buffer. The reported intervals measure time between moving mesh uploads and include Chrome pointer scheduling. They do not measure input-to-display latency. The tile count includes warmup. The stationary and front views still check captured values and verify that switching cameras reuses the atlas.
 
@@ -150,3 +155,17 @@ Chrome 159.0.8154.113 on NVIDIA Lovelace, public alias at `e1bb870`. Stage measu
 | 9 | 512 | 11.70 / 11.60 | 12.70 / 12.70 | 43.5 / 34.2 |
 | 21 | 256 | 11.60 / 11.75 | 13.30 / 13.10 | 51.3 / 38.7 |
 | 57 | 256 | 11.50 / 11.85 | 15.10 / 12.90 | 7.8 / 6.2 |
+
+## Browser depth recovery, 30 December 2026
+
+The [public build](https://schema-temple-builder-afjhl2tzt-domjanciks-projects.vercel.app) at `1ad3427` and its local package both passed the offline comparison in Chrome 159.0.8154.113 on NVIDIA Lovelace, Stage 812 × 562. The local package repeated 21 and 57 twice. All three projects used the patched capture-only variant. Moving the new box changed depth. The fresh offline import reproduced the moved map, RGB values and tile slots exactly. Undo restored the original map. The digest prefixes below identify the moved maps.
+
+Performance came from a separate public run without depth readback. Each column of intervals gives median / p95 milliseconds for 32 samples following eight warmups. Every moving mesh upload was 64 bytes. The camera change reused the atlas at each count.
+
+| Lights | Tile px | Initial ms | Front ms | Drag ms | Initial / front JS heap MiB | Moved depth |
+| --- | --- | --- | --- | --- | --- | --- |
+| 9 | 512 | 11.80 / 12.90 | 11.65 / 12.20 | 11.50 / 12.90 | 44.6 / 52.9 | `b5081614eb53` |
+| 21 | 256 | 11.70 / 13.00 | 11.75 / 12.60 | 11.70 / 12.30 | 48.9 / 66.1 | `6c0d9bebd3e7` |
+| 57 | 256 | 11.70 / 14.20 | 11.65 / 12.60 | 11.70 / 24.80 | 10.6 / 59.1 | `3633188a002e` |
+
+This path intersects all beams. The 57-light run recorded 2,280 tile updates over 40 drag steps. The slower p95 warrants investigation on additional adapters. The native isolated-tile test covers sparse changes.
