@@ -15,7 +15,7 @@ after(async()=>{
   try {await browser?.close()} finally {server?.close()}
 })
 
-function exercise(name,run,options={}){
+function exercise(name,run,{expectSaveConflict=false,...options}={}){
   test(name,{timeout:180000},async t=>{
     const context=await browser.newContext({serviceWorkers:'block',viewport:{width:1550,height:960},...options})
     t.after(()=>context.close())
@@ -24,7 +24,13 @@ function exercise(name,run,options={}){
     const log=message=>errors.push(message.slice(0,700))
     page.on('pageerror',e=>log(e.stack||e.message))
     page.on('console',m=>{
-      if(m.type()==='error')log(m.text())
+      if(m.type()==='error'){
+        if(expectSaveConflict && m.location().url===base+'api/projects' && /status of 409\b/.test(m.text())){
+          expectSaveConflict=false
+          return
+        }
+        log(m.text())
+      }
       if(m.type()==='info' && m.text().startsWith('Studio adapter '))t.diagnostic(m.text())
     })
     // Canvas hit regions can remain interactive after the GPU has stopped
@@ -85,6 +91,8 @@ exercise('Stagehand change lists are included only with an opted-in conversation
 })
 exercise('Stagehand keyboard review keeps focus through comparison, cancel and apply',require('./test-review-keys.cjs'))
 exercise('Shared projects preserve attached files and library stacks',require('./test-share-files.cjs'))
+exercise('Share rechecks chat history and rotated permissions before copying a stale link',
+  (page,base)=>require('./test-recovery.cjs')(page,base,{stale:true}),{expectSaveConflict:true})
 exercise('Classic version links create independent Studio copies',require('./test-classic-link.cjs'))
 exercise('Stage switches between editing and presentation views per pane',require('./test-stage-modes.cjs'))
 exercise('Unknown extensions survive editing and private history stays opt-in',async(page,base)=>{

@@ -1,7 +1,7 @@
 // Fresh Chrome context with service workers blocked. Real handler, disposable Blob store.
 const assert = require('node:assert/strict')
 const {createHandler} = require('./cloud/projects.cjs')
-module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=false,large=false}={}) {
+module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=false,large=false,stale=false}={}) {
   const context=page.context(), files=new Map(), calls=[]
   class BlobNotFoundError extends Error {}
   class BlobPreconditionFailedError extends Error {}
@@ -19,10 +19,14 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
       files.set(key,{bytes,etag:String(++serial)})
     }
   })
-  const projectRoute=async route=>{
-    const body=route.request().postDataJSON()
+  async function exchange(body){
     const res={code:200,setHeader(){},status(n){this.code=n;return this},json(data){this.data=data}}
     await serve({method:'POST',headers:{host:'test.local',origin:'https://test.local','content-type':'application/json'},body},res)
+    return res
+  }
+  const projectRoute=async route=>{
+    const body=route.request().postDataJSON()
+    const res=await exchange(body)
     calls.push({body,...res})
     await route.fulfill({status:res.code,json:res.data})
   }
@@ -79,6 +83,46 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
   await page.goto(base+'?workspace=temple&inspect=motion')
   await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').scene?.triangles>500)
   await page.waitForTimeout(1000)
+  if(stale){
+    await page.evaluate(()=>{
+      window.copies=[]
+      Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>window.copies.push(value.includes('edit='))}})
+    })
+    const copies=()=>page.evaluate(()=>window.copies)
+    const label=async key=>(await state(page)).hits.find(h=>h.key===key)?.label
+    await tap(page,'open:Share')
+    await tap(page,'cloud:create')
+    const first=calls.at(-1),{id,token,rev}=first.data
+    assert.doesNotMatch(await label('cloud:edit'),/includes chat/)
+    await tap(page,'cloud:view')
+    assert.deepEqual(await copies(),[false])
+    const other=structuredClone(first.body.document)
+    const scene=other.bundle.project.scene
+    scene.extensions??={}
+    scene.extension_versions??={}
+    scene.extensions['schema.stagehand']={version:1,messages:[{prompt:'other-private-note',reply:'local',status:'Applied'}]}
+    scene.extension_versions['schema.stagehand']=1
+    const next=await exchange({action:'save',id,token,base:rev,document:other,includeChat:true})
+    assert.equal(next.code,200)
+    await tap(page,'cloud:view')
+    assert.deepEqual(await copies(),[false])
+    const checked=calls.at(-1)
+    assert.equal(checked.body.action,'history')
+    assert(!checked.body.token && !checked.data.document)
+    assert.match(await label('cloud:edit'),/includes chat/)
+    assert.match(await label('cloud:create'),/without chat/)
+    await tap(page,'cloud:edit')
+    assert.deepEqual(await copies(),[false,true])
+    await tap(page,'cloud:save')
+    assert.equal(calls.at(-1).code,409)
+    assert.equal(calls.at(-1).body.base,rev)
+    assert.equal((await exchange({action:'rotate',id,token,base:next.data.rev})).code,200)
+    await tap(page,'cloud:edit')
+    assert.deepEqual(await copies(),[false,true])
+    assert.equal(await label('cloud:edit'),undefined)
+    assert(await label('cloud:view'))
+    return
+  }
   if(privacy){
     const testInvite='disposable'.padEnd(32,'0')
     await page.evaluate(value=>sessionStorage.setItem('temple.invite',value),testInvite)

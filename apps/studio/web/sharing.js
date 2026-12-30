@@ -18,6 +18,21 @@
   if (classic!==null || opening || fragment.has('invite') || editor)
     history.replaceState(null,'',location.pathname+location.search)
   let active, pending, result='', epoch=0
+  // An editor in a different tab can publish chat or rotate the edit link.
+  // Only refresh the disclosure. Advancing active.base would let a stale
+  // document overwrite a newer version on the next Save.
+  async function checkLink(source,edit){
+    const res=await fetch('/api/projects',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({action:'history',id:source.id,token:edit?source.token:undefined}),
+      cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)})
+    if(!res.ok)throw Error('Cannot check this link. Try again.')
+    const {history,writable}=await res.json()
+    if(active!==source)throw Error('Project changed. Review sharing again.')
+    if(!Array.isArray(history)||!history.length||!history.every(v=>typeof v?.rev==='string'&&typeof v.chat==='boolean'&&Number.isFinite(v.date)))
+      throw Error('Cannot verify shared history.')
+    return {history,writable:writable===true}
+  }
+  const sameHistory=(a,b)=>a.length===b.length&&a.every((v,i)=>v.rev===b[i].rev&&v.chat===b[i].chat)
   const link = (edit,revision=active.snapshot) => {
     const url = new URL('/',location.origin)
     const hash = new URLSearchParams({project:active.id})
@@ -92,6 +107,7 @@
         if(type==='keydown'&&e.key==='Escape')closeInvite()
       })
     }
+    let reviewed=active?.history
     project.disabled=!active?.token
     tip.textContent=project.disabled?'To include editing, save a shared project first.':'Project editing is optional and can outlast AI access.'
     if(!project.disabled && active.history.some(v=>v.chat!==false))
@@ -119,6 +135,23 @@
       copy.hidden=link.hidden=true
       status.textContent='Creating invite…'
       try{
+        if(fragment.has('edit')){
+          const {history,writable}=await checkLink(active,true)
+          if(controller.signal.aborted)return
+          if(!writable){
+            project.checked=false
+            project.disabled=true
+            tip.textContent='This edit link was replaced. You can still invite someone to use AI only.'
+            status.textContent='No invite created.'
+            return
+          }
+          if(!sameHistory(reviewed,history)){
+            reviewed=history
+            tip.textContent=history.some(v=>v.chat)?'The project link now includes saved chat history.':'The project link includes all saved versions.'
+            status.textContent='Versions changed. Review access and enter the code again.'
+            return
+          }
+        }
         const response=await fetch('/api/cloud',{method:'POST',headers:{'Content-Type':'application/json'},body,signal:controller.signal,cache:'no-store',redirect:'error'})
         const data=await response.json()
         if(!response.ok||!/^[-_a-zA-Z0-9]{32}$/.test(data.invite||'')){
@@ -185,6 +218,24 @@
       }
       if(action==='edit'||action==='view'){
         if (!active || action==='edit'&&!active.token) throw Error('Create a shared project first')
+        const {history,writable}=await checkLink(active,action==='edit')
+        if(base!==epoch)return
+        const changed=!sameHistory(active.history,history)
+        active.history=history
+        if(action==='edit'&&!writable){
+          delete active.token
+          closeInvite()
+          emit('Edit link replaced. Save a copy.')
+          return
+        }
+        if(active.snapshot&&!history.some(v=>v.rev===active.snapshot)){
+          emit('Version expired. Save a copy.')
+          return
+        }
+        if(changed){
+          emit(history.some(v=>v.chat)?'Chat included. Review before copying.':'Versions changed. Review before copying.')
+          return
+        }
         await navigator.clipboard.writeText(link(action==='edit'))
         if(base===epoch) emit(action==='edit'?'Edit link copied':'View link copied')
         return

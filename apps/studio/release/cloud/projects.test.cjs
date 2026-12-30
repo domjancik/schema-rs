@@ -36,6 +36,7 @@ test('multipart files stay private until publish, tied to the exact revision and
   const put={action:'upload',id,token,upload,index:0,data:Buffer.alloc(2097152,42).toString('base64')}
   const publish={action:'publish',id,token,upload,document}
   assert.equal((await api({action:'open',id,transfer:1})).code,404)
+  assert.equal((await api({action:'history',id,token})).code,404)
   assert.equal((await api({...put,token:null})).code,403)
   assert.equal((await api({...put,data:'AA=='})).code,400)
   assert.equal((await api(put)).code,200)
@@ -182,6 +183,19 @@ test('edit authority stays separate, portable resources and unknown contribution
   assert.notEqual(rotated.token,token)
   assert.equal((await api({action:'save',id,token,base:rev,document})).code,403)
   assert.equal((await api({action:'open',id,token:rotated.token})).data.writable,true)
+})
+test('link checks disclose version flags and current authority without sending the project',async()=>{
+  const api=setup(),document=sample()
+  document.extensions={'schema.stagehand':{messages:['private-test']}}
+  const {id,token,rev}=(await api({action:'create',document,includeChat:false})).data
+  const saved=(await api({action:'save',id,token,base:rev,document,includeChat:true})).data
+  const history=saved.history
+  assert.deepEqual(history.map(v=>v.chat),[true,false])
+  assert.deepEqual((await api({action:'history',id})).data,{history,writable:false})
+  assert.deepEqual((await api({action:'history',id,token})).data,{history,writable:true})
+  assert.deepEqual(Object.keys(history[0]).sort(),['chat','date','rev'])
+  await api({action:'rotate',id,token,base:saved.rev})
+  assert.deepEqual((await api({action:'history',id,token})).data,{history,writable:false})
 })
 test('removing a Stagehand invite leaves editing intact and neither credential grants the other capability',async()=>{
   const api=setup(), document=sample()

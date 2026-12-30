@@ -172,7 +172,7 @@ function createHandler(blob) {
       return {classic:copy}
     }
     const creating=action==='create'
-    check(creating || (['open','save','rotate','upload','publish','download'].includes(action) && valid(req.body.id)))
+    check(creating || (['open','history','save','rotate','upload','publish','download'].includes(action) && valid(req.body.id)))
     const id=creating ? uid() : req.body.id
     let token=creating ? uid() : req.body.token
     const key=prefix+id+'.bin'
@@ -182,6 +182,12 @@ function createHandler(blob) {
     const writable=valid(token) && timingSafeEqual(digest(token),Buffer.from(project.hash,'hex'))
     const versions=project.versions
     const history=()=>versions.map(({rev,date,document})=>({rev,date,chat:hasChat(document)}))
+    if(action==='history'){
+      if(!versions.length)fail(404,'Project unavailable.')
+      // A link includes all retained revisions. Check the disclosure without
+      // sending any project, attachment, credential or conversation content.
+      return {history:history(),writable}
+    }
     if(action==='open'||action==='download') {
       check(revision===undefined || valid(revision))
       const version=revision ? versions.find(x=>x.rev===revision) : versions[0]
