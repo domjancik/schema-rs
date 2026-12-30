@@ -164,3 +164,11 @@ Stagehand can now create a group and refine it with fixture parenting without Bu
 Checks passed for 496 native tests (5 ignored), 12 hosted planner tests using provider doubles, and Chrome on the local build and public alias across four extension combinations. No live AI request was made. The local Windows ZIP passed extraction and a capture-only workspace check with 883 triangles, 3 textures and 15 fixtures. SHA-256 `b0abf56f30f0b68a0a8419279f66bf0ac3a5968ded5af3120119364e26911522`.
 
 All three platform package jobs passed on the [earlier packaging workflow](https://github.com/domjancik/schema-rs/actions/runs/52646824509), including the macOS retry. These jobs cover the packaging scripts at that revision.
+
+## 0.4.1-preview+d66891808c77.91565e7b61a5
+
+[Folder revision checks](hosting.md#local-revisions-and-recovery) now detect attachment-only changes. Save copy preserves the open revision independently of newer files on disk. Desktop Studio serializes writers to the same project folder. Chrome reproduced the stale save on the prior preview and confirmed the revised behavior on the shared alias. Production remains at 30095a4983ef.
+
+See the [verification checklist](verification.md) for storage and native results. Two additional native WGPU tests passed on Vulkan, RTX 4070 Laptop GPU, driver 617.42. Repeated and baked caster depth matched at 9, 21 and 57 lights. The two measured camera angles gave GPU queue intervals of 1.11/1.09 ms, 2.29/2.52 ms and 3.96/2.40 ms respectively. These are isolated Stage measurements, excluding the rest of the Studio UI.
+
+The Windows archive passed extraction and capture-only startup with 883 triangles, 3 textures and 15 fixtures. Local ZIP SHA-256 `68ea40e9f8023767f5ee9156305c6aeb2eb2718cea784869dd99d22180e3fa9a`.

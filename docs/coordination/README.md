@@ -4,7 +4,7 @@ Before starting a work phase and again before merge or release, run `node docs/c
 
 Studio is integrating inline Stack layers and the mobile Stage extension shelf here. The phone workspace owns panel placement and gesture routing. Builder owns the kit and scene tools. Reuse the same placement and transform actions in the panel and the inline kit. Retest Temple in portrait and landscape with output disabled before publishing. See [Studio handoff](gpu.md).
 
-[Release notes](releases.md) · [Roadmap and acceptance gates](../studio-integration-plan.md) · [Scene](scene.md) · [GPU](gpu.md) · [Stagehand](stagehand.md) · [Sharing](hosting.md)
+[Release notes](releases.md) · [Verification checklist](verification.md) · [Roadmap and acceptance gates](../studio-integration-plan.md) · [Scene](scene.md) · [GPU](gpu.md) · [Stagehand](stagehand.md) · [Sharing](hosting.md)
 
 Branch `codex/native-studio-tools` builds on unified workspace revision `271431c`. Keep the existing Temple web app available while these gates are open. The [testing site](https://schema-temple-builder-studio-preview.vercel.app/) follows verified checkpoints. [Version metadata](https://schema-temple-builder-studio-preview.vercel.app/version.json) identifies the exact source and artifact.
 
