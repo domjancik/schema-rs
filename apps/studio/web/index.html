@@ -419,6 +419,7 @@ if(!isSecureContext){
  message.textContent='Schéma Studio needs WebGPU. Try a browser and device with WebGPU enabled.'
 }else try{
  const [m,compiled]=await Promise.all([import('./studio.js'), WebAssembly.compileStreaming(fetch('./studio_bg.wasm'))])
+ dispatchEvent(new Event('studio-compiled'))
  runtime.postMessage(compiled)
  window.app=await m.default({module_or_path:compiled})
  studio.focus()
