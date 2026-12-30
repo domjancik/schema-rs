@@ -47,6 +47,8 @@ The precision tests use 18 lights under two scene parents with Builder disabled.
 
 ## Core hierarchy in Stagehand
 
+Select a door and choose **Light pair**, or ask “Put two lights over this door” in Local recipes. “Add a door with two blue lights” creates the door as well. Each fixture starts unpatched and follows its parent. The pair sits 15% in from either end of the top span. Stagehand exposes `context.topSides` with Builder. Each `addLight` action accepts `topOf` and an optional `topSide` of `left` or `right`. Omit the side for center placement. Use `follow: true` for parenting. The browser test in `release/test-lit-door.cjs` checks separate fixture positions, portable parent links and one-step undo.
+
 Try “Group selection” to create a group while preserving world positions, or “Add a door with a blue light” with Builder enabled. The second request creates an unpatched spotlight parented to the door. Both work offline. Review all requested permissions before applying. One Undo removes the whole edit.
 
 Clients advertising `context.draftRefs` can declare a name with `as` on place or addLight and refer to it in later actions using `{"ref":"name"}`. Names expire with the proposal and never become project IDs. Duplicate declarations, forward references, removed targets, cycles or permission failures prevent the entire edit. Older clients still use a follow-up proposal. See `release/test-lit-door.cjs` for the browser approval, undo and portable export checks.

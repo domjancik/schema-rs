@@ -278,6 +278,77 @@ fn draft_group_selection_keeps_world_pose_without_builder() {
 }
 
 #[test]
+fn pair_on_a_rotated_door_matches_builder_and_undoes_once() {
+    let mut s = Studio::new();
+    s.action("builder:add:door");
+    let id = s.hierarchy.selected.clone().unwrap();
+    s.edit("Turn door", |d| {
+        let pose = &mut d.project.scene.nodes.get_mut(&id).unwrap().local;
+        pose.rotation = [0., 0.25, 0.];
+        pose.scale = [2., 1.5, 2.];
+        Ok(())
+    })
+    .unwrap();
+    let before = s.doc.project.clone();
+    let depth = s.undo.len();
+    s.action("builder:toplight:pair");
+    let placed = s.doc.project.clone();
+    let lamps = &placed.fixtures[before.fixtures.len()..];
+    assert_eq!(lamps.len(), 2);
+    assert_ne!(lamps[0].position, lamps[1].position);
+    assert_eq!(lamps[0].position[1], lamps[1].position[1]);
+    for lamp in lamps {
+        assert_eq!(lamp.output, crate::map_add::NO_OUTPUT);
+        let node = &placed.scene.nodes[placed.scene.fixture_node(&lamp.id).unwrap()];
+        assert_eq!(node.parent.as_ref(), Some(&id));
+    }
+    assert_eq!(s.undo.len(), depth + 1);
+    s.action("undo");
+    assert_eq!(s.doc.project, before);
+    s.hierarchy.selected = Some(id.clone());
+    s.stagehand_submit("Put two lights over this door").unwrap();
+    s.stagehand_action("once").unwrap();
+    let preview = &s.stagehand_preview_doc().unwrap().project;
+    assert_eq!(preview.fixtures, placed.fixtures);
+    assert_eq!(preview.scene.nodes, placed.scene.nodes);
+    s.stagehand_action("apply").unwrap();
+    assert_eq!(s.undo.len(), depth + 1);
+    s.stagehand_action("undo").unwrap();
+    assert_eq!(s.doc.project, before);
+    let mut scope = permissions();
+    scope.lights = true;
+    scope.scene = true;
+    for bad in [
+        json!({"op":"addLight","topSide":"left"}),
+        json!({"op":"addLight","topOf":id,"topSide":"outside"}),
+        json!({"op":"object","id":id,"topSide":"right"}),
+    ] {
+        assert!(edits::candidate(&s.doc, &[bad], &scope).is_err());
+    }
+}
+
+#[test]
+fn pair_with_color_targets_only_the_two_new_lights() {
+    let mut s = Studio::new();
+    let before = s.doc.project.clone();
+    s.stagehand_submit("Add a door with two blue lights")
+        .unwrap();
+    s.stagehand_action("once").unwrap();
+    let p = &s.stagehand_preview_doc().unwrap().project;
+    assert_eq!(p.fixtures.len(), before.fixtures.len() + 2);
+    for lamp in &p.fixtures[before.fixtures.len()..] {
+        assert!(
+            serde_json::to_string(&p.content[&lamp.id])
+                .unwrap()
+                .contains("#366cff")
+        );
+    }
+    for (id, layers) in &before.content {
+        assert_eq!(&p.content[id], layers);
+    }
+}
+
+#[test]
 fn draft_lit_door_is_one_edit_with_an_independent_address_and_stack() {
     let mut s = Studio::new();
     let before = s.doc.project.clone();

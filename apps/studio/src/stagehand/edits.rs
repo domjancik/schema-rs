@@ -331,7 +331,16 @@ fn fixture(d: &mut Doc, v: &Value, scope: &Scope, new: &mut Vec<String>) -> Resu
                     .ok_or("Expected follow to be true or false.")?,
                 None => false,
             };
-            crate::builder::light_at_top(d, req(v, "topOf")?, follow, None)?
+            use crate::builder::TopSide;
+            let side = match v.get("topSide") {
+                None => TopSide::Center,
+                Some(value) => match value.as_str() {
+                    Some("left") => TopSide::Left,
+                    Some("right") => TopSide::Right,
+                    _ => return Err("Choose left or right for topSide.".into()),
+                },
+            };
+            crate::builder::light_at_top(d, req(v, "topOf")?, follow, None, side)?
         } else {
             let pos = vector(v, "position", [0., 3., 0.])?;
             crate::builder::add_spot(d, pos)?
@@ -519,6 +528,9 @@ pub(super) fn candidate_with(
     for action in actions {
         let resolved = refs.resolve(action)?;
         let a = resolved.as_ref();
+        if a.get("topSide").is_some() && (a["op"] != "addLight" || a.get("topOf").is_none()) {
+            return Err("Use topSide only for a new light on a module.".into());
+        }
         let before = d.project.clone();
         match req(a, "op")? {
             "place" | "object" | "parent" | "removeObject" | "duplicateObject" | "mirrorObject"

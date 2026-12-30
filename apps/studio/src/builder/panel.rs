@@ -608,8 +608,15 @@ impl Studio {
                             "Light + parent",
                             "Place on top and follow this module",
                         ),
+                        (
+                            2.,
+                            "pair",
+                            "Light pair",
+                            "Place two spotlights on top that follow this module",
+                        ),
                     ] {
-                        let a = r.part((half + 4.) * i, y, half, 26.);
+                        let pitch = (r.w + 4.) / 3.;
+                        let a = r.part(pitch * i, y, pitch - 4., 26.);
                         c.btn(a, format!("builder:toplight:{key}"), label, false);
                         if a.has(c.at) {
                             c.port_hint = Some(hint.into());

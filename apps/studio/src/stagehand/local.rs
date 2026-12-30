@@ -2,6 +2,27 @@
 //! network call or a destructive fallback.
 use super::*;
 
+fn pair(target: Value, color: Option<&str>, mut actions: Vec<Value>) -> Plan {
+    for side in ["left", "right"] {
+        actions
+            .push(json!({"op":"addLight","topOf":target,"topSide":side,"follow":true,"as":side}));
+    }
+    if let Some(color) = color {
+        actions.push(json!({"op":"tint","ids":[{"ref":"left"},{"ref":"right"}],"color":color}));
+    }
+    Plan {
+        reply: if actions[0]["op"] == "place" {
+            format!(
+                "Place a {} with two unpatched spotlights that follow it.",
+                actions[0]["kind"].as_str().unwrap_or("module")
+            )
+        } else {
+            "Place two unpatched spotlights across the top. Both follow the selected module.".into()
+        },
+        actions,
+    }
+}
+
 pub(super) fn plan(
     prompt: &str,
     doc: &Doc,
@@ -164,8 +185,41 @@ pub(super) fn plan(
     };
     let unsupported = "Local recipes support solid colors, pulses, chases, expanding spheres, adding lights and speed changes. Choose AI for more detailed edits.";
     if !prompt.ends_with('?')
+        && let ["put" | "place" | "add", "two" | "2", rest @ ..] = words.as_slice()
+        && has(&["lights", "spotlights"])
+    {
+        if !scope.builder {
+            return Err(BUILDER_REQUIRED.into());
+        }
+        let rest = if color.is_some() { &rest[1..] } else { rest };
+        let [
+            "lights" | "spotlights",
+            "over" | "on" | "above",
+            target @ ..,
+        ] = rest
+        else {
+            return Err(unsupported.into());
+        };
+        let id = scope
+            .object
+            .as_ref()
+            .ok_or("Select a module in Builder first.")?;
+        let node = doc
+            .project
+            .scene
+            .nodes
+            .get(id)
+            .ok_or("Select a visible module first.")?;
+        match target {
+            ["top"] | ["it"] | ["this"] | ["this" | "selected", "module"] => {}
+            ["this" | "selected", kind] | ["the", "selected", kind] if *kind == node.kind => {}
+            _ => return Err("Check the selected module or try “Put two lights on top”.".into()),
+        }
+        return Ok(pair(json!(id), color, vec![]));
+    }
+    if !prompt.ends_with('?')
         && has(&["door", "column", "box", "panel", "dome"])
-        && has(&["light", "spotlight"])
+        && has(&["light", "spotlight", "lights", "spotlights"])
     {
         if !scope.builder {
             return Err(BUILDER_REQUIRED.into());
@@ -185,6 +239,15 @@ pub(super) fn plan(
         };
         let lamp = lamp.strip_prefix(&["a"]).unwrap_or(lamp);
         let lamp = lamp.strip_suffix(&["on", "top"]).unwrap_or(lamp);
+        if matches!(lamp, ["two" | "2", "lights" | "spotlights"])
+            || (matches!(lamp, ["two" | "2", _, "lights" | "spotlights"]) && color.is_some())
+        {
+            return Ok(pair(
+                json!({"ref":"base"}),
+                color,
+                vec![json!({"op":"place","kind":kind,"as":"base"})],
+            ));
+        }
         if !matches!(lamp, ["light" | "spotlight"])
             && !(matches!(lamp, [_, "light" | "spotlight"]) && color.is_some())
         {

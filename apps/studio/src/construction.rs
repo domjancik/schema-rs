@@ -361,23 +361,29 @@ fn shape(out: &mut Model, obj: &Object, t: Transform) {
         }
     }
 }
-pub(crate) fn top_height(doc: &Doc, node: &Object) -> Result<f64, String> {
+// Local dimensions, before the scene hierarchy applies rotation and scale.
+pub(crate) fn top_bounds(doc: &Doc, node: &Object) -> Result<[f64; 3], String> {
     if temple_mesh(&node.kind) {
         // The verified kit has a single revision. Keep just the measurements
         // so a multi-light proposal never decodes a texture per placement.
-        type Heights = (BTreeMap<&'static str, f64>, Vec<f64>);
-        static HEIGHTS: std::sync::OnceLock<Heights> = std::sync::OnceLock::new();
+        type Bounds = (BTreeMap<&'static str, [f64; 3]>, Vec<[f64; 3]>);
+        static SIZES: std::sync::OnceLock<Bounds> = std::sync::OnceLock::new();
         let bytes = doc.temple_pack.as_deref().or(INSTALLED).ok_or(NEED_KIT)?;
-        if HEIGHTS.get().is_none() {
+        if SIZES.get().is_none() {
             let kit = Kit::read(bytes)?;
-            let height =
-                |p: &Piece| p.size.y as f64 + if p.faces.contains_key(&2) { 0.0425 } else { 0. };
-            let _ = HEIGHTS.set((
-                kit.parts.iter().map(|(&key, p)| (key, height(p))).collect(),
-                kit.original.iter().map(height).collect(),
+            let size = |p: &Piece| {
+                let mut bounds = p.size.to_array().map(f64::from);
+                if p.faces.contains_key(&2) {
+                    bounds[1] += 0.0425;
+                }
+                bounds
+            };
+            let _ = SIZES.set((
+                kit.parts.iter().map(|(&key, p)| (key, size(p))).collect(),
+                kit.original.iter().map(size).collect(),
             ));
         }
-        let (parts, original) = HEIGHTS.get().unwrap();
+        let (parts, original) = SIZES.get().unwrap();
         return if node.kind == "temple-original" {
             node.data["source"]
                 .as_u64()
@@ -389,12 +395,13 @@ pub(crate) fn top_height(doc: &Doc, node: &Object) -> Result<f64, String> {
         .ok_or("Missing Temple piece".into());
     }
     if node.kind == "glb" {
-        return node.data["size"][1]
-            .as_f64()
-            .filter(|h| h.is_finite() && *h > 0.)
-            .ok_or("Missing mesh height".into());
+        let size = [0usize, 1, 2].map(|i| node.data["size"][i].as_f64().unwrap_or(0.));
+        if size[1] <= 0. {
+            return Err("Missing mesh height".into());
+        }
+        return Ok(size);
     }
-    Ok(1.2)
+    Ok([1.2; 3])
 }
 fn mesh_matrix(node: &Object, world: Transform) -> Mat4 {
     let mut matrix = mat(world);

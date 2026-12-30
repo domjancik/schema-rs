@@ -124,11 +124,18 @@ pub(crate) fn add_spot(doc: &mut Doc, position: [f64; 3]) -> Result<String, Stri
         .data = json!({"angle":35});
     Ok(id)
 }
+#[derive(Clone, Copy)]
+pub(crate) enum TopSide {
+    Left,
+    Center,
+    Right,
+}
 pub(crate) fn light_at_top(
     doc: &mut Doc,
     id: &str,
     follow: bool,
     evaluated: Option<Transform>,
+    side: TopSide,
 ) -> Result<String, String> {
     let node = doc
         .project
@@ -145,8 +152,24 @@ pub(crate) fn light_at_top(
     };
     // Local +Y is the module's top. Aim away from the surface so the host
     // geometry does not immediately occlude the newly created light.
+    let [width, height, depth] = crate::construction::top_bounds(doc, node)?;
+    let mut position = [0., height, 0.];
+    let offset = match side {
+        TopSide::Left => -0.35,
+        TopSide::Center => 0.,
+        TopSide::Right => 0.35,
+    };
+    // Match the lintel even on kit pieces authored along Z.
+    if depth > width && crate::construction::temple_mesh(&node.kind) {
+        position[2] = offset * depth;
+    } else {
+        if width <= 0. && offset != 0. {
+            return Err("Choose a module with a known width.".into());
+        }
+        position[0] = offset * width;
+    }
     let local = Transform {
-        position: [0., crate::construction::top_height(doc, node)?, 0.],
+        position,
         rotation: [-0.25, 0., 0.],
         ..Default::default()
     };
@@ -501,16 +524,24 @@ impl Studio {
                     return Err("Select a module first".into());
                 };
                 let follow = match arg {
-                    "parent" => true,
+                    "parent" | "pair" => true,
                     "place" => false,
                     _ => return Err("Choose how to place the light".into()),
                 };
                 let pose = self.stage_world(&self.doc.project.scene, &id)?;
                 let mut d = self.doc.clone();
-                let fixture = light_at_top(&mut d, &id, follow, Some(pose))?;
+                let side = if arg == "pair" {
+                    light_at_top(&mut d, &id, true, Some(pose), TopSide::Left)?;
+                    TopSide::Right
+                } else {
+                    TopSide::Center
+                };
+                let fixture = light_at_top(&mut d, &id, follow, Some(pose), side)?;
                 self.commit(
                     d,
-                    if follow {
+                    if arg == "pair" {
+                        "Parented two spotlights on top · No output"
+                    } else if follow {
                         "Parented spotlight on top · No output"
                     } else {
                         "Placed spotlight on top · No output"

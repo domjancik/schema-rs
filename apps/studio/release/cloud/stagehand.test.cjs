@@ -177,6 +177,45 @@ test('Builder proposes a parented entrance spotlight and targets it in one draft
  await assert.rejects(core([{op:'place',kind:'group',as:'rig'},{op:'object',id:{ref:'rig'},finish:'clay'}]),/Builder is disabled/)
  await assert.rejects(core([{op:'place',kind:'group',as:'rig'},{op:'parent',id:{ref:'rig'},parent:'hidden-node'}]),/Builder is disabled/)
 })
+test('Builder can propose a spotlight pair on the local top of a new door',async()=>{
+ const context={...coreContext,draftRefs:true,topSides:true,permissions:{...coreContext.permissions,builder:true}}
+ const actions=[
+  {op:'place',kind:'door',as:'entry'},
+  {op:'addLight',topOf:{ref:'entry'},topSide:'left',follow:true},
+  {op:'addLight',topOf:{ref:'entry'},topSide:'right',follow:true}
+ ]
+ const {calls,options}=provider({inspect:[{workflow:'hierarchy'}],actions:[]},{actions,reply:'Place a pair.'})
+ assert.deepEqual((await plan({...input,context},options)).actions,actions)
+ for(const {instructions} of calls){
+  assert.match(instructions,/"topSide":"left"/)
+  assert.match(instructions,/"topSide":"right"/)
+  assert.match(instructions,/local top/)
+ }
+ const single={op:'addLight',topOf:'door-1',topSide:'left'}
+ assert.deepEqual((await plan({...input,context:{...context,draftRefs:false}},
+  provider({actions:[single],reply:'Place one.'}).options)).actions,[single])
+})
+test('top-side placement needs the explicit capability, Builder and a valid module target',async()=>{
+ const context={...coreContext,topSides:true,permissions:{...coreContext.permissions,builder:true}}
+ const add={op:'addLight',topOf:'door-1',topSide:'left'}
+ for(const client of [{...context,topSides:undefined},{...context,topSides:false},{...context,topSides:1},{...coreContext,topSides:true}]){
+  const {calls,options}=provider({actions:[add],reply:''})
+  await assert.rejects(plan({...input,context:client},options),/topSide|Builder is disabled/)
+  assert.doesNotMatch(calls[0].instructions,/topSide/)
+ }
+ const legacy={op:'addLight',topOf:'door-1',follow:false}
+ assert.deepEqual((await plan({...input,context:{...context,topSides:undefined}},
+  provider({actions:[legacy],reply:''}).options)).actions,[legacy])
+ for(const action of [
+   {...add,op:'light'}, {...add,op:'place'}, {...add,position:[0,0,0]},
+   ...[undefined,null,0,' ',false,[]].map(topOf=>({...add,topOf})),
+   ...['center','Left','',1,false,null,{}].map(topSide=>({...add,topSide}))
+ ]){
+   const {calls,options}=provider({inspect:[{workflow:'hierarchy'}],actions:[action]})
+   await assert.rejects(plan({...input,context},options),/topSide/)
+   assert.equal(calls.length,1)
+ }
+})
 test('proposal references are local, typed, unique, and declared before use',async()=>{
  const context={...coreContext,draftRefs:true,permissions:{...coreContext.permissions,builder:true}}
  const group={op:'place',kind:'group',as:'a'}
