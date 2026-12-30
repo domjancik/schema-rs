@@ -272,3 +272,11 @@ The candidate passed 511 active Rust tests. A further P5 regression test in `bui
 [Linux run 52667439561](https://github.com/domjancik/schema-rs/actions/runs/52667439561) and [run 52668141483](https://github.com/domjancik/schema-rs/actions/runs/52668141483) timed out waiting for Stagehand Apply. The workflow test now waits for rendered frames and checks AI mode, prompt focus, submitted text, planner passes, Apply and Undo. It passed on Windows with the NVIDIA GPU and forced SwiftShader. The cause on Linux needs confirmation on the new revision.
 
 Both new Share tests also wait for the rendered controls and asynchronous results. Both passed again on NVIDIA. Forced Windows SwiftShader reported device loss on both after the wait change. Keep the device-loss assertion enabled. See [prior software checks](atlas-check.md).
+
+## 0.4.1-preview+1064eb3b9f4e.5022a975687c
+
+[Studio preview](https://schema-temple-builder-studio-preview.vercel.app/) runs [1064eb3](https://schema-temple-builder-o46pbvjx8-domjanciks-projects.vercel.app/). Rollback target a6405bf. Production remained at 30095a4. Only the browser runtime changed. The desktop package remains a6405bf.
+
+[WebGPU recovery](gpu.md#browser-graphics-recovery) keeps the editor open through one device replacement. On Windows, 512 Rust checks passed and five were ignored. The packaged site passed 63 Chrome and service checks on the NVIDIA GPU. In a fresh Chrome profile on the public alias the first device reset restored active rendering, camera and draft controls. The second showed portable recovery with chat off. The project reopened at 855 triangles after adding a column to the 845-triangle workspace. The archive preserved applied history on opt-in and excluded the pending proposal and test credential.
+
+Forced Windows SwiftShader still failed the Share run. Chrome reported two device losses during the first test and the next page timed out during initialization. The recovery feature does not establish support for a repeatedly failing driver. No physical output, real invite, live model or shared project was used.

@@ -46,3 +46,11 @@ Each pane keeps its own view. Use the Stage selector or Scenery menu. With the p
 Diagram and Solid skip the light and shadow passes. Switching views preserves the camera, selection, commands and project. Move, Rotate and Scale remain icons in both tool strips. Hover reveals W, E and R. Dragging the body moves it directly when Drag to move is on. Dragging a handle uses the chosen transform.
 
 The Chrome regression in release/test-stage-modes.cjs checks actual pipeline draws, including both panes together. The native atlas benchmark cycles modes before comparing depth with separately baked geometry.
+
+## Browser graphics recovery
+
+[Host recovery](../../apps/studio/src/host/recovery.rs) requests another WebGPU adapter and device on the first loss. During that request the canvas reports busy and the editor pauses input. Studio cancels in-progress pointer gestures, clears modifier state, and keeps the project, selection, undo stack, workspace, capture worker and pending Stagehand proposal in memory. A compatible device gets fresh UI pipelines, Stage renderers and submission counters. Old queue completions cannot stall a new frame. This path makes no save and issues no AI request.
+
+If replacement fails, takes longer than eight seconds of active event-loop time, or the device drops again, Studio offers a portable file. Download it before reloading. Use **Projects → Open file** to recover the applied state. Pending proposals are omitted and chat requires an explicit choice. Locked Perform sessions still restrict export. This fallback requires a responsive page and WASM runtime. It cannot recover a terminated tab or guarantee that a broken driver will render a new session.
+
+In a disposable Chrome profile run `node --test --test-name-pattern=Device release/workspace.test.cjs` from the built Studio package source. [The browser test](../../apps/studio/release/test-device-recovery.cjs) destroys the page’s actual device, counts submissions on its replacement, waits for GPU completion, and switches between Original and Preview before a second loss. It verifies both chat choices and reopens the resulting archive. Companion tests simulate null and stalled adapter requests. Normal browser tests continue to flag unexpected losses, even when a replacement succeeds.
