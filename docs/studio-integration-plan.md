@@ -442,9 +442,9 @@ The integration lead coordinates the handoffs below. Schéma Rework advises on e
 | 5. Builder | P5 Stage, P6 construction, P7 rendering | Studio review of cross-provider parenting, shadows, cutouts and measured rendering parity. Exercise G6b |
 | 6. Persistence and release | P8 hosting, P9 QA | Storage and release review of G7, previous links, rollback rehearsal, offline compatibility and Preview acceptance before Stable |
 
-**Phase 1 scope.** The history import combines engine `98ee440` with Studio `e6bda8d`. The root package remains the engine and CLI. Studio uses the same source files through `schema-studio-adapter`. Its guarded build transformations still produce a separate engine variant. Port live trims, map images, session inspection, history, surface grants and unpatched output behavior into tested engine APIs before retiring this adapter. Keep the existing editor available to its current consumers until project, undo and remote protocol parity has been verified.
+**Phase 1 scope.** The history import combines engine `98ee440` with Studio `e6bda8d`. The root package remains the engine and CLI. The integration branch has replaced the temporary source-patching adapter with a direct workspace dependency for both Studio targets. The engine owns live trims, map images, session inspection, history, surface grants and unpatched output behavior. Keep the existing editor available to its current consumers until project, undo and remote protocol parity has been verified.
 
-**Protected follow-up.** Bring the unpublished engine timeline branch at `d0ff796` and Studio commits `6818985`, `4eb2aad`, `a96bc6f` through a separate paired review after the baseline. Reconcile timeline easing with the adapter before removing any patches. Verify nested automation, audio, surface tabs, remote controls and keyframe transitions across native and browser targets. Keep audio independently buildable. Recheck branch tips with both maintainers before import.
+**Protected follow-up.** Bring the unpublished engine timeline branch at `d0ff796` and Studio commits `6818985`, `4eb2aad`, `a96bc6f` through a separate paired review after the baseline. Reconcile timeline easing against the shared live trim and driver latch tests before importing the protected work. Verify nested automation, audio, surface tabs, remote controls and keyframe transitions across native and browser targets. Keep audio independently buildable. Recheck branch tips with both maintainers before import.
 
 ### Repository consolidation
 
@@ -554,3 +554,5 @@ Product direction agreed on 29 December 2026. Track implementation choices below
 | E7 | How much history is retained, and what is allowed into AI context? | Stagehand and hosting leads specify retention, project disclosure, context limits, quotas and redaction tests |
 
 **Immediate coordination request.** Review the P0 baseline and identify the P1–P3 implementers. Use G2 and G7 as the first shared demonstrations. Remaining decisions can stay open until their dependency points. Do not retire the working prototype or change existing project links during this phase.
+
+[Active implementation notes and test checklist](coordination/README.md)

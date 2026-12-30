@@ -59,7 +59,7 @@ impl Display {
     }
 
     fn cadence(&mut self, dt: f32) {
-        if !(0.0001..0.5).contains(&dt) {
+        if !(0.0001..2.0).contains(&dt) {
             self.frames = 0;
             self.elapsed = 0.;
             self.healthy = 0;
@@ -68,7 +68,7 @@ impl Display {
         }
         self.elapsed += dt;
         self.frames += 1;
-        if self.elapsed < 0.8 {
+        if self.elapsed < 0.8 || self.frames < 3 {
             return;
         }
         self.fps = self.frames as f32 / self.elapsed;
@@ -117,7 +117,8 @@ impl Display {
         // Desktop browsers can report touch support on ultrawide monitors.
         // Apply the phone pixel budget only under load or in Economy, never
         // as a ceiling on initial quality or recovery. Keep hit testing fixed.
-        let cap = if self.touch && level >= 2 {
+        let cap = if (self.touch || cfg!(target_arch = "wasm32") && self.quality == 0) && level >= 2
+        {
             let budget = (1.8 / dpi)
                 .min((1_800_000. / (phys.x * phys.y)).sqrt())
                 .min(1.);
@@ -151,6 +152,7 @@ impl Studio {
                 for (i, label) in QUALITY.iter().enumerate() {
                     menu.push((format!("display:q{i}"), format!("Quality   ·   {label}")));
                 }
+                menu.push(("extensions".into(), "Manage extensions".into()));
                 self.menu(menu);
                 return;
             }
@@ -258,6 +260,17 @@ mod tests {
             d.update(size, 1.25, 1. / 100.);
         }
         assert_eq!((d.ink, d.scene), (1., 1.));
+    }
+    #[test]
+    fn sustained_half_second_frames_reduce_stage_cost_but_a_single_stall_does_not() {
+        let mut d = Display::default();
+        let screen = p(1920., 1080.);
+        d.update(screen, 1., 0.85);
+        assert_eq!(d.scene, 1.);
+        for _ in 0..10 {
+            d.update(screen, 1., 0.55);
+        }
+        assert_eq!(d.scene, 0.4);
     }
     #[test]
     fn explicit_quality_stays_fixed_regardless_of_frame_time() {

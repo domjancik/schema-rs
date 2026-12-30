@@ -13,6 +13,8 @@ use std::{
 };
 
 pub type Files = BTreeMap<String, Vec<u8>>;
+#[path = "project_folder/archive.rs"]
+pub mod archive;
 const VERSION: u32 = 1;
 const MAX_BYTES: usize = 256 * 1024 * 1024;
 #[derive(Clone)]
@@ -25,6 +27,12 @@ pub struct Folder {
 #[serde(deny_unknown_fields)]
 struct Manifest {
     version: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    map_images: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    scene: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    extensions: Vec<String>,
     id: String,
     name: String,
     project_version: u32,
@@ -140,7 +148,8 @@ fn path_ok(path: &str) -> bool {
                     && stem.as_bytes()[3].is_ascii_digit())
         })
 }
-fn validate_paths(files: &Files) -> Result<()> {
+/// Check a proposed folder inventory, including paths supplied by editor history.
+pub fn validate_paths(files: &Files) -> Result<()> {
     let mut names = BTreeSet::new();
     if files.len() > 8192 || files.values().map(Vec::len).sum::<usize>() > MAX_BYTES {
         return Err("Project file budget exceeded".into());
@@ -190,6 +199,18 @@ impl Manifest {
         }
         validate_id(&self.id)?;
         let mut paths = vec!["schema.json".into(), "plugins/packages.json".into()];
+        if self.map_images {
+            paths.push("layouts/map-images.json".into());
+        }
+        if self.scene {
+            paths.push("config/scene.json".into());
+        }
+        for id in &self.extensions {
+            if !self.scene || !crate::scene::valid_namespace(id) {
+                return Err("Invalid extension inventory".into());
+            }
+            paths.push(format!("extensions/{id}/state.json"));
+        }
         paths.extend(PARTS.iter().chain(&ASSETS).map(|(_, p)| p.to_string()));
         paths.extend(self.resources.iter().map(|p| format!("resources/{p}")));
         paths.extend(self.studio.iter().map(|p| format!("studio/{p}")));
@@ -241,7 +262,27 @@ impl Folder {
             files.insert(path.into(), encode(&assets[key])?);
         }
         files.insert("plugins/packages.json".into(), encode(&b.plugins)?);
+        if !b.project.scene.is_empty() {
+            let scene = project
+                .get_mut("scene")
+                .and_then(Value::as_object_mut)
+                .ok_or("Missing scene")?;
+            scene.remove("extensions");
+            files.insert("config/scene.json".into(), encode(&scene)?);
+            for (id, state) in &b.project.scene.extensions {
+                files.insert(format!("extensions/{id}/state.json"), encode(state)?);
+            }
+        }
+        if !b.project.map_images.is_empty() {
+            files.insert(
+                "layouts/map-images.json".into(),
+                encode(&project["map_images"])?,
+            );
+        }
         let mut m = Manifest {
+            map_images: !b.project.map_images.is_empty(),
+            scene: !b.project.scene.is_empty(),
+            extensions: b.project.scene.extensions.keys().cloned().collect(),
             version: VERSION,
             id: self.id.clone(),
             name: b.project.name.clone(),
@@ -290,6 +331,26 @@ impl Folder {
             return Err("Unlisted project file".into());
         }
         let mut project = json!({"version":m.project_version,"name":m.name});
+        if m.scene {
+            project["scene"] = parse(files, "config/scene.json")?;
+            let scene = project["scene"]
+                .as_object_mut()
+                .ok_or("Invalid scene document")?;
+            if scene.contains_key("extensions") {
+                return Err("Use the extension inventory to store provider documents".into());
+            }
+            if !m.extensions.is_empty() {
+                let mut extensions = serde_json::Map::new();
+                for id in m.extensions {
+                    let state = parse(files, &format!("extensions/{id}/state.json"))?;
+                    extensions.insert(id, state);
+                }
+                scene.insert("extensions".into(), Value::Object(extensions));
+            }
+        }
+        if m.map_images {
+            project["map_images"] = parse(files, "layouts/map-images.json")?;
+        }
         for (key, path) in PARTS {
             project[key] = parse(files, path)?;
         }

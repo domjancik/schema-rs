@@ -1,4 +1,6 @@
 //! Synchronous, I/O-free session host. Transports, scheduling, storage and sinks live outside it.
+#[path = "runtime_authoring.rs"]
+mod authoring;
 use crate::{
     engine::{Command, Engine},
     model::{Project, Result, Snapshot},
@@ -127,7 +129,7 @@ impl EngineSession {
     pub fn command(&mut self, command: Command, expected: Option<u64>) -> Result<u64> {
         fn needs_revision(command: &Command) -> bool {
             match command {
-                Command::Parameter { .. } => true,
+                Command::Parameter { .. } | Command::SetScene { .. } => true,
                 Command::Batch { commands } => commands.iter().any(needs_revision),
                 _ => false,
             }
@@ -240,11 +242,13 @@ impl EngineSession {
                 crate::migrations::Kind::Project => serde_json::to_string(&project),
                 crate::migrations::Kind::Layout => {
                     serde_json::to_string(&crate::storage_formats::Layout {
+                        scene: project.scene,
                         authoring: project.authoring,
                         version: crate::migrations::LAYOUT_VERSION,
                         name: project.name,
                         fixtures: project.fixtures,
                         dmx_models: project.dmx_models,
+                        map_images: project.map_images,
                         dimming: project.dimming,
                     })
                 }
@@ -328,8 +332,10 @@ impl EngineSession {
                     .map_err(|e| e.to_string())?;
             project.name = layout.name;
             project.authoring = layout.authoring;
+            project.scene = layout.scene;
             project.fixtures = layout.fixtures;
             project.dmx_models = layout.dmx_models;
+            project.map_images = layout.map_images;
             project.dimming = layout.dimming;
             project
                 .content

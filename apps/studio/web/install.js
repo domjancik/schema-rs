@@ -39,8 +39,10 @@
     help.showModal()
   }
 
-  if ('serviceWorker' in navigator && isSecureContext) {
+  // Do not race the initial streaming compiler for the same HTTP cache entry.
+  addEventListener('studio-compiled', () => {
+    if (!('serviceWorker' in navigator) || !isSecureContext) return
     navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
       .catch(error => console.warn('Studio offline cache unavailable', error))
-  }
+  }, {once:true})
 })()

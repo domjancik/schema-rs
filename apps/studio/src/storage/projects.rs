@@ -4,12 +4,21 @@ use schema_rs::project_folder::{self, Folder};
 use std::path::{Path, PathBuf};
 
 const EDITOR: &str = "editor.json";
+mod attachments;
+mod modules;
+mod portable;
+#[cfg(target_arch = "wasm32")]
+mod writer;
 
 // The current graph, Show, images, LED data and resources live only in the bundle.
 // Navigation and undo still belong to the Studio document.
 #[derive(Serialize, Deserialize, Default)]
 #[serde(default)]
 struct Editor {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    modules: Option<modules::History>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    attachments: Option<attachments::History>,
     fixture: String,
     layer: usize,
     selection: u64,
@@ -60,16 +69,19 @@ fn include_stacks(bundle: &mut schema_rs::bundle::Bundle, library: &[Stack]) -> 
 }
 
 impl Save {
-    fn folder(
-        mut self,
-        id: String,
-        mut extras: BTreeMap<String, Vec<u8>>,
-    ) -> Result<Folder, String> {
+    fn folder(mut self, id: String) -> Result<Folder, String> {
         let mut bundle = self.doc.engine_bundle()?;
+        // Attachments follow the authored revision, including Undo and Save a copy.
+        // Never merge files from a different revision on disk into this snapshot.
+        let mut extras = (*self.doc.portable_files).clone();
+        #[cfg(not(target_arch = "wasm32"))]
+        portable::pack(&mut bundle, &self.doc)?;
         let stack_order = include_stacks(&mut bundle, &self.library);
         // An external editor can change the current images. Pool history separately.
         self.images(false, false)?;
         let editor = Editor {
+            modules: modules::History::capture(&mut self),
+            attachments: attachments::History::capture(&self),
             fixture: self.doc.fixture,
             layer: self.doc.layer,
             selection: self.doc.selection,
@@ -86,7 +98,7 @@ impl Save {
         Ok(Folder { id, bundle, extras })
     }
 
-    fn from_folder(folder: Folder) -> Result<Self, String> {
+    fn from_folder(mut folder: Folder) -> Result<Self, String> {
         let editor: Editor = folder
             .extras
             .get(EDITOR)
@@ -107,6 +119,10 @@ impl Save {
         b.project.output.enabled = false;
         map_art::check_images(&b.project)?;
         let mut doc = Doc::new(std::mem::replace(&mut b.project, seed()));
+        doc.temple_pack = portable::unpack(&mut b)?;
+        doc.extract_modules(&mut b)?;
+        folder.extras.remove(EDITOR);
+        doc.portable_files = Arc::new(folder.extras);
         if b.plugins != Default::default()
             || !b.resources.is_empty()
             || json!(b.assets) != json!(schema_rs::bundle::Assets::default())
@@ -130,6 +146,26 @@ impl Save {
             redo: editor.redo,
             history: editor.history,
         };
+        if let Some(attachments) = editor.attachments {
+            attachments.restore(&mut save)?;
+        } else if !save.doc.portable_files.is_empty() {
+            // Older editors and folders enriched after the last Studio save
+            // have no attachment history. All entries inherit the open set.
+            for doc in save
+                .undo
+                .iter_mut()
+                .map(|e| &mut e.0)
+                .chain(save.redo.iter_mut().map(|e| &mut e.0))
+                .chain(save.history.iter_mut().map(|e| &mut e.1))
+            {
+                doc.portable_files = save.doc.portable_files.clone();
+            }
+        }
+        if let Some(history) = editor.modules {
+            history.restore(&mut save)?;
+        } else {
+            modules::upgrade_history(&mut save)?;
+        }
         save.images(true, false)?;
         save.validate()?;
         Ok(save)
@@ -153,9 +189,16 @@ struct Entry {
     id: String,
     name: String,
     path: PathBuf,
+    #[serde(default)]
+    recovery: bool,
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Projects {
+    #[cfg(target_arch = "wasm32")]
+    #[serde(skip)]
+    writer: Option<writer::Request>,
+    #[serde(skip)]
+    pub(crate) portable_chat: bool,
     pub(crate) id: String,
     pub(crate) path: PathBuf,
     pub(crate) root: PathBuf,
@@ -167,6 +210,9 @@ pub struct Projects {
 impl Default for Projects {
     fn default() -> Self {
         Self {
+            #[cfg(target_arch = "wasm32")]
+            writer: None,
+            portable_chat: false,
             #[cfg(not(test))]
             root: PathBuf::from("saves"),
             #[cfg(test)]
@@ -185,6 +231,41 @@ impl Default for Projects {
 mod backend {
     use super::*;
     use std::fs;
+    // Hold the same inode across validation, recovery and publication. Removing
+    // the lock file on release would allow two writers to lock different files.
+    pub(super) fn writer(path: &Path) -> Result<fs::File, String> {
+        let lock = path.join(".schema-studio.lock");
+        match fs::symlink_metadata(&lock) {
+            Ok(meta) => {
+                if !meta.is_file() {
+                    return Err("Invalid Studio project lock file".into());
+                }
+                #[cfg(windows)]
+                {
+                    use std::os::windows::fs::MetadataExt;
+                    if meta.file_attributes() & 0x400 != 0 {
+                        return Err("Invalid Studio project lock file".into());
+                    }
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+            Err(e) => return Err(err(e)),
+        }
+        let file = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(lock)
+            .map_err(err)?;
+        file.try_lock().map_err(|e| match e {
+            std::fs::TryLockError::WouldBlock => {
+                "Another Studio is saving this project · retry or save a copy".to_string()
+            }
+            std::fs::TryLockError::Error(e) => err(e),
+        })?;
+        Ok(file)
+    }
     pub(super) fn read(path: &Path) -> Result<Option<Folder>, String> {
         if !path.try_exists().map_err(err)? {
             return Ok(None);
@@ -225,6 +306,10 @@ mod backend {
 mod backend {
     use super::*;
     use base64::{Engine as _, engine::general_purpose::STANDARD};
+    use wasm_bindgen::JsCast;
+    const PACKED: &str = "schema-folder-zlib-v1:";
+    const MAX_ROW: usize = 32 * 1024 * 1024;
+    const FULL: &str = "Browser storage full · use Save portable or Share to keep this edit";
     fn storage() -> Result<web_sys::Storage, String> {
         web_sys::window()
             .and_then(|w| w.local_storage().ok().flatten())
@@ -240,6 +325,14 @@ mod backend {
         else {
             return Ok(None);
         };
+        let raw = if let Some(encoded) = raw.strip_prefix(PACKED) {
+            let bytes = STANDARD.decode(encoded).map_err(err)?;
+            let json = miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&bytes, MAX_ROW)
+                .map_err(|_| "Damaged or oversized compressed browser project")?;
+            String::from_utf8(json).map_err(err)?
+        } else {
+            raw
+        };
         let data: BTreeMap<String, String> = serde_json::from_str(&raw).map_err(err)?;
         let files = data
             .into_iter()
@@ -253,9 +346,37 @@ mod backend {
             .into_iter()
             .map(|(k, v)| (k, STANDARD.encode(v)))
             .collect();
-        storage()?
-            .set_item(&key(path), &serde_json::to_string(&files).map_err(err)?)
-            .map_err(|_| "Browser storage full or unavailable".into())
+        let st = storage()?;
+        let key = key(path);
+        let raw = serde_json::to_string(&files).map_err(err)?;
+        // Preserve the original format whenever it fits. A failed setItem
+        // leaves the old row intact, so no eviction or delete is needed.
+        let quota = |error: &wasm_bindgen::JsValue| {
+            error
+                .dyn_ref::<web_sys::DomException>()
+                .is_some_and(|e| e.name() == "QuotaExceededError")
+        };
+        match st.set_item(&key, &raw) {
+            Ok(()) => return Ok(()),
+            Err(e) if quota(&e) => (),
+            Err(_) => return Err("Browser storage unavailable".into()),
+        }
+        if raw.len() > MAX_ROW {
+            return Err(FULL.into());
+        }
+        let compressed = miniz_oxide::deflate::compress_to_vec_zlib(raw.as_bytes(), 1);
+        let packed = format!("{PACKED}{}", STANDARD.encode(compressed));
+        if packed.len() >= raw.len() {
+            return Err(FULL.into());
+        }
+        st.set_item(&key, &packed).map_err(|e| {
+            if quota(&e) {
+                FULL
+            } else {
+                "Browser storage unavailable"
+            }
+            .into()
+        })
     }
     pub(super) fn list(root: &Path) -> Result<Vec<PathBuf>, String> {
         let st = storage()?;
@@ -282,14 +403,14 @@ mod backend {
     }
 }
 
-// This is a stale-write check for single-writer folders, not a persisted revision.
+// The comparison covers every authored partition. It is local to this process.
 fn baseline(folder: &Folder) -> Result<u64, String> {
     use std::hash::{DefaultHasher, Hash, Hasher};
     let mut hash = DefaultHasher::new();
     serde_json::to_vec(&folder.bundle)
         .map_err(err)?
         .hash(&mut hash);
-    folder.extras.get(EDITOR).hash(&mut hash);
+    folder.extras.hash(&mut hash);
     Ok(hash.finish())
 }
 
@@ -320,17 +441,14 @@ impl Projects {
         {
             Ok(s) => {
                 if let Some(save) = previous {
-                    backend::write(
-                        &self.backup(&id),
-                        &save.folder(id.clone(), Default::default())?,
-                    )?;
+                    backend::write(&self.backup(&id), &save.folder(id.clone())?)?;
                 }
                 s
             }
             Err(e) => previous.ok_or(e)?,
         };
         let path = self.library().join(&id);
-        let folder = current.folder(id.clone(), Default::default())?;
+        let folder = current.folder(id.clone())?;
         backend::write(&path, &folder)?;
         let check = backend::read(&path)?.ok_or("Conversion failed")?;
         Save::from_folder(check)?;
@@ -360,14 +478,42 @@ impl Projects {
                     id: f.id,
                     name: f.bundle.project.name,
                     path,
+                    recovery: false,
                 }),
                 Ok(None) => (),
                 Err(e) => self.warning = format!("Unreadable project · {e}"),
             }
         }
+        // A damaged or missing current manifest must not hide an intact backup.
+        // Check the identity in the backup itself before offering a read-only source.
+        let known: BTreeSet<_> = self.entries.iter().map(|e| self.backup(&e.id)).collect();
+        match backend::list(&self.root.join("recovery")) {
+            Ok(backups) => {
+                for path in backups {
+                    if !known.contains(&path)
+                        && let Ok(Some(f)) = backend::read(&path)
+                        && path == self.backup(&f.id)
+                    {
+                        self.entries.push(Entry {
+                            id: f.id,
+                            name: format!("Recover copy · {}", f.bundle.project.name),
+                            path,
+                            recovery: true,
+                        });
+                    }
+                }
+            }
+            Err(e) => self.warning = format!("Cannot list backups · {e}"),
+        }
         self.entries
             .sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
     }
+}
+
+pub(crate) fn validate_portable_resources(doc: &Doc) -> Result<(), String> {
+    let mut b = doc.engine_bundle()?;
+    portable::pack(&mut b, doc)?;
+    schema_rs::bundle::validate_resources(&b.resources)
 }
 
 impl Studio {
@@ -384,6 +530,9 @@ impl Studio {
             .unwrap_or_default();
     }
     fn detach_project(&mut self) {
+        #[cfg(target_arch = "wasm32")]
+        self.cancel_folder_writer();
+        self.projects.portable_chat = false;
         self.projects.baseline = None;
         self.projects.id.clear();
         self.projects.path.clear();
@@ -408,14 +557,23 @@ impl Studio {
             id: projects.id.clone(),
             path: projects.path.clone(),
             name: self.doc.project.name.clone(),
+            recovery: false,
         });
         projects
             .entries
             .sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
     }
-    pub(crate) fn transfer_bundle(&self) -> Result<Value, String> {
+    pub(crate) fn authored_bundle(&self) -> Result<schema_rs::bundle::Bundle, String> {
         let mut bundle = self.doc.engine_bundle()?;
         include_stacks(&mut bundle, &self.library);
+        Ok(bundle)
+    }
+    pub(crate) fn lighting_bundle(&self) -> Result<Value, String> {
+        let bundle = self.authored_bundle()?;
+        Ok(json!(bundle.into_playback()?))
+    }
+    pub(crate) fn transfer_bundle(&self) -> Result<Value, String> {
+        let bundle = self.authored_bundle()?;
         if self.projects.id.is_empty() {
             return Ok(json!(bundle));
         }
@@ -428,6 +586,20 @@ impl Studio {
     }
     pub fn save(&mut self) -> Result<(), String> {
         self.save_folder(false, None)
+    }
+    pub(crate) fn request_save(&mut self, export: bool) -> Result<(), String> {
+        #[cfg(target_arch = "wasm32")]
+        if self.begin_folder_writer(export)? {
+            return Ok(());
+        }
+        self.finish_local_save(export)
+    }
+    fn finish_local_save(&mut self, export: bool) -> Result<(), String> {
+        if export {
+            self.save_export()
+        } else {
+            self.save()
+        }
     }
     fn save_folder(&mut self, copy: bool, custom: Option<PathBuf>) -> Result<(), String> {
         let new = copy || self.projects.id.is_empty();
@@ -447,6 +619,26 @@ impl Studio {
                 self.projects.path.clone()
             }
         });
+        // Validate the transferred identity before using it in a path.
+        let folder = self.snapshot_save().folder(id.clone())?;
+        let files = folder.files()?;
+        #[cfg(not(target_arch = "wasm32"))]
+        let _writer = if new {
+            // Claim a fresh destination atomically, including concurrent Save As.
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent).map_err(err)?;
+            }
+            std::fs::create_dir(&path).map_err(|e| {
+                if e.kind() == std::io::ErrorKind::AlreadyExists {
+                    "Project already exists · open it or save a copy".to_string()
+                } else {
+                    err(e)
+                }
+            })?;
+            None
+        } else {
+            Some(backend::writer(&path)?)
+        };
         let old = if new {
             None
         } else {
@@ -459,26 +651,13 @@ impl Studio {
             }
             Some(prior)
         };
-        let mut extra = if let Some(ref f) = old {
-            f.extras.clone()
-        } else if copy && !self.projects.id.is_empty() {
-            backend::read(&self.projects.path)?
-                .map(|f| f.extras)
-                .unwrap_or_default()
-        } else {
-            Default::default()
-        };
-        extra.remove(EDITOR);
-        let folder = self.snapshot_save().folder(id.clone(), extra)?;
         let mut previous = !new && self.revisions.previous;
-        // Validate a transferred identity before using it in any filesystem lookup.
-        let files = folder.files()?;
+        #[cfg(target_arch = "wasm32")]
         if new && backend::read(&path)?.is_some() {
             return Err("Project already exists · open it or save a copy".into());
         }
         if let Some(prior) = old
             && prior.files()? != files
-            && self.revisions.recovered.is_none()
         {
             backend::write(&self.projects.backup(&id), &prior)?;
             previous = true;
@@ -490,11 +669,19 @@ impl Studio {
         }
         if copy {
             self.stop_output("Project copy created");
+            // A fork must not be able to publish to the source link. Wait
+            // for readback so a failed Save As retains the original grant.
+            self.fork_sharing();
+            self.stagehand_fork();
+            self.clear_assembly();
+            self.projects.portable_chat = false;
         }
         self.projects.baseline = Some(baseline(&check)?);
         self.bind_folder(id, path, previous);
         self.say(if self.node.edit_badge().is_some() {
             "Saved locally · no node commit"
+        } else if copy {
+            "Project saved as a local copy · Share to create a new link"
         } else {
             "Project saved"
         });
@@ -511,9 +698,47 @@ impl Studio {
         if self.projects.id.is_empty() {
             return Err("Open a project first".into());
         }
-        self.open_folder(self.projects.path.clone(), previous)
+        if previous {
+            self.recover_copy(&self.projects.id.clone())
+        } else {
+            self.open_folder(self.projects.path.clone())
+        }
     }
-    fn open_folder(&mut self, path: PathBuf, previous: bool) -> Result<(), String> {
+    pub(crate) fn request_recovery(&mut self) -> Result<(), String> {
+        if !self.save_status().1 && self.projects.confirm != Some(("recover".into(), self.serial)) {
+            self.projects.confirm = Some(("recover".into(), self.serial));
+            self.say("Unsaved work · choose Recover again to replace");
+            return Ok(());
+        }
+        self.restore_save(true)
+    }
+    fn recover_copy(&mut self, id: &str) -> Result<(), String> {
+        if self.desk.open && self.desk.locked {
+            return Err("Unlock editing to open projects".into());
+        }
+        let old = backend::read(&self.projects.backup(id))?.ok_or("No previous save")?;
+        if old.id != id {
+            return Err("Recovery belongs to a different project".into());
+        }
+        let mut save = Save::from_folder(old)?;
+        // Editor history can contain the ID of an earlier imported bundle.
+        // Undo before the first Save must not reattach that project.
+        for doc in std::iter::once(&mut save.doc)
+            .chain(save.undo.iter_mut().map(|e| &mut e.0))
+            .chain(save.redo.iter_mut().map(|e| &mut e.0))
+            .chain(save.history.iter_mut().map(|e| &mut e.1))
+        {
+            if let Some(source) = &mut doc.source {
+                Arc::make_mut(source).extra.remove("schema_project_id");
+            }
+        }
+        self.install_save(save)?;
+        self.detach_project();
+        self.revisions.recovered = Some(self.serial);
+        self.say("Recovered copy · Save creates a new project");
+        Ok(())
+    }
+    fn open_folder(&mut self, path: PathBuf) -> Result<(), String> {
         if self.desk.open && self.desk.locked {
             return Err("Unlock editing to open projects".into());
         }
@@ -523,16 +748,29 @@ impl Studio {
         let name = folder.bundle.project.name.clone();
         let backup = backend::read(&self.projects.backup(&id));
         let has_backup = matches!(backup, Ok(Some(_)));
-        let saved = if previous {
-            let old = backup?.ok_or("No previous save")?;
-            if old.id != id {
-                return Err("Recovery belongs to a different project".into());
+        let s = match Save::from_folder(folder) {
+            Ok(save) => save,
+            Err(e) => {
+                if let Ok(Some(old)) = backup
+                    && old.id == id
+                {
+                    let recovery = self.projects.backup(&id);
+                    self.projects.entries.retain(|entry| entry.path != recovery);
+                    self.projects.entries.insert(
+                        0,
+                        Entry {
+                            id,
+                            name: format!("Recover copy · {}", old.bundle.project.name),
+                            path: recovery,
+                            recovery: true,
+                        },
+                    );
+                    self.projects.confirm = None;
+                    return Err(format!("Open failed · Recover copy in Projects · {e}"));
+                }
+                return Err(e);
             }
-            old
-        } else {
-            folder
         };
-        let s = Save::from_folder(saved)?;
         self.install_save(s)?;
         self.detach_project();
         self.projects.baseline = Some(version);
@@ -545,18 +783,18 @@ impl Studio {
         {
             entry.name = name;
         }
-        if previous {
-            self.revisions.saved.clear();
-            self.revisions.recovered = Some(self.serial);
-            self.say("Recovered previous save · Save to keep")
-        } else {
-            self.say("Project opened")
-        }
+        self.say("Project opened");
         Ok(())
     }
     pub(crate) fn project_action(&mut self, k: &str) -> Result<(), String> {
         match k {
-            "copy" => self.save_folder(true, None),
+            "check" => self.check_compatibility(),
+            _ if k.starts_with("classic:") => self.resolve_classic(&k[8..]),
+            "copy" => {
+                #[cfg(target_arch = "wasm32")]
+                self.cancel_folder_writer();
+                self.save_folder(true, None)
+            }
             "refresh" => {
                 self.refresh_names();
                 Ok(())
@@ -582,14 +820,19 @@ impl Studio {
                     .get(index)
                     .ok_or("Refresh projects")?
                     .clone();
+                let target = entry.path.to_string_lossy().into_owned();
                 if !self.save_status().1
-                    && self.projects.confirm.as_ref() != Some(&(entry.id.clone(), self.serial))
+                    && self.projects.confirm.as_ref() != Some(&(target.clone(), self.serial))
                 {
-                    self.projects.confirm = Some((entry.id, self.serial));
+                    self.projects.confirm = Some((target, self.serial));
                     self.say("Unsaved work · select again to replace");
                     return Ok(());
                 }
-                self.open_folder(entry.path, false)
+                if entry.recovery {
+                    self.recover_copy(&entry.id)
+                } else {
+                    self.open_folder(entry.path)
+                }
             }
         }
     }
@@ -600,7 +843,7 @@ impl Studio {
             return Err("Enter an absolute folder path".into());
         }
         match key {
-            "open" => self.open_folder(path, false),
+            "open" => self.open_folder(path),
             "as" if !path.try_exists().map_err(err)? => self.save_folder(true, Some(path)),
             _ => Err("Choose a new folder".into()),
         }
@@ -626,11 +869,10 @@ impl Studio {
         for (i, item) in self.projects.entries.iter().enumerate() {
             let row = take(38.);
             let active = item.path == self.projects.path;
-            let confirm = self
-                .projects
-                .confirm
-                .as_ref()
-                .is_some_and(|(id, s)| id == &item.id && *s == self.serial);
+            let confirm =
+                self.projects.confirm.as_ref().is_some_and(|(path, s)| {
+                    path == &item.path.to_string_lossy() && *s == self.serial
+                });
             let name = if confirm {
                 "Open and discard changes?"
             } else {
@@ -647,7 +889,12 @@ impl Studio {
                 row,
                 format!("projects:{i}"),
                 active,
-                &format!("Open {} · {}", item.name, item.path.display()),
+                &format!(
+                    "{}{} · {}",
+                    if item.recovery { "" } else { "Open " },
+                    item.name,
+                    item.path.display()
+                ),
             );
             c.caption(row.part(9., 0., row.w - 85., row.h), name, 13., tone);
             c.right(
@@ -678,9 +925,7 @@ mod tests {
             .to_string()
             .replace("\"Modify.Value.Map\"", "\"Modify.Value.MapTo\"");
         let save = Save::decode(&raw).unwrap();
-        let folder = save
-            .folder(project_folder::uuid([22; 16]), Default::default())
-            .unwrap();
+        let folder = save.folder(project_folder::uuid([22; 16])).unwrap();
         let loaded =
             Save::from_folder(Folder::from_files(&folder.files().unwrap()).unwrap()).unwrap();
         let pin = loaded.layout.pins.values().next().unwrap();
@@ -817,6 +1062,65 @@ mod tests {
         assert_eq!(s.projects.entries.len(), 2);
     }
     #[test]
+    fn attachment_conflicts_and_copy_use_the_open_revision() {
+        let mut first = Studio::new();
+        let mut second = Studio::new();
+        let original = BTreeMap::from([("vendor/state.bin".into(), vec![1, 2, 3])]);
+        first.doc.portable_files = Arc::new(original.clone());
+        first.save().unwrap();
+        let path = first.projects.path.clone();
+        second.open_folder(path.clone()).unwrap();
+        second.write("name", json!("Local draft")).unwrap();
+        let writer = backend::writer(&path).unwrap();
+        assert!(second.save().unwrap_err().contains("Another Studio"));
+        drop(writer);
+        // An external editor changes only an attachment and adds another.
+        let mut changed = Folder::load(&path).unwrap();
+        changed.extras.insert("vendor/state.bin".into(), vec![4]);
+        changed.extras.insert("vendor/remote.bin".into(), vec![5]);
+        changed.save(&path).unwrap();
+        assert!(second.save().unwrap_err().contains("changed outside"));
+        assert_eq!(second.doc.project.name, "Local draft");
+        assert!(!second.save_status().1);
+        second.project_action("copy").unwrap();
+        let mut copy = Folder::load(&second.projects.path).unwrap();
+        assert_ne!(copy.id, changed.id);
+        copy.extras.remove(EDITOR);
+        assert_eq!(copy.extras, original);
+        assert_eq!(Folder::load(&path).unwrap().extras, changed.extras);
+        // A deleted attachment cannot be resurrected by a normal save.
+        second.doc.portable_files = Default::default();
+        second.save().unwrap();
+        let clean = Folder::load(&second.projects.path).unwrap();
+        assert_eq!(clean.extras.len(), 1);
+        assert!(clean.extras.contains_key(EDITOR));
+        second.restore_save(true).unwrap();
+        assert_eq!(*second.doc.portable_files, original);
+    }
+
+    #[test]
+    fn two_editors_cannot_publish_over_the_same_baseline() {
+        let mut a = Studio::new();
+        a.save().unwrap();
+        let path = a.projects.path.clone();
+        let mut b = Studio::new();
+        b.open_folder(path.clone()).unwrap();
+        a.write("name", json!("First edit")).unwrap();
+        b.write("name", json!("Second edit")).unwrap();
+        a.save().unwrap();
+        assert!(b.save().unwrap_err().contains("changed outside"));
+        b.project_action("copy").unwrap();
+        assert_eq!(
+            Folder::load(&path).unwrap().bundle.project.name,
+            "First edit"
+        );
+        assert_eq!(
+            Folder::load(&b.projects.path).unwrap().bundle.project.name,
+            "Second edit"
+        );
+    }
+
+    #[test]
     fn external_edit_prevents_overwrite_without_losing_local_draft() {
         let mut s = Studio::new();
         s.save().unwrap();
@@ -858,7 +1162,7 @@ mod tests {
             .find(|e| s.projects.backup(&e.id).is_dir())
             .unwrap()
             .clone();
-        s.open_folder(entry.path, false).unwrap();
+        s.open_folder(entry.path).unwrap();
         assert_eq!(s.doc.project.name, "Matinee");
         assert_eq!(s.marks()[0].0, "Focus");
         assert!(s.revisions.previous);
@@ -908,6 +1212,7 @@ mod tests {
         assert_eq!(s.doc.authored().unwrap(), project);
         s.action("redo");
         assert_eq!(s.doc.project.name, "Amber room");
+        assert_eq!(s.doc.portable_files["other.txt"], b"preserve");
         s.save().unwrap();
         assert_eq!(s.projects.id, id);
         assert_eq!(
@@ -928,6 +1233,64 @@ mod tests {
     }
 
     #[test]
+    fn recovery_forks_on_plain_save_and_keeps_both_revisions() {
+        let mut s = Studio::new();
+        s.write("name", json!("First")).unwrap();
+        s.save().unwrap();
+        let path = s.projects.path.clone();
+        let id = s.projects.id.clone();
+        s.write("name", json!("Latest")).unwrap();
+        s.save().unwrap();
+        let backup = s.projects.backup(&id);
+        let bytes = Folder::load(&backup).unwrap().files().unwrap();
+        s.write("name", json!("Work in progress")).unwrap();
+        s.request_recovery().unwrap();
+        assert_eq!(s.doc.project.name, "Work in progress");
+        s.request_recovery().unwrap();
+        assert_eq!(s.doc.project.name, "First");
+        assert!(s.projects.path.as_os_str().is_empty());
+        assert!(!s.output_state().busy());
+        s.save().unwrap();
+        assert_ne!(s.projects.id, id);
+        assert_eq!(Folder::load(&path).unwrap().bundle.project.name, "Latest");
+        assert_eq!(Folder::load(&backup).unwrap().files().unwrap(), bytes);
+        assert_eq!(
+            Folder::load(&s.projects.path).unwrap().bundle.project.name,
+            "First"
+        );
+    }
+    #[test]
+    fn recovery_survives_damaged_current_manifest_or_editor() {
+        let mut s = Studio::new();
+        s.save().unwrap();
+        s.write("name", json!("Later")).unwrap();
+        s.save().unwrap();
+        let path = s.projects.path.clone();
+        let mut f = Folder::load(&path).unwrap();
+        f.extras.insert(EDITOR.into(), b"bad".to_vec());
+        f.save(&path).unwrap();
+        assert!(
+            s.open_folder(path.clone())
+                .unwrap_err()
+                .contains("Recover copy")
+        );
+        assert!(s.projects.entries[0].recovery);
+        fs::write(path.join("schema.json"), b"broken").unwrap();
+        let mut restarted = Studio::new();
+        restarted.projects.root = s.projects.root.clone();
+        restarted.refresh_names();
+        assert_eq!(restarted.projects.entries.len(), 1);
+        assert!(restarted.projects.entries[0].recovery);
+        restarted.project_action("0").unwrap();
+        if restarted.projects.confirm.is_some() {
+            restarted.project_action("0").unwrap();
+        }
+        assert!(restarted.revisions.recovered.is_some());
+        restarted.save().unwrap();
+        assert_ne!(restarted.projects.id, f.id);
+        assert_eq!(fs::read(path.join("schema.json")).unwrap(), b"broken");
+    }
+    #[test]
     fn engine_only_folder_and_invalid_editor_do_not_replace_active_work() {
         let mut s = Studio::new();
         let mut f = Folder {
@@ -938,12 +1301,12 @@ mod tests {
         let path = s.projects.root.join("external");
         f.bundle.project.name = "External".into();
         f.save(&path).unwrap();
-        s.open_folder(path.clone(), false).unwrap();
+        s.open_folder(path.clone()).unwrap();
         assert_eq!(s.doc.project.name, "External");
         s.write("name", json!("Do not discard")).unwrap();
         f.extras.insert(EDITOR.into(), b"bad".to_vec());
         f.save(&path).unwrap();
-        assert!(s.open_folder(path, false).is_err());
+        assert!(s.open_folder(path).is_err());
         assert_eq!(s.doc.project.name, "Do not discard");
     }
 }

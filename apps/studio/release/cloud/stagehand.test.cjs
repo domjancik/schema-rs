@@ -1,0 +1,342 @@
+const test=require('node:test')
+const assert=require('node:assert/strict')
+const {plan}=require('./stagehand.cjs')
+const input={
+  invite:'project-invite-never-send',prompt:'Keep the base breathing, just set blue',history:[],
+  context:{permissions:{lighting:true,emitters:true,lights:false,scene:false,selected_only:true,fixtures:['wash-1']},fixtures:[{id:'wash-1'},{id:'wash-2'}]},
+  trees:[{id:'wash-1',layer:1,nodes:[{id:7,behavior:'Create.Color',properties:{Color:'#ff00aa'}}]},
+    {id:'wash-2',layer:2,nodes:[{id:3,behavior:'hidden'}]}]
+}
+function provider(...plans) {
+  const calls=[]
+  return {calls,options:{apiKey:'dummy',model:'unit-test-model',fetchImpl:async (url,options)=>{
+    assert.equal(url,'https://api.openai.com/v1/responses')
+    calls.push(JSON.parse(options.body))
+    const result=plans.shift()
+    return {ok:true,json:async()=>({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(result)}]}]})}
+  }}}
+}
+const requestData=call=>JSON.parse(call.input.slice(call.input.indexOf('{')))
+test('Entire scene separates focus from edit scope and discovers live graph tools',async()=>{
+ const context={...input.context,permissions:{...input.context.permissions,selected_only:false}}
+ const blockCatalog={'Create.Value.Trigger':{defaults:{Interval:2}}}
+ const {calls,options}=provider({inspect:[{workflow:'catalog'},{id:'wash-2',layer:2}],actions:[]},{reply:'Inspected',actions:[]})
+ await plan({...input,context,blockCatalog},options)
+ const data=requestData(calls[1])
+ assert.deepEqual(data.context.lightingTargets,['wash-1','wash-2'])
+ assert.equal(data.context.permissions.fixtures,undefined)
+ assert.deepEqual(data.context.focusedFixtures,['wash-1'])
+ assert.deepEqual(data.inspection[0].blocks,blockCatalog)
+ assert.equal(data.inspection[1].nodes[0].id,3)
+ assert.match(calls[1].instructions,/wrapTree/)
+ assert.match(calls[1].instructions,/rootId/)
+ assert.deepEqual(context.permissions.fixtures,['wash-1'])
+})
+test('discover selected Studio workflow and exact mix inputs in one inspection',async()=>{
+ const request={...input,editorCommands:{keyinsert:'Add input to selected Block',quit:'private command'},
+  trees:[{id:'wash-1',layer:1,nodes:[{id:8,behavior:'Combine.Add',inputs:[7],edits:{insertColor:{maxIndex:1}}}]},input.trees[1]]}
+ const add={op:'block',ids:['wash-1'],layer:1,node:8,behavior:'Combine.Add',action:'insertColor',index:1,value:'#112233'}
+ const {calls,options}=provider({inspect:[{workflow:'blocks',id:'wash-1',layer:1},{workflow:'drivers'},{workflow:'blocks',id:'wash-2',layer:2}],actions:[]},{reply:'Add blue',actions:[add]})
+ assert.deepEqual((await plan(request,options)).actions,[add])
+ assert.deepEqual(requestData(calls[0]).availableWorkflows,['blocks','drivers','spatial'])
+ assert.doesNotMatch(calls[0].input,/keyinsert|maxIndex/)
+ const [mix,drivers,other]=requestData(calls[1]).inspection
+ assert.equal(mix.nodes[0].edits.insertColor.maxIndex,1)
+ assert.deepEqual(mix.help.commands,{keyinsert:'Add input to selected Block'})
+ assert.equal(drivers.workflow,'drivers')
+ assert.deepEqual(other,{id:'wash-2',layer:2,outsideSelection:true})
+ assert.doesNotMatch(calls[1].input,/private command|hidden/)
+})
+test('workflow discovery follows permissions and never dispatches raw commands',async()=>{
+ for(const workflow of ['blocks','drivers','spatial','hierarchy','quit','__proto__']){
+  const {calls,options}=provider({inspect:[{workflow}],actions:[]})
+  await assert.rejects(plan({...input,context:{permissions:{lighting:false,scene:true,builder:false}}},options),/workflow unavailable/)
+  assert.deepEqual(requestData(calls[0]).availableWorkflows,[])
+  assert.equal(calls.length,1)
+ }
+})
+test('inspect exact stack on demand, no invite, no hidden tree or previous action',async()=>{
+ const {calls,options}=provider(
+  {inspect:[{id:'wash-1',layer:1}],reply:'Reading the base stack',actions:[]},
+  {reply:'Change only block 7',actions:[{op:'block',ids:['wash-1'],node:7,behavior:'Create.Color',layer:1,action:'set',property:'Color',value:'#0000ff'}]}
+ )
+ const answer=await plan(input,options)
+ assert.equal(answer.actions.length,1)
+ assert.equal(calls.length,2)
+ assert.equal(calls[0].model,'unit-test-model')
+ assert.equal(calls[0].store,false)
+ assert.ok(!calls[0].input.includes('#ff00aa'))
+ assert.ok(calls[1].input.includes('#ff00aa'))
+ assert.ok(!JSON.stringify(calls).includes(input.invite))
+ assert.ok(!JSON.stringify(calls).includes('hidden'))
+})
+test('offer post-mix tint separately from editing the inactive base color',async()=>{
+ const tint={op:'tint',ids:'selected',color:'#366cff'}
+ const {calls,options}=provider({reply:'Keep the animated wash, turn it blue',actions:[tint]})
+ const answer=await plan({...input,prompt:'Turn the wash blue'},options)
+ assert.deepEqual(answer.actions,[tint])
+ assert.match(calls[0].instructions,/prefer \{"op":"tint"/)
+})
+test('disallow arbitrary Studio actions and transport commands',async()=>{
+ for(const op of ['arm','script','raw','output','godmode']){
+   const {options}=provider({reply:'done',actions:[{op}]})
+   await assert.rejects(plan(input,options),/unsupported/i)
+ }
+})
+test('provider failure is private and cannot apply changes',async()=>{
+ await assert.rejects(plan(input,{apiKey:'key',model:'model',fetchImpl:async()=>({ok:false,status:429})}),/429/)
+})
+test('inspect deep driver matches and immediate wiring without unrelated or unselected nodes',async()=>{
+ const nodes=[...Array.from({length:60},(_,i)=>({id:i+1,behavior:'unrelated'})),
+   {id:61,behavior:'Modify.Color.Dim',inputs:[]},
+   {id:62,behavior:'Modify.Value.Hold',driverOf:['Value',61],inputs:[63]},
+   {id:63,behavior:'Create.Value.Trigger',inputs:[]},
+   {id:64,behavior:'Create.Value.LFO',driverOf:['Time',62]}]
+ const ref={id:'wash-1',layer:1}
+ const {calls,options}=provider({inspect:[{...ref,behavior:'Modify.Value.Hold'},{...ref,node:63},
+  {id:'wash-2',layer:2,node:3}]},{actions:[],reply:'Read'})
+ await plan({...input,trees:[{...ref,nodes},input.trees[1]]},options)
+ const [hold,trigger,hidden]=requestData(calls[1]).inspection
+ assert.deepEqual(hold.matches,[62])
+ assert.equal(hold.partial,true)
+ assert.deepEqual(hold.nodes.map(n=>n.id),[61,62,63,64])
+ assert.deepEqual(trigger.nodes.map(n=>n.id),[62,63])
+ assert.equal(hidden.outsideSelection,true)
+ assert.doesNotMatch(calls[1].input,/unrelated|hidden/)
+})
+
+test('equivalent long layers share inspection details but different settings stay independent',async()=>{
+ const nodes=Array.from({length:160},(_,id)=>({id,behavior:'Create.Color',properties:{Color:'#101010'}}))
+ const trees=[1,2,3].map(layer=>({id:'wash-1',layer,nodes:structuredClone(nodes)}))
+ trees[2].nodes[150].properties.Color='#333333'
+ const {calls,options}=provider({inspect:trees.map(({id,layer})=>({id,layer}))},{actions:[],reply:'Read'})
+ await plan({...input,trees},options)
+ const [a,b,c]=requestData(calls[1]).inspection
+ assert.equal(a.nodes.length,160)
+ assert.deepEqual(b.sameNodesAs,{id:'wash-1',layer:1})
+ assert.equal(b.nodes,undefined)
+ assert.equal(c.nodes[150].properties.Color,'#333333')
+ assert.equal(trees[1].nodes.length,160)
+})
+
+test('no unbounded inspection requests and no implicit retries',async()=>{
+ const inspect={inspect:[{id:'wash-1',layer:1}]}
+ const {calls,options}=provider(inspect,inspect)
+ await assert.rejects(plan(input,options),/inspect/i)
+ assert.equal(calls.length,2)
+})
+test('support read-only answers and single-emitter range sweeps',async()=>{
+ for(const result of [{actions:[],reply:'The base is lit.'},{actions:[{op:'spatial',ids:'all',source:'new',radiusFrom:0,radius:10}],reply:'Grow one source.'}]){
+  const {options}=provider(result)
+  assert.deepEqual(await plan(input,options),result)
+ }
+})
+test('without Builder both planning passes exclude geometry and retain fixture inspection',async()=>{
+ const context={...input.context,objects:[{id:'hidden-node',kind:'door'}],
+  permissions:{...input.context.permissions,builder:false,lights:true,scene:true,object:'hidden-node'}}
+ const acts=[{op:'light',id:'wash-1',angle:35},{op:'tint',ids:'selected',color:'#0066ff'}]
+ const {calls,options}=provider(
+  {inspect:[{id:'wash-1',layer:1}],actions:[],reply:'Inspect'},
+  {actions:acts,reply:'Adjust the beam and color.'}
+ )
+ assert.deepEqual((await plan({...input,context},options)).actions,acts)
+ assert.equal(calls.length,2)
+ for(const request of calls){
+  assert.doesNotMatch(request.instructions,/op":"place|duplicateObject|removeObject|Geometry parenting|Scene scales/)
+  assert.match(request.instructions,/Builder is disabled/)
+  assert.match(request.instructions,/"op":"addLight"/)
+  assert.doesNotMatch(request.input,/hidden-node|"scene":true/)
+  assert.match(request.input,/wash-1/)
+ }
+ assert.match(calls[1].input,/#ff00aa/)
+ assert.equal(context.permissions.object,'hidden-node')
+})
+test('disabled Builder rejects entire mixed proposals, including before inspection',async()=>{
+ const context={permissions:{lighting:true,builder:false,scene:true}}
+ for(const op of ['place','object','removeObject','duplicateObject','mirrorObject','removeBranch','parent']){
+  const actions=[{op:'tint',color:'#0077ff',ids:'all'},{op}]
+  const {calls,options}=provider({actions,reply:'Change scene',...(op==='place'?{inspect:[{id:'wash-1',layer:1}]}:{})})
+  await assert.rejects(plan({...input,context},options),/Builder is disabled/)
+  assert.equal(calls.length,1)
+ }
+})
+const coreContext={...input.context,hierarchy:true,pending:true,
+ permissions:{...input.context.permissions,builder:false,lights:true,scene:true,object:'hidden-node',selected_only:false},
+ objects:[
+  {id:'hidden-node',kind:'door',name:'Secret entrance'},
+  {id:'rig',kind:'group',name:'Rig',parent:'hidden-node',finish:'clay'},
+  {id:'lamp',kind:'fixture',fixture:'wash-1',parent:'rig',metadata:{module:'hidden-node'}}
+ ]}
+test('core-only Stagehand can refine a pending group and parent exact fixtures across inspection',async()=>{
+ const actions=[
+  {op:'place',kind:'group',name:'Another'},
+  {op:'object',id:'rig',name:'Front'},
+  {op:'parent',id:'lamp',parent:null},
+  {op:'parent',id:'wash-2',parent:'rig'},
+  {op:'parent',id:'rig',parent:'wash-1'}
+ ]
+ const {calls,options}=provider({inspect:[{id:'wash-1',layer:1}],actions:[]},{actions,reply:'Edit the rig.'})
+ assert.deepEqual((await plan({...input,context:coreContext},options)).actions,actions)
+ assert.equal(calls.length,2)
+ for(const call of calls){
+  assert.match(call.instructions,/groups and fixture parenting/)
+  assert.doesNotMatch(call.instructions,/topOf|"kind":"door"/)
+  assert.match(call.input,/"scene":true/)
+  assert.match(call.input,/"parent":"rig"/)
+  assert.doesNotMatch(call.input,/hidden-node|Secret entrance|finish|clay/)
+ }
+ assert.equal(coreContext.objects[1].parent,'hidden-node')
+})
+test('one draft groups existing and new lights without Builder or guessed IDs',async()=>{
+ const context={...coreContext,draftRefs:true}
+ const actions=[
+  {op:'place',kind:'group',as:'rig'},
+  {op:'parent',id:'wash-1',parent:{ref:'rig'}},
+  {op:'addLight',as:'key'},
+  {op:'parent',id:{ref:'key'},parent:{ref:'rig'}},
+  {op:'object',id:{ref:'rig'},position:[1,0,0]},
+  {op:'place',kind:'group',as:'child',parent:{ref:'key'}},
+  {op:'light',id:{ref:'key'},angle:22},
+  {op:'addLight',copyOf:{ref:'key'}},
+  {op:'tint',ids:['wash-1',{ref:'key'}],color:'#4488ff'}
+ ]
+ const {calls,options}=provider({inspect:[{workflow:'hierarchy'}],actions:[]},{actions,reply:'Group and tint.'})
+ assert.deepEqual((await plan({...input,context},options)).actions,actions)
+ for(const call of calls){
+  assert.match(call.instructions,/"parent":\{"ref":"rig"\}/)
+  assert.doesNotMatch(call.instructions,/topOf|"kind":"door"|request a follow-up/)
+  assert.doesNotMatch(call.input,/hidden-node|Secret entrance|next turn/)
+ }
+ assert.match(requestData(calls[1]).inspection[0].steps.join(' '),/ref/)
+})
+test('Builder proposes a parented entrance spotlight and targets it in one draft',async()=>{
+ const context={...coreContext,draftRefs:true,permissions:{...coreContext.permissions,builder:true}}
+ const actions=[
+  {op:'place',kind:'door',as:'entry'},
+  {op:'addLight',as:'spot',topOf:{ref:'entry'},follow:true},
+  {op:'cue',ids:[{ref:'spot'}],name:'Pulse',cue:{effect:'pulse'}}
+ ]
+ const {calls,options}=provider({actions,reply:'Create the entrance.'})
+ assert.deepEqual((await plan({...input,context},options)).actions,actions)
+ assert.match(calls[0].instructions,/"topOf":\{"ref":"entry"\}/)
+ assert.match(calls[0].instructions,/"ids":\[\{"ref":"spot"\}\]/)
+ const core=async list=>plan({...input,context:{...coreContext,draftRefs:true}},provider({actions:list,reply:''}).options)
+ await assert.rejects(core(actions),/Builder is disabled/)
+ await assert.rejects(core([{op:'place',kind:'group',as:'rig'},{op:'object',id:{ref:'rig'},finish:'clay'}]),/Builder is disabled/)
+ await assert.rejects(core([{op:'place',kind:'group',as:'rig'},{op:'parent',id:{ref:'rig'},parent:'hidden-node'}]),/Builder is disabled/)
+})
+test('Builder can propose a spotlight pair on the local top of a new door',async()=>{
+ const context={...coreContext,draftRefs:true,topSides:true,permissions:{...coreContext.permissions,builder:true}}
+ const actions=[
+  {op:'place',kind:'door',as:'entry'},
+  {op:'addLight',topOf:{ref:'entry'},topSide:'left',follow:true},
+  {op:'addLight',topOf:{ref:'entry'},topSide:'right',follow:true}
+ ]
+ const {calls,options}=provider({inspect:[{workflow:'hierarchy'}],actions:[]},{actions,reply:'Place a pair.'})
+ assert.deepEqual((await plan({...input,context},options)).actions,actions)
+ for(const {instructions} of calls){
+  assert.match(instructions,/"topSide":"left"/)
+  assert.match(instructions,/"topSide":"right"/)
+  assert.match(instructions,/local top/)
+ }
+ const single={op:'addLight',topOf:'door-1',topSide:'left'}
+ assert.deepEqual((await plan({...input,context:{...context,draftRefs:false}},
+  provider({actions:[single],reply:'Place one.'}).options)).actions,[single])
+})
+test('top-side placement needs the explicit capability, Builder and a valid module target',async()=>{
+ const context={...coreContext,topSides:true,permissions:{...coreContext.permissions,builder:true}}
+ const add={op:'addLight',topOf:'door-1',topSide:'left'}
+ for(const client of [{...context,topSides:undefined},{...context,topSides:false},{...context,topSides:1},{...coreContext,topSides:true}]){
+  const {calls,options}=provider({actions:[add],reply:''})
+  await assert.rejects(plan({...input,context:client},options),/topSide|Builder is disabled/)
+  assert.doesNotMatch(calls[0].instructions,/topSide/)
+ }
+ const legacy={op:'addLight',topOf:'door-1',follow:false}
+ assert.deepEqual((await plan({...input,context:{...context,topSides:undefined}},
+  provider({actions:[legacy],reply:''}).options)).actions,[legacy])
+ for(const action of [
+   {...add,op:'light'}, {...add,op:'place'}, {...add,position:[0,0,0]},
+   ...[undefined,null,0,' ',false,[]].map(topOf=>({...add,topOf})),
+   ...['center','Left','',1,false,null,{}].map(topSide=>({...add,topSide}))
+ ]){
+   const {calls,options}=provider({inspect:[{workflow:'hierarchy'}],actions:[action]})
+   await assert.rejects(plan({...input,context},options),/topSide/)
+   assert.equal(calls.length,1)
+ }
+})
+test('proposal references are local, typed, unique, and declared before use',async()=>{
+ const context={...coreContext,draftRefs:true,permissions:{...coreContext.permissions,builder:true}}
+ const group={op:'place',kind:'group',as:'a'}
+ const light={op:'addLight',as:'b'}
+ const child={op:'parent',id:'wash-1',parent:{ref:'a'}}
+ for(const actions of [
+  [child,group],[group,group],[group,{op:'light',id:'wash-1',as:'c'}],
+  ...['','bad name','x'.repeat(49),42].map(as=>[{...group,as}]),
+  [group,{...child,parent:{ref:'a',extra:true}}],[group,{...child,parent:{ref:'missing'}}],
+  [group,{op:'cue',ids:[{ref:'a'}]}],[group,{op:'addLight',copyOf:{ref:'a'}}],
+  [group,{op:'light',id:{ref:'a'}}],[light,{op:'object',id:{ref:'b'}}],
+  [light,{op:'addLight',parent:{ref:'b'}}],[light,{op:'addLight',topOf:{ref:'b'}}],
+  [group,{op:'block',parent:{ref:'a'}}],[group,{op:'removeBranch',id:'rig',parent:{ref:'a'}}],
+  [light,{op:'tint',ids:{ref:'b'}}],[light,{op:'addLight',parent:'rig'}]
+ ])await assert.rejects(plan({...input,context},provider({actions,reply:''}).options),/reference/i)
+ await assert.rejects(plan({...input,context},provider({inspect:[{workflow:'hierarchy'}],actions:[group]},{actions:[child],reply:''}).options),/reference/i)
+})
+test('clients without draft references still use the two-turn hierarchy workflow',async()=>{
+ const {calls,options}=provider({inspect:[{workflow:'hierarchy'}],actions:[]},{reply:'Create a group.',actions:[{op:'place',kind:'group'}]})
+ await plan({...input,context:coreContext},options)
+ assert.match(calls[0].instructions,/request a follow-up/)
+ assert.doesNotMatch(calls[0].instructions,/"ref":/)
+ assert.match(requestData(calls[1]).inspection[0].steps.join(' '),/next turn/)
+ const actions=[{op:'place',kind:'group',as:'rig'},{op:'parent',id:'wash-1',parent:{ref:'rig'}}]
+ await assert.rejects(plan({...input,context:coreContext},provider({actions,reply:''}).options),/reference/i)
+})
+test('core hierarchy access never grants geometry operations or module placement options',async()=>{
+ for(const action of [
+  {op:'place',kind:'door'},{op:'place',kind:'group',parent:'hidden-node'},
+  {op:'object',id:'rig',finish:'chalk'},{op:'addLight',topOf:'rig'},{op:'addLight',follow:false},
+  {op:'parent',id:'wash-1',parent:'hidden-node'},
+  ...['parent','object','removeObject','removeBranch','mirrorObject','duplicateObject'].map(op=>({op,id:'hidden-node',parent:'rig'}))
+ ]){
+  const {calls,options}=provider({inspect:[{id:'wash-1',layer:1}],actions:[{op:'place',kind:'group'},action]})
+  await assert.rejects(plan({...input,context:coreContext},options),/Builder is disabled/)
+  assert.equal(calls.length,1)
+ }
+ const context={...coreContext,permissions:{...coreContext.permissions,scene:false}}
+ const {options}=provider({reply:'Create group.',actions:[{op:'place',kind:'group'}]})
+ await assert.rejects(plan({...input,context},options),/Enable Scene/)
+})
+test('one-time review allows proposing a protected group but never activates Builder',async()=>{
+ const context={...coreContext,allowOnce:true,permissions:{...coreContext.permissions,scene:false}}
+ const actions=[{op:'place',kind:'group'}]
+ const {calls,options}=provider({reply:'Review Scene access',actions})
+ assert.deepEqual((await plan({...input,context},options)).actions,actions)
+ assert.match(calls[0].instructions,/one-time approval/)
+ assert.equal(requestData(calls[0]).context.permissions.scene,false)
+ const blocked=provider({actions:[{op:'place',kind:'box'}],reply:'Place box'})
+ await assert.rejects(plan({...input,context},blocked.options),/Builder is disabled/)
+})
+test('selected inspection omits other stacks and teaches numeric driver edits',async()=>{
+ const context={...input.context,fixtures:[{id:'wash-1'},{id:'wash-2',layers:[{name:'private-layer'}]}]}
+ const action={op:'block',ids:['wash-1'],node:7,behavior:'Modify.Color.Dim',layer:1,action:'animate',
+   property:'Value',period:4,wave:'sine',range:[0.2,1]}
+ const trees=[{id:'wash-1',layer:1,nodes:[{id:7,behavior:action.behavior,numericTargets:['Value']}]},input.trees[1]]
+ const {calls,options}=provider({inspect:[{id:'wash-1',layer:1},{id:'wash-2',layer:2}],actions:[]},
+   {reply:'Animate the selected dimmer',actions:[action]})
+ assert.deepEqual((await plan({...input,trees,context},options)).actions,[action])
+ assert.match(calls[1].input,/outsideSelection/)
+ assert.match(calls[1].input,/numericTargets/)
+ for(const call of calls){
+   assert.doesNotMatch(call.input,/private-layer|hidden/)
+   assert.match(call.instructions,/driverBehavior/)
+ }
+})
+test('enabled and legacy clients retain scene planning',async()=>{
+ for(const permissions of [{scene:true,builder:true},{scene:true}]){
+  const context={permissions,objects:[{id:'entrance',kind:'door'}]}
+  const result={actions:[{op:'duplicateObject',id:'entrance'}],reply:'Copy the entrance.'}
+  const {calls,options}=provider(result)
+  assert.deepEqual(await plan({...input,context},options),result)
+  assert.match(calls[0].instructions,/"op":"place"/)
+  assert.match(calls[0].input,/entrance/)
+ }
+})

@@ -9,15 +9,32 @@ use gltf::{
 };
 pub const LIMIT: usize = 32 * 1024 * 1024;
 type Result<T> = std::result::Result<T, String>;
+#[derive(Default)]
 pub struct Model {
+    pub(crate) motion: PlacementCache,
+    pub instances: Vec<[[f32; 4]; 4]>,
     pub vertices: Vec<[f32; 12]>,
     pub indices: Vec<u32>,
     pub parts: Vec<Part>,
-    pub images: Vec<image::RgbaImage>,
+    pub images: Vec<Arc<image::RgbaImage>>,
     pub min: V,
     pub max: V,
 }
+#[derive(Default)]
+pub(crate) struct PlacementCache {
+    pub geometry: Arc<()>,
+    pub items: BTreeMap<String, Placement>,
+    pub fixed: Option<(V, V)>,
+}
+pub(crate) struct Placement {
+    pub slot: usize,
+    pub lo: V,
+    pub hi: V,
+    pub shift: Option<Mat4>,
+}
+#[derive(Clone, PartialEq)]
 pub struct Part {
+    pub instances: std::ops::Range<u32>,
     pub range: std::ops::Range<u32>,
     pub factors: [[f32; 4]; 4],
     pub textures: [Option<usize>; 5],
@@ -35,6 +52,32 @@ fn embedded(uri: &str) -> Result<Vec<u8>> {
         .map_err(|_| "Invalid embedded data".into())
 }
 impl Model {
+    pub fn triangles(&self) -> usize {
+        self.parts
+            .iter()
+            .map(|p| p.range.len() / 3 * p.instances.len())
+            .sum()
+    }
+    pub fn add_instance(&mut self, matrix: Mat4, lo: V, hi: V) {
+        self.instances.push(matrix.to_cols_array_2d());
+        let (min, max) = Self::instance_bounds(matrix, lo, hi);
+        self.min = self.min.min(min);
+        self.max = self.max.max(max);
+    }
+    pub fn instance_bounds(matrix: Mat4, lo: V, hi: V) -> (V, V) {
+        let mut min = V::splat(f32::INFINITY);
+        let mut max = -min;
+        for x in [lo.x, hi.x] {
+            for y in [lo.y, hi.y] {
+                for z in [lo.z, hi.z] {
+                    let point = matrix.transform_point3(v(x, y, z));
+                    min = min.min(point);
+                    max = max.max(point);
+                }
+            }
+        }
+        (min, max)
+    }
     pub fn read(data: &[u8]) -> Result<Self> {
         if data.len() > LIMIT {
             return Err("Scenery exceeds 32 MB".into());
@@ -83,6 +126,8 @@ impl Model {
             }
         }
         let mut scene = Self {
+            motion: Default::default(),
+            instances: vec![Mat4::IDENTITY.to_cols_array_2d()],
             vertices: vec![],
             indices: vec![],
             images: vec![],
@@ -123,9 +168,9 @@ impl Model {
             limits.max_image_width = Some(w);
             limits.max_image_height = Some(h);
             reader.limits(limits);
-            scene
-                .images
-                .push(reader.decode().map_err(|_| "Invalid texture")?.into_rgba8());
+            scene.images.push(Arc::new(
+                reader.decode().map_err(|_| "Invalid texture")?.into_rgba8(),
+            ));
         }
         let root = doc
             .default_scene()
@@ -305,6 +350,7 @@ impl Model {
             ]
         });
         self.parts.push(Part {
+            instances: 0..1,
             range: first..self.indices.len() as u32,
             factors,
             textures,

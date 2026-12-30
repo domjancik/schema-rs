@@ -2,12 +2,26 @@ name: Studio workspace
 on:
   pull_request:
   workflow_dispatch:
+  # Exercise the packaging matrix before this workflow reaches main.
+  push:
+    branches: [codex/native-studio-tools]
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - apps/studio/Cargo.toml
+      - apps/studio/src/package_check.rs
+      - apps/studio/release/desktop.sh
+      - apps/studio/release/check-desktop.mjs
+      - apps/studio/release/receive-handoffs.cjs
 permissions:
   contents: read
 jobs:
   verify:
+    if: github.event_name != 'push'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # SwiftShader alone needed 31 minutes for the first 21 browser journeys.
+    # Leave room for the remaining journeys, playback and the Mesa atlas.
+    timeout-minutes: 75
     env:
       RUSTUP_TOOLCHAIN: 1.96.0
       CARGO_BUILD_JOBS: 2
@@ -19,13 +33,45 @@ jobs:
       - name: Check the engine dependency boundary
         run: |
           cargo tree --locked -p schema-rs --no-default-features -e normal --prefix none > "$RUNNER_TEMP/core.txt"
-          if grep -E '^(atelier|schema-studio-adapter|wgpu|winit) ' "$RUNNER_TEMP/core.txt"; then
+          if grep -E '^(atelier|schema-studio-adapter|schema-studio-extensions|wgpu|winit) ' "$RUNNER_TEMP/core.txt"; then
             echo "Headless engine depends on Studio or graphics packages"
             exit 1
           fi
+          # Cargo prints the package version and absolute source path on the
+          # first line. Both builds must link that exact checkout directly.
+          core=$(head -n 1 "$RUNNER_TEMP/core.txt")
+          for target in "$(rustc -vV | sed -n 's/^host: //p')" wasm32-unknown-unknown; do
+            cargo tree --locked -p atelier --target "$target" -e normal --depth 1 --prefix none > "$RUNNER_TEMP/studio.txt"
+            if [[ "$(grep -E '^schema-(rs|studio-adapter) ' "$RUNNER_TEMP/studio.txt")" != "$core" ]]; then
+              echo "Studio must depend directly on $core for $target"
+              cat "$RUNNER_TEMP/studio.txt"
+              exit 1
+            fi
+            features=$(cargo tree --locked -p atelier --target "$target" -e features --depth 1 --prefix none |
+              awk -F'"' '/^schema-rs feature / {print $2}' | sort -u | paste -sd, -)
+            expected=output-drivers,remote
+            if [[ "$target" == wasm32-unknown-unknown ]]; then expected=browser; fi
+            if [[ "$features" != "$expected" ]]; then
+              echo "Unexpected Studio engine features on $target ($features, expected $expected)"
+              exit 1
+            fi
+          done
+          # Check the union too. The legacy browser crate joins native
+          # workspace builds and must not enable Rhai's wasm-only bindings.
+          cargo tree --locked --workspace -e features -i rhai > "$RUNNER_TEMP/rhai-native.txt"
+          if grep -F 'rhai feature "wasm-bindgen"' "$RUNNER_TEMP/rhai-native.txt"; then
+            echo "Browser bindings leaked into the native workspace"
+            exit 1
+          fi
+          cargo tree --locked -p atelier -p schema-web --target wasm32-unknown-unknown -e features -i rhai > "$RUNNER_TEMP/rhai-web.txt"
+          grep -F 'rhai feature "wasm-bindgen"' "$RUNNER_TEMP/rhai-web.txt"
       - name: Test Studio and run capture from an empty directory
         run: |
           node apps/studio/release/prepare.mjs
+          export STUDIO_TEST_WINDOWS_COPY="$RUNNER_TEMP/windows.schema.json"
+          node apps/studio/release/test-transfer.cjs "$STUDIO_TEST_WINDOWS_COPY"
+          cargo test --locked -p schema-studio-extensions
+          cargo test --locked -p schema-rs --no-default-features --lib --test studio_authoring --test map_images --test unpatched
           cargo test --locked -p atelier --lib
           cargo build --locked -p atelier --bin atelier
           cd "$(mktemp -d)"
@@ -44,15 +90,52 @@ jobs:
           tar xzf "$RUNNER_TEMP/tool.tar.gz" -C "$RUNNER_TEMP" "$tool/wasm-bindgen"
           "$RUNNER_TEMP/$tool/wasm-bindgen" ../../target/wasm32-unknown-unknown/studio-release/atelier.wasm --target web --out-name studio --out-dir web
           node release/site.mjs preview "$GITHUB_SHA" "$RUNNER_TEMP/site"
-      - name: Exercise project persistence, offline launch, pairing and Inspector
+      - name: Prepare isolated browser tests
+        id: browser
         working-directory: apps/studio
         run: |
           npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/ui" playwright-core@1.57.0
-          export NODE_PATH="$RUNNER_TEMP/ui/node_modules"
-          node --test --test-concurrency=1 release/projects.test.cjs release/pwa.test.cjs release/pairing.test.cjs
+          if ! compgen -G '/usr/share/vulkan/icd.d/lvp_icd*.json' > /dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y mesa-vulkan-drivers
+          fi
+          drivers=(/usr/share/vulkan/icd.d/lvp_icd*.json)
+          test -f "${drivers[0]}"
+          echo "VK_DRIVER_FILES=${drivers[0]}" >> "$GITHUB_ENV"
+          echo "VK_ICD_FILENAMES=${drivers[0]}" >> "$GITHUB_ENV"
+          echo "NODE_PATH=$RUNNER_TEMP/ui/node_modules" >> "$GITHUB_ENV"
+          echo "STUDIO_TEST_MESA=1" >> "$GITHUB_ENV"
+      - name: Exercise project persistence, offline launch, pairing and Inspector
+        working-directory: apps/studio
+        run: |
+          node --test --test-concurrency=1 release/switch-preview.test.mjs release/projects.test.cjs release/pwa.test.cjs release/pairing.test.cjs release/cloud/*.test.cjs
           node --test --test-name-pattern=Inspector release/instrument-replica.test.cjs
+      - name: Verify browser pairing and sign-out against a disposable desktop host
+        run: cargo test --locked -p atelier --lib node::sharing::tests::browser_against_desktop -- --ignored --exact --nocapture
+      - name: Exercise Builder and Stagehand in Chrome with software rendering
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        working-directory: apps/studio
+        run: |
+          export STUDIO_TEST_SITE="$RUNNER_TEMP/site"
+          export STUDIO_CAPTURE_PAIR="$RUNNER_TEMP/studio-capture-pair"
+          export STUDIO_TEST_DESKTOP_BIN="$GITHUB_WORKSPACE/target/debug/atelier"
+          node --test release/workspace.test.cjs
+          node release/test-storage-restart.cjs
+      - name: Compare real browser downloads in the standalone engine
+        run: |
+          cargo test --locked -p schema-rs --no-default-features --lib bundle::playback
+          pair="$RUNNER_TEMP/studio-capture-pair"
+          cargo run --locked -p schema-rs --no-default-features --example compare_playback -- "$pair/full.bundle.json" "$pair/lighting.bundle.json" | tee "$RUNNER_TEMP/playback.log"
+          grep -E '^16 fixtures, 120 frames at 40 Hz, [1-9][0-9]* output changes\. Poses and universe bytes identical\. Matched 1 unpatched fixture\(s\)\.$' "$RUNNER_TEMP/playback.log"
+      - name: Compare selective shadow tiles against full redraws on Mesa Vulkan
+        env:
+          WGPU_BACKEND: vulkan
+        run: |
+          cargo test --locked -p atelier --lib -- --ignored --test-threads=1 --nocapture stage_atlas_benchmark validate_stage_pipelines | tee "$RUNNER_TEMP/shadows.log"
+          grep -F '57 lights: repeated and baked caster depth matched' "$RUNNER_TEMP/shadows.log"
+          grep -F 'test result: ok. 2 passed' "$RUNNER_TEMP/shadows.log"
   packages:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     strategy:
       fail-fast: false
       matrix:
@@ -66,6 +149,7 @@ jobs:
       PLATFORM: ${{ matrix.platform }}
       RUSTUP_TOOLCHAIN: 1.96.0
       SCHEMA_PREVIEW: 1
+      SCHEMA_CAPTURE_REVISION: ${{ github.sha }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -75,16 +159,56 @@ jobs:
         working-directory: apps/studio
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          node release/prepare.mjs
           cargo build --locked --profile studio-release --bin atelier
           bash release/desktop.sh
+          node release/test-transfer.cjs windows.schema.json
+          node release/browser-transfer.cjs browser.schema.json
           mkdir extracted
           cd extracted
           if [[ "$PLATFORM" == windows-x64 ]]; then
-            unzip -q "../dist/Schema-Studio-$PLATFORM.zip"
+            "$SYSTEMROOT/System32/tar.exe" -xf "../dist/Schema-Studio-$PLATFORM.zip"
             binary=Schema-Studio.exe
           else
             tar xzf "../dist/Schema-Studio-$PLATFORM.tar.gz"
             binary=Schema-Studio
           fi
+          node ../release/check-desktop.mjs
+          STUDIO_TEST_BROWSER_INPUT=../browser.schema.json "./Schema-Studio/$binary" --check-workspace
+          STUDIO_TEST_WINDOWS_COPY=../windows.schema.json STUDIO_TEST_HANDOFF_FILE="../$PLATFORM.schema.json" \
+            "./Schema-Studio/$binary" --check-workspace
           tick=$("./Schema-Studio/$binary" --headless | tr -d '\r' | tail -n 1)
           [[ "$tick" =~ ^[1-9][0-9]*$ ]]
+      - name: Pass only the synthetic edited project to the clean receiver
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: handoff-${{ matrix.platform }}
+          path: apps/studio/${{ matrix.platform }}.schema.json
+          if-no-files-found: error
+          retention-days: 1
+  receive:
+    needs: packages
+    # Collect evidence from the other platforms even when a runner is unavailable.
+    # A skipped matrix (ordinary PR verification) must not start this job.
+    if: ${{ !cancelled() && (needs.packages.result == 'success' || needs.packages.result == 'failure') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: 1.96.0
+      CARGO_BUILD_JOBS: 2
+      ATELIER_CAPTURE: 1
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Compile Studio with no embedded Temple resources
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          node apps/studio/release/prepare.mjs
+          cargo build --locked -p atelier --bin atelier --no-default-features
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: handoff-*
+          path: ${{ runner.temp }}/handoffs
+      - name: Reopen each edited project in a fresh process and refine its pulse
+        run: node apps/studio/release/receive-handoffs.cjs "$RUNNER_TEMP/handoffs" "$GITHUB_WORKSPACE/target/debug/atelier"

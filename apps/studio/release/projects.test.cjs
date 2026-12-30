@@ -2,13 +2,37 @@
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const {chromium}=require('playwright-core')
-const {once}=require('node:events')
+const browserPort = require('./browser-port.cjs')
 const serve=require('../serve.cjs')
+
+test('concurrent Studio tabs keep independent drafts and lock save before export',{timeout:150000},async t=>{
+  const server=serve(0)
+  t.after(()=>server.close())
+  await browserPort(server)
+  const url='http://127.0.0.1:'+server.address().port+'/'
+  const browser=await chromium.launch(require('./chrome.cjs'))
+  t.after(()=>browser.close())
+  const context=await browser.newContext({serviceWorkers:'block'})
+  await context.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort())
+  await require('./test-tab-save.cjs')(await context.newPage(),url)
+})
+
+test('save a copy keeps local edits separate from external attachments',{timeout:120000},async t=>{
+  const server=serve(0)
+  t.after(()=>server.close())
+  await browserPort(server)
+  const url='http://127.0.0.1:'+server.address().port+'/'
+  const browser=await chromium.launch(require('./chrome.cjs'))
+  t.after(()=>browser.close())
+  const page=await browser.newPage({viewport:{width:1550,height:960},serviceWorkers:'block'})
+  await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort())
+  await require('./test-folder-conflict.cjs')(page,url)
+})
 
 test('project folders survive reload without numbered saves',{timeout:240000},async t=>{
   const server=serve(0)
   t.after(()=>server.close())
-  await once(server,'listening')
+  await browserPort(server)
   const url='http://127.0.0.1:'+server.address().port+'/'
   const browser=await chromium.launch(require('./chrome.cjs'))
   t.after(()=>browser.close())
@@ -23,6 +47,7 @@ test('project folders survive reload without numbered saves',{timeout:240000},as
     const {r}=(await state()).hits.find(h=>h.key===key)
     await page.touchscreen.tap(r.x+r.w/2,r.y+r.h/2)
   }
+  await require('./graphics-probe.cjs')(page)
   await page.goto(url+'?inspect=1')
   try{
     await tap('open:Projects')
@@ -83,7 +108,12 @@ test('project folders survive reload without numbered saves',{timeout:240000},as
       {name:'Red',mask:15,fade:0,follow:0,controls,items:{'fixture-1':stack}}]}
     const legacy=JSON.stringify({layout:editor.layout,doc:{fixture:'fixture-1',layer:0,selection:1,route:[],project,show},library:[flash,spatial],undo:[],history:[]})
     await page.evaluate(v=>localStorage.setItem('atelier-session-2',v),legacy)
-    await page.reload()
+    // Both the blue gain recipe and the later axis test depend on LFO phase.
+    // Sampling every sixth render can miss the bright half on software GPUs.
+    const waitForPresentation=()=>page.waitForFunction(
+      ()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').frame>=6,null,{timeout:45000})
+    await page.goto(url+'?inspect=motion')
+    await waitForPresentation()
     await tap('open:Projects')
     await wait('projects:2')
     await tap('projects:refresh')
@@ -188,6 +218,7 @@ test('project folders survive reload without numbered saves',{timeout:240000},as
     assert.equal(expr.properties['param.extraGain'],1)
     assert.equal(expr.drivers['param.gain'].behavior,'Create.Value.LFO')
     await page.reload()
+    await waitForPresentation()
     await tap('open:Projects')
     await tap('projects:2')
     await tap('projects:2')
@@ -213,6 +244,7 @@ test('project folders survive reload without numbered saves',{timeout:240000},as
     delete motion.doc.show
     await page.evaluate(v=>localStorage.setItem('atelier-session-3',JSON.stringify(v)),motion)
     await page.reload()
+    await waitForPresentation()
     await tap('open:Projects')
     await wait('projects:3')
     const axisProject=(await state()).hits.find(h=>h.key.startsWith('projects:')&&h.label.includes('Axis test'))
@@ -229,7 +261,7 @@ test('project folders survive reload without numbered saves',{timeout:240000},as
         if(!row) return false
         const [x,y,z]=row.label.split('Live ')[1].split(' · ').map(Number)
         if(y===-1.25 && z===2.5 && (negative ? x<-10 : x>1 && x<9)) return row.r
-      },negative,{timeout:6000})
+      },negative,{timeout:25000})
       return result.jsonValue()
     }
     const before=await sample(true)
@@ -238,7 +270,7 @@ test('project folders survive reload without numbered saves',{timeout:240000},as
       await page.screenshot({path:process.env.STUDIO_XYZ_SCREENSHOT})
   }catch(e){
     const s=await state()
-    console.error(s.notice,s.error,s.hits?.map(h=>h.key).join(' '))
+    console.error(s.notice,s.error,s.frame,s.tick,s.hits?.filter(h=>h.key==='owner:1:Position').map(h=>h.label),s.hits?.map(h=>h.key).join(' '))
     throw e
   }
 })

@@ -140,10 +140,12 @@ dependencies = [
  "gltf",
  "if-addrs",
  "image",
+ "miniz_oxide 0.9.1",
  "pollster",
  "qrcode",
  "rustybuzz",
- "schema-studio-adapter",
+ "schema-rs",
+ "schema-studio-extensions",
  "serde",
  "serde_json",
  "ttf-parser",
@@ -2538,6 +2540,7 @@ name = "schema-rs"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "crossterm",
  "getrandom 0.3.4",
  "http-body-util",
@@ -2553,19 +2556,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "schema-studio-adapter"
+name = "schema-studio-extensions"
 version = "0.1.0"
-dependencies = [
- "axum",
- "getrandom 0.3.4",
- "rhai",
- "serde",
- "serde_json",
- "serde_yaml",
- "sha2",
- "tokio",
- "web-time",
-]
 
 [[package]]
 name = "schema-web"

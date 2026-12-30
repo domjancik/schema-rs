@@ -1,5 +1,56 @@
 use super::*;
 #[test]
+fn scene_parent_and_child_pose_undo_as_one_edit_even_without_a_provider() {
+    use schema_rs::scene::{Node as SceneNode, Transform};
+    let mut s = Studio::new();
+    let mut doc = s.doc.clone();
+    let fid = doc.project.fixtures[0].id.clone();
+    let p = doc.project.fixtures[0].position;
+    let object =
+        doc.project
+            .scene
+            .insert(SceneNode::new("Rail", "test.rail", Transform::default()));
+    let lamp = doc.project.ensure_fixture_node(&fid).unwrap();
+    doc.project
+        .scene
+        .reparent(&lamp, Some(&object), true)
+        .unwrap();
+    *doc.project.scene.extension_mut("test.future", 5).unwrap() = json!({"rail":object});
+    s.commit(doc, "Add rail").unwrap();
+    let baseline = s.doc.project.clone();
+    s.edit("Move rail", |d| {
+        d.project
+            .scene
+            .nodes
+            .get_mut(&object)
+            .unwrap()
+            .local
+            .position[0] += 3.;
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(s.timeline().unwrap().undo_depth(), 2);
+    let moved = s.doc.project.clone();
+    assert_eq!(moved.fixtures[0].position[0], p[0] + 3.);
+    s.history_step(false);
+    assert_eq!(s.doc.project, baseline);
+    let mut resumed = Studio::new();
+    resumed
+        .rehydrate(&s.doc, s.steps(false, 10), s.steps(true, 10), vec![])
+        .unwrap();
+    resumed.doc = s.doc.clone();
+    resumed.history_step(true);
+    assert_eq!(resumed.doc.project, moved);
+    assert!(
+        resumed
+            .doc
+            .project
+            .scene
+            .extension("test.future", 1)
+            .is_err()
+    );
+}
+#[test]
 fn local_snapshots_restore_program_and_structure_from_engine() {
     let mut s = Studio::new();
     s.desk_action("capture").unwrap();

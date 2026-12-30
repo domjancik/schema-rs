@@ -7,14 +7,15 @@ license = "MIT"
 description = "Headless ScenicScript engine with scene editing, web and terminal clients"
 
 [workspace]
-members = ["crates/schema-web", "apps/studio", "apps/studio/engine-local"]
+members = ["crates/schema-web", "crates/studio-extensions", "apps/studio"]
 default-members = ["."]
 
 [features]
 default = ["native"]
 remote = ["dep:axum", "dep:tokio", "dep:getrandom"]
-native = ["remote", "dep:crossterm", "dep:reqwest"]
-browser = ["rhai/wasm-bindgen", "dep:web-time"]
+output-drivers = []
+native = ["remote", "output-drivers", "dep:crossterm", "dep:reqwest"]
+browser = ["dep:web-time"]
 
 [[bin]]
 name = "schema-rs"
@@ -22,6 +23,9 @@ path = "src/main.rs"
 required-features = ["native"]
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+# schema-web also participates in native workspace checks. Cargo unifies
+# engine features across consumers, but Rhai rejects this flag on native.
+rhai = { version = "1", features = ["wasm-bindgen"] }
 web-time = { version = "1", optional = true }
 
 [dependencies]
@@ -34,6 +38,7 @@ crossterm = { version = "0.28.1", optional = true }
 rhai = { version = "1", features = ["sync", "no_module"] }
 
 sha2 = "0.10"
+base64 = "0.22"
 getrandom = { version = "0.3", optional = true }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"], optional = true }
 

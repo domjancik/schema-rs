@@ -3,7 +3,7 @@ pub(crate) mod compat;
 mod projects;
 mod revisions;
 pub use projects::Projects;
-pub(crate) use projects::new_id;
+pub(crate) use projects::{new_id, validate_portable_resources};
 pub use revisions::Revisions;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -181,6 +181,7 @@ impl Studio {
         self.sharing.close(&self.link);
         self.node.leave_project();
         self.doc = s.doc;
+        self.extensions_reset();
         self.reset_block_context();
         self.pixel = Default::default();
         self.nav = Default::default();

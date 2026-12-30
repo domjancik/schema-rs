@@ -1573,7 +1573,7 @@ impl Studio {
                 take!(38.),
                 "saveexport",
                 "save",
-                "Save + export engine bundle",
+                self.full_export_label(),
                 MINT,
             );
             self.revision_rows(c, take!(88.));
@@ -1588,7 +1588,7 @@ impl Studio {
                     take!(32.),
                     "op:recover",
                     "rotate-ccw",
-                    "Recover previous save",
+                    "Recover previous as copy",
                     DIM,
                 );
             }

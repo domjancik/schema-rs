@@ -1,6 +1,23 @@
 use super::*;
 use schema_rs::model::OutputConfig;
 
+#[cfg(test)]
+#[test]
+fn stagehand_prevents_output_review_and_quick_start_without_blocking_stop() {
+    let mut s = Studio::new();
+    s.stagehand_submit("Make all lights pulse blue").unwrap();
+    for view in ["preview", "original"] {
+        s.stagehand_action(view).unwrap();
+        for key in ["review", "quick"] {
+            assert!(s.output_action(key).unwrap_err().contains("Stagehand"));
+            assert!(s.transport.review.is_none());
+            assert!(!s.output_state().busy());
+        }
+        s.output_action("stop").unwrap();
+        s.output_action("cancel").unwrap();
+    }
+}
+
 #[derive(Clone, Default)]
 pub(crate) struct State {
     pub active: bool,
@@ -143,8 +160,14 @@ impl Studio {
         self.link.port.bus.stop(_reason);
     }
     pub(super) fn restriction(&self) -> Option<&'static str> {
+        if self.stagehand_busy() {
+            return Some("Finish or cancel Stagehand before enabling output");
+        }
         if cfg!(target_arch = "wasm32") {
             return Some("Use desktop for local output");
+        }
+        if crate::CAPTURE_REVISION.is_some() {
+            return Some(crate::CAPTURE_NOTICE);
         }
         if self.node.devices_remote() {
             return Some("Disconnect node to send locally");

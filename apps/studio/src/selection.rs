@@ -1,8 +1,9 @@
 use crate::*;
 #[derive(Default)]
 pub(crate) struct Selection {
+    pub area: crate::map_selection::Selection,
     pub camera: u32,
-    pub cameras: BTreeMap<u32, (Camera, Option<(P, Camera)>)>,
+    pub cameras: BTreeMap<u32, crate::stage::layers::StageView>,
     pub adjust: bool,
     pub wire: bool,
     pub returning: bool,
@@ -13,16 +14,24 @@ impl Studio {
         {
             return;
         }
-        let ui = &mut self.selection_ui;
-        if ui.camera != 0 {
-            ui.cameras
-                .insert(ui.camera, (self.camera, self.scenery.fitted));
-            if let Some((cam, fit)) = ui.cameras.remove(&id) {
-                self.camera = cam;
-                self.scenery.fitted = fit;
+        let old = self.selection_ui.camera;
+        if old != 0 {
+            let current = self.stage_view();
+            self.selection_ui.cameras.insert(old, current);
+            let next = self.selection_ui.cameras.remove(&id).unwrap_or_default();
+            self.use_stage_view(next);
+            // Pointer input can start before the next frame lays out this pane.
+            if self.stage.w > 0.
+                && let Some(h) = self
+                    .canvas
+                    .hits
+                    .iter()
+                    .find(|h| h.pane == id && h.key == "orbit")
+            {
+                self.stage = h.r;
             }
         }
-        ui.camera = id;
+        self.selection_ui.camera = id;
     }
     pub(crate) fn selection_action(
         &mut self,

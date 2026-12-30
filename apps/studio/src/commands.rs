@@ -4,6 +4,7 @@ use crate::*;
 pub const EDIT: u8 = 1;
 pub const SHOW: u8 = 2;
 pub const LIVE: u8 = 4;
+pub(crate) const STAGE: u8 = 8;
 const DESK: u8 = SHOW | LIVE;
 const ALL: u8 = EDIT | DESK;
 const PREF: &str = "bindings-v1";
@@ -105,14 +106,33 @@ pub struct Entry {
     pub keywords: String,
 }
 impl Entry {
+    pub(crate) fn panel(name: &str) -> Self {
+        Self {
+            id: format!("open:{name}"),
+            name: format!("Open {name}"),
+            group: "Widgets",
+            scope: EDIT,
+            defaults: Vec::new(),
+            keywords: format!("open {} widgets panel extension", name.to_lowercase()),
+        }
+    }
     pub fn context(&self) -> &'static str {
         match self.scope {
+            STAGE => "Stage",
             3 => "Editor + Show",
             EDIT => "Editor",
             LIVE => "Perform",
             DESK => "Show",
             _ => "Global",
         }
+    }
+    // The established Stage defaults intentionally share W/E/R and Shift+H
+    // with editor commands. New assignments still require conflict review.
+    fn overlaps(&self, other: &Self, key: &Trigger) -> bool {
+        self.scope & other.scope != 0
+            || ((self.scope | other.scope) & (EDIT | STAGE) == EDIT | STAGE
+                && (self.scope == STAGE || other.scope == STAGE)
+                && !(self.defaults.contains(key) && other.defaults.contains(key)))
     }
 }
 pub fn catalog() -> &'static [Entry] {
@@ -141,6 +161,14 @@ pub fn catalog() -> &'static [Entry] {
                 ALL,
                 "Ctrl+,",
                 "preferences mapping bindings hotkeys settings remap",
+            ),
+            (
+                "extensions",
+                "Manage extensions",
+                "Settings",
+                ALL,
+                "",
+                "enable disable widgets plugins builder stagehand sharing",
             ),
             (
                 "display",
@@ -332,6 +360,14 @@ pub fn catalog() -> &'static [Entry] {
                 "move resize split detach dock keyboard",
             ),
             ("drivers", "Toggle inline drivers", "Stack", EDIT, "D", ""),
+            (
+                "inlinelayers",
+                "Toggle inline layers",
+                "Stack",
+                EDIT,
+                "",
+                "",
+            ),
             (
                 "blockshape",
                 "Toggle Wide / Square Blocks",
@@ -578,6 +614,38 @@ pub fn catalog() -> &'static [Entry] {
                 "",
                 "camera",
             ),
+            (
+                "scene:diagram",
+                "Diagram view",
+                "Stage",
+                ALL | STAGE,
+                "Alt+7",
+                "geometry wireframe edges",
+            ),
+            (
+                "scene:solid",
+                "Solid view",
+                "Stage",
+                ALL | STAGE,
+                "Alt+8",
+                "geometry clay",
+            ),
+            (
+                "scene:lighting",
+                "Lighting view",
+                "Stage",
+                ALL | STAGE,
+                "Alt+9",
+                "materials shadows",
+            ),
+            (
+                "scene:presentation",
+                "Presentation view",
+                "Stage",
+                ALL | STAGE,
+                "Alt+0",
+                "clean monitor",
+            ),
             ("scene:back", "Back view", "Stage", ALL, "", "camera rear"),
             ("scene:left", "Left view", "Stage", ALL, "", "camera"),
             ("scene:right", "Right view", "Stage", ALL, "", "camera"),
@@ -602,6 +670,26 @@ pub fn catalog() -> &'static [Entry] {
             ),
         ] {
             add(id, name, group, scope, keys, more);
+        }
+        for (id, name, key) in [
+            ("builder:tool:m", "Move tool", "W"),
+            ("builder:tool:r", "Rotate tool", "E"),
+            ("builder:tool:s", "Scale or stretch tool", "R"),
+            ("builder:direct", "Toggle drag to move", ""),
+            ("scene:clean", "Toggle clean view", "Shift+H"),
+            ("scene:grid", "Toggle grid", "Alt+1"),
+            ("scene:lamps", "Toggle light markers", "Alt+2"),
+            ("scene:helpers", "Toggle virtual fixtures", "Alt+3"),
+            ("scene:labels", "Toggle labels", "Alt+4"),
+            ("scene:guides", "Toggle light guides", "Alt+5"),
+            ("scene:gizmos", "Toggle gizmos", "Alt+6"),
+        ] {
+            let more = if id.starts_with("builder:") {
+                "builder transform gizmo"
+            } else {
+                "view layer visibility"
+            };
+            add(id, name, "Stage", STAGE, key, more);
         }
         #[cfg(not(target_arch = "wasm32"))]
         add(
@@ -716,7 +804,7 @@ impl Bindings {
                 .iter()
                 .filter(|key| {
                     !catalog().iter().any(|other| {
-                        other.scope & e.scope != 0
+                        other.overlaps(e, key)
                             && self.0.get(&other.id).is_some_and(|keys| keys.contains(key))
                     })
                 })
@@ -751,6 +839,14 @@ impl Bindings {
             .map(Trigger::label)
             .unwrap_or_default()
     }
+    pub fn tooltip(&self, id: &str, title: &str) -> String {
+        let key = self.hint(id);
+        if key.is_empty() {
+            title.into()
+        } else {
+            format!("{title}  ·  {key}")
+        }
+    }
     pub fn resolve(&self, t: &Trigger, context: u8) -> Option<&'static str> {
         catalog()
             .iter()
@@ -775,8 +871,10 @@ impl Bindings {
             .iter()
             .filter(|a| {
                 a.id != e.id
-                    && a.scope & e.scope != 0
-                    && self.triggers(a).iter().any(|t| next.contains(t))
+                    && self
+                        .triggers(a)
+                        .iter()
+                        .any(|t| next.contains(t) && a.overlaps(e, t))
             })
             .collect()
     }
@@ -794,7 +892,7 @@ impl Bindings {
                 return None;
             }
             let mut old = self.triggers(other).to_vec();
-            old.retain(|t| !next.contains(t));
+            old.retain(|t| !next.contains(t) || !other.overlaps(e, t));
             result.put(other, old);
         }
         result.put(e, next);
@@ -819,10 +917,19 @@ impl Studio {
             || self.picker.is_some()
             || self.popup.is_some()
             || self.browser.editing
+            || self.stagehand.composing
         {
             return;
         }
         if let Some(id) = self.bindings.resolve(&t, self.context()) {
+            // Default mode keys belong to the hovered Stage. Explicit global
+            // remaps for these pre-existing commands still work elsewhere.
+            if catalog()
+                .iter()
+                .any(|e| e.id == id && e.scope & STAGE != 0 && e.defaults.contains(&t))
+            {
+                return;
+            }
             if !repeat || matches!(id, "zoom:in" | "zoom:out" | "dial:plus" | "dial:minus") {
                 self.action(id)
             }
@@ -835,8 +942,130 @@ mod tests {
     fn entry(id: &str) -> &'static Entry {
         catalog().iter().find(|e| e.id == id).unwrap()
     }
+    #[test]
+    fn additional_panel_commands_are_local_to_the_palette() {
+        let mut s = Studio::new();
+        s.open_palette(false);
+        s.palette
+            .as_mut()
+            .unwrap()
+            .extra
+            .push(Entry::panel("Notes"));
+        s.filter_commands("open notes");
+        let m = s.palette.as_ref().unwrap();
+        assert_eq!(m.selected().unwrap().id, "open:Notes");
+        assert!(!catalog().iter().any(|e| e.id == "open:Notes"));
+        s.palette_action("settings");
+        assert!(
+            s.palette
+                .as_ref()
+                .unwrap()
+                .rows
+                .iter()
+                .all(|&i| i < catalog().len())
+        );
+    }
+    #[test]
+    fn extension_commands_follow_active_panels_and_keep_manager_discoverable() {
+        let mut s = Studio::new();
+        for enabled in [false, true] {
+            s.set_extension_enabled("schema.builder", enabled).unwrap();
+            for settings in [false, true] {
+                s.open_palette(settings);
+                let visible = |key: &str| {
+                    s.palette
+                        .as_ref()
+                        .unwrap()
+                        .rows
+                        .iter()
+                        .any(|&i| catalog()[i].id == key)
+                };
+                assert_eq!(visible("open:Builder"), enabled);
+                assert!(visible("open:Stagehand"));
+                assert!(visible("extensions"));
+                s.close_palette();
+            }
+        }
+    }
     fn key(k: &str) -> Trigger {
         Trigger::Key(k.into())
+    }
+    #[test]
+    fn stage_shortcuts_follow_settings_and_keep_the_editor_independent() {
+        let mut s = Studio::new();
+        s.build_layout();
+        s.action("builder:add:box");
+        s.frame(p(1540., 960.));
+        let before = s.doc.project.clone();
+        let depth = s.undo.len();
+        s.at = s.stage.center();
+        s.open_palette(true);
+        s.filter_commands("rotate tool");
+        assert_eq!(
+            s.palette.as_ref().unwrap().selected().unwrap().id,
+            "builder:tool:r"
+        );
+        s.key("enter", false);
+        s.key_event("g", true, true, false, false);
+        s.key("enter", false);
+        s.close_palette();
+        s.bindings = serde_json::from_str::<Bindings>(&serde_json::to_string(&s.bindings).unwrap())
+            .unwrap()
+            .preserve_shortcuts();
+        assert!(s.bindings.valid());
+        assert_eq!(s.bindings.resolve(&key("E"), EDIT), Some("quick"));
+        assert_eq!(s.bindings.resolve(&key("E"), STAGE), None);
+        assert_eq!(s.bindings.resolve(&key("Ctrl+Shift+G"), EDIT), None);
+        s.key_event("g", true, true, false, false);
+        assert_eq!(s.builder_transform_tool(), "r");
+        s.frame(p(1540., 960.));
+        let mut hits = 0;
+        for h in s.canvas.hits.iter().filter(|h| h.key == "builder:tool:r") {
+            assert!(
+                h.label.contains(&key("Ctrl+Shift+G").label()),
+                "{}",
+                h.label
+            );
+            hits += 1;
+        }
+        assert!(hits >= 2);
+        assert_eq!(s.doc.project, before);
+        assert_eq!(s.undo.len(), depth);
+        s.set_extension_enabled("schema.builder", false).unwrap();
+        s.open_palette(true);
+        let m = s.palette.as_ref().unwrap();
+        assert!(
+            m.rows
+                .iter()
+                .all(|&i| !m.entry(i).id.starts_with("builder:"))
+        );
+        assert!(m.rows.iter().any(|&i| m.entry(i).id == "scene:grid"));
+    }
+    #[test]
+    fn stage_bindings_respect_existing_custom_keys_and_require_conflict_review() {
+        let mut old = Bindings::default();
+        old.put(entry("fit"), vec![key("Alt+1")]);
+        let old = old.preserve_shortcuts();
+        assert!(old.valid());
+        assert_eq!(old.resolve(&key("Alt+1"), EDIT), Some("fit"));
+        assert_eq!(old.resolve(&key("Alt+1"), STAGE), None);
+        assert!(
+            old.changed(entry("scene:grid"), vec![key("Ctrl+S")], false)
+                .is_none()
+        );
+        assert!(
+            old.changed(entry("scene:grid"), vec![key("W")], false)
+                .is_none()
+        );
+        assert!(
+            old.changed(entry("builder:tool:m"), vec![key("W")], false)
+                .is_some()
+        );
+        let restored = old
+            .changed(entry("scene:grid"), vec![key("Alt+1")], true)
+            .unwrap();
+        assert_eq!(restored.resolve(&key("Alt+1"), STAGE), Some("scene:grid"));
+        assert_eq!(restored.resolve(&key("Alt+1"), EDIT), None);
     }
     #[test]
     fn defaults_are_unique_per_context_and_do_not_leak() {

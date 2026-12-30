@@ -25,6 +25,7 @@ pub struct Drag {
     pub blocked: Option<String>,
 }
 pub struct Field {
+    pub(crate) base: Option<crate::base_colors::Batch>,
     pub color: Option<color_picker::Draft>,
     pub editor: crate::text_edit::Editor,
     pub key: String,
@@ -242,8 +243,10 @@ impl Studio {
         self.menu(rows.map(|(k, t)| (k.to_string(), t.to_string())).collect())
     }
     pub fn begin(&mut self, key: &str, name: &str, t: String) {
+        self.stagehand.composing = false;
         self.release_audition();
         self.field = Some(Field {
+            base: None,
             color: color_picker::Draft::new(key, &t, self.at),
             key: key.into(),
             name: name.into(),
@@ -252,6 +255,15 @@ impl Studio {
         });
     }
     pub fn read(&self, k: &str) -> Value {
+        if let Some(x) = k.strip_prefix("hierarchy:") {
+            return self.hierarchy_read(x);
+        }
+        if let Some(x) = k.strip_prefix("builder:") {
+            return self.builder_read(x);
+        }
+        if k == "stagehand:prompt" {
+            return json!(self.stagehand.prompt);
+        }
         let (op, x) = k.split_once(':').unwrap_or((k, ""));
         let node = self.doc.node();
         match op {
@@ -345,6 +357,36 @@ impl Studio {
         }
     }
     pub fn write(&mut self, k: &str, v: Value) -> Result<(), String> {
+        #[cfg(not(target_arch = "wasm32"))]
+        if matches!(k, "portable_path" | "assembly_path") {
+            use std::io::Read;
+            let file = std::fs::File::open(v.as_str().unwrap_or_default().trim().trim_matches('"'))
+                .map_err(|e| e.to_string())?;
+            if !file.metadata().map_err(|e| e.to_string())?.is_file() {
+                return Err("Select a project file".into());
+            }
+            let mut raw = String::new();
+            file.take(schema_rs::project_folder::archive::MAX_ARCHIVE as u64 + 1)
+                .read_to_string(&mut raw)
+                .map_err(|e| e.to_string())?;
+            return if k == "assembly_path" {
+                self.load_assembly(&raw)
+            } else {
+                self.open_portable(&raw)
+            };
+        }
+        if let Some(x) = k.strip_prefix("hierarchy:") {
+            return self.hierarchy_write(x, v);
+        }
+        if let Some(x) = k.strip_prefix("builder:") {
+            if !self.extension_enabled("schema.builder") {
+                return Err("Enable Builder first".into());
+            }
+            return self.builder_write(x, v);
+        }
+        if k == "stagehand:prompt" {
+            return self.stagehand_submit(v.as_str().unwrap_or_default());
+        }
         let (op, x) = k.split_once(':').unwrap_or((k, ""));
         match op {
             "publiccolor" | "publictext" | "publicjson" | "publicaxis" => {
@@ -451,18 +493,9 @@ impl Studio {
             return self.write("project", json!(package.editable_pair()?));
         }
         if op == "bundle" {
-            let mut b: schema_rs::bundle::Bundle =
+            let b: schema_rs::bundle::Bundle =
                 serde_json::from_value(v).map_err(|e| e.to_string())?;
-            b.project.output.enabled = false;
-            map_art::check_images(&b.project)?;
-            let mut d = Doc::new(b.project.clone());
-            b.project = seed();
-            d.extras = Some(serde_json::to_string(&b).unwrap());
-            if self.review_patch(&d, "Import bundle", true)? {
-                return Ok(());
-            }
-            crate::bridge::bundled(d.project.clone(), d.extras.as_deref())?;
-            return self.commit(d, "Bundle loaded");
+            return self.open_engine_bundle(b, Default::default(), false, false);
         }
         if op == "project" {
             let p = serde_json::from_value(v).map_err(|e| e.to_string())?;
@@ -611,6 +644,10 @@ impl Studio {
         }
     }
     fn execute(&mut self, k: &str, source: Option<Launch>) -> Result<(), String> {
+        if k.starts_with("layerhit:") {
+            let key = self.resolve_layer_hit(k)?;
+            return self.execute(key, source);
+        }
         if let Some(action) = k.strip_prefix("binding:") {
             return self.binding_action(action);
         }
@@ -622,6 +659,11 @@ impl Studio {
         let id = self.doc.selection;
         match op {
             "vectormap" => return self.edit_vector(x, None),
+            "basecolors" => return self.open_base_colors(),
+            "extensions" => return self.manage_extensions(x),
+            "native" => return self.extension_command(op, x),
+            "hierarchy" => return self.hierarchy_action(x),
+            _ if self.has_extension_command(op) => return self.extension_command(op, x),
             "instrument" => return self.instrument_action(x),
             "dial" => return self.dial_action(x),
             "guide" => self.open_guide(x, source)?,
@@ -672,6 +714,7 @@ impl Studio {
             "usesource" => self.edit("Linked layer source", |d| d.use_source(i))?,
             "art" => self.image_action(x)?,
             "maptool" => self.map_tool(x)?,
+            "stagearea" => self.stage_area_tool(x)?,
             "artmove" | "mapsweep" => {}
             "place" => self.place_action(x)?,
             "tx" => self.transport_action(x)?,
@@ -708,6 +751,16 @@ impl Studio {
             "repatch" => self.resolve_patch(x)?,
             "phonefull" => self.layout.phone.full = !self.layout.phone.full,
             "phonestack" => self.toggle_panel(Some(self.layout.phone_id("Stack")))?,
+            "stagekit" => self.open_stage_widget(x)?,
+            "stagekits" => {
+                let rows = self
+                    .stage_widgets()
+                    .map(|(name, w)| (format!("stagekit:{name}"), w.title.into()))
+                    .collect();
+                self.menu(rows);
+            }
+            "stagekitpage" => self.layout.phone.stage_page = i,
+            "phonesplit" => self.phone_split(i as u32)?,
             "maximize" => self.toggle_panel(None)?,
             "phoneactions" => self.choices(&[
                 ("dial:hand", "Handheld mode"),
@@ -736,8 +789,10 @@ impl Studio {
                     },
                 ),
                 ("blockmenu", "Block actions"),
+                ("phonesplit", "Split view"),
                 ("fit", "Fit Stack"),
                 ("drivers", "Inline drivers"),
+                ("inlinelayers", "Inline layers"),
                 ("reduce", "Reduce motion"),
                 ("palette", "Commands"),
             ]),
@@ -887,10 +942,7 @@ impl Studio {
                 }
             }
             "widgets" if crate::phone::compact(self.size) => {
-                let mut rows: Vec<_> = KINDS
-                    .iter()
-                    .map(|k| (format!("open:{k}"), k.to_string()))
-                    .collect();
+                let mut rows = self.enabled_widget_rows();
                 rows.extend(
                     self.layout
                         .pins
@@ -903,7 +955,7 @@ impl Studio {
                 self.layout.phone.pin = Some(i as u32);
                 self.phone_open("Control")
             }
-            "widgets" => self.menu(crate::menu::widget_rows()),
+            "widgets" => self.menu(self.enabled_widget_rows()),
             "open" => {
                 if x == "Node" && !phone::compact(self.size) && self.reuse_widget(x, 0) {
                     return Ok(());
@@ -915,7 +967,10 @@ impl Studio {
                     self.selection_ui.adjust = false;
                 }
                 if x == "Projects" {
-                    self.refresh_names()
+                    self.refresh_names();
+                    if !phone::compact(self.size) && self.reuse_widget(x, 0) {
+                        return Ok(());
+                    }
                 }
                 self.show_from(x, source)
             }
@@ -966,8 +1021,8 @@ impl Studio {
                 self.layout = loaded;
                 self.publish(false)
             }
-            "save" => self.save()?,
-            "saveexport" => self.save_export()?,
+            "save" | "saveexport" => self.request_save(op == "saveexport")?,
+            "portablechat" => self.projects.portable_chat = !self.projects.portable_chat,
             "revisiondetails" => self.revisions.details = !self.revisions.details,
             "load" => self.load()?,
             "projects" => self.project_action(x)?,
@@ -998,6 +1053,7 @@ impl Studio {
                 self.trace_mode = !self.trace_mode;
                 self.spp = 0
             }
+            "scene" if x == "monitor" => self.split_monitor()?,
             "scene" | "cube" => self.stage_action(x),
             "home" => self.fit_scene(),
             "blockshape" => {
@@ -1006,6 +1062,14 @@ impl Studio {
                     "wide" => false,
                     _ => !self.layout.square_blocks,
                 };
+            }
+            "inlinelayers" => {
+                self.layer_board.toggle(
+                    &mut self.pan,
+                    &mut self.zoom,
+                    &mut self.other_view,
+                    self.inline_drivers,
+                );
             }
             "drivers" => {
                 self.inline_drivers = !self.inline_drivers;
@@ -1073,7 +1137,9 @@ impl Studio {
                         .map(|a| a.center())
                         .unwrap_or(origin);
                     self.pan = (origin + self.pan - center) * (z / self.zoom);
-                    if let Some(root) = self.visible_root() {
+                    if !self.layer_board.enabled
+                        && let Some(root) = self.visible_root()
+                    {
                         let span =
                             crate::drivers::Grid::new(root, &self.folded, self.inline_drivers)
                                 .span(root);
@@ -1113,17 +1179,12 @@ impl Studio {
                 if i >= self.doc.layers().len() && i != 0 {
                     return Err("Layer unavailable".into());
                 }
-                self.doc.switch(self.doc.fixture.clone(), i);
-                self.layer_pages.clear();
-                self.folded.clear();
-                self.pan = P::ZERO;
-                self.other_view.0 = P::ZERO;
-                self.show_quick(false);
-                self.publish(false);
+                self.focus_stack_layer(i);
             }
             "director" => self.open_director()?,
             "fixturepick" if x == DIR => self.open_director()?,
             "fixturepick" => {
+                self.clear_scene_selection();
                 self.activate_view(0);
                 self.layer_pages.clear();
                 let f: String = x.into();
@@ -1373,11 +1434,22 @@ impl Studio {
                     .map(str::to_string)
                     .unwrap_or_else(|| v.to_string());
                 let label = match x {
+                    "hierarchy:name" | "builder:name" => "Scene object name",
+                    _ if x.starts_with("hierarchy:p:") || x.starts_with("builder:p:") => {
+                        "Position in metres"
+                    }
+                    _ if x.starts_with("hierarchy:r:") || x.starts_with("builder:r:") => {
+                        "Rotation in degrees"
+                    }
+                    _ if x.starts_with("hierarchy:s:") || x.starts_with("builder:s:") => {
+                        "Scale factor"
+                    }
                     _ if x.starts_with("vector:") => "Axis endpoint",
                     _ if x.starts_with("public:") => "Parameter value",
                     _ if x.starts_with("publiclabel:") => "Parameter name",
                     _ if x.starts_with("rgb:") => x.split(':').nth(1).unwrap_or("Channel"),
                     "guidequery" => "Find Block help",
+                    "builder:search" => "Find modules by name or type",
                     _ if x.starts_with("sample:") => {
                         x.rsplit(':').next().unwrap_or("Example parameter")
                     }
@@ -1565,6 +1637,7 @@ impl Studio {
                 ("keymove", "Move with keys"),
                 ("exchange", "Exchange Block"),
                 ("drivers", "Toggle inline drivers"),
+                ("inlinelayers", "Toggle inline layers"),
                 (
                     "blockshape",
                     if self.layout.square_blocks {
@@ -1638,6 +1711,7 @@ impl Studio {
         Ok(())
     }
     pub fn cancel(&mut self) {
+        self.stagehand.composing = false;
         self.release_audition();
         if self.nav.arrange.is_some() {
             self.arrange_key("escape", false)
@@ -1661,6 +1735,7 @@ impl Studio {
         self.release_flash();
         self.stop_carry();
         self.map_selection.cancel();
+        self.selection_ui.area.cancel();
         self.text_drag = None;
         if let Some(d) = self.drag.take() {
             if d.moved && d.key.starts_with("slider:") {
@@ -1756,6 +1831,10 @@ impl Studio {
             }
             return;
         }
+        if self.stagehand.composing && self.field.is_none() && self.picker.is_none() {
+            self.stagehand_key(k, ctrl, shift);
+            return;
+        }
         if self.field.is_none()
             && !self.desk.open
             && commands::Trigger::chord(k, ctrl, shift, alt)
@@ -1786,6 +1865,23 @@ impl Studio {
             return;
         }
         if k == "escape" {
+            if self.stage_layers.area != crate::map_selection::Tool::Move
+                && self.field.is_none()
+                && self.popup.is_none()
+                && self.drag.as_ref().is_none_or(|d| d.key == "stagesweep")
+            {
+                self.abort_drag();
+                self.stage_layers.area = crate::map_selection::Tool::Move;
+                return;
+            }
+            if self.stage_layers.clean
+                && self.popup.is_none()
+                && self.field.is_none()
+                && self.drag.is_none()
+            {
+                self.stage_action("clean");
+                return;
+            }
             if self.popup.is_none() && self.field.is_none() && self.drag.is_none() {
                 if self.dial_key(k, ctrl, shift, alt) {
                     return;
@@ -1860,7 +1956,12 @@ impl Studio {
                 };
                 let pin = f.color.as_ref().filter(|d| d.pinned).map(|d| d.anchor);
                 let applied = pin.and_then(|_| v.as_str().map(str::to_owned));
-                if let Err(e) = self.write(&f.key, v) {
+                let result = if let Some(batch) = &f.base {
+                    self.apply_base_colors(batch, v.as_str().unwrap_or_default())
+                } else {
+                    self.write(&f.key, v)
+                };
+                if let Err(e) = result {
                     self.say(e);
                     if !self.live_open() {
                         self.field = Some(f)
@@ -1879,6 +1980,26 @@ impl Studio {
             return;
         }
         if self.drag.is_some() {
+            return;
+        }
+        if self.layer_key(k, ctrl, shift, alt, repeat) {
+            return;
+        }
+        if !ctrl
+            && !alt
+            && !shift
+            && matches!(k, "delete" | "backspace")
+            && (self.builder_object_selected()
+                || self.layout.items.values().any(|v| v == "Hierarchy"))
+            && self.hierarchy.selected.is_some()
+            && self.popup.is_none()
+            && !self.nav.guide.host.owns(self.nav.focus)
+        {
+            // A clean camera masks object controls. Never let Delete fall
+            // through to a fixture or stack while an object is selected.
+            if !repeat && !self.stage_layers.clean {
+                self.action("hierarchy:delete");
+            }
             return;
         }
         if self.dial_key(k, ctrl, shift, alt) {
@@ -1940,7 +2061,7 @@ impl Studio {
         };
         self.down_hit(q, right, h)
     }
-    pub(crate) fn down_hit(&mut self, q: P, right: bool, h: Hit) {
+    pub(crate) fn down_hit(&mut self, q: P, right: bool, mut h: Hit) {
         if self.live_open() {
             if !right && (h.key.starts_with("tx:output:") || h.key == "black") {
                 self.action(&h.key);
@@ -1962,6 +2083,9 @@ impl Studio {
         }
         if !right && self.text_pointer(q, true) {
             return;
+        }
+        if h.key != "stagehand:prompt" {
+            self.stagehand.composing = false;
         }
         if self.selector.is_some() {
             if h.key.starts_with("ref:") {
@@ -2039,6 +2163,12 @@ impl Studio {
             && !h.key.starts_with("compare:")
         {
             self.activate_view(h.scope);
+        }
+        if h.key.starts_with("layerhit:") {
+            let Ok(key) = self.resolve_layer_hit(&h.key) else {
+                return;
+            };
+            h.key = key.into();
         }
         if !over_quick
             && (h.key.starts_with("block:")
@@ -2127,10 +2257,26 @@ impl Studio {
             self.focus.clear();
             self.start_sweep(h.r, q);
         }
+        if key == "stagesweep" && !right {
+            self.focus.clear();
+            self.start_stage_sweep(h.r, q);
+        }
         let key = if right && matches!(key.as_str(), "map" | "mapsweep") {
             "map_pan".into()
-        } else if right && key == "orbit" {
+        } else if right
+            && (matches!(key.as_str(), "orbit" | "stagesweep") || key.starts_with("builder:drag:"))
+        {
             "camera_pan".into()
+        } else if !right
+            && self.multi
+            && !self.desk.open
+            && self.hierarchy.parent_for.is_none()
+            && self.layout.kind(h.pane) == Some("Stage")
+            && let Some(id) = key
+                .strip_prefix("builder:drag:light:")
+                .or_else(|| key.strip_prefix("fixturepick:"))
+        {
+            format!("stagetoggle:{id}")
         } else {
             key
         };
@@ -2285,6 +2431,25 @@ impl Studio {
             }
             d.snapped_at = self.time;
             d.moved = true;
+            if d.key.starts_with("builder:drag:") && !self.builder.direct() {
+                d.key = "orbit".into();
+            } else if d.key.starts_with("builder:drag:object:")
+                && self.hierarchy.parent_for.is_none()
+                && let Some(selected) = &self.hierarchy.selected
+                && let Some(hit) = self.canvas.hits.iter().rev().find(|h| {
+                    h.pane == d.pane
+                        && h.key.strip_prefix("builder:drag:object:") == Some(selected.as_str())
+                        && h.r.has(d.start)
+                        && h.quad
+                            .as_ref()
+                            .is_none_or(|quad| crate::drawing::in_quad(quad, d.start))
+                })
+            {
+                // After crossing drag slop, prefer the outlined piece even if a
+                // nearer wall overlaps it. Taps still pick the frontmost piece.
+                d.key.clone_from(&hit.key);
+                d.r = hit.r;
+            }
         }
         let (op, x) = d.key.split_once(':').unwrap_or((&d.key, ""));
         let i = num(x);
@@ -2334,6 +2499,7 @@ impl Studio {
             }
             "pan" => self.pan = d.pan + delta,
             "mapsweep" => self.map_selection.sample(q, &self.group),
+            "stagesweep" => self.selection_ui.area.stage_sample(q),
             "map" | "map_pan" => self.map_pan += q - prev,
             "slider" => {
                 let [lo, hi] = d.bounds;
@@ -2484,6 +2650,13 @@ impl Studio {
         self.stop_color_drag();
         self.text_drag = None;
         let Some(d) = self.drag.take() else { return };
+        if d.key.starts_with("builder:") {
+            if !self.extension_enabled("schema.builder") {
+                return;
+            }
+            self.builder_release(&d, q);
+            return;
+        }
         if crate::surface::is_gesture(&d.key) {
             if let Err(e) = self.release_instrument(&d, q) {
                 self.say(e);
@@ -2494,6 +2667,16 @@ impl Studio {
         let id = num(x);
         if op == "mapsweep" {
             self.finish_sweep(q, !d.moved);
+            return;
+        }
+        if op == "stagesweep" {
+            self.finish_stage_sweep(q, !d.moved);
+            return;
+        }
+        if op == "stagetoggle" {
+            if !d.moved {
+                self.toggle_stage_light(x);
+            }
             return;
         }
         if d.moved {

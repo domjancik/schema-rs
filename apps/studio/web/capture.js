@@ -1,9 +1,12 @@
 // Keep one full snapshot in flight. Trace points are cheap and keep their
 // engine timestamps even when presentation falls several frames behind.
 const edits=[]
+let receiveModule
+const sharedModule=new Promise(resolve=>{receiveModule=resolve})
 let ready=true, pending=false
 let trail=[]
 onmessage=({data})=>{
+ if(data instanceof WebAssembly.Module){receiveModule(data);return}
  if(data===null){
   ready=true
   if(pending)publish()
@@ -12,7 +15,7 @@ onmessage=({data})=>{
  edits.push(data)
 }
 const m=await import('./studio.js')
-await m.default()
+await m.default({module_or_path:await sharedModule})
 const interval=1000/60
 let due=performance.now()+interval
 function publish(){

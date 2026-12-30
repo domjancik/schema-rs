@@ -120,6 +120,7 @@ mod tests {
     }
 }
 
+type AfterImport = Box<dyn FnOnce(&mut Studio) + Send + Sync>;
 pub(crate) struct Review {
     // Paging rebuilds the popup after input has consumed it. Keep the opening point.
     anchor: P,
@@ -134,6 +135,8 @@ pub(crate) struct Review {
     free: String,
     title: String,
     import: bool,
+    // Dropped with the draft on cancellation, stale input or failed validation.
+    pub(crate) after_import: Option<AfterImport>,
 }
 use crate::ui_core::Span;
 fn label(s: Span, cap: usize) -> String {
@@ -297,6 +300,7 @@ impl Studio {
             free,
             title: title.into(),
             import,
+            after_import: None,
         });
         self.patch_menu();
         Ok(true)
@@ -367,7 +371,11 @@ impl Studio {
         } else {
             format!("{} moved", r.moves.len())
         };
-        self.commit(*r.draft, &format!("{} · {desc}", r.title))
+        self.commit(*r.draft, &format!("{} · {desc}", r.title))?;
+        if let Some(restore) = r.after_import {
+            restore(self);
+        }
+        Ok(())
     }
     pub(crate) fn paint_repatch(&self, c: &mut Canvas, m: &Popup) {
         let Some(r) = &self.repatch else { return };

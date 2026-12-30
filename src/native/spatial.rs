@@ -84,17 +84,16 @@ pub(crate) fn evaluate(
                 (key.starts_with("Create.Color.Pixel.Distance.") && flag(p, "Target/Local", false))
                     .then_some(c.fixture)
             }) {
-                let position = c
-                    .positions
-                    .get(&target.id)
-                    .copied()
-                    .unwrap_or(target.position);
-                let source = bank.position.unwrap_or(c.fixture.position);
+                let position = c.positions.position(target);
+                let inherited = c.positions.inherited(c.fixture);
+                let origin = inherited.map_or(c.fixture.position, |t| t.position);
+                let orientation = inherited.map_or(c.fixture.rotation, |t| t.rotation);
+                let source = bank.position.unwrap_or(origin);
                 let radius = n("Radius", 1.).abs().max(1e-9);
                 if key == "Create.Value.Closeness" {
                     bank.value = Some(1. - distance(source, position) / radius);
                 } else if key == "Create.Rotation.Follow" {
-                    let [x, y, z] = std::array::from_fn(|i| position[i] - c.fixture.position[i]);
+                    let [x, y, z] = std::array::from_fn(|i| position[i] - origin[i]);
                     let yaw = (-z.atan2(x) / std::f64::consts::TAU).rem_euclid(1.);
                     let tilt = (y.atan2(x.hypot(z)) / std::f64::consts::TAU).rem_euclid(1.) + 0.25;
                     bank.rotation = Some([
@@ -110,8 +109,8 @@ pub(crate) fn evaluate(
                             .pixel_positions
                             .iter()
                             .map(|p| {
-                                let p = rotated(*p, c.fixture.rotation, false);
-                                std::array::from_fn(|i| p[i] + c.fixture.position[i])
+                                let p = rotated(*p, orientation, false);
+                                std::array::from_fn(|i| p[i] + origin[i])
                             })
                             .collect()
                     });

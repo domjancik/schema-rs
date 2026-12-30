@@ -11,6 +11,12 @@ pub struct Light {
     pub id: String,
     pub position: V,
     pub turns: V,
+    // Only explicit bank channels override inherited transforms. The rest of
+    // position/turns may already include motion inherited from another fixture.
+    #[serde(default)]
+    pub driven_position: bool,
+    #[serde(default)]
+    pub driven_rotation: bool,
     pub captured: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub slots: Vec<u8>,
@@ -74,11 +80,38 @@ impl Light {
             id: f.id.clone(),
             position: V::from_array(x.result.position.unwrap_or(f.position).map(|a| a as f32)),
             turns: V::from_array(x.result.rotation.unwrap_or(f.rotation).map(|a| a as f32)),
+            driven_position: x.result.position.is_some(),
+            driven_rotation: x.result.rotation.is_some(),
             map: authored
                 .filter(|a| a.pixel_positions != f.pixel_positions)
                 .map(|_| f.pixel_positions.clone()),
             ..Default::default()
         };
+        // Only explicitly authored spotlights may preview an unrouted bank.
+        // Helpers and missing patched destinations must remain dark.
+        if f.output == output_patch::NO_OUTPUT {
+            if !s.blackout
+                && project
+                    .scene
+                    .fixture_node(&f.id)
+                    .and_then(|id| project.scene.nodes.get(id))
+                    .is_some_and(|node| node.data["angle"].is_number())
+                && let Some(bytes) = s.unpatched_preview.get(&f.id)
+            {
+                let model = f
+                    .dmx_model
+                    .as_ref()
+                    .and_then(|id| project.dmx_models.get(id));
+                let stride = model.map_or(f.model.channels(), |m| m.slots.len());
+                if stride > 0 && bytes.len() == stride * f.pixel_positions.len() {
+                    out.rgb = bytes
+                        .chunks_exact(stride)
+                        .map(|pixel| decode(f, model, pixel))
+                        .collect();
+                }
+            }
+            return out;
+        }
         let Some(universes) = (if f.output.is_empty() {
             Some(&s.universes)
         } else {
@@ -150,6 +183,32 @@ impl Pose<'_> {
     }
 }
 impl Studio {
+    /// Resolve an object's setup handle in its live parent frame. Own stack
+    /// overrides move the rendered lamp independently of its setup handle.
+    pub(crate) fn stage_world(
+        &self,
+        tree: &schema_rs::scene::Scene,
+        id: &str,
+    ) -> Result<schema_rs::scene::Transform, String> {
+        let own = tree.nodes.get(id).and_then(|n| n.fixture.as_deref());
+        tree.evaluated_world(id, |key| {
+            if Some(key) == own {
+                return (None, None);
+            }
+            self.stage_channels(key)
+        })
+    }
+    pub(crate) fn stage_channels(&self, key: &str) -> (Option<[f64; 3]>, Option<[f64; 3]>) {
+        if self.rig.revision >= self.scenery.capture_floor
+            && let Some(l) = self.rig.lights.iter().find(|l| l.id == key)
+        {
+            return (
+                l.driven_position.then(|| l.position.as_dvec3().to_array()),
+                l.driven_rotation.then(|| l.turns.as_dvec3().to_array()),
+            );
+        }
+        (None, None)
+    }
     // Hold a complete frame during continuous edits, but never reuse captured
     // bytes across a different patch, model, pixel layout or restored session.
     pub fn check_capture_layout(&mut self, next: &Project) {
@@ -186,7 +245,7 @@ impl Studio {
             local: sample
                 .and_then(|l| l.map.as_deref())
                 .unwrap_or(&f.pixel_positions),
-            light: sample.filter(|l| l.captured && !self.black),
+            light: sample.filter(|l| (l.captured || !l.rgb.is_empty()) && !self.black),
         }
     }
 }
@@ -261,6 +320,41 @@ mod tests {
         assert_eq!(Light::read(&p, &s, &x, None).rgb, [[30; 3]]);
         x.fixture.dmx_model = Some("uv-cob".into());
         assert_eq!(Light::read(&p, &s, &x, None).rgb, [[30; 3]]);
+    }
+    #[test]
+    fn unpatched_spotlight_previews_engine_gain_without_claiming_capture() {
+        let mut s = Studio::new();
+        let id = crate::builder::add_spot(&mut s.doc, [0., 3., 0.]).unwrap();
+        let p = &mut s.doc.project;
+        let mut color = scenic::new_node("Create.Color", 1).unwrap();
+        color.properties.insert("Color".into(), json!("#ff8000"));
+        p.content.get_mut(&id).unwrap()[0].as_mut().unwrap().root = color;
+        p.fixtures.last_mut().unwrap().dimmer = 0.5;
+        p.dimming.master = 0.5;
+        let mut session = EngineSession::new(p.clone()).unwrap();
+        let mut frame = session.advance(1. / 60.).unwrap().snapshot;
+        assert!(
+            !frame
+                .destination_universes
+                .contains_key(output_patch::NO_OUTPUT)
+        );
+        assert_eq!(frame.unpatched_preview[&id], [64, 32, 0]);
+        assert!(
+            serde_json::to_value(&frame)
+                .unwrap()
+                .get("unpatched_preview")
+                .is_none()
+        );
+        let x = frame.fixtures.last().unwrap();
+        let light = Light::read(p, &frame, x, None);
+        assert!(!light.captured && light.slots.is_empty());
+        assert_eq!(light.rgb, [[64, 32, 0]]);
+        frame.blackout = true;
+        assert_eq!(Light::read(p, &frame, x, None).color(0), V::ZERO);
+        frame.blackout = false;
+        let node = p.scene.fixture_node(&id).unwrap().to_owned();
+        p.scene.nodes.get_mut(&node).unwrap().data = json!({});
+        assert_eq!(Light::read(p, &frame, x, None).color(0), V::ZERO);
     }
     #[test]
     fn real_capture_master_test_override_and_blackout() {

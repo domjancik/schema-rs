@@ -23,6 +23,30 @@ body{overscroll-behavior:none}
 #typing::selection{background:#275953;color:#fff}
 </style>
 <canvas id=studio aria-label="Schéma Studio project editor" tabindex=0></canvas><div id=loading>Opening Schéma Studio…</div>
+<style>
+#restoring{display:none;position:fixed;inset:0;z-index:9;place-items:center;background:#070b12cc;color:#72dec2;font:16px system-ui}
+#studio[aria-busy=true]~#restoring{display:grid}
+</style>
+<div id=restoring role=status>Restoring graphics…</div>
+<style>
+#recovery{box-sizing:border-box;width:min(420px,92vw);max-height:92dvh;background:#141e2d;color:#e3edf5;border:1px solid #364356;border-radius:12px;padding:24px;font:15px/1.5 system-ui}
+#recovery::backdrop{background:#070b12ed}
+#recovery h1{font-size:21px;margin:0}
+#recovery p{color:#bdcbd8}
+#recovery button{display:block;width:100%;padding:12px;margin-top:12px;background:#243449;color:inherit;border:none;border-radius:7px;font-weight:600;cursor:pointer}
+#recovery #recover-file{background:#72dec2;color:#0b1019}
+#recovery [hidden]{display:none}
+#recovery button:focus-visible{outline:2px solid white;outline-offset:2px}
+#recovery #recover-issue{color:#efc789;overflow-wrap:anywhere}
+</style>
+<dialog id="recovery" aria-labelledby="recover-heading" aria-describedby="recover-status">
+ <h1 id="recover-heading">Graphics connection lost</h1>
+ <p id="recover-status"></p>
+ <p id="recover-issue" hidden></p>
+ <label hidden><input type="checkbox" id="recover-chat"> Include Stagehand conversation</label>
+ <button id="recover-file" hidden>Download project</button>
+ <button id="recover-reload">Reload Studio</button>
+</dialog>
 <input id=scenery type=file accept=".glb,model/gltf-binary" hidden>
 <input id=mapImage type=file accept="image/png,image/jpeg,.jpg,.jpeg,.png" hidden>
 <input id=typing hidden autocomplete=off autocapitalize=off spellcheck=false>
@@ -34,8 +58,42 @@ body{overscroll-behavior:none}
   <p id="installSteps"></p>
   <form method="dialog"><button autofocus>Close</button></form>
 </dialog>
+<script src="./sharing.js"></script>
 <script src="./install.js"></script>
 <script type=module>
+// Hold a per-project Web Lock until Studio finishes the synchronous folder
+// transaction on its next frame. Never queue a save behind another tab.
+let folderWriter
+function releaseFolderWriter(){
+ const current=folderWriter
+ folderWriter=null
+ if(current){clearTimeout(current.timer);current.release?.()}
+}
+globalThis.studioFolderBegin=id=>{
+ if(!navigator.locks?.request)return false
+ const request=folderWriter={state:'waiting'}
+ const expire=()=>{
+  if(folderWriter===request){
+   request.state='failed'
+   request.release?.()
+  }
+ }
+ request.timer=setTimeout(expire,10000)
+ try{
+  navigator.locks.request('schema-folder:'+id,{ifAvailable:true},lock=>{
+   if(folderWriter!==request||request.state!=='waiting')return
+   if(!lock){request.state='busy';return}
+   return new Promise(resolve=>{
+    request.release=resolve
+    request.state='held'
+   })
+  }).catch(expire)
+ }catch{expire()}
+ return true
+}
+globalThis.studioFolderState=()=>folderWriter?.state||'failed'
+globalThis.studioFolderRelease=releaseFolderWriter
+window.addEventListener('pagehide',releaseFolderWriter)
 document.querySelector('#studio').addEventListener('contextmenu',e=>e.preventDefault())
 const actions=document.querySelector('#controls'),commands=[]
 let editor=document.querySelector('#typing')
@@ -57,6 +115,26 @@ mapImage.addEventListener('change',async()=>{
  }catch(e){if(token===mapToken)mapPending={name:'error:'+e.message,bytes:new Uint8Array()}}
 })
 const picker=document.querySelector('#scenery')
+let moduleToken=0, modulePending=null
+globalThis.chooseBuilderModule=serial=>{
+ const token=++moduleToken
+ modulePending=null
+ const input=document.createElement('input')
+ input.type='file'
+ input.accept='.glb,model/gltf-binary'
+ input.onchange=async()=>{
+   const f=input.files[0]
+   if(!f)return
+   let bytes=new Uint8Array(),error=''
+   if(f.size>8*1024*1024)error='Project resources must fit within 8 MiB'
+   else try{bytes=new Uint8Array(await f.arrayBuffer())}catch{error='Cannot read GLB'}
+   if(token===moduleToken)modulePending={info:JSON.stringify([serial,f.name,error]),bytes}
+   studio.focus()
+ }
+ input.click()
+}
+globalThis.builderModuleInfo=()=>modulePending?.info||''
+globalThis.takeBuilderModule=()=>{const b=modulePending.bytes;modulePending=null;return b}
 let fileToken=0, pending=null
 globalThis.cancelScenery=()=>{++fileToken;pending=null;picker.value=''}
 async function loadGLB(f){
@@ -94,8 +172,9 @@ window.visualViewport?.addEventListener('scroll',fitScreen)
 globalThis.editingPhone=()=>!editor.hidden
 function bindEditor(){
  editor.addEventListener('input',()=>{
-   if(commands.at(-1)?.startsWith('text:'))commands.pop()
-   commands.push('text:'+editor.value)
+   const prefix=textKey==='stagehand:prompt'?'stagehand-text:':'text:'
+   if(commands.at(-1)?.startsWith(prefix))commands.pop()
+   commands.push(prefix+editor.value)
  })
  editor.addEventListener('keydown',e=>{
    if(e.isComposing)return
@@ -140,7 +219,14 @@ globalThis.phoneField=data=>{
    next.autocomplete='off'
    next.autocapitalize='off'
    next.spellcheck=false
-   next.wrap='off'
+   next.wrap=key==='stagehand:prompt'?'soft':'off'
+   if(key==='stagehand:prompt'){
+     next.style.lineHeight='1.5'
+     next.style.overflowWrap='anywhere'
+     next.style.background='#0c1420'
+     next.style.scrollbarWidth='thin'
+     next.style.touchAction='pan-y'
+   }
    editor.replaceWith(next)
    editor=next
    bindEditor()
@@ -153,12 +239,16 @@ globalThis.phoneField=data=>{
  if(open||((document.activeElement!==editor||color&&!commands.some(c=>c.startsWith('text:')))&&editor.value!==value))editor.value=value
  editor.setAttribute('aria-label',label)
  editor.placeholder=key==='edit:secret'?' ':key==='edit:text'?'Type a value…':label||' '
- editor.enterKeyHint=multi?'enter':key.startsWith('edit:')?'done':'search'
- if(!key.startsWith('edit:'))editor.maxLength=key==='cmd:search'?88:96
+ editor.enterKeyHint=key==='stagehand:prompt'?'send':multi?'enter':key.startsWith('edit:')?'done':'search'
+ if(!key.startsWith('edit:'))editor.maxLength=key==='stagehand:prompt'?2000:key==='cmd:search'?88:96
  if(open&&compact&&color){
    // Keep the touch keyboard closed until the user chooses text entry.
    editor.addEventListener('click',e=>e.currentTarget.select(),{once:true})
- }else if(open){editor.focus({preventScroll:true});editor.select()}
+ }else if(open){
+   editor.focus({preventScroll:true})
+   if(key==='stagehand:prompt')editor.setSelectionRange(value.length,value.length)
+   else editor.select()
+ }
 }
 let last=''
 globalThis.syncControls=data=>{
@@ -172,6 +262,24 @@ globalThis.syncControls=data=>{
  }))
 }
 globalThis.editorInput=()=>commands.shift()||''
+let projectSelection=0, pendingProject
+globalThis.chooseProject=serial=>{
+  const n=++projectSelection, input=document.createElement('input')
+  pendingProject=undefined
+  input.type='file'
+  input.accept='.json'
+  input.onchange=async()=>{
+    const file=input.files[0]
+    if(!file)return
+    let result
+    try {
+      result=file.size>32*1024*1024?'Project exceeds 32 MiB':serial+'\n'+await file.text()
+    } catch { result='Could not read project file' }
+    if(n===projectSelection)pendingProject=result
+  }
+  input.click()
+}
+globalThis.takeProject=()=>{const file=pendingProject;pendingProject=undefined;return file}
 globalThis.downloadText=(filename,text)=>{
  const a=document.createElement('a')
  a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download=filename;a.click()
@@ -238,9 +346,11 @@ window.atelierNodeRequest=async (url,body,limit,mode,credential)=>{
    return
   }
   const headers=body?{'Content-Type':'application/json'}:{Accept:'application/json'}
-  if(mode==='engine')headers['X-Schema-Token']=credential
-  const res=await fetch(url,{...options,method:body?'POST':'GET',body:body||undefined,headers})
+  const revoke=mode==='revoke'
+  if(mode==='engine'||revoke)headers['X-Schema-Token']=credential
+  const res=await fetch(url,{...options,method:body||revoke?'POST':'GET',body:body||undefined,headers})
   status=res.status
+  if(revoke)return
   if(status===200)text=await bounded(res,limit)
   else current.abort()
   async function bounded(res,limit){
@@ -262,6 +372,31 @@ window.atelierNodeRequest=async (url,body,limit,mode,credential)=>{
  }
 }
 const runtime=new Worker('capture.js',{type:'module'})
+globalThis.studioGraphicsLost=(project,chatCopy,issue)=>{
+ const dialog=document.querySelector('#recovery')
+ if(dialog.open)return
+ runtime.terminate()
+ const chat=dialog.querySelector('#recover-chat')
+ const save=dialog.querySelector('#recover-file')
+ const status=dialog.querySelector('#recover-status')
+ const warning=dialog.querySelector('#recover-issue')
+ const reload=dialog.querySelector('#recover-reload')
+ chat.parentElement.hidden=!chatCopy
+ chat.checked=false
+ warning.hidden=!issue
+ warning.textContent=issue
+ status.textContent=project
+   ? 'Download your applied edits before reloading. Drafts are excluded. Reopen the file from Projects → Open file.'
+   : 'Studio stopped rendering. Reload to return to your last saved project.'
+ save.hidden=!project
+ save.onclick=()=>downloadText('Studio recovery.schema.json',chat.checked && chatCopy ? chatCopy : project)
+ reload.onclick=()=>{
+   if(!project || confirm('Reload Studio? Any edits you have not saved or downloaded will be lost.'))location.reload()
+ }
+ dialog.oncancel=e=>e.preventDefault()
+ dialog.showModal()
+ ;(project?save:reload).focus()
+}
 const trail=[]
 runtime.onmessage=({data:[frame,points]})=>{
  sample=frame
@@ -285,10 +420,12 @@ if(!isSecureContext){
 }else if(!navigator.gpu){
  message.textContent='Schéma Studio needs WebGPU. Try a browser and device with WebGPU enabled.'
 }else try{
- const m=await import('./studio.js')
- window.app=await m.default()
+ const [m,compiled]=await Promise.all([import('./studio.js'), WebAssembly.compileStreaming(fetch('./studio_bg.wasm'))])
+ dispatchEvent(new Event('studio-compiled'))
+ runtime.postMessage(compiled)
+ window.app=await m.default({module_or_path:compiled})
  studio.focus()
- message.remove()
+ // WASM removes the loading notice when async graphics setup succeeds.
 }catch(e){
  message.textContent='Could not initialize WebGPU on this device.'
  console.error(e)

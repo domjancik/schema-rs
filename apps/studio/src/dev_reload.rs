@@ -245,7 +245,7 @@ fields! {
     doc:Doc,layout:Layout, group:BTreeSet<String>,active:u32,follow:Option<crate::fixture_views::FixtureView>,
     library:Vec<Stack>,
     clipboard:Option<Node>,serial:u64,synced:u64,folded:BTreeSet<u64>,zoom:f32,pan:P,other_view:(P,f32),
-    inline:bool,inline_drivers:bool,black:bool,paused:bool,debug:bool,reduced:bool,
+    inline:bool,inline_drivers:bool,layer_board:tree::LayerBoard,black:bool,paused:bool,debug:bool,reduced:bool,
     scroll:BTreeMap<u32,f32>,layer_pages:BTreeMap<u32,usize>,channel_banks:BTreeMap<u32,usize>,
     map_selection:crate::map_selection::Selection,map_scale:f32,map_pan:P,camera:Camera,projects:Projects,layout_slot:usize,last_stack:u32,
     recent:Vec<String>,trace_mode:bool,fit_scale:f32,

@@ -8,6 +8,8 @@ pub struct Palette {
     pub editor: crate::text_edit::Editor,
     pub settings: bool,
     pub rows: Vec<usize>,
+    // Provider launchers are scoped to this workspace, not the persistent shortcut catalog.
+    pub(crate) extra: Vec<commands::Entry>,
     pub index: usize,
     pub window: crate::scroll::Rows,
     pub editing: bool,
@@ -42,8 +44,13 @@ impl Palette {
         self.window.reveal(self.index);
         self.notice.clear();
     }
-    pub fn selected(&self) -> Option<&'static commands::Entry> {
-        self.rows.get(self.index).map(|&i| &catalog()[i])
+    pub(crate) fn entry(&self, i: usize) -> &commands::Entry {
+        catalog()
+            .get(i)
+            .unwrap_or_else(|| &self.extra[i - catalog().len()])
+    }
+    pub fn selected(&self) -> Option<&commands::Entry> {
+        self.rows.get(self.index).map(|&i| self.entry(i))
     }
     fn list(&mut self) {
         self.editing = false;
@@ -65,6 +72,11 @@ impl Studio {
         let previous = std::mem::take(&mut self.focus);
         self.palette = Some(Palette {
             settings,
+            extra: self
+                .additional_panels()
+                .into_iter()
+                .map(commands::Entry::panel)
+                .collect(),
             previous,
             panel,
             ..Default::default()
@@ -84,13 +96,34 @@ impl Studio {
     }
     fn rank_commands(&mut self) {
         let context = self.context();
-        let Some(m) = &mut self.palette else { return };
-        m.index = 0;
-        m.notice.clear();
+        let Some(m) = &self.palette else { return };
         let q = m.query.trim().to_lowercase();
         let mut ranks = vec![];
-        for (i, e) in catalog().iter().enumerate() {
-            if !m.settings && (e.scope & context == 0 || e.id == "palette") {
+        for (i, e) in catalog().iter().chain(&m.extra).enumerate() {
+            if m.settings && i >= catalog().len() {
+                continue;
+            }
+            if e.scope == commands::STAGE {
+                if e.id.starts_with("builder:")
+                    && (!self.extension_enabled("schema.builder")
+                        || (!m.settings && !self.builder_object_selected()))
+                {
+                    continue;
+                }
+                if !m.settings
+                    && (context != commands::EDIT || self.stage.w < 1. || self.trace_mode)
+                {
+                    continue;
+                }
+            }
+            if let Some(kind) = e.id.strip_prefix("open:")
+                && !self.panel_available(kind)
+            {
+                continue;
+            }
+            if !m.settings
+                && ((e.scope != commands::STAGE && e.scope & context == 0) || e.id == "palette")
+            {
                 continue;
             }
             let rank = if q.is_empty() {
@@ -161,6 +194,9 @@ impl Studio {
             ranks.push((rank, recent.unwrap_or(10), i));
         }
         ranks.sort_unstable();
+        let Some(m) = &mut self.palette else { return };
+        m.index = 0;
+        m.notice.clear();
         m.rows = ranks.into_iter().map(|a| a.2).collect();
         m.window.offset = 0.;
         m.layout(self.size);
@@ -170,7 +206,7 @@ impl Studio {
         self.bindings = b;
         if let Some(m) = &mut self.palette {
             let query = m.query.clone();
-            let keep = m.selected().map(|e| &e.id);
+            let keep = m.selected().map(|e| e.id.clone());
             let old_index = m.index;
             m.list();
             self.filter_commands(&query);
@@ -178,7 +214,7 @@ impl Studio {
             m.index = m
                 .rows
                 .iter()
-                .position(|&i| Some(&catalog()[i].id) == keep)
+                .position(|&i| Some(&m.entry(i).id) == keep.as_ref())
                 .unwrap_or(old_index.min(m.rows.len().saturating_sub(1)));
             m.window.reveal(m.index);
             m.notice = if saved {
@@ -199,7 +235,7 @@ impl Studio {
                 self.filter_commands("")
             }
             "tab" | "commands" | "settings" => {
-                let keep = m.selected().map(|e| &e.id);
+                let keep = m.selected().map(|e| e.id.clone());
                 let query = m.query.clone();
                 m.list();
                 m.typing = false;
@@ -215,7 +251,7 @@ impl Studio {
                     m.index = m
                         .rows
                         .iter()
-                        .position(|&i| Some(&catalog()[i].id) == keep)
+                        .position(|&i| Some(&m.entry(i).id) == keep.as_ref())
                         .unwrap_or(0);
                     m.window.reveal(m.index);
                 }
@@ -249,33 +285,35 @@ impl Studio {
                     }
                 };
                 if let Some(b) = self.bindings.changed(e, next.clone(), action == "confirm") {
-                    self.persist_bindings(b, format!("Saved · {}", e.name));
+                    let notice = format!("Saved · {}", e.name);
+                    self.persist_bindings(b, notice);
                 } else {
                     m.pending = Some(next);
                 }
             }
             _ if !m.editing && !m.reset_all => {
                 if let Some(id) = action.strip_prefix("run:") {
-                    let Some(index) = m.rows.iter().position(|&i| catalog()[i].id == id) else {
+                    let Some(index) = m.rows.iter().position(|&i| m.entry(i).id == id) else {
                         return;
                     };
                     m.index = index;
                 } else if action != "run" {
                     return;
                 }
-                let Some(e) = m.selected() else { return };
+                let Some(id) = m.selected().map(|e| e.id.clone()) else {
+                    return;
+                };
                 m.typing = false;
                 if m.settings {
                     m.editing = true;
                     m.notice.clear();
                     return;
                 }
-                let id = e.id.as_str();
                 let panel = m.panel;
                 self.close_palette();
                 if id != "bindings" {
-                    self.recent.retain(|a| a != id);
-                    self.recent.insert(0, id.into());
+                    self.recent.retain(|a| a != &id);
+                    self.recent.insert(0, id.clone());
                     self.recent.truncate(5);
                 }
                 if id == "maximize"
@@ -283,7 +321,7 @@ impl Studio {
                 {
                     self.action(&format!("solo:{target}"));
                 } else {
-                    self.action(id);
+                    self.action(&id);
                 }
             }
             _ => (),

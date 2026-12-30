@@ -207,6 +207,13 @@ impl Studio {
                 "Find a Block",
                 false,
             ))
+        } else if self.stagehand.composing {
+            Some((
+                "stagehand:prompt",
+                self.stagehand.prompt.as_str(),
+                "Message Stagehand",
+                true,
+            ))
         } else {
             self.browser.editing.then_some((
                 "field:query",
@@ -232,7 +239,12 @@ impl Studio {
     #[cfg(target_arch = "wasm32")]
     pub fn receive(&mut self) {
         let message = editorInput();
-        if let Some(dir) = message.strip_prefix("text-key:") {
+        if let Some(value) = message.strip_prefix("stagehand-text:") {
+            if self.stagehand.composing {
+                self.stagehand
+                    .set_prompt(value.chars().take(2000).collect());
+            }
+        } else if let Some(dir) = message.strip_prefix("text-key:") {
             let (flags, k) = dir.split_once(':').unwrap_or_default();
             self.key_event(k, flags.contains('c'), flags.contains('s'), false, false);
         } else if let Some(v) = message.strip_prefix("text:") {
@@ -272,6 +284,8 @@ extern "C" {
     pub fn editingPhone() -> bool;
     fn editorInput() -> String;
     fn downloadText(name: &str, text: &str);
+    fn chooseProject(serial: &str);
+    fn takeProject() -> Option<String>;
 }
 pub fn bundled(mut project: Project, extra: Option<&str>) -> Result<EngineSession, String> {
     project.output.enabled = false;
@@ -295,6 +309,12 @@ impl Doc {
             None => EngineSession::new(seed())?.bundle(),
         };
         b.project = self.authored()?;
+        for (name, data) in &self.modules {
+            if b.resources.insert(name.clone(), data.to_vec()).is_some() {
+                return Err("Conflicting embedded module".into());
+            }
+        }
+        schema_rs::bundle::validate_resources(&b.resources)?;
         Ok(b)
     }
     pub fn navigate(&mut self, id: u64) {
@@ -393,22 +413,32 @@ impl Studio {
                 instance,
             )?;
             serde_json::from_str(&instrument.encode()?).map_err(|e| e.to_string())?
+        } else if k == "portable" {
+            Value::Null
         } else if k == "bundle" {
             self.transfer_bundle()?
+        } else if k == "lighting" {
+            self.lighting_bundle()?
         } else {
             self.read(k)
         };
-        let text = if k == "script" {
+        let text = if k == "portable" {
+            self.portable_project()?
+        } else if k == "script" {
             v.as_str().unwrap_or_default().to_owned()
         } else {
             serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?
         };
-        let name = if k == "controller-profile" {
+        let name = if k == "portable" {
+            format!("project-{}.schema.json", crate::storage::new_id()?)
+        } else if k == "controller-profile" {
             format!("controller-{}.json", crate::storage::new_id()?)
         } else if package.is_some() {
             format!("instrument-{}.json", crate::storage::new_id()?)
         } else if k == "script" {
             "stack.scenic".to_string()
+        } else if k == "lighting" {
+            format!("lighting-{}.bundle.json", crate::storage::new_id()?)
         } else {
             format!("{k}.json")
         };
@@ -422,14 +452,55 @@ impl Studio {
         if k == "bundle" {
             self.revisions.last_bundle = self.revisions().0;
         }
+        if k == "portable" {
+            self.projects.portable_chat = false;
+        }
         self.say(if cfg!(target_arch = "wasm32") {
             format!("Download requested    /    {name}")
         } else {
-            format!("Exported    /    {name}")
+            format!("Exported    /    saves/{name}")
         });
         Ok(())
     }
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn poll_portable(&mut self) {
+        if let Some(payload) = takeProject() {
+            let result = match payload.split_once('\n') {
+                Some((s, raw)) if s == self.serial.to_string() => self.open_portable(raw),
+                Some((s, raw)) if s == format!("assembly:{}", self.serial) => {
+                    self.load_assembly(raw)
+                }
+                Some(_) => Err("Project changed · choose the file again".into()),
+                None => Err(payload),
+            };
+            if let Err(e) = result {
+                self.say(e)
+            }
+        }
+    }
     pub fn import(&mut self, k: &str) -> Result<(), String> {
+        if k == "assembly" {
+            #[cfg(target_arch = "wasm32")]
+            chooseProject(&format!("assembly:{}", self.serial));
+            #[cfg(not(target_arch = "wasm32"))]
+            self.begin(
+                "assembly_path",
+                "Import from portable project · path",
+                String::new(),
+            );
+            return Ok(());
+        }
+        if k == "portable" {
+            #[cfg(target_arch = "wasm32")]
+            chooseProject(&self.serial.to_string());
+            #[cfg(not(target_arch = "wasm32"))]
+            self.begin(
+                "portable_path",
+                "Open portable project · path",
+                String::new(),
+            );
+            return Ok(());
+        }
         #[cfg(target_arch = "wasm32")]
         {
             self.begin(k, "Paste document and apply", String::new());

@@ -274,6 +274,10 @@ crate::versioned_document! {crate::migrations::Kind::Project, ProjectWire, "Proj
 #[derive(Clone, Debug, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Project {
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub map_images: crate::map_images::Images,
+    #[serde(default, skip_serializing_if = "crate::scene::Scene::is_empty")]
+    pub scene: crate::scene::Scene,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub authoring: Option<Authoring>,
     #[serde(default = "crate::output_design::default_models")]
@@ -671,6 +675,9 @@ pub struct Snapshot {
     pub paused: bool,
     pub blackout: bool,
     pub fixtures: Vec<FixtureSnapshot>,
+    /// In-process preview for fixtures with no patch. Never routed or serialized.
+    #[serde(skip)]
+    pub unpatched_preview: BTreeMap<String, Vec<u8>>,
     pub universes: BTreeMap<u16, Vec<u8>>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub destination_universes: BTreeMap<String, BTreeMap<u16, Vec<u8>>>,
@@ -708,6 +715,8 @@ impl Project {
             .collect();
         Self {
             authoring: None,
+            scene: Default::default(),
+            map_images: Default::default(),
             dmx_models: crate::output_design::default_models(),
             dimming: Default::default(),
             director: default_layers(),
@@ -743,6 +752,8 @@ impl Project {
         if let Some(authoring) = &self.authoring {
             authoring.validate()?;
         }
+        self.scene.validate(&self.fixtures)?;
+        crate::map_images::validate(&self.map_images)?;
         self.dimming.validate()?;
         if self.dmx_models.len() > 128 {
             return Err("Too many DMX models".into());

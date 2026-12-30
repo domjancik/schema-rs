@@ -94,6 +94,19 @@ impl Canvas {
         label: &str,
         tone: u32,
     ) {
+        self.named_action(r, key, icon, label, label, tone)
+    }
+    /// Keep compact captions separate from the full name used by keyboard
+    /// navigation, accessibility clients and hover tips.
+    pub fn named_action(
+        &mut self,
+        r: Box2,
+        key: impl Into<String>,
+        icon: &'static str,
+        label: &str,
+        name: &str,
+        tone: u32,
+    ) {
         if r.w <= 1. || r.h <= 1. {
             return;
         }
@@ -161,9 +174,9 @@ impl Canvas {
             )
         }
         if hot {
-            self.port_hint = Some(label.into())
+            self.port_hint = Some(name.into())
         }
-        self.hit(r, key, label)
+        self.hit(r, key, name)
     }
     pub fn pill(&mut self, r: Box2, text: &str, tone: u32) {
         if r.w <= 2. {

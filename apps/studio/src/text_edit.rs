@@ -439,6 +439,89 @@ impl Editor {
         c.text_area = Some(area);
     }
 }
+/// Layout-only line breaks. All pointer stops and selections are mapped back
+/// to the user's original UTF-8 offsets, including at soft boundaries.
+struct Wrapped {
+    text: String,
+    breaks: Vec<usize>,
+}
+impl Wrapped {
+    fn new(s: &str, width: f32, size: f32) -> Self {
+        let mut text = String::new();
+        let mut breaks = Vec::new();
+        let mut used = 0.;
+        let width = (width - 8.).max(size);
+        for token in s.split_word_bounds() {
+            let advance = panel_kit::width(token, size);
+            if used > 0. && used + advance > width && !token.trim().is_empty() {
+                breaks.push(text.len());
+                text.push('\n');
+                used = 0.;
+            }
+            for g in token.graphemes(true) {
+                let w = panel_kit::width(g, size);
+                if g == "\n" {
+                    used = 0.;
+                } else {
+                    if used > 0. && used + w > width {
+                        breaks.push(text.len());
+                        text.push('\n');
+                        used = 0.;
+                    }
+                    used += w;
+                }
+                text.push_str(g);
+            }
+        }
+        Self { text, breaks }
+    }
+    fn real(&self, i: usize) -> usize {
+        i - self.breaks.partition_point(|&at| at < i)
+    }
+    fn visual(&self, i: usize) -> usize {
+        let mut pos = i;
+        for &b in &self.breaks {
+            if pos < b {
+                break;
+            }
+            pos += 1;
+        }
+        pos
+    }
+}
+impl Editor {
+    pub(crate) fn draw_wrapped(&self, c: &mut Canvas, r: Box2, s: &str, size: f32, hint: &str) {
+        let wrap = Wrapped::new(s, r.w, size);
+        let view = Editor {
+            anchor: wrap.visual(self.anchor),
+            caret: wrap.visual(self.caret),
+            shaped: std::cell::RefCell::new(self.shaped.take()),
+            ..Default::default()
+        };
+        view.draw(c, r, &wrap.text, size, hint);
+        self.shaped.replace(view.shaped.take());
+        if let Some(area) = c.text_area.as_mut() {
+            for (_, stops) in &mut area.lines {
+                for (index, _) in stops {
+                    *index = wrap.real(*index);
+                }
+            }
+        }
+    }
+    pub(crate) fn wrapped_vertical(&mut self, s: &str, area: &TextArea, key: &str, shift: bool) {
+        let mut wrap = Wrapped::new(s, area.r.w, area.size);
+        let mut view = Editor {
+            anchor: wrap.visual(self.anchor),
+            caret: wrap.visual(self.caret),
+            column: self.column,
+            ..Default::default()
+        };
+        view.key(&mut wrap.text, key, false, shift, usize::MAX, true);
+        self.place(wrap.real(view.caret), shift);
+        self.column = view.column;
+    }
+}
+
 impl crate::input::Field {
     pub fn multiline(&self) -> bool {
         if self.key == "nodeauth" {
@@ -477,6 +560,9 @@ impl Studio {
             f.editor.replace(&mut f.text, t, usize::MAX, multi, false);
         } else if let Some(m) = &mut self.picker {
             m.append(t)
+        } else if self.stagehand.composing {
+            let st = &mut self.stagehand;
+            st.editor.replace(&mut st.prompt, t, 2000, true, false);
         } else if self.browser.editing {
             self.browser
                 .editor
@@ -519,6 +605,9 @@ impl Studio {
         }
         if let Some(m) = &mut self.picker {
             return Some((&mut m.editor, &m.filter.query));
+        }
+        if self.stagehand.composing {
+            return Some((&mut self.stagehand.editor, &self.stagehand.prompt));
         }
         self.browser
             .editing
@@ -579,6 +668,26 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn wrapped_caret_and_selection_follow_original_graphemes() {
+        let value = "Blue purple 👋🏼".repeat(16);
+        let mut edit = Editor::new(&value, false);
+        let mut c = Canvas::default();
+        edit.draw_wrapped(&mut c, rect(0., 0., 110., 61.), &value, 13., "");
+        let area = c.text_area.as_ref().unwrap();
+        assert_eq!(area.lines.len(), 3);
+        assert_eq!(area.lines[2].1.last().unwrap().0, value.len());
+        for (_, stops) in &area.lines {
+            assert!(stops.iter().all(|(i, _)| value.is_char_boundary(*i)));
+        }
+        edit.wrapped_vertical(&value, area, "arrowup", true);
+        assert!(edit.caret < value.len());
+        let mut changed = value.clone();
+        edit.replace(&mut changed, "edited", 2000, true, false);
+        assert!(changed.ends_with("edited"));
+        edit.key(&mut changed, "z", true, false, 2000, true);
+        assert_eq!(changed, value);
+    }
     #[test]
     #[cfg(target_os = "windows")]
     fn clipboard_shortcuts_only_change_selected_text() {

@@ -2,7 +2,7 @@
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const {chromium}=require('playwright-core')
-const {once}=require('node:events')
+const browserPort = require('./browser-port.cjs')
 const serve=require('../serve.cjs')
 // The engine tests its real router against private listeners. Replay that 307
 // on loopback here so we can also check the browser's fragment handling
@@ -10,7 +10,7 @@ const serve=require('../serve.cjs')
 for(const entry of ['QR link','typed desktop address']) test('Phone pairing via '+entry+' requires an explicit sign-in', {timeout:45000}, async t=>{
  const server=serve(0)
  t.after(()=>server.close())
- await once(server,'listening')
+ await browserPort(server)
  const url='http://127.0.0.1:'+server.address().port+'/'
  const pairing=url+'?inspect=1#connect=192.168.12.34:8787'
  let start=pairing
@@ -19,7 +19,7 @@ for(const entry of ['QR link','typed desktop address']) test('Phone pairing via 
      res.writeHead(307,{Location:pairing,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}).end()
    }).listen(0,'127.0.0.1')
    t.after(()=>desktop.close())
-   await once(desktop,'listening')
+   await browserPort(desktop)
    start='http://127.0.0.1:'+desktop.address().port+'/'
  }
  const browser=await chromium.launch(require('./chrome.cjs'))
@@ -32,6 +32,7 @@ for(const entry of ['QR link','typed desktop address']) test('Phone pairing via 
    outbound.push(req.url())
    return route.abort()
  })
+ await require('./graphics-probe.cjs')(page)
  await page.goto(start)
  assert.equal(await page.evaluate(()=>document.referrer),'')
  await page.waitForFunction(()=>document.querySelector('#studio').dataset.state)
@@ -53,7 +54,7 @@ for(const entry of ['QR link','typed desktop address']) test('Phone pairing via 
 })
 // Served from local files under the approved Preview origin. All API traffic
 // goes to the real embedded server on loopback, with normal Chrome CORS.
-if(process.env.STUDIO_TEST_DESKTOP) test('web client pairs with the running desktop session', {timeout:50000},async t=>{
+if(process.env.STUDIO_TEST_DESKTOP) test('web client pairs with the running desktop session', {timeout:100000},async t=>{
  const host=process.env.STUDIO_TEST_DESKTOP
  assert.match(host,/^http:\/\/127\.0\.0\.1:\d+$/)
  const site=process.env.STUDIO_TEST_SITE
@@ -86,6 +87,10 @@ if(process.env.STUDIO_TEST_DESKTOP) test('web client pairs with the running desk
  page.on('requestfailed',req=>console.log(req.url(),req.failure()))
  page.on('pageerror',e=>console.error(e.message))
  await page.goto(origin+'/?inspect=1#connect=192.168.2.2:8787')
+ // On a software adapter the first WASM frame can take longer than an
+ // ordinary tap. Budget startup separately from every interaction below.
+ await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}')
+   .hits?.some(h=>h.key==='field:nodeurl'),null,{timeout:45000})
  const state=()=>page.evaluate(()=>JSON.parse(document.querySelector('#studio').dataset.state))
  const tap=async key=>{
    await page.waitForFunction(key=>JSON.parse(document.querySelector('#studio').dataset.state||'{}').hits?.some(h=>h.key===key),key,{timeout:5000})
@@ -172,8 +177,13 @@ if(process.env.STUDIO_TEST_DESKTOP) test('web client pairs with the running desk
      throw e
    }
  }
+ const signedOut=page.waitForResponse(r=>r.request().method()==='POST'&&r.url()===host+'/api/remote/logout')
  await tap('node:disconnect')
+ const ack=await signedOut
+ assert.equal(ack.request().postData(),null)
+ assert.equal(ack.status(),204)
  await waitStatus('Local')
+ assert.equal((await state()).node.message,'Signed out')
  assert.ok(requests.some(([m,path])=>m==='POST'&&path==='/api/remote/logout'))
  assert.ok(!JSON.stringify(await page.evaluate(()=>Object.entries(localStorage))).includes(host))
 })

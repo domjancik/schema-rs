@@ -7,8 +7,10 @@ const shell = new Map(files.map(([path, integrity]) => [new URL(path, self.regis
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName)
-    await cache.addAll([...shell].map(([url, integrity]) =>
-      new Request(url, {integrity, cache: 'no-cache', credentials: 'omit', redirect: 'error'})))
+    const root = self.registration.scope
+    await cache.addAll([...shell].filter(([url]) => url !== root).map(([url, integrity]) =>
+      new Request(url, {integrity, cache: 'no-store', credentials: 'omit', redirect: 'error'})))
+    await cache.put(root, new Response(offlineHTML, {headers: {'Content-Type': 'text/html; charset=utf-8'}}))
   })())
 })
 self.addEventListener('activate', event => {
@@ -19,12 +21,33 @@ self.addEventListener('activate', event => {
   })())
 })
 
+// The workspace and extension profile affect the editor after it starts.
+// Reuse the root HTML for these navigations without caching a query URL.
+function editorEntry(req) {
+  const url = new URL(req.url)
+  if (url.search) {
+    if (req.mode !== 'navigate') return req.url
+    const seen = new Set()
+    for (const [key, value] of url.searchParams) {
+      if (seen.has(key)) return req.url
+      seen.add(key)
+      if (key === 'workspace' && ['studio', 'build', 'temple'].includes(value)) continue
+      if (key === 'extensions' && (value === 'none' || value.split(',').every(id =>
+        /^(?:schema\.)?(builder|stagehand|sharing)$/.test(id)))) continue
+      return req.url
+    }
+    url.search = ''
+  }
+  const root = self.registration.scope
+  return url.href === root || url.href === new URL('index.html', root).href ? root : req.url
+}
+
 // Always load the current deployment online. Only handle static editor files
 // when the network is unavailable. Never store responses to runtime requests.
 self.addEventListener('fetch', event => {
   const req = event.request
   if (req.method !== 'GET' || req.headers.has('authorization') || req.headers.has('x-schema-token')) return
-  const url = req.url === new URL('index.html', self.registration.scope).href ? self.registration.scope : req.url
+  const url = editorEntry(req)
   if (!shell.has(url)) return
   event.respondWith(fetch(req).catch(async error => {
     const cached = await caches.match(url, {cacheName, ignoreVary: true})

@@ -156,7 +156,7 @@ impl Studio {
             self.release_audition();
             return;
         };
-        if d.comparing || d.marker {
+        if d.comparing || d.marker || f.base.as_ref().is_some_and(|b| b.check(self).is_err()) {
             self.release_audition();
             return;
         }
@@ -168,7 +168,9 @@ impl Studio {
             return;
         }
         let program = matches!(f.key.as_str(), "op:Color" | "op:Tint");
-        let targets = if program {
+        let targets = if let Some(batch) = &f.base {
+            batch.pins.clone()
+        } else if program {
             self.program_ids()
                 .into_iter()
                 .map(|fixture| Pin {

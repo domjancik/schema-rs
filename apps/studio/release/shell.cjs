@@ -7,6 +7,7 @@ const assets = {
   'index.html': 'text/html; charset=utf-8',
   'manifest.webmanifest': 'application/manifest+json',
   'install.js': 'text/javascript',
+  'sharing.js': 'text/javascript',
   'capture.js': 'text/javascript',
   'studio.js': 'text/javascript',
   'studio_bg.wasm': 'application/wasm',
@@ -23,6 +24,9 @@ function worker(dir) {
   ])
   const code = fs.readFileSync(path.join(__dirname, 'offline.js'), 'utf8')
   const version = createHash('sha256').update(JSON.stringify(files)).update(code).digest('hex')
-  return 'const version = ' + JSON.stringify(version) + '\nconst files = ' + JSON.stringify(files) + '\n' + code
+  // Preview hosts append scripts to online HTML. Ship the exact offline document
+  // in the worker so deployment-specific content never enters the cache.
+  return 'const version = ' + JSON.stringify(version) + '\nconst files = ' + JSON.stringify(files) +
+    '\nconst offlineHTML = ' + JSON.stringify(read('index.html').toString('utf8')) + '\n' + code
 }
 module.exports = {assets, worker}

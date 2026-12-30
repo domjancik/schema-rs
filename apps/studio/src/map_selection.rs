@@ -6,10 +6,11 @@ use vello::kurbo::BezPath;
 const BRUSH: f32 = 18.;
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "dev-reload", derive(Serialize, Deserialize))]
-enum Tool {
+pub(crate) enum Tool {
     #[default]
     Move,
     Rectangle,
+    Circle,
     Paint,
     Lasso,
 }
@@ -24,6 +25,8 @@ enum Combine {
 #[derive(Default)]
 #[cfg_attr(feature = "dev-reload", derive(Clone, Serialize, Deserialize))]
 pub struct Selection {
+    #[cfg_attr(feature = "dev-reload", serde(skip))]
+    base: BTreeSet<String>,
     tool: Tool,
     combine: Combine,
     #[cfg_attr(feature = "dev-reload", serde(skip))]
@@ -74,13 +77,14 @@ impl Stroke {
         let q = q.clamp(self.view.at(), self.view.end());
         let start = self.path[0];
         let prev = *self.path.last().unwrap();
-        if self.tool == Tool::Rectangle {
+        let radial_or_box = matches!(self.tool, Tool::Rectangle | Tool::Circle);
+        if radial_or_box {
             self.path.truncate(1)
         }
         if self.tool == Tool::Lasso && q.distance(prev) < 1. && !tap {
             return;
         }
-        if q.distance(prev) >= 1. || self.tool == Tool::Rectangle {
+        if q.distance(prev) >= 1. || radial_or_box {
             self.path.push(q)
         }
         if self.tool != Tool::Paint {
@@ -99,6 +103,7 @@ impl Stroke {
                         || marker.winding + crossing(pos, q, start) != 0
                 }
                 Tool::Rectangle => pos.cmpge(start.min(q)).all() && pos.cmple(start.max(q)).all(),
+                Tool::Circle => pos.distance_squared(start) <= q.distance_squared(start),
                 Tool::Move => false,
             };
             if hit {
@@ -121,12 +126,17 @@ impl Stroke {
         let last = *self.path.last().unwrap();
         let point = |v: P| (v.x as f64, v.y as f64);
         let mut path = BezPath::new();
-        path.move_to(point(first));
+        if self.tool == Tool::Circle {
+            use vello::kurbo::{Circle, Shape as _};
+            path = Circle::new(point(first), first.distance(last) as f64).to_path(0.25);
+        } else {
+            path.move_to(point(first));
+        }
         if self.tool == Tool::Rectangle {
             for v in [p(last.x, first.y), last, p(first.x, last.y)] {
                 path.line_to(point(v))
             }
-        } else {
+        } else if self.tool != Tool::Circle {
             for &v in &self.path[1..] {
                 path.line_to(point(v))
             }
@@ -367,6 +377,7 @@ impl Studio {
                         c.dot(xy(a.0, a.1), 1.8, color);
                     }
                 }
+                Tool::Circle => unreachable!("Circle is a Stage-only tool"),
                 Tool::Paint => {
                     c.line(xy(0., 0.), xy(6., -6.), 3., color);
                     c.dot(xy(-3., 3.), 3.3, color);
@@ -419,5 +430,6 @@ impl Studio {
         );
     }
 }
+mod stage;
 #[cfg(test)]
 mod tests;

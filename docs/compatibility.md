@@ -2,7 +2,11 @@
 
 ## Studio workspace transition
 
-The Studio workspace import shares the engine source tree and preserves the existing adapter for live controls, parameter inspection, history, map images and unpatched fixtures. The CLI and older clients still use the root engine package directly. The adapter and root engine have distinct compiled behavior. Keep Studio-authored map and output data in the originating client until cross-client round trips are verified. The workspace import performs no project migration or hardware activation.
+Studio and the headless engine share fixture patch validation, channel allocation and repatch planning. A fixture with `output` set to `:none` must use universe 0 and address 1. Its model is validated and its stack is evaluated. Encoded preview bytes remain in process and never occupy default or named destination slots. An empty output string still means the default destination. Older engines reject the reserved name. Never replace it with an empty string during migration.
+
+Map images and alignment are optional authoring data shared by the engine and Studio. Project and layout documents carry `map_images`. A project folder or portable archive declares `map_images: true` in `schema.json` and stores the three supported planes in `layouts/map-images.json` only when image data exists. Older folder readers reject the unfamiliar inventory. Files without images retain their prior format. Lighting-only export removes the images. Editable shares can include a floor plan, so remove sensitive images before sharing.
+
+Studio and the CLI now depend on the same engine package. Desktop Studio enables `remote` and `output-drivers`. Browser Studio enables `browser`. Building a driver neither starts a sender nor arms output. Live trims are transient performance controls. Reopening a project restores the authored driver endpoints. During a Show fade, progress nodes have a `show/` prefix to distinguish them from the authored inspection tree.
 
 ## Engine behavior
 
@@ -93,3 +97,7 @@ Combine.Merge replaces the Tool.Merge key on import and export, with the same or
 ## Local instrument bindings experiment
 
 [Phase 2](instruments/p2.md) adds versioned project assignments and the experimental Create.Value.Parameter source. Older readers may reject that block. A stack export does not carry project assignments. Existing indexed sources still read the same live events. The synthetic MPD218 and historical LPD8 regression data establish no physical device compatibility.
+
+## Integrated Studio preview
+
+See the [pilot limits](coordination/README.md). Scene nodes and namespaced extension records are optional. Use this engine revision or newer for editing these projects. Older tools may discard unfamiliar fields. Capture does not enable hardware output.

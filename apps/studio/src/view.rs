@@ -2,8 +2,12 @@ use crate::*;
 impl Studio {
     pub fn frame(&mut self, size: P) {
         #[cfg(target_arch = "wasm32")]
-        self.receive();
+        {
+            self.receive();
+            self.poll_folder_writer();
+        }
         self.poll_scene();
+        self.extensions_tick();
         self.poll_map_art();
         let current = now();
         // Finish short transitions on a late frame rather than slowing the UI clock.
@@ -19,6 +23,9 @@ impl Studio {
             self.edited = None;
         }
         self.mirrors.clear();
+        self.selection_ui
+            .cameras
+            .retain(|id, _| self.layout.kind(*id) == Some("Stage"));
         self.last = current;
         if self.size != size
             && self.popup.as_ref().is_some_and(|m| {
@@ -125,6 +132,11 @@ impl Studio {
                 c.outline(q, 9., BASE, if float { 0x46647a } else { EDGE })
             }
             let b = crate::phone::body(size, q, &k, self.layout.phone.handheld);
+            let b = if is_stage && mobile {
+                self.paint_stage_widget(&mut c, b)
+            } else {
+                b
+            };
             c.clip(b);
             let inactive = scope != self.active;
             let old = (
@@ -149,26 +161,25 @@ impl Studio {
                     if self.stage.w == 0. {
                         self.stage_bounds(b);
                     } else {
-                        self.mirrors.push((b, self.camera));
+                        self.mirrors.push((b, self.stage_view()));
                     }
                     self.paint_stage(&mut c, b);
                 } else {
-                    let primary = (self.stage, self.camera, self.scenery.fitted);
-                    let (cam, fitted) = self
+                    let primary = (self.stage, self.stage_view());
+                    let secondary = self
                         .selection_ui
                         .cameras
                         .get(&i)
                         .copied()
-                        .unwrap_or((Camera::default(), None));
-                    self.camera = cam;
-                    self.scenery.fitted = fitted;
+                        .unwrap_or_default();
+                    self.use_stage_view(secondary);
                     self.stage_bounds(b);
                     self.paint_stage(&mut c, b);
-                    self.selection_ui
-                        .cameras
-                        .insert(i, (self.camera, self.scenery.fitted));
-                    self.mirrors.push((b, self.camera));
-                    (self.stage, self.camera, self.scenery.fitted) = primary;
+                    let view = self.stage_view();
+                    self.selection_ui.cameras.insert(i, view);
+                    self.mirrors.push((b, view));
+                    self.stage = primary.0;
+                    self.use_stage_view(primary.1);
                 }
             } else if k == "Stack" {
                 self.tree(&mut c, b, i)
@@ -274,7 +285,7 @@ impl Studio {
                 }
             }
             c.hit(header, format!("pane:{i}"), &format!("Change or split {k}"));
-            if k == "Stage" && h.w < 299. {
+            if k == "Stage" && !mobile && h.w < 299. {
                 let width = ((h.w - 79.) * 0.5).clamp(16., 32.);
                 c.action(
                     h.part(h.w - 42. - width * 2., 6., width, 26.),
@@ -294,7 +305,17 @@ impl Studio {
                     "Fit scene",
                     WHITE,
                 );
-            } else if k == "Stage" {
+            } else if k == "Stage" && !mobile {
+                if h.w >= 396.
+                    && let Some(editor) = self.suggested_stage_editor()
+                {
+                    c.btn(
+                        h.part(h.w - 295., 6., 86., 26.),
+                        format!("open:{editor}"),
+                        editor,
+                        false,
+                    );
+                }
                 c.btn(
                     h.part(h.w - 202., 6., 98., 26.),
                     "reference",
@@ -443,11 +464,15 @@ impl Studio {
         c.scope = self.active;
         self.paint_dial(&mut c);
         self.paint_picker(&mut c);
+        self.stagehand_review_focus(&c);
         self.paint_focus(&mut c);
         self.paint_guide_hint(&mut c);
         self.paint_arrange(&mut c);
         self.paint_keyboard(&mut c);
         self.overlay(&mut c);
+        if self.stagehand.composing && !c.hits.iter().any(|h| h.key == "stagehand:prompt") {
+            self.stagehand.composing = false;
+        }
         self.canvas = c;
         #[cfg(target_arch = "wasm32")]
         self.web();
@@ -748,6 +773,13 @@ impl Studio {
     }
     pub(crate) fn paint_stage(&self, c: &mut Canvas, r: Box2) {
         c.hit(r, "orbit", "Orbit stage");
+        if self.stage_layers.clean {
+            let corner = r.part(r.w - 50., 0., 50., 50.);
+            if corner.has(c.at) || self.touch_input {
+                c.action(corner.inset(8.), "scene:clean", "eye", "", WHITE);
+            }
+            return;
+        }
         if self.trace_mode {
             c.caption(
                 self.status_rect(r),
@@ -759,57 +791,31 @@ impl Studio {
             return;
         }
         let (_, m) = self.camera.frame(self.view());
-        if self.desk.spatial {
+        if self.desk.spatial && self.stage_layers.helpers() && self.stage_layers.guides() {
             self.spatial_overlay(c, r)
         }
         if !self.scenery.hide_handles {
-            for j in 0..self.visible_count() {
-                let f = &self.doc.project.fixtures[j];
-                if let Some(pt) = project(m, self.position(j), self.view()) {
-                    let a = pt * r.size() / self.view() + r.at();
-                    if !r.inset(14.).has(a) {
-                        continue;
-                    }
-                    let picked = f.id == self.doc.fixture || self.group.contains(&f.id);
-                    if let Some(live) = project(m, self.pose(j).origin, self.view()) {
-                        let end = live * r.size() / self.view() + r.at();
-                        if end.distance(a) > 17. {
-                            c.line(a, end, 1., if picked { MINT } else { 0x455270 });
-                        }
-                    }
-                    let rgb = self.rgb(j);
-                    let tone = if picked {
-                        MINT
-                    } else {
-                        let z = rgb.max(V::splat(0.25)) * 255.;
-                        ((z.x as u32) << 16) | ((z.y as u32) << 8) | (z.z as u32)
-                    };
-                    c.dot(a, if picked { 13. } else { 10.5 }, tone);
-                    c.dot(a, if picked { 11.5 } else { 9.5 }, BG);
-                    c.text(
-                        a - p(6., 6.),
-                        format!("{:02}", j + 1),
-                        10.,
-                        if picked { MINT } else { WHITE },
-                    );
-                    c.hit(
-                        rect(a.x - 13., a.y - 13., 26., 26.),
-                        format!("fixturepick:{}", f.id),
-                        &f.name,
-                    );
-                    if a.distance(self.at) < 16. {
-                        let tip = rect(a.x - 44., a.y + 17., 89., 25.);
-                        c.fill(tip, 5., BASE);
-                        c.label(tip.inset(5.), &f.name, 12., WHITE)
-                    }
-                }
-            }
+            self.light_guides(c, r, m);
         }
-        self.wiring(c, r, m);
+        self.builder_overlay(c, r);
+        self.hierarchy_overlay(c, r);
         if !self.scenery.hide_handles {
+            self.fixture_markers(c, r, m);
+        }
+        if self.stage_layers.guides() {
+            self.wiring(c, r, m);
+        }
+        if self.stage_layers.gizmos()
+            && !self.scenery.hide_handles
+            && !self.builder_object_selected()
+        {
             self.draw_gizmo(c, r)
         }
+        self.stage_area_overlay(c, r);
         self.scene_toolbar(c, r);
+        if !self.desk.open {
+            self.stage_tool_strip(c, r);
+        }
         let captured = self.rig.lights.iter().filter(|l| l.captured).count();
         let status = if self.black {
             "BLACKOUT"
@@ -1033,8 +1039,8 @@ impl Studio {
                 self.phone_menu(c, m);
                 return;
             }
-            if m.rows.len() == KINDS.len()
-                && m.rows.first().is_some_and(|row| row.0 == "open:Fixtures")
+            if m.rows.first().is_some_and(|row| row.0 == "open:Fixtures")
+                && m.rows.iter().all(|row| row.0.starts_with("open:"))
             {
                 self.widget_menu(c, m);
                 return;
@@ -1185,6 +1191,8 @@ impl Studio {
                 diagnostic["current"] = json!(self.playing_index());
             }
             diagnostic["performance"] = self.rig.performance.clone();
+            diagnostic["stageView"] = json!({"pane":self.selection_ui.camera,"clean":self.stage_layers.clean,
+                "mode":self.stage_layers.mode_name(),"grid":!self.stage_layers.grid_off,"scale":self.stage_scale()});
             diagnostic["node"] = self.node.diagnostics();
             let _ = el.set_attribute("data-state", &diagnostic.to_string());
         }

@@ -1,0 +1,695 @@
+//! Stagehand is a Studio editing client. Proposals never alter the committed
+//! document until Apply and never invoke transport or arbitrary UI actions.
+use crate::*;
+mod blocks;
+mod classic;
+pub(crate) use classic::import_classic;
+mod composer;
+mod cue;
+mod edits;
+mod history;
+#[cfg(test)]
+mod lifecycle_tests;
+mod local;
+mod managed;
+mod panel;
+mod provider;
+mod spatial;
+#[cfg(test)]
+mod tests;
+use cue::Cue;
+use edits::Scope;
+const KEY: &str = "schema.stagehand";
+
+/// Omit the entire conversation partition from an outgoing copy even when
+/// the local reader cannot interpret its version. Never touch the source.
+pub(crate) fn omit_conversation(copy: &mut Project) {
+    copy.scene.extensions.remove(KEY);
+    copy.scene.extension_versions.remove(KEY);
+}
+
+pub(crate) const RECORDS: &[crate::extensions::Record] = &[
+    crate::extensions::Record {
+        id: KEY,
+        version: 1,
+        links: |data| {
+            (data.as_object()?.len() == 2
+                && data["version"] == 1
+                && Vec::<Turn>::deserialize(data.get("messages")?).is_ok())
+            .then_some(crate::extensions::Links::Independent)
+        },
+    },
+    crate::extensions::Record {
+        id: "schema.effects",
+        version: 1,
+        links: |data| managed::readable(data).then_some(crate::extensions::Links::FixtureRows),
+    },
+];
+const BUILDER_ID: &str = "schema.builder";
+const BUILDER_REQUIRED: &str = "Enable Builder to edit geometry.";
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Turn {
+    prompt: String,
+    reply: String,
+    status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    applied: Option<history::Applied>,
+}
+impl Turn {
+    fn pending(&self) -> bool {
+        matches!(self.status.as_str(), "Draft" | "Draft answer")
+    }
+
+    fn publishable(&self) -> bool {
+        !self.pending() && self.status != "Discarded"
+    }
+}
+#[derive(Deserialize)]
+struct Plan {
+    actions: Vec<Value>,
+    reply: String,
+}
+struct Draft {
+    doc: Doc,
+    scope: Scope,
+    once: BTreeSet<&'static str>,
+    awaiting: bool,
+    revision: u64,
+    impact: Vec<history::Change>,
+    tools: Vec<(&'static str, &'static str)>,
+    effect: Option<history::Effect>,
+    title: String,
+    visible: bool,
+    expanded: bool,
+}
+struct Pending {
+    scope: Scope,
+    revision: u64,
+    prompt: String,
+    rx: provider::Response,
+}
+pub(crate) struct Stagehand {
+    suspended: bool,
+    pub prompt: String,
+    pub composing: bool,
+    sent_at: Option<f32>,
+    pub editor: crate::text_edit::Editor,
+    history_count: usize,
+    expanded_edit: Option<usize>,
+    reveal_list: Option<String>,
+    lighting: bool,
+    emitters: bool,
+    lights: bool,
+    scene: bool,
+    selected_only: bool,
+    ai: bool,
+    transcript: Vec<Turn>,
+    draft: Option<Draft>,
+    pending: Option<Pending>,
+    error: String,
+}
+impl Default for Stagehand {
+    fn default() -> Self {
+        Self {
+            suspended: false,
+            prompt: String::new(),
+            composing: false,
+            sent_at: None,
+            editor: Default::default(),
+            history_count: 4,
+            expanded_edit: None,
+            reveal_list: None,
+            lighting: true,
+            emitters: true,
+            lights: false,
+            scene: false,
+            selected_only: false,
+            ai: false,
+            transcript: vec![],
+            draft: None,
+            pending: None,
+            error: String::new(),
+        }
+    }
+}
+impl Studio {
+    // The local evaluator also feeds remote viewers and output. Keep both
+    // unavailable until the whole proposal is committed or discarded.
+    pub(crate) fn stagehand_busy(&self) -> bool {
+        self.stagehand.pending.is_some() || self.stagehand.draft.is_some()
+    }
+    fn stagehand_validate_context(&mut self) -> Result<(), String> {
+        let current = self
+            .stagehand
+            .pending
+            .as_ref()
+            .map(|p| (p.revision, &p.scope))
+            .or_else(|| {
+                self.stagehand
+                    .draft
+                    .as_ref()
+                    .map(|d| (d.revision, &d.scope))
+            });
+        let Some((revision, scope)) = current else {
+            return Ok(());
+        };
+        let reason = if revision != self.serial {
+            "The project changed. Draft discarded."
+        } else if scope != &Scope::from_studio(self) {
+            "The selection or permissions changed. Draft discarded."
+        } else {
+            return Ok(());
+        };
+        self.stagehand_cancel();
+        Err(reason.into())
+    }
+    pub(crate) fn stagehand_extensions_changed(&mut self) {
+        if !self.extension_enabled(KEY) {
+            // Republish the original if playback was showing a transient preview.
+            self.stagehand_cancel();
+            self.stagehand = Stagehand {
+                suspended: true,
+                ..Default::default()
+            };
+        } else if self.stagehand.suspended {
+            self.stagehand_restore();
+        } else {
+            if self.stagehand.pending.is_some() || self.stagehand.draft.is_some() {
+                self.stagehand_cancel();
+                self.stagehand.error =
+                    "Available tools changed. Review permissions and try again.".into();
+            }
+            // A grant for groups must not silently expand to kit geometry.
+            self.stagehand.scene = false;
+        }
+    }
+    pub(crate) fn stagehand_restore(&mut self) {
+        self.stagehand = Stagehand::default();
+        self.stagehand_restore_history();
+    }
+    pub(crate) fn stagehand_fork(&mut self) {
+        // Save As retains the authored revision, so the revision check alone
+        // cannot invalidate a preview, pending reply or one-time approval.
+        self.stagehand_cancel();
+        self.stagehand_restore();
+    }
+    // A reply can arrive after the last Apply. Capture it on explicit chat
+    // exports without turning a conversation into a lighting history entry.
+    pub(crate) fn include_session_chat(&self, project: &mut Project) -> Result<(), String> {
+        if !self.extension_enabled(KEY) || self.stagehand.transcript.is_empty() {
+            return Ok(());
+        }
+        if let Some(record) = project.scene.extension(KEY, 1)?
+            && (record["version"] != 1
+                || record.as_object().is_none_or(|o| o.len() != 2)
+                || Vec::<Turn>::deserialize(&record["messages"]).is_err())
+        {
+            return Err("Cannot replace a newer chat format.".into());
+        }
+        let messages: Vec<_> = self
+            .stagehand
+            .transcript
+            .iter()
+            .filter(|m| m.publishable())
+            .collect();
+        if messages.is_empty() {
+            return Ok(());
+        }
+        *project.scene.extension_mut(KEY, 1)? = json!({"version":1,"messages":messages});
+        Ok(())
+    }
+    pub(crate) fn full_export_label(&self) -> &'static str {
+        if self.doc.project.scene.extensions.contains_key(KEY) {
+            "Save + export bundle with chat"
+        } else {
+            "Save + export bundle"
+        }
+    }
+    pub(crate) fn stagehand_restore_history(&mut self) {
+        if !self.extension_enabled(KEY) {
+            self.stagehand = Stagehand {
+                suspended: true,
+                ..Default::default()
+            };
+            return;
+        }
+        self.stagehand.draft = None;
+        self.stagehand.pending = None;
+        self.stagehand.transcript.clear();
+        self.stagehand.expanded_edit = None;
+        if let Ok(Some(state)) = self.doc.project.scene.extension(KEY, 1)
+            && state["version"] == 1
+            && let Ok(messages) = serde_json::from_value::<Vec<Turn>>(state["messages"].clone())
+        {
+            // Restored text never belongs to a future proposal.
+            self.stagehand.transcript = messages.into_iter().filter(Turn::publishable).collect();
+        }
+    }
+    pub(crate) fn stagehand_preview_doc(&self) -> Option<&Doc> {
+        self.stagehand
+            .draft
+            .as_ref()
+            .filter(|draft| !draft.awaiting && draft.visible && draft.revision == self.serial)
+            .map(|x| &x.doc)
+    }
+    fn stagehand_check(&self) -> Result<(), String> {
+        if !self.extension_enabled(KEY) {
+            return Err("Enable Stagehand to edit.".into());
+        }
+        if self.preview
+            || self.live_armed()
+            || self.output_state().busy()
+            || self.doc.project.output.enabled
+            || self.node.connected_or_connecting()
+            || self.rig.remote_preview
+        {
+            return Err("Return to local capture, stop output and finish any active gesture before editing.".into());
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.sharing.busy() {
+            return Err("Stop remote sharing before previewing Stagehand changes.".into());
+        }
+        if self.desk.open && self.desk.locked {
+            return Err("Unlock Perform to edit.".into());
+        }
+        Ok(())
+    }
+    fn stagehand_render(&mut self, visible: bool) {
+        if let Some(draft) = self.stagehand.draft.as_mut() {
+            if visible && draft.awaiting {
+                return;
+            }
+            self.serial += 1;
+            self.spp = 0;
+            let serial = self.serial;
+            draft.visible = visible;
+            draft.revision = serial;
+            let doc = if visible { &draft.doc } else { &self.doc };
+            self.link.send(Job {
+                intent: None,
+                ack: self.synced,
+                scrub: None,
+                extras: doc.extras.clone(),
+                ops: vec![],
+                performance: vec![],
+                debug: self.debug,
+                project: Some(doc.playback_project()),
+                watch: doc.watch(),
+                views: self.view_sources(),
+                paused: self.paused,
+                black: self.black,
+                serial,
+            });
+        }
+    }
+    fn stagehand_cancel(&mut self) {
+        self.stagehand.pending = None;
+        if self.stagehand_preview_doc().is_some() {
+            self.stagehand_render(false)
+        }
+        self.stagehand.draft = None;
+        for t in self
+            .stagehand
+            .transcript
+            .iter_mut()
+            .rev()
+            .filter(|t| t.pending())
+        {
+            t.status = "Discarded".into()
+        }
+    }
+    fn stagehand_finish(&mut self, prompt: String, scope: Scope, plan: Plan) -> Result<(), String> {
+        self.stagehand_check()?;
+        if scope != Scope::from_studio(self) {
+            return Err("Selection or permissions changed. Review the scope and try again.".into());
+        }
+        let editing = !plan.actions.is_empty();
+        if editing {
+            let base = self
+                .stagehand
+                .draft
+                .as_ref()
+                .map(|d| &d.doc)
+                .unwrap_or(&self.doc);
+            // Re-approve the entire replacement draft, including dependencies
+            // of earlier steps which may not be apparent in the final diff.
+            let inherited = self
+                .stagehand
+                .draft
+                .as_ref()
+                .map(|d| d.once.clone())
+                .unwrap_or_default();
+            let review = Scope {
+                review: Some(inherited.into()),
+                ..scope.clone()
+            };
+            let (mut doc, _) =
+                edits::candidate_with(base, &plan.actions, &review, &self.providers)?;
+            self.guard_extension_links(&mut doc)?;
+            let impact = edits::audit(&self.doc.project, &doc.project, &review)?;
+            if impact.is_empty() {
+                return Err(
+                    "This refinement cancels out the draft. Choose Cancel to keep the original."
+                        .into(),
+                );
+            }
+            let title = short(&prompt, 70);
+            let effect = history::Effect::changed(base, &doc);
+            let once = review.review.unwrap().into_inner();
+            let awaiting = !once.is_empty();
+            if awaiting && self.stagehand_preview_doc().is_some() {
+                self.stagehand_render(false);
+            }
+            self.stagehand.draft = Some(Draft {
+                doc,
+                scope,
+                once,
+                awaiting,
+                revision: self.serial,
+                impact,
+                tools: panel::step_tools(&plan.actions),
+                effect,
+                title,
+                visible: false,
+                expanded: false,
+            });
+            if !awaiting {
+                self.stagehand_render(true)
+            }
+        }
+        self.stagehand.expanded_edit = None;
+        self.stagehand.transcript.push(Turn {
+            applied: None,
+            prompt,
+            reply: short(&plan.reply, 1200),
+            status: if editing {
+                "Draft"
+            } else if self.stagehand.draft.is_some() {
+                "Draft answer"
+            } else {
+                "Answer"
+            }
+            .into(),
+        });
+        self.stagehand.set_prompt(String::new());
+        self.stagehand.composing = false;
+        self.stagehand_reveal();
+        if self.stagehand.transcript.len() > 100 {
+            // An extended discussion must not evict the only message that
+            // can receive the current draft's transaction receipt.
+            let owner = self
+                .stagehand
+                .transcript
+                .iter()
+                .rposition(|t| t.status == "Draft");
+            self.stagehand
+                .transcript
+                .remove(usize::from(owner == Some(0)));
+        }
+        Ok(())
+    }
+    pub(crate) fn stagehand_submit(&mut self, text: &str) -> Result<(), String> {
+        if !self.extension_enabled(KEY) {
+            return Err("Enable Stagehand to edit.".into());
+        }
+        let prompt = text.trim().to_owned();
+        if self.stagehand.prompt != prompt {
+            self.stagehand.set_prompt(prompt.clone());
+        }
+        self.stagehand_reveal();
+        self.stagehand.error.clear();
+        let result = self.stagehand_request(prompt);
+        if let Err(e) = &result {
+            self.stagehand.error = e.clone()
+        } else {
+            self.stagehand.sent_at = Some(self.time);
+        }
+        result
+    }
+    fn stagehand_request(&mut self, prompt: String) -> Result<(), String> {
+        self.stagehand_check()?;
+        self.stagehand_validate_context()?;
+        if self.stagehand.draft.as_ref().is_some_and(|d| d.awaiting) {
+            return Err(
+                "Allow this proposal once or cancel before sending another request.".into(),
+            );
+        }
+        if self.stagehand.pending.is_some() {
+            return Err("Wait for the current draft or cancel it.".into());
+        }
+        if prompt.is_empty() || prompt.chars().count() > 2000 {
+            return Err("Enter a request up to 2,000 characters.".into());
+        }
+        let scope = Scope::from_studio(self);
+        let base = self
+            .stagehand
+            .draft
+            .as_ref()
+            .map(|d| &d.doc)
+            .unwrap_or(&self.doc);
+        if self.stagehand.ai {
+            let rx = provider::start(
+                base,
+                &prompt,
+                &scope,
+                &self.stagehand.transcript,
+                self.stagehand.draft.is_some(),
+            )?;
+            self.stagehand.pending = Some(Pending {
+                prompt,
+                scope,
+                revision: self.serial,
+                rx,
+            });
+            self.stagehand.composing = false;
+            Ok(())
+        } else {
+            let recent = match &self.stagehand.draft {
+                Some(d) => d.effect.as_ref(),
+                None => self
+                    .stagehand
+                    .transcript
+                    .iter()
+                    .rev()
+                    .find(|t| t.status == "Applied")
+                    .and_then(|t| t.applied.as_ref()?.effect.as_ref()),
+            };
+            let plan = local::plan(&prompt, base, &scope, recent)?;
+            self.stagehand_finish(prompt, scope, plan)
+        }
+    }
+    pub(crate) fn stagehand_poll(&mut self) {
+        if !self.extension_enabled(KEY) {
+            return;
+        }
+        if let Err(reason) = self.stagehand_validate_context() {
+            self.stagehand.error = reason;
+            return;
+        }
+        let Some(p) = self.stagehand.pending.as_ref() else {
+            return;
+        };
+        let result = match p.rx.try_recv() {
+            Ok(response) => response,
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Err(_) => Err("The Stagehand request stopped.".into()),
+        };
+        let Some(p) = self.stagehand.pending.take() else {
+            return;
+        };
+        let result = result.and_then(|plan| {
+            if self.serial != p.revision {
+                return Err("Project changed while planning. Try again.".into());
+            }
+            self.stagehand_finish(p.prompt, p.scope, plan)
+        });
+        if let Err(e) = result {
+            self.stagehand.error = e
+        }
+    }
+    pub(crate) fn stagehand_action(&mut self, key: &str) -> Result<(), String> {
+        if !self.extension_enabled(KEY) {
+            return Err("Enable Stagehand to edit.".into());
+        }
+        self.stagehand.error.clear();
+        let result = self.stagehand_do(key);
+        if let Err(e) = &result {
+            self.stagehand.error = e.clone()
+        }
+        result
+    }
+    fn stagehand_do(&mut self, key: &str) -> Result<(), String> {
+        if key == "controls" {
+            self.stagehand_controls_menu();
+            return Ok(());
+        }
+        if key == "latest" {
+            self.stagehand_reveal();
+            return Ok(());
+        }
+        if let Some(i) = key
+            .strip_prefix("changes:")
+            .and_then(|n| n.parse::<usize>().ok())
+        {
+            let st = &mut self.stagehand;
+            if !st.transcript.get(i).is_some_and(|t| t.applied.is_some()) {
+                return Err("Change list unavailable".into());
+            }
+            st.expanded_edit = (st.expanded_edit != Some(i)).then_some(i);
+            st.reveal_list = st.expanded_edit.map(|_| format!("stagehand:{key}"));
+            return Ok(());
+        }
+        if key == "earlier" {
+            self.stagehand.history_count = (self.stagehand.history_count + 8).min(100);
+            return Ok(());
+        }
+        if key == "cancel" {
+            self.stagehand_cancel();
+            return Ok(());
+        }
+        // Scope controls must always work, including during an in-flight request.
+        // Drop the response channel immediately so restoring the same toggle
+        // later cannot revive a plan produced under an old grant.
+        if matches!(
+            key,
+            "lighting" | "emitters" | "lights" | "scene" | "all" | "selected"
+        ) {
+            let st = &mut self.stagehand;
+            let (on, value, name) = match key {
+                "lighting" => (!st.lighting, &mut st.lighting, "Lighting"),
+                "emitters" => (!st.emitters, &mut st.emitters, "Emitters"),
+                "lights" => (!st.lights, &mut st.lights, "Lights"),
+                "scene" => (!st.scene, &mut st.scene, "Scene"),
+                _ => (key == "selected", &mut st.selected_only, "Selection"),
+            };
+            if *value != on {
+                *value = on;
+                if self.stagehand_busy() {
+                    self.stagehand_cancel();
+                    self.stagehand.error = format!(
+                        "{name} changed. Draft discarded. Send the request again to review it."
+                    );
+                }
+            }
+            return Ok(());
+        }
+        self.stagehand_validate_context()?;
+        if self.stagehand.pending.is_some() {
+            return Err("Wait for the current request or cancel it.".into());
+        }
+        if key == "prompt" {
+            self.stagehand_focus();
+            return Ok(());
+        }
+        if let Some(index) = key
+            .strip_prefix("reuse:")
+            .and_then(|n| n.parse::<usize>().ok())
+        {
+            let prompt = self
+                .stagehand
+                .transcript
+                .get(index)
+                .ok_or("Message unavailable")?
+                .prompt
+                .clone();
+            self.stagehand.set_prompt(prompt);
+            self.stagehand_focus();
+            return Ok(());
+        }
+        if key == "send" {
+            let text = self.stagehand.prompt.clone();
+            return self.stagehand_submit(&text);
+        }
+        if let Some(index) = key
+            .strip_prefix("example:")
+            .and_then(|n| n.parse::<usize>().ok())
+        {
+            let text = self
+                .stagehand_examples()
+                .nth(index)
+                .ok_or("Unknown example")?
+                .1;
+            self.stagehand.ai = false;
+            return self.stagehand_submit(text);
+        }
+        if key == "undo" || key == "redo" {
+            self.stagehand_check()?;
+            self.stagehand_cancel();
+            self.history_step(key == "redo");
+            return Ok(());
+        }
+        if matches!(key, "local" | "ai") {
+            self.stagehand.ai = key == "ai";
+            return Ok(());
+        }
+        if key == "details" {
+            let draft = self.stagehand.draft.as_mut().ok_or("No active draft")?;
+            draft.expanded = !draft.expanded;
+            self.stagehand.reveal_list = draft.expanded.then(|| "stagehand:details".into());
+            return Ok(());
+        }
+        if matches!(key, "once" | "preview" | "original" | "apply") {
+            self.stagehand_check()?;
+            let draft = self.stagehand.draft.as_ref().ok_or("No active draft")?;
+            if draft.awaiting != (key == "once") {
+                return Err("Review the requested access first.".into());
+            }
+            if matches!(key, "preview" | "original") {
+                self.stagehand_render(key == "preview");
+                return Ok(());
+            }
+            let effective = draft.scope.approved(&draft.once);
+            let impact = edits::audit(&self.doc.project, &draft.doc.project, &effective)?;
+            if impact != draft.impact {
+                return Err("The draft changed. Review it again.".into());
+            }
+            if key == "once" {
+                self.stagehand.draft.as_mut().unwrap().awaiting = false;
+                self.stagehand_render(true);
+                self.stagehand_reveal();
+                return Ok(());
+            }
+            let mut doc = draft.doc.clone();
+            let transaction = crate::storage::new_id()?;
+            let title = format!("Stagehand · {} · {}", draft.title, &transaction[..8]);
+            let mut turns = self.stagehand.transcript.clone();
+            let mut group = turns.iter_mut().rev().filter(|t| t.status == "Draft");
+            let last = group.next().ok_or("Draft message unavailable")?;
+            last.status = "Applied".into();
+            last.applied = Some(history::Applied {
+                transaction,
+                changes: impact,
+                effect: draft.effect.clone(),
+            });
+            for t in group {
+                t.status = "Refined".into();
+            }
+            for t in &mut turns {
+                if t.status == "Draft answer" {
+                    t.status = "Answer".into();
+                }
+            }
+            if doc
+                .project
+                .scene
+                .extension(KEY, 1)?
+                .is_some_and(|v| v["version"] != 1)
+            {
+                return Err(
+                    "Newer Stagehand history detected. Open in a compatible Studio.".into(),
+                );
+            }
+            let saved = turns.iter().filter(|t| t.publishable()).collect::<Vec<_>>();
+            *doc.project.scene.extension_mut(KEY, 1)? = json!({"version":1,"messages":saved});
+            self.commit(doc, &title)?;
+            self.stagehand.transcript = turns;
+            self.stagehand.draft = None;
+            self.stagehand_reveal();
+            self.folded.clear();
+            return Ok(());
+        }
+        Err("Unknown Stagehand action.".into())
+    }
+}

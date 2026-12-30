@@ -83,12 +83,12 @@ impl Mixer {
             return;
         };
         let output = self.output.as_ref().map(|b| b.state()).unwrap_or_default();
-        let before = self.session.studio_revision();
+        let before = self.session.revision();
         server.pump(
             &mut self.session,
             json!({"active":output.active,"stopping":output.stopping}),
         );
-        if self.session.studio_revision() != before {
+        if self.session.revision() != before {
             self.read.remote_edit = true;
             self.update_audition(Value::Null);
         }

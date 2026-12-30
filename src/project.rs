@@ -70,7 +70,9 @@ pub fn save(root: &Path, p: &Project, name: &str) -> Result<()> {
         crate::migrations::backup_existing(&root.join(path), kind)?;
     }
     let layout = Layout {
+        scene: p.scene.clone(),
         authoring: p.authoring.clone(),
+        map_images: p.map_images.clone(),
         dmx_models: p.dmx_models.clone(),
         dimming: p.dimming.clone(),
         version: crate::migrations::LAYOUT_VERSION,
@@ -162,7 +164,9 @@ pub fn load(root: &Path, name: &str) -> Result<Project> {
     let mut output = output.output;
     output.enabled = false;
     let p = Project {
+        scene: layout.scene,
         authoring: layout.authoring,
+        map_images: layout.map_images,
         dmx_models: layout.dmx_models,
         dimming: layout.dimming,
         version: crate::migrations::PROJECT_VERSION,
@@ -242,6 +246,7 @@ pub fn save_layout(root: &Path, p: &Project, name: &str) -> Result<()> {
         let mut f = crate::project_folder::Folder::load(root)?;
         let saved = &mut f.bundle.project;
         saved.fixtures.clone_from(&p.fixtures);
+        saved.map_images.clone_from(&p.map_images);
         saved.dmx_models.clone_from(&p.dmx_models);
         saved.name.clone_from(&p.name);
         return f.save(root);
@@ -253,7 +258,9 @@ pub fn save_layout(root: &Path, p: &Project, name: &str) -> Result<()> {
     p.validate()?;
     initialize(root)?;
     let layout = Layout {
+        scene: p.scene.clone(),
         authoring: p.authoring.clone(),
+        map_images: p.map_images.clone(),
         dmx_models: p.dmx_models.clone(),
         dimming: p.dimming.clone(),
         version: crate::migrations::LAYOUT_VERSION,

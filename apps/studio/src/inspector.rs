@@ -600,6 +600,28 @@ impl Studio {
                 },
                 v.clone(),
             );
+            if k == "Color"
+                && crate::base_colors::constant(n)
+                && self.active == 0
+                && self.doc.fixture != DIR
+                && self.doc.route.is_empty()
+            {
+                let count = self.batch_lamps().len();
+                if count > 1 {
+                    let scope = if self.group.is_empty() {
+                        "all"
+                    } else {
+                        "selected"
+                    };
+                    c.action(
+                        next(30.),
+                        "basecolors",
+                        "palette",
+                        &format!("Base color · {scope} {count} lights"),
+                        MINT,
+                    );
+                }
+            }
             if let Some(vector) = v
                 .as_array()
                 .filter(|a| (2..=4).contains(&a.len()) && a.iter().all(Value::is_number))

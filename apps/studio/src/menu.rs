@@ -26,6 +26,10 @@ pub fn widget(name: &str) -> &'static str {
         "Block guide" => "help",
         "Control" => "bookmark",
         "Fixture setup" => "settings-2",
+        "Builder" => "columns",
+        "Hierarchy" => "hierarchy",
+        "Stagehand" => "spark",
+        "Share" => "git-branch",
         "Widgets" => "panels-top-left",
         _ => "grip-vertical",
     }
@@ -56,7 +60,15 @@ pub fn category(name: &str) -> &'static str {
 const GROUPS: [(&str, &[&str]); 4] = [
     (
         "Rig",
-        &["Fixtures", "Fixture setup", "Stage", "Map", "Pixel map"],
+        &[
+            "Fixtures",
+            "Fixture setup",
+            "Stage",
+            "Hierarchy",
+            "Builder",
+            "Map",
+            "Pixel map",
+        ],
     ),
     (
         "Programming",
@@ -67,6 +79,8 @@ const GROUPS: [(&str, &[&str]); 4] = [
             "Layers",
             "Overview",
             "Block guide",
+            "Stagehand",
+            "Share",
         ],
     ),
     (
@@ -102,6 +116,17 @@ pub fn widget_rows() -> Vec<(String, String)> {
         .collect()
 }
 impl Studio {
+    pub(crate) fn enabled_widget_rows(&self) -> Vec<(String, String)> {
+        widget_rows()
+            .into_iter()
+            .filter(|(_, title)| self.panel_available(title))
+            .chain(
+                self.additional_panels()
+                    .into_iter()
+                    .map(|name| (format!("open:{name}"), name.to_owned())),
+            )
+            .collect()
+    }
     pub fn widget_menu(&self, c: &mut Canvas, m: &Popup) {
         let width = 424.;
         let r = rect(
@@ -118,7 +143,6 @@ impl Studio {
     pub fn widget_grid(&self, c: &mut Canvas, r: Box2, rows: &[(String, String)]) {
         c.fill(r.part(211., 12., 1., r.h - 24.), 0., EDGE);
         c.fill(r.part(12., 226., r.w - 24., 1.), 0., EDGE);
-        let mut start = 0;
         for (i, (name, group)) in GROUPS.iter().enumerate() {
             let q = r.part(
                 10. + (i % 2) as f32 * 212.,
@@ -127,14 +151,31 @@ impl Studio {
                 208.,
             );
             c.caption(q.part(10., 0., 170., 27.), &name.to_uppercase(), 11.5, MINT);
-            let step = 180. / group.len() as f32;
-            for (j, (k, title)) in rows.iter().skip(start).take(group.len()).enumerate() {
+            let visible = rows.iter().filter(|(_, title)| {
+                group.contains(&title.as_str()) || (i == 3 && !KINDS.contains(&title.as_str()))
+            });
+            let step = 180. / visible.clone().count().max(1) as f32;
+            for (j, (k, title)) in visible.enumerate() {
                 self.menu_row(c, q.part(0., 28. + step * j as f32, q.w, step), k, title);
             }
-            start += group.len();
         }
     }
     pub fn action_icon(&self, key: &str) -> &'static str {
+        if let Some(action) = key.strip_prefix("stagehand:") {
+            return match action {
+                "local" => "workflow",
+                "ai" => "spark",
+                "all" => "layers",
+                "selected" => "locate",
+                "lighting" => "sun",
+                "emitters" => "axis-3d",
+                "lights" => "lamp-ceiling",
+                "scene" => "box",
+                "undo" => "undo-2",
+                "redo" => "redo-2",
+                _ => "sliders-horizontal",
+            };
+        }
         if let Some(op) = key.strip_prefix("event:surface:profile:") {
             return match op.split(':').next().unwrap_or("") {
                 "copy" => "copy-plus",
@@ -198,6 +239,9 @@ impl Studio {
             "dmx:source:channel" => "cable",
             "dmx:source:constant" => "diamond",
             "widgets" => widget("Widgets"),
+            "phonesplit" => "columns",
+            "stagekits" => "layers",
+            _ if key.starts_with("stagekit:") => "layers",
             "op:open" => "clapperboard",
             "showtab:3" | "op:tab:3" | "op:capture" | "look:back" => "looks",
             _ if key.starts_with("expose:") => "looks",
@@ -224,6 +268,7 @@ impl Studio {
             "reduce" => "motion",
             "one" => "git-branch",
             "drivers" => "cable",
+            "inlinelayers" => "layers",
             _ if key.starts_with("driversfor:") || key.starts_with("drive:") => "cable",
             _ if key.starts_with("recipe:") => "git-branch",
             _ if key.starts_with("undrive:") => "unplug",
@@ -242,7 +287,7 @@ impl Studio {
             "remove" => "trash",
             "install" => "download",
             "palette" => "commands",
-            "bindings" => "settings-2",
+            "bindings" | "extensions" => "settings-2",
             "display:scale" => "sliders-horizontal",
             "display:0" => "panels-top-left",
             "display:100" => "rotate-ccw",
@@ -277,6 +322,8 @@ impl Studio {
         let selected = if let Some(id) = key.strip_prefix("event:surface:profile:select:") {
             schema_rs::bindings::active_profile(self.doc.source.as_deref())
                 .is_ok_and(|p| p.id == id)
+        } else if let Some(id) = key.strip_prefix("extensions:") {
+            self.extension_enabled(id)
         } else if let Some(x) = key.strip_prefix("display:") {
             if let Some(q) = x.strip_prefix('q') {
                 q.parse::<usize>().ok() == Some(self.display.quality)
@@ -299,7 +346,9 @@ impl Studio {
             let current = self.layout.phone.panel.as_str();
             mobile && (panel == current || current.is_empty() && panel == "Stack")
         } else {
-            matches!(key, "drivers" if self.inline_drivers) || key == "reduce" && self.reduced
+            matches!(key, "drivers" if self.inline_drivers)
+                || key == "inlinelayers" && self.layer_board.enabled
+                || key == "reduce" && self.reduced
         };
         if selected || hot {
             c.fill(q.inset(1.), 6., if hot { HOVER } else { 0x1a3539 });
@@ -424,6 +473,60 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn widget_discovery_tracks_activation_without_changing_dock_or_phone_ids() {
+        let mut s = Studio::new();
+        s.build_layout();
+        let dock = s.layout.items.clone();
+        let share = s.layout.phone_id("Share");
+        s.set_extension_enabled("schema.builder", false).unwrap();
+        for size in [p(1440., 900.), p(390., 844.), p(844., 390.)] {
+            s.frame(size);
+            s.action("widgets");
+            let m = s.popup.as_ref().unwrap();
+            assert_eq!(m.rows.len(), KINDS.len() - 1);
+            assert!(!m.rows.iter().any(|row| row.0 == "open:Builder"));
+            let mut c = Canvas::default();
+            if crate::phone::compact(size) {
+                s.phone_menu(&mut c, m);
+            } else {
+                s.widget_menu(&mut c, m);
+                let column = |key: &str| c.hits.iter().find(|h| h.key == key).unwrap().r.x;
+                assert_eq!(column("menu:open:Stack"), column("menu:open:Stagehand"));
+                assert_ne!(column("menu:open:Map"), column("menu:open:Stack"));
+            }
+            assert_eq!(
+                c.hits
+                    .iter()
+                    .filter(|h| h.key.starts_with("menu:open:"))
+                    .count(),
+                m.rows.len()
+            );
+            s.popup = None;
+            let id = s.layout.tiles(size).panes[0].0;
+            s.pane_menu(id, 4).unwrap();
+            let m = s.popup.as_ref().unwrap();
+            let mut pane = Canvas::default();
+            s.paint_pane_menu(&mut pane, m);
+            assert!(!pane.hits.iter().any(|h| h.key.ends_with(":Builder")));
+            assert!(pane.hits.iter().any(|h| h.key.ends_with(":Share")));
+            s.popup = None;
+            for side in [1, 4] {
+                assert!(
+                    s.pane_action("placewidget", &format!("{id}:{side}:Builder"))
+                        .is_err()
+                );
+            }
+        }
+        s.phone_open("Stage");
+        s.phone_open("Builder");
+        assert_eq!(s.layout.phone.panel, "Stage");
+        assert_eq!(s.layout.phone_id("Share"), share);
+        s.set_extension_enabled("schema.builder", true).unwrap();
+        assert_eq!(s.enabled_widget_rows(), widget_rows());
+        assert_eq!(s.layout.items, dock);
+    }
 
     #[test]
     fn widgets_have_distinct_bundled_symbols() {

@@ -72,7 +72,9 @@ impl Track {
 
 #[derive(Default)]
 pub struct Motion {
-    tracks: BTreeMap<Part, Track>,
+    tracks: BTreeMap<(usize, Part), Track>,
+    pub(crate) layer_targets: BTreeMap<usize, Vec<Target>>,
+    layers: bool,
     fixture: String,
     layer: usize,
     route: Vec<(u64, String)>,
@@ -86,16 +88,22 @@ pub struct Motion {
     pub moving: bool,
 }
 impl Motion {
+    pub(crate) fn layer_scope(&mut self, layer: usize) {
+        self.layer = layer;
+    }
     pub fn begin(&mut self, s: &Studio, area: Box2) {
+        self.layer_targets.clear();
         let route: &[(u64, String)] = if s.inline_drivers { &[] } else { &s.doc.route };
         let reset = self.tick + 1 != s.tick
             || self.fixture != s.doc.fixture
-            || self.layer != s.doc.layer
+            || (self.layer != s.doc.layer && !s.layer_board.enabled)
             || self.area.at() != area.at()
             || self.area.size() != area.size();
         // Switching between the driver subtree and its owner restores a saved
         // camera. Node IDs still belong to the same stack across that switch.
-        let toggle = self.inline != s.inline_drivers;
+        let toggle = self.inline != s.inline_drivers || self.layers != s.layer_board.enabled;
+        self.layers = s.layer_board.enabled;
+        self.layer = s.doc.layer;
         let navigation = self.route != route || self.zoom != s.zoom || self.pan != s.pan;
         self.snap = reset || s.reduced || (navigation && !toggle);
         self.switching = !self.snap && toggle;
@@ -104,7 +112,6 @@ impl Motion {
             self.inline = s.inline_drivers;
             self.fixture.clone_from(&s.doc.fixture);
             self.route = route.to_vec();
-            self.layer = s.doc.layer;
             self.zoom = s.zoom;
             self.pan = s.pan;
             self.area = area;
@@ -119,7 +126,7 @@ impl Motion {
     }
     pub fn position(&self, id: u64) -> Option<Box2> {
         self.tracks
-            .get(&Part::Block(id))
+            .get(&(self.layer, Part::Block(id)))
             .filter(|t| t.seen)
             .map(|t| t.current.body)
     }
@@ -136,7 +143,7 @@ impl Motion {
             MOVE
         };
         let block = matches!(key, Part::Block(_));
-        let tr = self.tracks.entry(key).or_insert_with(|| {
+        let tr = self.tracks.entry((self.layer, key)).or_insert_with(|| {
             let from = if self.snap || (!block && !self.switching) {
                 to
             } else {
@@ -173,7 +180,7 @@ impl Motion {
         (tr.current.body, tr.current.opacity)
     }
     pub fn record(&mut self, id: u64, range: Range<usize>) {
-        if let Some(tr) = self.tracks.get_mut(&Part::Block(id)) {
+        if let Some(tr) = self.tracks.get_mut(&(self.layer, Part::Block(id))) {
             tr.ops = range
         }
     }
@@ -199,7 +206,7 @@ impl Motion {
         }
         let start = c.ops.len();
         let result = draw(c);
-        self.tracks.get_mut(&key).unwrap().ops = start..c.ops.len();
+        self.tracks.get_mut(&(self.layer, key)).unwrap().ops = start..c.ops.len();
         if alpha < 1. {
             c.ops.push(Shape::Pop);
         }
@@ -210,7 +217,7 @@ impl Motion {
     }
     pub fn finish(&mut self, c: &mut Canvas, previous: &Canvas, base: usize, now: f32) {
         let end = c.ops.len();
-        self.tracks.retain(|key, tr| {
+        self.tracks.retain(|(_, key), tr| {
             if tr.seen {
                 return true;
             }
@@ -294,7 +301,7 @@ mod tests {
         assert_eq!(draw(&mut s, 1., 2), (start, true));
         let (mid, moving) = draw(&mut s, 1.08, 2);
         assert!(moving && mid.distance(start) > 1.);
-        let cable = Part::Cable(2);
+        let cable = (s.doc.layer, Part::Cable(2));
         let alpha = s.motions[&4].tracks[&cable].current.opacity;
         assert!(alpha > 0. && alpha < 1.);
         s.action("drivers");
@@ -361,7 +368,7 @@ mod tests {
         m.snap = false;
         m.record(5, 0..1);
         let retire = |m: &mut Motion, time| {
-            m.tracks.get_mut(&Part::Block(5)).unwrap().seen = false;
+            m.tracks.get_mut(&(0, Part::Block(5))).unwrap().seen = false;
             let mut c = Canvas::default();
             m.finish(&mut c, &old, 0, time);
             assert!(c.hits.is_empty());

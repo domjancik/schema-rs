@@ -12,6 +12,24 @@ pub(crate) mod sharing;
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+#[test]
+fn stagehand_blocks_node_start_in_both_directions_but_not_disconnect() {
+    let mut s = Studio::new();
+    s.node.active = true;
+    assert!(s.stagehand_submit("Make all lights pulse blue").is_err());
+    s.node_action("disconnect").unwrap();
+    s.stagehand_submit("Make all lights pulse blue").unwrap();
+    for key in ["connect", "preview", "arm"] {
+        assert!(s.node_action(key).unwrap_err().contains("Stagehand"));
+    }
+    // A sign-in field opened before the draft must not bypass the connect guard.
+    s.sign_in(String::new());
+    assert!(s.node.notice.contains("Stagehand"));
+    assert!(!s.node.active && s.node.pending.is_none());
+    s.node_action("disconnect").unwrap();
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Request {
     Discover,
@@ -336,7 +354,7 @@ impl Connection {
             self.latest = None;
             self.following = None;
             self.proposal = None;
-            self.start(Request::Revoke, "{}".into());
+            self.start(Request::Revoke, String::new());
         } else if self.access == Access::Portal
             && self.active
             && self.pending != Some(Request::Login)
@@ -676,6 +694,10 @@ impl Connection {
         self.failures = 0;
         self.error.clear();
     }
+    pub(crate) fn connected_or_connecting(&self) -> bool {
+        // Includes unauthenticated nodes and the first in-flight request.
+        self.active
+    }
     pub(crate) fn signed_in(&self) -> bool {
         self.active && self.access != Access::Open && self.latest.is_some()
     }
@@ -858,6 +880,10 @@ fn describe(command: &Command, base: &Project, details: &mut Vec<String>) {
 }
 impl Studio {
     pub(crate) fn sign_in(&mut self, secret: String) {
+        if self.stagehand_busy() {
+            self.node.notice = "Finish or cancel Stagehand before connecting".into();
+            return;
+        }
         #[cfg(not(target_arch = "wasm32"))]
         if self.sharing.busy() {
             self.node.notice = "Stop sharing before connecting".into();
@@ -920,6 +946,9 @@ impl Studio {
         }
     }
     pub(crate) fn node_action(&mut self, action: &str) -> Result<(), String> {
+        if matches!(action, "connect" | "preview" | "arm") && self.stagehand_busy() {
+            return Err("Finish or cancel Stagehand before connecting to a node".into());
+        }
         #[cfg(not(target_arch = "wasm32"))]
         if self.sharing.busy() && action == "connect" {
             return Err("Stop sharing before connecting".into());

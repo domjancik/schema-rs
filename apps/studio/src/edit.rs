@@ -4,6 +4,12 @@ pub const SWATCH: [u32; 8] = [
 ];
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Doc {
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) modules: BTreeMap<String, Arc<[u8]>>,
+    #[serde(skip)]
+    pub(crate) temple_pack: Option<Arc<[u8]>>,
+    #[serde(skip)]
+    pub(crate) portable_files: Arc<schema_rs::project_folder::Files>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) layer_change: Option<crate::layers::LayerChange>,
     #[serde(default, deserialize_with = "crate::storage::compat::show")]
@@ -21,6 +27,31 @@ pub struct Doc {
     pub route: Vec<(u64, String)>,
 }
 impl Doc {
+    /// Resolve fixture links and aim targets identically in previews and commits.
+    pub(crate) fn reconcile_pose(&mut self, previous: &Doc) -> Result<(), String> {
+        if self.project.scene.nodes.is_empty() {
+            return Ok(());
+        }
+        self.project.sync_scene(&previous.project)?;
+        for f in &self.project.fixtures {
+            if self.show.managed.contains(&f.id)
+                && self.project.scene.fixture_node(&f.id).is_some()
+                && let Some(old) = previous.project.fixtures.iter().find(|x| x.id == f.id)
+                && old.position != f.position
+                && let Some(layers) = self.project.content.get_mut(&f.id)
+                && previous.project.content.get(&f.id) == Some(layers)
+            {
+                crate::operator::placement::align_aim(layers, old.position, f.position);
+                if let Some(s) = self.show.manual.get_mut(&f.id)
+                    && previous.show.manual.get(&f.id) == Some(s)
+                {
+                    crate::operator::placement::align_stack(s, old.position, f.position)
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn new(project: Project) -> Self {
         let fixture = project
             .fixtures
@@ -33,6 +64,9 @@ impl Doc {
             show: Default::default(),
             led: Default::default(),
             extras: None,
+            temple_pack: None,
+            modules: Default::default(),
+            portable_files: Default::default(),
             project,
             fixture,
             layer: 0,
@@ -263,6 +297,13 @@ pub struct Target {
     pub connection: P,
 }
 pub struct Studio {
+    pub(crate) providers: crate::extensions::Host,
+    pub(crate) builder: crate::builder::Builder,
+    pub(crate) hierarchy: crate::hierarchy::Hierarchy,
+    pub(crate) stagehand: crate::stagehand::Stagehand,
+    pub(crate) construction: crate::construction::Geometry,
+    pub(crate) classic_review: Option<crate::construction::ClassicReview>,
+    pub(crate) cloud: crate::cloud::Cloud,
     pub(crate) dial: handheld::Deck,
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) sharing: crate::node::sharing::Sharing,
@@ -296,6 +337,7 @@ pub struct Studio {
     pub zoom: f32,
     pub inline: bool,
     pub inline_drivers: bool,
+    pub(crate) layer_board: tree::LayerBoard,
     pub other_view: (P, f32),
     pub fit_scale: f32,
     pub pan: P,
@@ -303,6 +345,9 @@ pub struct Studio {
     pub size: P,
     pub stage: Box2,
     pub scenery: crate::stage::Scenery,
+    /// Stage-only fill light shared by all views in this Studio session.
+    pub ambient: f32,
+    pub(crate) stage_layers: crate::stage::layers::Layers,
     pub camera: Camera,
     pub trace_mode: bool,
     pub spp: u32,
@@ -357,7 +402,7 @@ pub struct Studio {
     pub motions: BTreeMap<u32, crate::motion::Motion>,
     pub last_stack: u32,
     pub edited: Option<(u64, f32)>,
-    pub mirrors: Vec<(Box2, Camera)>,
+    pub(crate) mirrors: Vec<(Box2, crate::stage::layers::StageView)>,
     pub(crate) selection_ui: selection::Selection,
     pub debug: bool,
     pub phase: i32,
@@ -394,6 +439,13 @@ impl Studio {
             tools: Default::default(),
             pixel: Default::default(),
             layout: Layout::default(),
+            builder: Default::default(),
+            hierarchy: Default::default(),
+            providers: Default::default(),
+            stagehand: Default::default(),
+            construction: Default::default(),
+            classic_review: None,
+            cloud: Default::default(),
             canvas: Canvas::default(),
             link: Link::new(),
             rig: Readout::default(),
@@ -412,6 +464,7 @@ impl Studio {
             zoom: 1.,
             inline: true,
             inline_drivers: false,
+            layer_board: Default::default(),
             other_view: (P::ZERO, 1.),
             fit_scale: 1.,
             pan: P::ZERO,
@@ -419,6 +472,8 @@ impl Studio {
             size: p(1440., 900.),
             stage: Box2::default(),
             camera: Camera::default(),
+            ambient: 0.25,
+            stage_layers: Default::default(),
             scenery: Default::default(),
             trace_mode: false,
             spp: 0,
@@ -506,6 +561,7 @@ impl Studio {
     }
     fn publish_edit(&mut self, changed: bool, intent: Option<Command>) {
         if changed {
+            self.classic_review = None;
             self.sync_controller_profile();
             self.serial += 1;
             self.spp = 0
@@ -574,6 +630,12 @@ impl Studio {
         if self.desk.open && self.desk.locked {
             return Err("Unlock Perform to edit the draft".into());
         }
+        if crate::transport::replaces_project(what) {
+            next.project.project_scene()?;
+        } else {
+            next.reconcile_pose(&self.doc)?;
+            self.guard_extension_links(&mut next)?;
+        }
         if let Err(e) = next.validate() {
             if !self.preview && what == "Updated DMX footprint" {
                 self.review_patch(&next, what, false)?;
@@ -614,15 +676,21 @@ impl Studio {
             crate::transport::replaces_project(what) && what != "Checkpoint restored";
         if self.doc.project == next.project
             && self.doc.extras == next.extras
+            && self.doc.modules == next.modules
             && self.doc.led == next.led
             && self.doc.show == next.show
             && self.doc.source == next.source
+            && (Arc::ptr_eq(&self.doc.portable_files, &next.portable_files)
+                || self.doc.portable_files == next.portable_files)
         {
             // A new document can be byte-identical to the one being closed.
             if replace_identity {
                 self.switch_project(&next);
             }
             self.doc = next;
+            if replace_identity {
+                self.extensions_reset();
+            }
             self.publish_edit(true, intent);
             return Ok(());
         }
@@ -634,6 +702,9 @@ impl Studio {
         self.queue_patch(patch);
         self.pixel.sync_drafts(&self.doc, &next);
         self.doc = next;
+        if replace_identity {
+            self.extensions_reset();
+        }
         self.refresh_sources();
         self.repair_group();
         self.edited = Some((self.doc.selection, self.time));
@@ -701,6 +772,11 @@ impl Studio {
             self.pixel.sync_drafts(&self.doc, &d);
             self.track_blocks(&d, &t, !redo);
             self.doc = d;
+            if crate::transport::replaces_project(&t) {
+                self.extensions_reset();
+            } else if t.starts_with("Stagehand · ") {
+                self.stagehand_restore_history();
+            }
             self.refresh_sources();
             // A restored document may reuse IDs for a different patch.
             self.scenery.capture_floor = self.serial + 1;
@@ -723,6 +799,10 @@ impl Studio {
         self.show_from(k, None)
     }
     pub(crate) fn show_from(&mut self, k: &str, source: Option<Launch>) {
+        if !self.panel_available(k) {
+            self.say(format!("Enable {k} in Manage extensions"));
+            return;
+        }
         if crate::phone::compact(self.size) {
             self.phone_open(k);
             return;

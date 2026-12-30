@@ -1,6 +1,15 @@
 //! A temporary phone workspace. Desktop docking and saved project layouts
 //! are independent of viewport size, rotation and the soft keyboard.
 use crate::*;
+#[path = "phone_stage.rs"]
+mod stage_tools;
+
+pub(crate) fn side_by_side(size: P) -> bool {
+    size.x >= 550. && size.x > size.y
+}
+pub(crate) fn can_pair(size: P) -> bool {
+    side_by_side(size) || size.y - TOP - nav(size) - 7. >= 374.
+}
 
 pub fn compact(size: P) -> bool {
     size.x < 850. || size.y < 600.
@@ -31,6 +40,10 @@ const VIRTUAL: u32 = 0xf0000000;
 #[derive(Default, Clone, Debug)]
 #[cfg_attr(feature = "dev-reload", derive(Serialize, Deserialize))]
 pub struct Phone {
+    #[cfg_attr(feature = "dev-reload", serde(default))]
+    pub stage_widget: Option<String>,
+    #[cfg_attr(feature = "dev-reload", serde(default))]
+    pub stage_page: usize,
     pub maximized: Option<u32>,
     pub pair: Option<(u32, u32)>,
     pub panel: String,
@@ -39,11 +52,20 @@ pub struct Phone {
     pub pin: Option<u32>,
     #[cfg_attr(feature = "dev-reload", serde(skip))]
     pub handheld: bool,
+    // Append only. Virtual IDs of open phone panes must survive toggling providers.
+    #[cfg_attr(feature = "dev-reload", serde(default))]
+    additional: Vec<String>,
 }
 impl Layout {
     pub fn kind(&self, id: u32) -> Option<&str> {
         if id >= VIRTUAL {
-            return KINDS.get((id - VIRTUAL) as usize).copied();
+            let i = (id - VIRTUAL) as usize;
+            return KINDS.get(i).copied().or_else(|| {
+                self.phone
+                    .additional
+                    .get(i - KINDS.len())
+                    .map(String::as_str)
+            });
         }
         self.items.get(&id).map(String::as_str)
     }
@@ -57,7 +79,21 @@ impl Layout {
             .iter()
             .find(|(_, k)| *k == name)
             .map(|(id, _)| *id)
-            .unwrap_or_else(|| VIRTUAL + KINDS.iter().position(|k| *k == name).unwrap_or(3) as u32)
+            .unwrap_or_else(|| {
+                VIRTUAL
+                    + KINDS
+                        .iter()
+                        .copied()
+                        .chain(self.phone.additional.iter().map(String::as_str))
+                        .position(|k| k == name)
+                        .unwrap_or(3) as u32
+            })
+    }
+    pub(crate) fn register_phone_panel(&mut self, name: &str) -> u32 {
+        if !KINDS.contains(&name) && !self.phone.additional.iter().any(|v| v == name) {
+            self.phone.additional.push(name.into());
+        }
+        self.phone_id(name)
     }
     pub fn phone_tiles(&self, size: P) -> Tiles {
         let mut t = Tiles::default();
@@ -75,7 +111,7 @@ impl Layout {
         let name = self.phone.panel.as_str();
         let home = matches!(name, "" | "Stack");
         let stage = home && size.y >= 710. && size.x < size.y;
-        let side = size.x >= 625. && size.x > size.y;
+        let side = side_by_side(size);
         let split = !self.phone.full
             && (stage || matches!(name, "Block library" | "Inspector") && (side || q.h >= 452.));
         let tool = self.phone_id(if stage {
@@ -85,9 +121,10 @@ impl Layout {
         } else {
             name
         });
-        let pair = self.phone.pair.filter(|&(a, b)| {
-            (side || q.h >= 452.) && self.kind(a).is_some() && self.kind(b).is_some()
-        });
+        let pair = self
+            .phone
+            .pair
+            .filter(|&(a, b)| can_pair(size) && self.kind(a).is_some() && self.kind(b).is_some());
         if !split && pair.is_none() {
             t.panes.push((if home { stack } else { tool }, q));
             return t;
@@ -96,7 +133,7 @@ impl Layout {
         let stage = stage && pair.is_none();
         let ratio = self.phone.ratio.unwrap_or(if stage { 0.30 } else { 0.60 });
         let (first, bar, last) = if side {
-            let w = (q.w * ratio).clamp(296., q.w - 268.).round();
+            let w = (q.w * ratio).clamp(260., q.w - 254.).round();
             (
                 q.part(0., 0., w - 6., q.h),
                 q.part(w - 6., 0., 12., q.h),
@@ -105,8 +142,8 @@ impl Layout {
         } else {
             let h = (q.h * ratio)
                 .clamp(
-                    if stage { 153. } else { 232. },
-                    q.h - if stage { 315. } else { 210. },
+                    if stage { 153. } else { 196. },
+                    q.h - if stage { 315. } else { 174. },
                 )
                 .round();
             (
@@ -122,13 +159,25 @@ impl Layout {
 }
 impl Studio {
     pub fn phone_open(&mut self, k: &str) {
+        if !self.panel_available(k) {
+            self.say(format!("Enable {k} in Manage extensions first"));
+            return;
+        }
+        if !KINDS.contains(&k) && self.additional_panels().contains(&k) {
+            self.layout.register_phone_panel(k);
+        }
         self.close_dial();
         self.quick.enabled = false;
         self.browser.editing = false;
         self.dismiss_picker();
+        let pair = self
+            .stage_companion(k)
+            .then(|| (self.layout.phone_id("Stage"), self.layout.phone_id(k)));
         let phone = &mut self.layout.phone;
+        phone.stage_widget = None;
+        phone.stage_page = 0;
         phone.maximized = None;
-        phone.pair = None;
+        phone.pair = pair;
         phone.ratio = None;
         phone.panel = k.into();
         phone.full = false;
@@ -277,6 +326,26 @@ impl Studio {
         let b = h.part(h.w - 40., 0., 40., 39.);
         let stack = name == "Stack";
         let split = self.layout.phone_tiles(self.size).panes.len() > 1;
+        if name == "Stage" {
+            self.phone_stage_header(c, h, split);
+        } else if self.stage_widgets().any(|(title, _)| title == name) && h.w >= 218. {
+            c.action(
+                h.part(h.w - 134., 2., 92., 34.),
+                format!("stagekit:{name}"),
+                "layers",
+                "Inline",
+                MINT,
+            );
+        } else if !split
+            && can_pair(self.size)
+            && !matches!(
+                name,
+                "Stack" | "Fixtures" | "Inspector" | "Output" | "Block library"
+            )
+            && h.w >= 292.
+        {
+            self.phone_split_button(c, h.part(h.w - 116., 2., 74., 34.));
+        }
         if split || t.maximized == Some(c.pane) {
             let key = if stack && t.pair.is_none() && split {
                 "phonestack".into()

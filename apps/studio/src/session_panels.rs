@@ -187,6 +187,9 @@ impl Studio {
             return y;
         }
 
+        if let Some(review) = &self.classic_review {
+            return review.draw(c, r.part(12., y, w, r.h)) + y;
+        }
         let q = next!(36.);
         let project = &self.doc.project;
         c.row(
@@ -221,20 +224,84 @@ impl Studio {
                 }
             }
         }
+        let [a, b] = halves(next!(36.));
+        c.action(a, "export:portable", "save", "Save portable", MINT);
+        c.action(b, "import:portable", "folder-open", "Open file", WHITE);
+        if !self.protected_records().is_empty() {
+            c.caption(next!(24.), "Protected extension data", 12., GOLD);
+            for record in self.protected_records().iter().take(4) {
+                let row = next!(22.);
+                c.caption(row, record, 11., DIM);
+                if row.has(c.at) {
+                    c.port_hint = Some(format!(
+                        "{record} · Use a compatible editor to change linked objects or blocks"
+                    ));
+                }
+            }
+            c.caption(
+                next!(23.),
+                "Lighting edits available · linked items protected",
+                11.,
+                DIM,
+            );
+        }
+        if let Some(report) = self.classic_report() {
+            c.caption(
+                next!(24.),
+                report["summary"].as_str().unwrap_or("Classic import"),
+                12.,
+                MINT,
+            );
+            if let Some(notes) = report["notes"].as_array() {
+                for note in notes.iter().take(6).filter_map(Value::as_str) {
+                    let area = next!(22.);
+                    c.caption(area, note, 11., DIM);
+                    if area.has(c.at) {
+                        c.port_hint = Some(note.to_owned());
+                    }
+                }
+            }
+        }
+        let chat = self.projects.portable_chat;
+        c.action(
+            next!(31.),
+            "portablechat",
+            "message-square",
+            if chat {
+                "Portable file · include chat once"
+            } else {
+                "Portable file · omit chat"
+            },
+            if chat { MINT } else { DIM },
+        );
         c.action(
             next!(39.).part(0., 0., w, 33.),
             "saveexport",
             "save",
-            "Save + export bundle",
+            self.full_export_label(),
             MINT,
         );
+        c.action(
+            next!(39.).part(0., 0., w, 33.),
+            "export:lighting",
+            "save",
+            "Export lighting only",
+            WHITE,
+        );
+        c.caption(
+            next!(22.),
+            "Playback · no scenery or chat · output off",
+            11.,
+            DIM,
+        );
+        y += self.compatibility_rows(c, r.part(12., y, w, 36.));
         self.revision_rows(c, next!(92.));
         if self.revisions.previous {
             c.action(
                 next!(39.).part(0., 0., w, 33.),
                 "op:recover",
                 "rotate-ccw",
-                "Recover previous save",
+                "Recover previous as copy",
                 GOLD,
             );
         }

@@ -8,7 +8,7 @@ use vello::peniko::{Color, Gradient};
 pub fn is_color(key: &str, text: &str) -> bool {
     matches!(
         key,
-        "fixture:marker_color" | "op:Color" | "op:Tint" | "event:Color"
+        "fixture:marker_color" | "op:Color" | "op:Tint" | "event:Color" | "basecolors"
     ) || (text.starts_with('#')
         && [
             "prop:",

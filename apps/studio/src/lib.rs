@@ -16,15 +16,31 @@ pub fn headless() {
     println!("{tick}");
 }
 mod authoring;
+#[cfg(not(target_arch = "wasm32"))]
+mod package_check;
+#[cfg(not(target_arch = "wasm32"))]
+pub use package_check::check_workspace;
+// Only the integrated desktop pilot sets this at compile time. A project,
+// shortcut or runtime environment cannot opt the binary back into output.
+pub const CAPTURE_REVISION: Option<&str> = if cfg!(target_arch = "wasm32") {
+    None
+} else {
+    option_env!("SCHEMA_CAPTURE_REVISION")
+};
+pub(crate) const CAPTURE_NOTICE: &str = "Studio preview · local output disabled";
+mod base_colors;
 mod bench;
 mod block;
 mod bridge;
 mod browser;
+mod builder;
 mod capture;
+mod cloud;
 mod color_input;
 mod color_picker;
 mod command_ui;
 mod commands;
+mod construction;
 mod desk_ui;
 #[cfg(feature = "dev-reload")]
 pub mod dev_reload;
@@ -35,12 +51,14 @@ mod drops;
 mod edit;
 mod embedded;
 mod engine;
+mod extensions;
 mod fixture_views;
 mod geometry;
 mod gpu;
 mod guide;
 mod handheld;
 mod help;
+mod hierarchy;
 mod host;
 mod ink;
 mod inline;
@@ -86,6 +104,7 @@ mod session_panels;
 mod signals;
 mod smart;
 mod stage;
+mod stagehand;
 mod storage;
 mod text_edit;
 mod tools_panel;

@@ -2,6 +2,9 @@
 use crate::scenery::{LIMIT, Model};
 use crate::*;
 mod cube;
+pub(crate) mod layers;
+mod markers;
+mod toolbar;
 #[derive(Default)]
 pub struct Scenery {
     pub(crate) fitted: Option<(P, Camera)>,
@@ -77,9 +80,23 @@ fn load(path: std::path::PathBuf) -> Result<Option<(String, Model)>, String> {
 impl Studio {
     #[cfg(target_arch = "wasm32")]
     pub fn scene_info(&self) -> Value {
-        json!({"ortho":self.camera.ortho,"view":self.camera.view_name(),"name":self.scenery.name,"generation":self.scenery.generation,"triangles":self.scenery.model.as_ref().map_or(0,|m|m.indices.len()/3),"revision":self.rig.snapshot_revision,"evaluated_revision":self.rig.evaluated_revision,"target":self.camera.target,"pan":self.camera.pan,"fixtures":(0..self.visible_count().min(32)).map(|j|{let a=self.pose(j);json!({"id":self.doc.project.fixtures[j].id,"setup":self.position(j),"live":a.origin,"captured":a.light.is_some(),"pixels":(0..a.local.len().min(16)).map(|i|(a.point(i),a.color(i))).collect::<Vec<_>>()})}).collect::<Vec<_>>()})
+        json!({"ambient":self.ambient,"ortho":self.camera.ortho,"view":self.camera.view_name(),"name":self.scenery.name,"generation":self.scenery.generation,"triangles":self.scenery.model.as_ref().map_or(0,|m|m.triangles()),"meshTriangles":self.scenery.model.as_ref().map_or(0,|m|m.indices.len()/3),"revision":self.rig.snapshot_revision,"evaluated_revision":self.rig.evaluated_revision,"target":self.camera.target,"pan":self.camera.pan,"fixtures":(0..self.visible_count().min(32)).map(|j|{let a=self.pose(j);json!({"id":self.doc.project.fixtures[j].id,"setup":self.position(j),"live":a.origin,"captured":a.light.is_some(),"pixels":(0..a.local.len().min(16)).map(|i|(a.point(i),a.color(i))).collect::<Vec<_>>()})}).collect::<Vec<_>>()})
     }
     pub fn floor_y(&self) -> f32 {
+        if self.extension_enabled("schema.builder")
+            && let Some(h) = self
+                .doc
+                .project
+                .scene
+                .extensions
+                .get("schema.builder")
+                .and_then(|v| v["floor"].as_f64())
+        {
+            return h.clamp(-10000., 10000.) as f32 - 0.025;
+        }
+        if !self.doc.project.scene.nodes.is_empty() {
+            return -0.025;
+        }
         self.doc
             .project
             .fixtures
@@ -224,6 +241,23 @@ impl Studio {
     }
     pub fn stage_action(&mut self, key: &str) {
         match key {
+            "mode" | "diagram" | "solid" | "lighting" | "presentation" => self.stage_mode(key),
+            "clean" | "layers" | "lamps" | "grid" | "guides" | "helpers" | "labels" | "gizmos" => {
+                self.layer_command(key)
+            }
+            "ambient" => self.menu(
+                [
+                    ("scene:dark", "Ambient · Off"),
+                    ("scene:low", "Ambient · Low (25%)"),
+                    ("scene:day", "Ambient · Day (100%)"),
+                ]
+                .map(|(key, label)| (key.into(), label.into()))
+                .to_vec(),
+            ),
+            "dark" => self.ambient = 0.,
+            "low" => self.ambient = 0.25,
+            "day" => self.ambient = 1.,
+            "resolution" | "res-auto" | "res-full" | "res-eco" => self.stage_resolution(key),
             "menu" => {
                 let mut rows = vec![(
                     "scene:load".into(),
@@ -236,10 +270,17 @@ impl Studio {
                 if self.scenery.model.is_some() {
                     rows.push(("scene:clear".into(), "Clear scenery".into()));
                 }
+                if self.can_split_monitor() {
+                    rows.push(("scene:monitor".into(), "Split off a clean view".into()));
+                }
                 rows.extend(
                     [
                         ("scene:fit", "Fit scene"),
+                        ("scene:mode", "View mode…"),
                         ("scene:views", "All camera views…"),
+                        ("scene:ambient", "Ambient light…"),
+                        ("scene:layers", "View layers…"),
+                        ("scene:resolution", "This view’s resolution…"),
                         ("scene:iso", "Isometric"),
                         ("scene:front", "Front view"),
                         ("scene:plan", "Top view"),
@@ -292,6 +333,39 @@ impl Studio {
     }
     pub fn scene_toolbar(&self, c: &mut Canvas, r: Box2) {
         self.view_controls(c, r);
+        if let Some(b) = self.mode_rect(r) {
+            c.action(
+                b,
+                "scene:mode",
+                "chevron-down",
+                self.stage_layers.mode_name(),
+                MINT,
+            );
+            if b.has(c.at) {
+                c.port_hint = Some("Choose a Stage view mode".into());
+            }
+        }
+        if self.stage_layers.lit()
+            && let Some(b) = self.ambient_rect(r)
+        {
+            let name = if self.ambient == 0. {
+                "Ambient Off"
+            } else if self.ambient == 1. {
+                "Ambient Day"
+            } else {
+                "Ambient Low"
+            };
+            c.action(
+                b,
+                "scene:ambient",
+                "chevron-down",
+                name,
+                if self.ambient > 0. { GOLD } else { WHITE },
+            );
+            if b.has(c.at) {
+                c.port_hint = Some("Ambient light  ·  Stage only".into());
+            }
+        }
         let w = if r.w > 340. { 89. } else { 32. };
         let b = r.part(r.w - w - 9., 8., w, 29.);
         c.action(

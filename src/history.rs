@@ -59,6 +59,9 @@ fn describe(a: &Project, b: &Project) -> String {
     if a.dimming != b.dimming {
         return "Daily dimming".into();
     }
+    if a.map_images != b.map_images {
+        return "Map images".into();
+    }
     if a.dmx_models != b.dmx_models {
         return "DMX models".into();
     }

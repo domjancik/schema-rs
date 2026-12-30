@@ -148,8 +148,8 @@ impl Mixer {
                 _ => return Err("Invalid packet".into()),
             },
         )?;
-        if phase == "begin" && self.session.studio_revision() != self.revision {
-            self.revision = self.session.studio_revision();
+        if phase == "begin" && self.session.revision() != self.revision {
+            self.revision = self.session.revision();
             if let Some(active) = &mut c.active {
                 active.revision = self.revision
             }
@@ -158,7 +158,7 @@ impl Mixer {
         }
         if phase == "end" {
             c.active = None;
-            self.revision = self.session.studio_revision();
+            self.revision = self.session.revision();
             if matches!(effect, Effect::Commit(_)) {
                 self.resolve_instrument()
             }

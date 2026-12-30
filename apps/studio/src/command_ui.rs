@@ -1,8 +1,4 @@
-use crate::{
-    commands::{Trigger, catalog},
-    palette::Palette,
-    *,
-};
+use crate::{commands::Trigger, palette::Palette, *};
 fn keycaps(c: &mut Canvas, r: Box2, keys: &str, tone: u32) -> f32 {
     let mut x = r.w;
     for part in keys.rsplit('+') {
@@ -132,7 +128,7 @@ impl Studio {
             }
         }
         for i in m.window.range() {
-            let e = &catalog()[m.rows[i]];
+            let e = m.entry(m.rows[i]);
             let row = viewport.part(10., 43. * i as f32 - m.window.offset, w - 20., 41.);
             let current = i == m.index;
             let hot = !self.touch_input && viewport.has(c.at) && row.has(c.at);

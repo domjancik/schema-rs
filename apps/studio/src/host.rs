@@ -1,6 +1,8 @@
 use crate::*;
 use std::sync::Arc;
 use wgpu::*;
+#[cfg(target_arch = "wasm32")]
+mod recovery;
 use winit::{
     dpi::LogicalSize,
     event::*,
@@ -13,6 +15,7 @@ use winit::{
 extern "C" {
     fn touchDisplay() -> bool;
     fn appleKeyboard() -> bool;
+    fn studioGraphicsLost(project: &str, conversation_copy: &str, issue: &str);
     pub(crate) fn installStudio();
     pub(crate) fn studioInstalled() -> bool;
 }
@@ -186,6 +189,18 @@ impl Gpu {
         }
     }
 }
+fn graphics_unavailable(message: &str) {
+    #[cfg(target_arch = "wasm32")]
+    if let Some(label) = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.get_element_by_id("loading"))
+    {
+        label.set_text_content(Some(message));
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    panic!("{message}");
+}
+
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen::prelude::wasm_bindgen(start))]
 #[allow(deprecated)]
 pub async fn start() {
@@ -223,7 +238,13 @@ pub async fn start() {
     let ev = builder.build().unwrap();
     let attrs = Window::default_attributes()
         .with_visible(!cfg!(target_os = "windows"))
-        .with_title("Schéma Studio")
+        .with_title(match CAPTURE_REVISION {
+            Some(rev) => format!(
+                "Schéma Studio · Capture preview · {}",
+                rev.chars().take(12).collect::<String>()
+            ),
+            None => "Schéma Studio".to_owned(),
+        })
         .with_inner_size(if setting("trial").is_some() {
             LogicalSize::new(1280., 800.)
         } else {
@@ -260,20 +281,37 @@ pub async fn start() {
         options.backends = Backends::DX12;
     }
     let inst = Instance::new(&options);
-    let surface = inst.create_surface(win.clone()).unwrap();
-    let adapter = inst
+    let Ok(surface) = inst.create_surface(win.clone()) else {
+        return graphics_unavailable(
+            "Studio could not create a graphics surface. Try reopening Studio.",
+        );
+    };
+    let Ok(adapter) = inst
         .request_adapter(&RequestAdapterOptions {
             compatible_surface: Some(&surface),
             ..Default::default()
         })
         .await
-        .unwrap();
-    assert!(
-        adapter.limits().max_compute_workgroup_size_x >= 256,
-        "This display needs WebGPU compute. The capture runtime can run independently."
-    );
-    let (device, queue) = adapter.request_device(&Default::default()).await.unwrap();
-    let mut config = surface.get_default_config(&adapter, 1280, 800).unwrap();
+    else {
+        return graphics_unavailable(
+            "No WebGPU adapter is available. Enable hardware acceleration and restart the browser, or use another device.",
+        );
+    };
+    if adapter.limits().max_compute_workgroup_size_x < 256 {
+        return graphics_unavailable(
+            "Studio needs a graphics device with WebGPU compute support. The capture runtime can run independently.",
+        );
+    }
+    let Ok((device, queue)) = adapter.request_device(&Default::default()).await else {
+        return graphics_unavailable(
+            "Studio could not start the graphics device. Close other graphics applications and try again.",
+        );
+    };
+    let Some(mut config) = surface.get_default_config(&adapter, 1280, 800) else {
+        return graphics_unavailable(
+            "This display has no compatible graphics format. Try another display or device.",
+        );
+    };
     config.format = surface
         .get_capabilities(&adapter)
         .formats
@@ -298,6 +336,12 @@ pub async fn start() {
         config,
         device.limits()
     );
+    #[cfg(target_arch = "wasm32")]
+    let proxy = ev.create_proxy();
+    #[cfg(target_arch = "wasm32")]
+    recovery::watch(&device, proxy.clone());
+    #[cfg(target_arch = "wasm32")]
+    let mut recovery = recovery::Recovery::Active;
     let mut gpu = Gpu::new(device, queue, config);
     let mut ui = ink::Ui::new(&adapter, &gpu);
     let mut stage: Option<gpu::Stage> = None;
@@ -317,14 +361,23 @@ pub async fn start() {
             s.publish(false);
         }
     }
+    s.init_extensions();
+    #[cfg(target_arch = "wasm32")]
+    if let Some(label) = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.get_element_by_id("loading"))
+    {
+        label.remove();
+    }
     let mut dirty = true;
+    let mut last_redraw = now();
     let mut reference: Option<reference::Reference> = None;
     let mut at = P::ZERO;
     let mut contacts = crate::touch::Contacts::default();
     // WebGPU submits asynchronously. Stop feeding stale frames into a busy
     // queue, while still allowing input events and the capture worker to run.
     #[cfg(target_arch = "wasm32")]
-    let inflight = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let mut inflight = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     #[cfg(target_os = "windows")]
     let mut access = access::Access::new(&win);
     #[cfg(target_os = "windows")]
@@ -339,6 +392,79 @@ pub async fn start() {
         .get_element_by_id("studio")
         .unwrap();
     let go = move |ev: Event<()>, el: &ActiveEventLoop| {
+        #[cfg(target_arch = "wasm32")]
+        let download = match recovery.step(matches!(ev, Event::UserEvent(())), &inst, &proxy, el) {
+            recovery::Transition::Continue => false,
+            recovery::Transition::Suspend => {
+                if matches!(ev, Event::UserEvent(())) {
+                    contacts.reset(&mut s);
+                    s.abort_drag();
+                    mods = Default::default();
+                    let _ = viewport.set_attribute("aria-busy", "true");
+                }
+                return;
+            }
+            recovery::Transition::Replace((adapter, device, queue))
+                if surface
+                    .get_capabilities(&adapter)
+                    .formats
+                    .contains(&gpu.config.format) =>
+            {
+                recovery::watch(&device, proxy.clone());
+                stage = None;
+                secondary.clear();
+                reference = None;
+                // Late completions on the old queue must never decrement the
+                // new device's in-flight count or block its first frame.
+                inflight = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+                let scale = gpu.scale;
+                gpu = Gpu::new(device, queue, gpu.config.clone());
+                gpu.scale = scale;
+                ui = ink::Ui::new(&adapter, &gpu);
+                dirty = true;
+                s.spp = 0;
+                s.say("Graphics restored");
+                let _ = viewport.remove_attribute("aria-busy");
+                win.request_redraw();
+                return;
+            }
+            _ => true,
+        };
+        #[cfg(target_arch = "wasm32")]
+        if download {
+            let _ = viewport.remove_attribute("aria-busy");
+            el.exit();
+            // Serialize only the committed document. Leave a pending drag,
+            // Stagehand proposal and local access credentials out of the copy.
+            if s.desk.open && s.desk.locked {
+                studioGraphicsLost(
+                    "",
+                    "",
+                    "Project export is unavailable while Perform is locked.",
+                );
+                return;
+            }
+            match s.portable_copy(false) {
+                Ok(project) => {
+                    let mut chat = String::new();
+                    let mut issue = String::new();
+                    if s.doc
+                        .project
+                        .scene
+                        .extensions
+                        .contains_key("schema.stagehand")
+                    {
+                        match s.portable_copy(true) {
+                            Ok(copy) => chat = copy,
+                            Err(_) => issue = "Conversation could not be included.".into(),
+                        }
+                    }
+                    studioGraphicsLost(&project, &chat, &issue)
+                }
+                Err(reason) => studioGraphicsLost("", "", &reason),
+            }
+            return;
+        }
         if matches!(
             ev,
             Event::NewEvents(winit::event::StartCause::ResumeTimeReached { .. })
@@ -362,6 +488,13 @@ pub async fn start() {
             }
             #[cfg(not(target_arch = "wasm32"))]
             WindowEvent::DroppedFile(path) => {
+                #[cfg(not(any(target_os = "windows", target_arch = "wasm32")))]
+                if let Some(serial) = s.builder.dropping.take() {
+                    if let Err(e) = s.import_module_path(path, serial) {
+                        s.say(e)
+                    }
+                    return;
+                }
                 s.request_scenery(Some(path));
                 win.request_redraw();
             }
@@ -393,11 +526,16 @@ pub async fn start() {
                 }
                 let phys = p(wh.width as f32, wh.height as f32);
                 let previous = gpu.scale;
+                // Compare the same point on consecutive redraws. Studio.last
+                // starts after surface acquisition and message processing,
+                // so using it here omits time spent waiting for the GPU.
+                let redraw = now();
                 let dt = if s.paused || dirty || s.mode == "idle" {
                     0.
                 } else {
-                    (now() - s.last) as f32
+                    (redraw - last_redraw) as f32
                 };
+                last_redraw = redraw;
                 gpu.scale = s.display.update(phys, win.scale_factor() as f32, dt);
                 if gpu.scale != previous {
                     at *= previous / gpu.scale;
@@ -419,6 +557,7 @@ pub async fn start() {
                     && !((crate::phone::compact(size) || s.display.touch && s.touch_input)
                         && (s.field.is_some()
                             || s.browser.editing
+                            || s.stagehand.composing
                             || s.selector.is_some()
                             || s.picker.is_some()
                             || s.palette.as_ref().is_some_and(|m| m.typing)))
@@ -471,10 +610,12 @@ pub async fn start() {
                 }
                 let t2 = now();
                 gpu.mirrors.clear();
-                let primary = (s.stage, s.camera);
+                let primary = (s.stage, s.stage_view());
                 secondary.truncate(s.mirrors.len());
-                for (i, (r, camera)) in s.mirrors.iter().copied().enumerate() {
-                    let sz = (r.size() * gpu.scale * s.display.scene).round().max(P::ONE);
+                for i in 0..s.mirrors.len() {
+                    let (r, view) = s.mirrors[i];
+                    s.use_stage_view(view);
+                    let sz = (r.size() * gpu.scale * s.stage_scale()).round().max(P::ONE);
                     let extent = [sz.x as u32, sz.y as u32];
                     if secondary.len() == i {
                         secondary.push(gpu::Stage::new(
@@ -488,11 +629,11 @@ pub async fn start() {
                         renderer.resize(&gpu.device, extent)
                     }
                     s.stage = r;
-                    s.camera = camera;
                     renderer.paint(&s, &gpu.device, &gpu.queue, None);
                     gpu.mirrors.push((r, renderer.view.clone()));
                 }
-                (s.stage, s.camera) = primary;
+                s.stage = primary.0;
+                s.use_stage_view(primary.1);
                 let out = frame.texture.create_view(&Default::default());
                 let px = (s.view() * gpu.scale).round();
                 let pos = (s.stage.at() * gpu.scale).round();
@@ -508,7 +649,7 @@ pub async fn start() {
                     gpu.display(&out, Some(&rt.view), pos, px.min(phys - pos), true)
                 } else {
                     reference = None;
-                    let render = (px * s.display.scene).round().max(P::ONE);
+                    let render = (px * s.stage_scale()).round().max(P::ONE);
                     let extent = [render.x as u32, render.y as u32];
                     let st = stage.get_or_insert_with(|| {
                         gpu::Stage::new(&gpu.device, extent, TextureFormat::Rgba8Unorm)
@@ -587,10 +728,11 @@ pub async fn start() {
                     MouseScrollDelta::LineDelta(x, y) => p(x, y) * 38.,
                     MouseScrollDelta::PixelDelta(v) => p(v.x as f32, v.y as f32) / gpu.scale,
                 };
-                s.wheel(
+                s.wheel_modified(
                     at,
                     amount,
                     mods.control_key() || (apple_keyboard() && mods.super_key()),
+                    mods.alt_key(),
                 );
             }
             WindowEvent::PinchGesture { delta, .. } if !contacts.active() => {

@@ -60,6 +60,20 @@ Preview and stable have separate names, origins and storage. Complete the first 
 
 Online launches request current files. An updated offline copy takes over after all Studio windows and tabs on that origin close. Studio never forces a refresh of an active session.
 
+## Recover a missing Builder model
+
+If Stage reports a missing or damaged GLB, open Builder and choose **+ GLB**. Select the original file. Its name can change, but its contents must match exactly. Studio restores every placement of that model in one undoable edit. Other models stay visible. Save a copy to keep the original project for recovery.
+
+A different model imports as a new object. If the portable archive itself fails its integrity check, return to a complete saved version before attempting a repair.
+
+## Stage and split view on a phone
+
+Open **Stage → Build** for the inline kit. Temple opens here automatically when Builder is enabled. Page through the pieces with the arrows. Tap to place a piece or drag it directly onto the Stage. Use the transform handles to adjust it. **Close** hides the kit.
+
+For the full controls, choose **Panel** in the Stage header or **Widgets → Builder**. The Stage stays above the panel in portrait or to its left in landscape. Scroll through the full kit, or hold a tile before dragging. **Inline** returns to the compact kit. Stagehand also opens alongside the scene.
+
+For other combinations use **Split** in Stage or **⋯ → Split view**, then choose a widget. Drag the divider to resize. Tap the maximize icon to temporarily fill the screen with one panel, then restore it. Tap a panel title to replace it. Phones support two panels at once when space permits. The phone layout does not change the desktop dock.
+
 ## Precision wheel and Handheld mode
 
 Hold a numeric slider or a driver endpoint, or right-click it with a mouse. For the selected Block, use **W**, the dial in a wide Inspector header, or hold **Inspect** on the phone tab bar. A regular tap still opens the usual editor.
@@ -88,6 +102,14 @@ On an empty layer, tap **Start Stack** to choose the first Block. On a populated
 In Handheld, arrow keys walk the tree. With the standalone wheel, arrows nudge values. In both modes, comma and period step parameters in the editor, and minus and equals nudge. Search **Navigation** under Keyboard shortcuts for the assignable commands. Named input triggers can use the same command IDs.
 
 The dependency-free framework modules in [ui_core](src/ui_core.rs) provide the encoder, numeric scales, semantic intents and ordered tree traversal. The [Studio adapter](src/handheld.rs) resolves live selection, editor context and authoring commands. To exercise the core without Studio or a renderer, compile `rustc --edition 2024 --test src/ui_core.rs -o target/ui-core-tests` and run the resulting binary.
+
+## Inline layers
+
+Choose **Inline layers** beside **Inline drivers** in the Stack header. On narrow screens, open the Stack **•••** menu and choose **Toggle inline layers**. Both options work together.
+
+Populated layers of the current fixture or Director appear side by side, in layer order. They share pan and zoom. Tap a Block, parameter or connector to work on its layer. Select an empty layer in the strip to bring it onto the canvas. To reference a higher layer, drag its label onto a receiving Block in the active layer. Showing layers side by side does not create a connection.
+
+**Fit** frames the whole board. Switching back restores the single-layer camera. Each pinned Stack can use its own view.
 
 ## Driver ranges
 
@@ -226,7 +248,7 @@ Select a device to set its serial in the local draft. **Refresh devices** keeps 
 
 ## Engine
 
-Studio consumes the workspace engine source and root Cargo.lock. The temporary `schema-studio-adapter` package retains guarded edits for live controls, history, output routing and map images. See the [integration plan](../../docs/studio-integration-plan.md) for retirement criteria.
+Studio depends directly on the root `schema-rs` crate with default features disabled. Native Studio selects `remote` and `output-drivers`, while WASM selects `browser`. All targets use the root Cargo.lock. See the [shared engine checks](../../docs/coordination/verification.md#shared-engine) for history, performance and transport verification.
 
 New fixtures derive their channel offset from the patch address. Existing explicit offsets remain in effect until you choose **Fixture setup → Use patch address**.
 
@@ -241,6 +263,16 @@ node release/preview.mjs --deploy PROJECT_NAME PATH_TO_LINKED_DIRECTORY
 ```
 
 Each run assembles an isolated site under `target/studio-previews/`. Only the project link is copied from the linked directory. The script always targets Preview. The tab title identifies the release and Git revision. Open `/version.json` to compare the full commit, WASM checksum and site digest. The site digest covers the sorted file names and content hashes before adding the version manifest. Each successful deployment saves its unique URL and timestamp in `deployment.json` beside the site directory. Keep this URL for reproducible testing. To switch a shared test alias after verification, use `vercel alias set DEPLOYMENT_URL TEST_ALIAS` with an alias reserved for previews.
+
+### Desktop workspace previews
+
+In the extracted preview folder, run `./Schema-Studio --workspace=temple` to start with the Temple kit and lighting. Use `--workspace=build` for Builder and Stagehand with the standard project. On Windows use `.\Schema-Studio.exe` in PowerShell. Launch without arguments for the usual Studio layout.
+
+For a local desktop capture preview, run `node release/desktop-preview.mjs` from a clean Studio checkout with the native build dependencies and Rust 1.96.0. Set `GIT_BASH` to the path of Git Bash on Windows if Bash on PATH belongs to WSL. The script builds for the current host, extracts the archive and verifies its revision, files, capture guard and workspace. The new folder under `target/studio-desktop/` contains the archive, SHA256SUMS and version.json in `dist/`. It uploads nothing.
+
+Extract the entire archive to a writable folder. Launch **Open Temple** or **Open Builder**. The launcher suffix is `.cmd` on Windows, `.command` on macOS and `.sh` on Linux. The title identifies the capture preview and short revision. Run the executable with `--version` for its full revision. The local output guard is compiled into these pilot binaries, including when launched directly. Use local Stagehand recipes offline. To share online, open the portable project in browser Studio. These builds are unsigned on Windows and Linux and use ad hoc signing on macOS.
+
+Run `./Schema-Studio --check-workspace` to check the bundled kit, a door placement, a local Stagehand edit, portable project recovery and lighting export. The check works in memory, keeps output disabled and requires no account or GPU. It does not test interactive rendering. The package workflow checks extracted Windows x64, Linux x64 and Apple Silicon archives, prints their SHA-256 digests and leaves publication to release review.
 
 ### Production cutover
 
