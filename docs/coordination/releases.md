@@ -156,3 +156,11 @@ Local results were 492 native tests, 14 Chrome workspace checks and 10 project s
 Projects presents conflicting Classic layouts for review. Compare changed parts in list order, then select either entire layout or cancel. The review is temporary and never enters the project. The migration report identifies the choice. Numeric differences below normal display precision expand when the rounded values would otherwise look identical.
 
 494 native tests passed. Chrome checked file import, cancellation, both choices and reopening on the public preview. The shared-link test used disposable storage and verified the Scene choice in a fresh share. The optimized Windows archive passed extraction and the capture-only workspace check. Local ZIP SHA-256 `aaa42df16eab93b449dc26ac1432acdbfc627691ef64913f1a93fa6771eceacf`. Production remains at 30095a4983ef.
+
+## 0.4.1-preview+dab0776b1c58.4ee6a7331046
+
+Stagehand can now create a group and refine it with fixture parenting without Builder. See [Core hierarchy in Stagehand](stagehand.md#core-hierarchy-in-stagehand). The shared preview serves this revision. Production remains at 30095a4983ef.
+
+Checks passed for 496 native tests (5 ignored), 12 hosted planner tests using provider doubles, and Chrome on the local build and public alias across four extension combinations. No live AI request was made. The local Windows ZIP passed extraction and a capture-only workspace check with 883 triangles, 3 textures and 15 fixtures. SHA-256 `b0abf56f30f0b68a0a8419279f66bf0ac3a5968ded5af3120119364e26911522`.
+
+All three platform package jobs passed on the [earlier packaging workflow](https://github.com/domjancik/schema-rs/actions/runs/52646824509), including the macOS retry. These jobs cover the packaging scripts at that revision.
