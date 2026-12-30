@@ -139,6 +139,8 @@ Run `node release/receive-handoffs.cjs <artifact-directory> <receiver-binary>` t
 
 ### Desktop to offline browser and back
 
+The Studio workflow runs the clean receiver on Linux, Apple Silicon and Windows after the package matrix. Each receiver downloads only the three synthetic handoffs and builds its own executable. Inspect the three platform lines in each receiver job. A missing archive fails the job after checking the remaining senders. A successful sender build alone cannot establish receiver compatibility.
+
 From apps/studio, use the three synthetic handoff artifacts from a trusted Studio package workflow, a matching packaged Temple site and a capture-only Studio receiver built with `--no-default-features`. The ordinary desktop distribution deliberately fails the clean receiver check because it contains the kit. Install playwright-core and Chrome for the browser step. Choose new output directories on every run.
 
 ```sh
@@ -150,4 +152,8 @@ node release/receive-handoffs.cjs "$RETURNED" "$RECEIVER"
 
 Use synthetic data only. The browser opts into exporting chat once per project. Each sender gets a fresh context on loopback with service workers blocked. The browser goes offline before import, checks the moved lamp and active lighting, then compares all file keys and the bytes they reference on export. The receiver verifies content independently, refines all nine managed lights in one edit and checks undo.
 
-On Windows, [run 52824272529](https://github.com/domjancik/schema-rs/actions/runs/52824272529) supplied Windows x64, macOS arm64 and Linux x64 projects from 22c6e11. All three passed directly and after a Chrome round trip through Preview 22c6e11d3f5c.1083c1e0269b. Each retained 27 files including the binary palette, map, kit and chat. The workflow's separate software browser consent failure is tracked in [PR 30](https://github.com/domjancik/schema-rs/pull/30). This check covers a clean Windows recipient. It does not exercise a macOS recipient.
+On Windows, [run 52824272529](https://github.com/domjancik/schema-rs/actions/runs/52824272529) supplied Windows x64, macOS arm64 and Linux x64 projects from 22c6e11. All three passed directly and after a Chrome round trip through Preview 22c6e11d3f5c.1083c1e0269b. Each retained 27 files including the binary palette, map, kit and chat. The workflow's separate software browser consent fix was backported to [PR 29](https://github.com/domjancik/schema-rs/pull/29). This local browser round trip covers a clean Windows recipient.
+
+### Stagehand access during a spatial edit
+
+Run `node --test --test-name-pattern=Stagehand.aims.four release/workspace.test.cjs` from apps/studio with STUDIO_TEST_SITE set to the built site. Repeat with STUDIO_TEST_SWIFTSHADER=1. The browser opens an invite fragment issued by the administrator handler against an isolated in-memory store. The access handler admits three requests to a deterministic planner without passing it the invite. After applying one refined edit and revoking the invite with a draft left, the fourth request must receive HTTP 403. The existing edit must still undo. Only that journey allows one console 403 from the Stagehand endpoint. This exercises the production handlers locally without spending a hosted draft.

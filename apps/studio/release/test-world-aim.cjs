@@ -13,10 +13,18 @@ module.exports=async function worldAim(page,base){
   await page.keyboard.type(text)
   await page.keyboard.press('Enter')
  }
- const requests=[]
- await page.addInitScript(()=>sessionStorage.setItem('temple.invite','d'.repeat(32)))
- await page.route('**/api/stagehand',async route=>{
-  const {context}=route.request().postDataJSON()
+ // Use the real access handlers. Only storage and the model are disposable.
+ const store=require('./cloud/test-store.cjs')()
+ const code='test-world-aim-admin'
+ const env={COMMANDER_ADMIN_CODE:code,OPENAI_API_KEY:'test-only'}
+ const admin=store.requestFor(require('./cloud/invites.cjs').createHandler(store.blob,env))
+ const issued=await admin({action:'invite',code,limit:4})
+ assert.equal(issued.code,200)
+ const {invite}=issued.data
+ const requests=[],statuses=[]
+ const authorize=store.requestFor(require('./cloud/access.cjs').createHandler(store.blob,env,async payload=>{
+  assert(!JSON.stringify(payload).includes(invite))
+  const {context}=payload
   requests.push(context)
   const y=context.grid.floorY
   const actions=[{op:'place',name:'Raised cube',kind:'box',position:[2,y+1.5,-3],scale:[2,2,2]}]
@@ -25,10 +33,16 @@ module.exports=async function worldAim(page,base){
   const refine=requests.length===2?context.fixtures
     .filter(f=>!requests[0].fixtures.some(a=>a.id===f.id))
     .map(f=>({op:'light',id:f.id,angle:22})):[]
-  await route.fulfill({json:{reply:'Aim at center',actions:requests.length===1?actions:refine}})
+  return {reply:'Aim at center',actions:requests.length===1?actions:refine}
+ }))
+ await page.route('**/api/stagehand',async route=>{
+  const response=await authorize(route.request().postDataJSON())
+  statuses.push(response.code)
+  await route.fulfill({status:response.code,json:response.data})
  })
- await page.goto(base+'?workspace=build&inspect=motion')
+ await page.goto(base+'?workspace=build&inspect=motion#invite='+invite)
  await tap('stagehand:ai')
+ assert(!page.url().includes(invite))
  const before=await state()
  await send('Aim four ground lights at a raised cube')
  await tap('stagehand:once')
@@ -63,6 +77,18 @@ module.exports=async function worldAim(page,base){
  }
  // A network response can arrive before the Studio frame accepts the reply.
  await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='stagehand:reuse:2'))
+ assert.deepEqual(statuses,[200,200,200])
+ // One draft remains. Revocation must block it before invoking the model.
+ assert.equal((await admin({action:'revoke',code,invite})).code,200)
+ await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/stagehand')),send('Widen the same four beams')])
+ assert.deepEqual(statuses,[200,200,200,403])
+ assert.equal(requests.length,3)
+ // Wait until Studio has consumed the rejection and repainted the editor.
+ await page.waitForFunction(()=>{
+  const {hits}=JSON.parse(document.querySelector('#studio').dataset.state)
+  return hits.some(h=>h.key==='stagehand:prompt')&&!hits.some(h=>h.key==='stagehand:cancel')
+ })
+ assert.equal((await state()).commands,before.commands+1)
  await tap('stagehand:undo')
  await page.waitForFunction(n=>JSON.parse(document.querySelector('#studio').dataset.state).scene.fixtures.length===n,before.scene.fixtures.length)
  assert.equal((await state()).scene.fixtures.length,before.scene.fixtures.length)

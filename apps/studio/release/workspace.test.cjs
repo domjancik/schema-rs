@@ -18,7 +18,7 @@ after(async()=>{
 // A complete extension round trip requires several software-rendered
 // project loads. Keep hardware budgets unchanged on development machines.
 const journeyTimeout=process.env.STUDIO_TEST_MESA?360000:180000
-function exercise(name,run,{expectSaveConflict=false,isolatedGPU=false,timeout=journeyTimeout,...options}={}){
+function exercise(name,run,{expectSaveConflict=false,expectRevokedInvite=false,isolatedGPU=false,timeout=journeyTimeout,...options}={}){
   test(name,{timeout},async t=>{
     // Destroying multiple devices in one Chrome GPU process affects later
     // software-renderer sessions, even in fresh browser contexts.
@@ -34,6 +34,10 @@ function exercise(name,run,{expectSaveConflict=false,isolatedGPU=false,timeout=j
       if(m.type()==='error'){
         if(expectSaveConflict && m.location().url===base+'api/projects' && /status of 409\b/.test(m.text())){
           expectSaveConflict=false
+          return
+        }
+        if(expectRevokedInvite && m.location().url===base+'api/stagehand' && /status of 403\b/.test(m.text())){
+          expectRevokedInvite=false
           return
         }
         log(m.text())
@@ -101,7 +105,8 @@ exercise('Assembly import previews a parented lamp and preserves the destination
 exercise('Stagehand discovers Studio workflows before drafting a block edit',require('./test-studio-workflow.cjs'))
 exercise('Stagehand offers manual transcript copy when clipboard access fails',require('./test-copy-denial.cjs'))
 exercise('Stagehand repairs one invalid tint and masks copied transcript credentials',require('./test-repair-copy.cjs'))
-exercise('Stagehand aims four ground lights at a raised box in one edit',require('./test-world-aim.cjs'))
+exercise('Stagehand aims four ground lights at a raised box in one edit and keeps undo after invite revocation',
+  require('./test-world-aim.cjs'),{expectRevokedInvite:true})
 exercise('Stagehand driver replacement preserves mapping and undoes exactly',require('./test-driver-replacement.cjs'))
 exercise('Stagehand inspects and edits a late branch of a large mix',
   (page,base)=>require('./test-driver-replacement.cjs')(page,base,{deep:true}))
