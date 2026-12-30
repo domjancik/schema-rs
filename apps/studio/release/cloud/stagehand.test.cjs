@@ -16,6 +16,30 @@ function provider(...plans) {
     return {ok:true,json:async()=>({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(result)}]}]})}
   }}}
 }
+const requestData=call=>JSON.parse(call.input.slice(call.input.indexOf('{')))
+test('discover selected Studio workflow and exact mix inputs in one inspection',async()=>{
+ const request={...input,editorCommands:{keyinsert:'Add input to selected Block',quit:'private command'},
+  trees:[{id:'wash-1',layer:1,nodes:[{id:8,behavior:'Combine.Add',inputs:[7],edits:{insertColor:{maxIndex:1}}}]},input.trees[1]]}
+ const add={op:'block',ids:['wash-1'],layer:1,node:8,behavior:'Combine.Add',action:'insertColor',index:1,value:'#112233'}
+ const {calls,options}=provider({inspect:[{workflow:'blocks',id:'wash-1',layer:1},{workflow:'drivers'},{workflow:'blocks',id:'wash-2',layer:2}],actions:[]},{reply:'Add blue',actions:[add]})
+ assert.deepEqual((await plan(request,options)).actions,[add])
+ assert.deepEqual(requestData(calls[0]).availableWorkflows,['blocks','drivers','spatial'])
+ assert.doesNotMatch(calls[0].input,/keyinsert|maxIndex/)
+ const [mix,drivers,other]=requestData(calls[1]).inspection
+ assert.equal(mix.nodes[0].edits.insertColor.maxIndex,1)
+ assert.deepEqual(mix.help.commands,{keyinsert:'Add input to selected Block'})
+ assert.equal(drivers.workflow,'drivers')
+ assert.deepEqual(other,{id:'wash-2',layer:2,outsideSelection:true})
+ assert.doesNotMatch(calls[1].input,/private command|hidden/)
+})
+test('workflow discovery follows permissions and never dispatches raw commands',async()=>{
+ for(const workflow of ['blocks','drivers','spatial','hierarchy','quit','__proto__']){
+  const {calls,options}=provider({inspect:[{workflow}],actions:[]})
+  await assert.rejects(plan({...input,context:{permissions:{lighting:false,scene:true,builder:false}}},options),/workflow unavailable/)
+  assert.deepEqual(requestData(calls[0]).availableWorkflows,[])
+  assert.equal(calls.length,1)
+ }
+})
 test('inspect exact stack on demand, no invite, no hidden tree or previous action',async()=>{
  const {calls,options}=provider(
   {inspect:[{id:'wash-1',layer:1}],reply:'Reading the base stack',actions:[]},

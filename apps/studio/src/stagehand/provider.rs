@@ -10,7 +10,13 @@ pub(super) fn context(
     history: &[Turn],
     pending: bool,
 ) -> Value {
-    fn blocks(node: &Node, route: Option<(&str, u64)>, out: &mut Vec<Value>) {
+    fn blocks(
+        node: &Node,
+        route: Option<(&str, u64)>,
+        editable: bool,
+        in_stack: bool,
+        out: &mut Vec<Value>,
+    ) {
         if out.len() >= 49 {
             return;
         }
@@ -34,11 +40,15 @@ pub(super) fn context(
         out.push(json!({"id":node.id,"behavior":node.behavior,"properties":props,"bypassed":node.bypassed,
    "numericTargets":scalar,"ranges":node.driver_ranges,
    "driverOf":route,"driven":node.drivers.keys().collect::<Vec<_>>(),"inputs":node.children.iter().map(|n|n.id).collect::<Vec<_>>() }));
+        if editable {
+            let edits = blocks::describe(node, in_stack, out.len() == 1);
+            out.last_mut().unwrap()["edits"] = edits;
+        }
         for n in &node.children {
-            blocks(n, None, out)
+            blocks(n, None, editable, in_stack, out)
         }
         for (name, n) in &node.drivers {
-            blocks(n, Some((name, node.id)), out)
+            blocks(n, Some((name, node.id)), editable, false, out)
         }
     }
     let mut fixtures = vec![];
@@ -54,7 +64,13 @@ pub(super) fn context(
             for (i, stack) in layers.iter().take(3).enumerate() {
                 if let Some(stack) = stack {
                     let mut nodes = vec![];
-                    blocks(&stack.root, None, &mut nodes);
+                    blocks(
+                        &stack.root,
+                        None,
+                        scope.lighting && !f.pixel_positions.is_empty(),
+                        true,
+                        &mut nodes,
+                    );
                     let truncated = nodes.len() > 48;
                     nodes.truncate(48);
                     let bases = crate::base_colors::colors(&stack.root);
@@ -88,6 +104,9 @@ pub(super) fn context(
     json!({"prompt":prompt,"history":history.iter().rev().take(8).rev().collect::<Vec<_>>(),
    "context":{"hierarchy":true,"permissions":scope,"pending":pending,"fixtures":fixtures,"objects":scene,"effects":managed::cues(d),
    "sources":spatial::paths(d),"active":{"fixture":d.fixture,"layer":d.layer+1,"node":d.selection}},
+   "editorCommands":crate::commands::catalog().iter()
+       .filter(|e|scope.lighting && matches!(e.id.as_str(),"keyinsert"|"keywrap"|"keymove"|"duplicate"|"bypass"|"remove:one"|"blockmenu"|"drivers"|"keystack"))
+       .map(|e|(&e.id,&e.name)).collect::<BTreeMap<_,_>>(),
    "trees":trees})
 }
 pub(super) fn start(

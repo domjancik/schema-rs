@@ -8,7 +8,9 @@ fn propose(s: &mut Studio, mut action: Value) -> Result<(), String> {
     action["node"] = json!(n.id);
     action["behavior"] = json!(n.behavior);
     action["ids"] = json!([f]);
-    action["property"] = json!("Value");
+    if action["action"] != "insertColor" {
+        action["property"] = json!("Value");
+    }
     s.stagehand_finish(
         "Adjust the dimmer".into(),
         Scope::from_studio(s),
@@ -17,6 +19,50 @@ fn propose(s: &mut Studio, mut action: Value) -> Result<(), String> {
             reply: "Edit the driver".into(),
         },
     )
+}
+
+#[test]
+fn inspect_and_insert_color_with_one_undo() {
+    let mut s = Studio::new();
+    let id = s.doc.fixture.clone();
+    s.doc.switch(id.clone(), 0);
+    let stack=scenic::parse("name: Mix\nstack:\n  Combine.Add:\n    in:\n      - Create.Color: {Color: '#aa3300'}\n      - Create.Color: {Color: '#dd2200'}").unwrap();
+    s.doc.selection = stack.root.id;
+    s.doc.project.content.get_mut(&id).unwrap()[0] = Some(stack);
+    let before = s.doc.project.clone();
+    let mut scope = Scope::from_studio(&s);
+    let data = provider::context(&s.doc, "inspect", &scope, &[], false);
+    assert_eq!(
+        data["editorCommands"]["keyinsert"],
+        "Add input to selected Block"
+    );
+    let nodes = &data["trees"][0]["nodes"];
+    assert_eq!(nodes[0]["edits"]["insertColor"]["maxIndex"], 2);
+    assert!(nodes[0]["edits"]["remove"].is_null());
+    assert!(nodes[1]["edits"]["insertColor"].is_null());
+    scope.lighting = false;
+    let locked = provider::context(&s.doc, "inspect", &scope, &[], false);
+    assert_eq!(locked["editorCommands"], json!({}));
+    assert!(locked["trees"][0]["nodes"][0]["edits"].is_null());
+    for (index, value) in [(3, "#001122"), (1, "invalid"), (1, "#001122")] {
+        let result = propose(
+            &mut s,
+            json!({"action":"insertColor","value":value,"index":index}),
+        );
+        if index == 1 && value == "#001122" {
+            result.unwrap()
+        } else {
+            assert!(result.is_err())
+        }
+        assert_eq!(s.doc.project, before);
+    }
+    s.stagehand_action("apply").unwrap();
+    let children = &s.doc.root().unwrap().children;
+    assert_eq!(children.len(), 3);
+    assert_eq!(children[1].properties["Color"], "#001122");
+    assert_eq!(children[2].id, nodes[2]["id"].as_u64().unwrap());
+    s.action("undo");
+    assert_eq!(s.doc.project, before);
 }
 
 #[test]
@@ -39,6 +85,20 @@ fn selected_inspection_and_driver_refinement_follow_studio_history() {
             .all(|f| f["id"] == id || f["layers"] == json!([]))
     );
     let owner = &trees[0]["nodes"][0];
+    assert_eq!(
+        owner["edits"]["rangeOrDetach"]["Value"]["driver"],
+        driver.id
+    );
+    assert!(owner["edits"]["animate"]["Value"].is_null());
+    assert!(
+        trees[0]["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["id"] == driver.id)
+            .unwrap()["edits"]["wrap"]
+            .is_null()
+    );
     assert_eq!(owner["ranges"]["Value"], json!([0.04, 0.91]));
     assert!(
         owner["numericTargets"]

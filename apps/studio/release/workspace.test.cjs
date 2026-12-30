@@ -77,6 +77,7 @@ exercise('Studio explains an unavailable WebGPU adapter without a blank canvas',
   assert.equal(await page.locator('#controls button').count(),0)
 })
 exercise('Editor providers mount independently without hosted services',require('./test-extensions.cjs'))
+exercise('Stagehand discovers Studio workflows before drafting a block edit',require('./test-studio-workflow.cjs'))
 exercise('Stagehand drafts stay private until Apply',require('./test-preview-isolation.cjs'))
 exercise('Stagehand keyboard review keeps focus through comparison, cancel and apply',require('./test-review-keys.cjs'))
 exercise('Shared projects preserve attached files and library stacks',require('./test-share-files.cjs'))

@@ -23,6 +23,33 @@ ${!builder&&hierarchy?`- Scene supports groups and fixture parenting without Bui
 You can ask for exact block details once before responding: {"inspect":[{"id":"fixture-id","layer":1}],"actions":[],"reply":"Inspect layer 1"}; up to 24 stacks. The result lists blocks with driverOf, driven properties and child input IDs. Only use exposed fields. If blocked by a limit, explain the specific limitation, do not fabricate an action. Use plain short sentences.`
 }
 
+// Documentation for typed proposals only. Never dispatch command IDs or
+// interpolate project data into instructions.
+function workflows(scope,hierarchy,commands){
+ const flows=new Map()
+ if(scope.lighting){
+  const names=ids=>Object.fromEntries(ids.filter(k=>typeof commands?.[k]==='string').map(k=>[k,commands[k].slice(0,96)]))
+  flows.set('blocks',{
+   commands:names(['keystack','blockmenu','keyinsert','keywrap','keymove','duplicate','bypass','remove:one']),
+   steps:['Find the fixture, layer and node. Use op block with exact behavior. Check edits before each action. Commands are UI references only.',
+    'Use set with a listed property. To keep a branch intact use bypass. Wrap adds a modifier above the node. Remove drops only the selected block and promotes its inputs.',
+    'Move and duplicate take parent and index. Inputs are ordered from zero. Never move into the same branch.',
+    'Only where edits.insertColor exists, insert a new constant using action insertColor with value #RRGGBB and index 0 through maxIndex inclusive. maxIndex appends.']
+  })
+  flows.set('drivers',{
+   commands:names(['keystack','drivers','blockmenu']),
+   steps:['Start at the owner. For a free animate property choose period, wave and range.',
+    'For rangeOrDetach copy driver and driverBehavior into a range action on the owner. Only detach on explicit request.',
+    'To change speed find the driver block and set its inspected Period when editable. Do not replace the driver or write through to its fallback.']
+  })
+  if(scope.emitters)flows.set('spatial',{steps:['Check sources and receiver IDs. For an expanding effect use one spatial source, four identical points and different radiusFrom and radius. Reuse the source ID for refinements.']})
+ }
+ if(scope.scene&&(scope.builder!==false||hierarchy))flows.set('hierarchy',{steps:[
+  'Read object IDs, parent and world poses. Create a group first, then use its assigned ID on the next turn. Respect selected scope and never create a cycle.',
+  scope.builder===false?'Use groups and fixture nodes only.':'Use the existing module ID for a transform or finish edit. Do not recreate it.'
+ ]})
+ return flows
+}
 async function plan(payload,{apiKey,model,fetchImpl=globalThis.fetch}={}) {
  if(!apiKey||!model) throw Error('AI is unavailable. Choose Local recipes.')
  const {prompt,context,history=[],trees=[]}=payload||{}
@@ -31,11 +58,13 @@ async function plan(payload,{apiKey,model,fetchImpl=globalThis.fetch}={}) {
  // Clients predating extension discovery always shipped with Builder enabled.
  const builder=context.permissions.builder!==false
  const hierarchy=context.hierarchy===true
+ const flows=workflows(context.permissions,hierarchy,payload.editorCommands)
  const instructions=guide(builder,hierarchy)+`
+For Studio command help include {"workflow":"blocks","id":"fixture-id","layer":1} or {"workflow":"drivers","id":"fixture-id","layer":1} in inspect. Use only names in availableWorkflows. Omit id and layer for general help. Batch workflow and tree requests in the same inspection round. Commands are references only. Use typed actions, never execute UI commands. When edits is present, only propose listed edits. Check the whole proposal against permissions.
 For block animations inspect the exact owner first. Only use keys listed in numericTargets. An owner lists existing driven keys and ranges. Find the driver root whose driverOf is [property,owner node ID]. For an existing animation prefer changing an individual driver property using set, or adjusting the range on the owner, preserving the driver tree.
 - To animate a free numeric property use {"op":"block","action":"animate","ids":["lamp"],"layer":1,"node":7,"behavior":"Modify.Color.Dim","property":"Value","period":4,"wave":"sine","range":[0.2,1]}. Period is seconds (0.05 to 3600), wave is sine, triangle or sawtooth. Never overwrite a driven property.
 - For an existing driver use the same owner fields with "action":"range", "driver":8, "driverBehavior":"Create.Value.LFO" and "range":[0.2,1]. Include the exact inspected driver root ID and behavior. Only when explicitly asked to disconnect the entire driver use "action":"detach" with the same owner and driver identifiers. This removes its subtree and range and restores the static fallback. Explain the removal. Do not infer missing nodes from a truncated inspection.`
- const current={prompt,context,history:history.slice(-8)}
+ const current={prompt,context,history:history.slice(-8),availableWorkflows:[...flows.keys()]}
  if(context.permissions.selected_only && Array.isArray(context.fixtures)){
   const selected=new Set(Array.isArray(context.permissions.fixtures)?context.permissions.fixtures:[])
   current.context={...context,fixtures:context.fixtures.map(f=>selected.has(f.id)?f:{...f,layers:[]})}
@@ -84,10 +113,18 @@ For block animations inspect the exact owner first. Only use keys listed in nume
     if(pass||!Array.isArray(answer.inspect)||answer.inspect.length>24)throw Error('Inspection limit reached. Select a smaller set of lights.')
     const scope=context.permissions
     current.inspection=answer.inspect.map(ref=>{
+      let help
+      if(ref?.workflow!==undefined){
+        if(!flows.has(ref.workflow))throw Error('Studio workflow unavailable with these permissions.')
+        help={workflow:ref.workflow,...flows.get(ref.workflow)}
+        if(ref.id===undefined&&ref.layer===undefined)return help
+      }
       if(typeof ref?.id!=='string'||![1,2,3].includes(ref.layer))throw Error('Choose a fixture and layer to inspect.')
       if(scope.selected_only && (!Array.isArray(scope.fixtures)||!scope.fixtures.includes(ref.id)))
         return {id:ref.id,layer:ref.layer,outsideSelection:true}
-      return trees.find(t=>t.id===ref.id&&t.layer===ref.layer)||{id:ref.id,layer:ref.layer,missing:true}
+      const tree=trees.find(t=>t.id===ref.id&&t.layer===ref.layer)
+      if(!tree)return {id:ref.id,layer:ref.layer,missing:true}
+      return help?{...tree,help}:tree
     })
     continue
    }

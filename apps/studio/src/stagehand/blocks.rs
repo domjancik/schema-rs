@@ -100,6 +100,49 @@ fn driver(d: &mut Doc, v: &Value, action: &str) -> Result<(), String> {
 fn ordinary(n: &Node, id: u64) -> bool {
     n.id == id || n.children.iter().any(|c| ordinary(c, id))
 }
+fn structural(n: &Node, in_stack: bool) -> bool {
+    in_stack && !n.behavior.starts_with("Light.")
+}
+fn accepts_color(n: &Node) -> bool {
+    n.behavior == "Combine.Add"
+}
+
+// Describe the same typed edits accepted below. Command IDs are documentation,
+// never dispatch targets. The stack and engine still validate the whole proposal.
+pub(super) fn describe(n: &Node, in_stack: bool, root: bool) -> Value {
+    let mut edits = json!({"bypass":true});
+    let set: Vec<_> = n
+        .properties
+        .iter()
+        .filter(|(k, v)| check_value(n, k, v).is_ok())
+        .map(|(k, _)| k)
+        .collect();
+    if !set.is_empty() {
+        edits["set"] = json!(set);
+    }
+    for key in n.properties.keys().filter(|k| scalar(n, k)) {
+        if let Some(driver) = n.drivers.get(key) {
+            edits["rangeOrDetach"][key] =
+                json!({"driver":driver.id,"driverBehavior":driver.behavior});
+        } else {
+            edits["animate"][key] = json!(true);
+        }
+    }
+    if structural(n, in_stack) {
+        edits["wrap"] = json!(true);
+        if !root || n.children.len() <= 1 {
+            edits["remove"] = json!(true);
+        }
+        if !root {
+            edits["move"] = json!(true);
+        }
+        edits["duplicate"] = json!(true);
+        if accepts_color(n) {
+            edits["insertColor"] = json!({"maxIndex":n.children.len()});
+        }
+    }
+    edits
+}
 pub(super) fn apply(d: &mut Doc, v: &Value, ids: &[String]) -> Result<(), String> {
     let layer = v["layer"]
         .as_u64()
@@ -130,7 +173,7 @@ pub(super) fn apply(d: &mut Doc, v: &Value, ids: &[String]) -> Result<(), String
             .filter(|n| v["behavior"] == n.behavior)
             .ok_or_else(|| format!("Block changed on {key}. Inspect it again."))?;
         if !matches!(action, "set" | "bypass" | "animate" | "range" | "detach")
-            && (!ordinary(root, id) || n.behavior.starts_with("Light."))
+            && !structural(n, ordinary(root, id))
         {
             return Err("Edit driver or receiver routing in Studio.".into());
         }
@@ -149,6 +192,27 @@ pub(super) fn apply(d: &mut Doc, v: &Value, ids: &[String]) -> Result<(), String
             }
             "remove" => {
                 d.detach(id, true)?;
+            }
+            "insertColor" => {
+                if !accepts_color(n) {
+                    return Err("Choose a Combine.Add block".into());
+                }
+                let index = v["index"]
+                    .as_u64()
+                    .filter(|i| *i <= n.children.len() as u64)
+                    .ok_or("Choose an existing input position or append")?
+                    as usize;
+                let mut color = scenic::new_node("Create.Color", next)?;
+                check_value(&color, "Color", &v["value"])?;
+                color.properties.insert("Color".into(), v["value"].clone());
+                d.insert(
+                    color,
+                    Slot {
+                        owner: id,
+                        index,
+                        wrap: false,
+                    },
+                )?;
             }
             "wrap" => {
                 let kind = v["modifier"].as_str().ok_or("Choose modifier")?;
