@@ -30,6 +30,9 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - name: Install Linux audio build headers
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target wasm32-unknown-unknown
       - name: Check the engine dependency boundary
         run: |
@@ -73,6 +76,7 @@ jobs:
           node apps/studio/release/test-transfer.cjs "$STUDIO_TEST_WINDOWS_COPY"
           cargo test --locked -p schema-studio-extensions -p schema-builder -p schema-stagehand
           cargo test --locked -p schema-rs --no-default-features --lib --test studio_authoring --test map_images --test unpatched
+          cargo test --locked -p schema-audio --lib
           cargo test --locked -p atelier --lib
           cargo build --locked -p atelier --bin atelier
           cd "$(mktemp -d)"
@@ -155,6 +159,9 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - name: Install Linux audio build headers
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
       - name: Package and smoke-test Studio without publishing
         shell: bash
         working-directory: apps/studio
@@ -202,6 +209,9 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - name: Install Linux audio build headers
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
       - name: Compile Studio with no embedded Temple resources
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal

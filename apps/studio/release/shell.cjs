@@ -11,6 +11,7 @@ const assets = {
   'review.js': 'text/javascript',
   'review.html': 'text/html; charset=utf-8',
   'capture.js': 'text/javascript',
+  'timeline-audio.js': 'text/javascript',
   'studio.js': 'text/javascript',
   'studio_bg.wasm': 'application/wasm',
   'schema-logo-dark-512.png': 'image/png',

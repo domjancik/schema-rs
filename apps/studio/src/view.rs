@@ -9,6 +9,7 @@ impl Studio {
         self.poll_scene();
         self.extensions_tick();
         self.poll_map_art();
+        self.poll_media();
         let current = now();
         // Finish short transitions on a late frame rather than slowing the UI clock.
         let dt = (current - self.last).clamp(0., 1.) as f32;

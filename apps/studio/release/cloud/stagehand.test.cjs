@@ -225,6 +225,17 @@ test('Builder proposes a parented entrance spotlight and targets it in one draft
  await assert.rejects(core([{op:'place',kind:'group',as:'rig'},{op:'object',id:{ref:'rig'},finish:'clay'}]),/Builder is disabled/)
  await assert.rejects(core([{op:'place',kind:'group',as:'rig'},{op:'parent',id:{ref:'rig'},parent:'hidden-node'}]),/Builder is disabled/)
 })
+test('world aim requires client support and a single valid light target',async()=>{
+ const context={...coreContext,aimAt:true,permissions:{...coreContext.permissions,builder:true}}
+ const action={op:'addLight',position:[4,0,1],aimAt:[0,2,1]}
+ const {calls,options}=provider({actions:[action],reply:'Aim inward.'})
+ assert.deepEqual((await plan({...input,context},options)).actions,[action])
+ assert.match(calls[0].instructions,/placementBounds.center/)
+ const run=(a,client=context)=>plan({...input,context:client},provider({actions:[a],reply:'Aim.'}).options)
+ await assert.rejects(run(action,coreContext),/aimAt/)
+ for(const bad of [{rotation:[0,0,0]},{op:'removeLight'},{aimAt:null},{aimAt:[1,2]},{aimAt:[0,'2',0]}])
+  await assert.rejects(run({...action,...bad}),/aimAt/)
+})
 test('Builder can propose a spotlight pair on the local top of a new door',async()=>{
  const context={...coreContext,draftRefs:true,topSides:true,permissions:{...coreContext.permissions,builder:true}}
  const actions=[

@@ -15,7 +15,7 @@ pub(super) struct Pointer {
     pub physical: Option<f64>,
     pub pickup: Option<Effect>,
     held: bool,
-    widget_button: Option<u64>,
+    pub(super) widget_button: Option<u64>,
     knob: Option<(Binding, bindings::Drag, bindings::Response, f64)>,
 }
 

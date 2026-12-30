@@ -43,7 +43,57 @@ export async function player(host,client,announce,onFailure){
   const buttons=new Map()
   let pending,gesture,closed,data,stamp,message
   const viewport=host.parentElement
-  const available=()=>viewport.clientHeight
+  const strip=document.getElementById('surfaceTabs')
+  const available=()=>Math.max(1,viewport.clientHeight-strip.offsetHeight)
+  let active,tabStamp,queuedTab
+  function select(id){
+    if(closed)return
+    // Focus loss can start release before the tab's click. Keep the latest
+    // request until the host acknowledges release or cancellation.
+    if(pending||gesture){
+      queuedTab=id
+      if(gesture)finish(null,true)
+      return
+    }
+    if(id===active)return
+    active=id
+    stamp=null
+    paint()
+    const selected=strip.querySelector('[aria-selected=true]')
+    selected?.focus({preventScroll:true})
+    selected?.scrollIntoView({block:'nearest',inline:'nearest'})
+  }
+  function tabs(){
+    const entries=data.surface_tabs||[]
+    const version=JSON.stringify(entries)
+    if(version!==tabStamp){
+      tabStamp=version
+      strip.replaceChildren()
+      active=entries[0]?.id
+      for(const [i,{id,name}] of entries.entries()){
+        const tab=document.createElement('button')
+        tab.textContent=name
+        tab.id='surface-tab-'+id
+        tab.setAttribute('role','tab')
+        tab.setAttribute('aria-controls',host.id)
+        tab.onclick=()=>select(id)
+        tab.onkeydown=e=>{
+          const n=entries.length
+          const j={ArrowLeft:(i+n-1)%n,ArrowRight:(i+1)%n,Home:0,End:n-1}[e.key]
+          if(typeof j==='number'){e.preventDefault();select(entries[j].id)}
+        }
+        strip.append(tab)
+      }
+      if(entries.length)host.setAttribute('role','tabpanel')
+      else host.removeAttribute('role')
+    }
+    for(const tab of strip.children){
+      const on=tab.id==='surface-tab-'+active
+      tab.tabIndex=on?0:-1
+      tab.setAttribute('aria-selected',String(on))
+      if(on)host.setAttribute('aria-labelledby',tab.id)
+    }
+  }
   let width=host.clientWidth, height=available()
   function position(event){
     const r=event.currentTarget.getBoundingClientRect()
@@ -52,6 +102,7 @@ export async function player(host,client,announce,onFailure){
   function failed(e){
     if(closed)return
     pending=gesture=null
+    queuedTab=undefined
     message='Control busy or changed. Try again.'
     onFailure(e)
   }
@@ -75,6 +126,13 @@ export async function player(host,client,announce,onFailure){
     if(gesture?.pointer===event.pointerId&&!gesture.button)
       client.updateWidget(position(event)).catch(failed)
   }
+  function settled(){
+    pending=false
+    const next=queuedTab
+    queuedTab=undefined
+    if(next!=null)select(next)
+    paint()
+  }
   async function finish(event,cancel){
     if(!gesture||event&&event.pointerId!==gesture.pointer)return
     const {button}=gesture
@@ -84,8 +142,7 @@ export async function player(host,client,announce,onFailure){
       if(cancel)await client.cancel()
       else if(button)await client.release()
       else await client.endWidget(position(event))
-      pending=false
-      paint()
+      settled()
     }catch(e){failed(e)}
   }
   async function nudge(hit,key,step){
@@ -99,8 +156,7 @@ export async function player(host,client,announce,onFailure){
       client.beginWidget(hit.id)
       await client.updateWidget(position)
       await client.endWidget(position)
-      pending=false
-      paint()
+      settled()
     }catch(e){failed(e)}
   }
   function overlay(hit){
@@ -134,13 +190,16 @@ export async function player(host,client,announce,onFailure){
   }
   function paint(){
     if(closed||!data||!host.clientWidth)return
+    tabs()
     const {parameters}=data
     const mode=gesture?'Playing':pending?'Sending':'Connected'
     announce(message||mode,message?'error':gesture?'live':'')
     if(!gesture)height=available()
-    const key=JSON.stringify([host.clientWidth,height,devicePixelRatio,gesture?.id,parameters])
+    const key=JSON.stringify([host.clientWidth,height,devicePixelRatio,gesture?.id,parameters,active])
     if(key===stamp)return
-    const frame=JSON.parse(surface_frame(JSON.stringify(data),host.clientWidth,gesture?.id,height))
+    const frame=JSON.parse(surface_frame(JSON.stringify({...data,active_tab:active}),host.clientWidth,gesture?.id,height))
+    const visible=new Set(frame.hits.map(h=>h.id))
+    for(const [id,b] of buttons)if(!visible.has(id)){b.remove();buttons.delete(id)}
     host.style.height=frame.height+'px'
     draw(canvas,frame)
     for(const hit of frame.hits){
@@ -171,6 +230,6 @@ export async function player(host,client,announce,onFailure){
   return {
     show(snapshot){data=snapshot;paint()},
     cancel(){return finish(null,true)},
-    close(){closed=true;observer.disconnect();host.replaceChildren();host.style.height=''}
+    close(){closed=true;observer.disconnect();host.replaceChildren();host.style.height='';strip.replaceChildren();host.removeAttribute('role');host.removeAttribute('aria-labelledby')}
   }
 }

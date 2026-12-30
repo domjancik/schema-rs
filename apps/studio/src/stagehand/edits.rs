@@ -378,7 +378,26 @@ fn fixture(d: &mut Doc, v: &Value, scope: &Scope, new: &mut Vec<String>) -> Resu
         f.name = req(v, "name")?.to_owned()
     }
     f.position = vector(v, "position", f.position)?;
-    f.rotation = vector(v, "rotation", f.rotation)?;
+    if v.get("aimAt").is_some() {
+        let target = vector(v, "aimAt", f.position)?;
+        let [x, y, z] = std::array::from_fn(|i| target[i] - f.position[i]);
+        let horizontal = x.hypot(z);
+        if !horizontal.hypot(y).is_finite() || horizontal.hypot(y) < 1e-6 {
+            return Err("Aim at a point away from the light.".into());
+        }
+        // A supplied angle creates a fixture node, switching the renderer
+        // from the legacy -Y axis to the linked spotlight's +Z axis.
+        let linked = v.get("angle").is_some() || d.project.scene.fixture_node(&id).is_some();
+        let pitch = -y.atan2(horizontal) / std::f64::consts::TAU;
+        let yaw = if horizontal < 1e-12 {
+            0.
+        } else {
+            x.atan2(z) / std::f64::consts::TAU
+        };
+        f.rotation = [pitch - if linked { 0. } else { 0.25 }, yaw, 0.];
+    } else {
+        f.rotation = vector(v, "rotation", f.rotation)?;
+    }
     if op == "addLight" {
         let pose = Transform {
             position: f.position,
@@ -528,6 +547,12 @@ pub(super) fn candidate_with(
     for action in actions {
         let resolved = refs.resolve(action)?;
         let a = resolved.as_ref();
+        if a.get("aimAt").is_some()
+            && (!matches!(a["op"].as_str(), Some("light" | "addLight"))
+                || a.get("rotation").is_some())
+        {
+            return Err("Use aimAt only on a light, without rotation.".into());
+        }
         if a.get("topSide").is_some() && (a["op"] != "addLight" || a.get("topOf").is_none()) {
             return Err("Use topSide only for a new light on a module.".into());
         }

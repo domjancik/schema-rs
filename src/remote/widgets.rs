@@ -22,6 +22,7 @@ struct Stroke {
 }
 pub(super) struct Approval {
     layout: Option<Stack>,
+    pub(super) tabs: Option<Vec<crate::surface_tabs::Tab>>,
     instance: Option<String>,
     definitions: Vec<Descriptor>,
     revision: AtomicU64,
@@ -138,6 +139,9 @@ fn approve(
     Ok((
         ids,
         Approval {
+            tabs: layout
+                .as_ref()
+                .and_then(|s| crate::surface_tabs::labels(p.authoring.as_ref(), s)),
             layout,
             instance,
             definitions,
@@ -192,6 +196,7 @@ impl Grant {
             let p = e.project();
             if a.layout.as_ref().is_some_and(|stack| {
                 surface::load(p.authoring.as_ref()).ok().flatten().as_ref() != Some(stack)
+                    || crate::surface_tabs::labels(p.authoring.as_ref(), stack) != a.tabs
             }) || definitions(p, &s.targets, parameters::catalogue(p)) != a.definitions
             {
                 self.revoke();

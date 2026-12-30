@@ -9,3 +9,5 @@
 /*.exe
 .env
 .env.*
+
+/output/playwright/*.png

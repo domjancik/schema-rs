@@ -520,6 +520,7 @@ impl Authoring {
         {
             return Err("Invalid authoring envelope or unsupported version".into());
         }
+        crate::timeline::load(Some(self))?;
         if let Some(palette) = &self.palette {
             palette.validate()?;
         }
