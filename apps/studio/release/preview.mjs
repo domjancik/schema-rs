@@ -17,6 +17,9 @@ if (link && (link.projectName !== project || !link.projectId?.startsWith('prj_')
 const cli = process.env.VERCEL_CLI && resolve(process.env.VERCEL_CLI)
 const target = resolve(process.env.CARGO_TARGET_DIR || join(studio, '../../target'))
 const env = {...process.env, SCHEMA_PREVIEW:'1', CARGO_TARGET_DIR:target}
+// Keep the ordinary Studio channel independent of the Temple deployment.
+env.SCHEMA_TEMPLE_DEFAULT = project === 'schema-temple-builder' ||
+  (!linked && !projectOnly && process.env.SCHEMA_TEMPLE_DEFAULT === '1') ? '1' : '0'
 const run = (bin, args, capture=false, cwd=studio) => execFileSync(bin, args, {
   cwd, env, encoding:'utf8', stdio:['ignore',capture?'pipe':'inherit','inherit']
 })?.trim()

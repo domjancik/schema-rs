@@ -91,6 +91,12 @@ test('Studio is installable and can open its captured editor offline', { timeout
   await updated.waitForSelector('#controls button', {state:'attached'})
   assert.equal(await updated.title(), title + ' update')
   await updated.setViewportSize({width:1550,height:960})
+  if(process.env.GITHUB_ACTIONS==='true'||process.env.SCHEMA_PREVIEW==='1'){
+    await updated.reload()
+    await updated.waitForSelector('#controls button',{state:'attached'})
+    const labels=await updated.locator('#controls button').allTextContents()
+    assert.equal(labels.some(label=>label.startsWith('Temple section')),process.env.SCHEMA_TEMPLE_DEFAULT==='1','default workspace')
+  }
   updated.on('pageerror',error=>errors.push(error.message))
   for(const [entry,door,temple] of [
     ['?workspace=build',true,false],

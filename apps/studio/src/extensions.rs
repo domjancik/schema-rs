@@ -554,13 +554,15 @@ impl Studio {
                 _ => None,
             })
             .or(workspace);
-        let preview = option_env!("SCHEMA_PREVIEW").is_some()
+        let temple_default = option_env!("SCHEMA_TEMPLE_DEFAULT") == Some("1")
+            && option_env!("SCHEMA_PREVIEW").is_some()
             && cfg!(target_arch = "wasm32")
             && setting("inspect").is_none();
         match workspace.as_deref() {
             Some("build") => self.build_layout(),
             Some("temple") | None
-                if workspace.is_some() || (preview && self.extension_enabled("schema.builder")) =>
+                if workspace.is_some()
+                    || (temple_default && self.extension_enabled("schema.builder")) =>
             {
                 if let Err(e) = self.load_temple(true) {
                     self.say(e)
