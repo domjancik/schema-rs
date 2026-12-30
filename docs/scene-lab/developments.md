@@ -764,3 +764,9 @@ Setup.Pixels.Circle now generates local X/Z offsets using the full Radius in met
 ## Studio tools pilot
 
 Activate with workspace=temple in the unified Studio preview. Builder and Stagehand are Rust panels sharing the Stage and one history. See [verification and remaining gates](../coordination/README.md).
+
+## Preview-only lamps in headless playback
+
+Integration PR #12, revision `cf579f0`, 30 December 2026. The engine now understands Studio's reserved `:none` output for unpatched fixtures. It requires U0/1, validates the model, and keeps preview bytes outside routed universes. Empty output still selects the default route. Existing zero-pixel helpers require no migration. No live server or device configuration changed.
+
+Retest on a disposable output-disabled copy of `examples/scene-lab/midburn-temple-apex`. Add a door and use **Light + parent**, apply a local Stagehand look, and compare full and lighting-only exports with `compare_playback`. Expect 16 fixtures including six zero-pixel helpers, one new preview lamp and nine existing lamps. Check the original routed bytes against the same edit without that extra lamp. See [the comparison procedure](../coordination/scene.md).
