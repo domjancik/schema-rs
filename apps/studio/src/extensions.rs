@@ -576,6 +576,15 @@ impl Studio {
         }
         self.mount_extension_data();
         let workspace = setting("workspace");
+        #[cfg(not(target_arch = "wasm32"))]
+        let workspace = std::env::args_os()
+            .skip(1)
+            .find_map(|arg| match arg.to_str()? {
+                "--workspace=temple" => Some("temple".to_owned()),
+                "--workspace=build" => Some("build".to_owned()),
+                _ => None,
+            })
+            .or(workspace);
         let preview = option_env!("SCHEMA_PREVIEW").is_some()
             && cfg!(target_arch = "wasm32")
             && setting("inspect").is_none();

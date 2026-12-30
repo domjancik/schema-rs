@@ -258,6 +258,12 @@ node release/preview.mjs --deploy PROJECT_NAME PATH_TO_LINKED_DIRECTORY
 
 Each run assembles an isolated site under `target/studio-previews/`. Only the project link is copied from the linked directory. The script always targets Preview. The tab title identifies the release and Git revision. Open `/version.json` to compare the full commit, WASM checksum and site digest. The site digest covers the sorted file names and content hashes before adding the version manifest. Each successful deployment saves its unique URL and timestamp in `deployment.json` beside the site directory. Keep this URL for reproducible testing. To switch a shared test alias after verification, use `vercel alias set DEPLOYMENT_URL TEST_ALIAS` with an alias reserved for previews.
 
+### Desktop workspace previews
+
+In the extracted preview folder, run `./Schema-Studio --workspace=temple` to start with the Temple kit and lighting. Use `--workspace=build` for Builder and Stagehand with the standard project. On Windows use `.\Schema-Studio.exe` in PowerShell. Launch without arguments for the usual Studio layout.
+
+Run `./Schema-Studio --check-workspace` to check the bundled kit, a door placement, a local Stagehand edit, portable project recovery and lighting export. The check works in memory, keeps output disabled and requires no account or GPU. It does not test interactive rendering. The package workflow checks extracted Windows x64, Linux x64 and Apple Silicon archives, prints their SHA-256 digests and leaves publication to release review.
+
 ### Production cutover
 
 The original Studio repository still handles publication. This workspace only verifies builds. The inactive templates under `release/` require separate environment and release review before activation. In the original repository, pushes to main build [Preview](https://schema-preview.domj.net). Only a pushed release tag of the form v1.2.3 on a commit reachable from main publishes [Stable](https://schema-studio.domj.net). Prerelease tags are ignored. Each site publishes version.json with its channel, source commit, engine revision and WebAssembly digest. Generated site files are separate from the repository.

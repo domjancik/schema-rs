@@ -2,10 +2,18 @@ name: Studio workspace
 on:
   pull_request:
   workflow_dispatch:
+  # Exercise the packaging matrix before this workflow reaches main.
+  push:
+    branches: [codex/native-studio-tools]
+    paths:
+      - apps/studio/src/package_check.rs
+      - apps/studio/release/desktop.sh
+      - apps/studio/release/check-desktop.mjs
 permissions:
   contents: read
 jobs:
   verify:
+    if: github.event_name != 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -80,7 +88,7 @@ jobs:
           cargo run --locked -p schema-rs --no-default-features --example compare_playback -- "$pair/full.bundle.json" "$pair/lighting.bundle.json" | tee "$RUNNER_TEMP/playback.log"
           grep -E '^15 fixtures, 120 frames at 40 Hz, [1-9][0-9]* output changes\. Poses and universe bytes identical\.$' "$RUNNER_TEMP/playback.log"
   packages:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     strategy:
       fail-fast: false
       matrix:
@@ -103,6 +111,7 @@ jobs:
         working-directory: apps/studio
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          node release/prepare.mjs
           cargo build --locked --profile studio-release --bin atelier
           bash release/desktop.sh
           mkdir extracted
@@ -114,5 +123,7 @@ jobs:
             tar xzf "../dist/Schema-Studio-$PLATFORM.tar.gz"
             binary=Schema-Studio
           fi
+          node ../release/check-desktop.mjs
+          "./Schema-Studio/$binary" --check-workspace
           tick=$("./Schema-Studio/$binary" --headless | tr -d '\r' | tail -n 1)
           [[ "$tick" =~ ^[1-9][0-9]*$ ]]

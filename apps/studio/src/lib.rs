@@ -16,6 +16,10 @@ pub fn headless() {
     println!("{tick}");
 }
 mod authoring;
+#[cfg(not(target_arch = "wasm32"))]
+mod package_check;
+#[cfg(not(target_arch = "wasm32"))]
+pub use package_check::check_workspace;
 mod base_colors;
 mod bench;
 mod block;
