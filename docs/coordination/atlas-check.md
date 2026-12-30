@@ -28,6 +28,10 @@ cargo test --locked -p atelier --lib stage_atlas_projects -- --ignored --nocaptu
 cargo test --locked -p atelier --lib stage_atlas_benchmark -- --ignored --nocapture
 ```
 
+To verify a packaged preview, set `STUDIO_TEST_SITE` to its absolute `site` directory. With Playwright Core and Chrome available, run `node apps/studio/release/test-stage-atlas.cjs` from the repository root in the same shell. This starts a disposable loopback server, logs the package and browser versions and checks 9, 21 and 57 patched lamps with motion and offline reopen. Set `STUDIO_TEST_SWIFTSHADER=1` for a separate software run and confirm the adapter in each result.
+
+On undo the probe waits for a fresh shadow pass before comparing depth. During a local 21-light check of `6e83675cbb14` the earlier camera-only wait returned the moved digest even after the editor showed the restored box. A missing pass or mismatched depth still fails the check.
+
 For a browser run, use a Playwright Chromium browser with WebGPU enabled and pass a Studio base URL including the trailing slash.
 
 ```js

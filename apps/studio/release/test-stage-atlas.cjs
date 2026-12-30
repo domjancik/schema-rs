@@ -184,10 +184,16 @@ async function dragBox(page,tap,lights,samples,warmup,reopen) {
     assert.notEqual(movedDepth,original,'Moving the box did not change shadow depth')
     await reopen(movedDepth)
   }
+  const beforeUndo = reopen && await page.evaluate(()=>window.atlas.passes)
   await tap('stagehand:undo')
   await page.waitForFunction(({id,a,b})=>JSON.parse(document.querySelector('#studio').dataset.state).hits
     .some(h=>h.key==='builder:drag:object:'+id && h.r.x+h.r.w/2===a && h.r.y+h.r.h/2===b),{id,a,b})
-  if(reopen)assert.equal(await settledDepth(page),original,'Undo changed the original shadow map')
+  if(reopen){
+    // Camera uploads continue while the renderer schedules a shadow update.
+    // Require a new depth pass before comparing its full contents.
+    await page.waitForFunction(n=>window.atlas.passes>n,beforeUndo)
+    assert.equal(await settledDepth(page),original,'Undo changed the original shadow map')
+  }
   return {updates:writes.length,medianMs:percentile(.5),p95Ms:percentile(.95),tiles:result.tiles,
     redrawPercent:+(100*result.pixels/result.total).toFixed(2),projectionWrites:result.projectionWrites,
     writeBytes:[...new Set(writes.map(w=>w.bytes))],capacity:writes[0].capacity}
@@ -325,3 +331,23 @@ module.exports = async function stageAtlas(browser, base, directory, {counts = [
   }
 }
 module.exports.probe=probe
+
+// Reproduce the release check against an assembled preview, including offline
+// import. The server only binds to loopback and never uses a live project URL.
+async function main(){
+  const {STUDIO_TEST_SITE:site,STAGE_BENCH_DIR:directory}=process.env
+  assert(site && directory,'Set STUDIO_TEST_SITE and STAGE_BENCH_DIR first')
+  const {version}=JSON.parse(require('node:fs').readFileSync(path.join(site,'version.json'),'utf8'))
+  const {chromium}=require('playwright-core')
+  const server=require('../serve.cjs')(0,site)
+  try {
+    await require('./browser-port.cjs')(server)
+    const base='http://127.0.0.1:'+server.address().port+'/'
+    const browser=await chromium.launch(require('./chrome.cjs'))
+    try {
+      console.log(JSON.stringify({version,chrome:browser.version()}))
+      await module.exports(browser,base,directory,{suffix:'-patched',motion:true,reopen:true,timeout:180000})
+    } finally { await browser.close() }
+  } finally { server.close() }
+}
+if(require.main===module)main().catch(error=>{console.error(error);process.exitCode=1})
