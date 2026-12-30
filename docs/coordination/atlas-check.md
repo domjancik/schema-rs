@@ -10,6 +10,16 @@ Chrome 159.0.8154.113 on Windows, NVIDIA Lovelace, 812 × 562 Stage. The package
 | 21 | 256 | 9.95 / 10.8 | 10 / 10.6 | 10 / 10.6 | 2.19% | 61.7 |
 | 57 | 256 | 10.05 / 11.1 | 9.95 / 10.8 | 10 / 10.8 | 2.41% | 74.4 |
 
+### Compact software comparison
+
+Add `--compact` to the command below for a 1024 × 620 window with a 530 × 322 Stage, two warmup frames and eight samples. Both Lovelace and SwiftShader passed both cameras, box motion, depth readback, offline reopen and undo for all counts on `bf678d4f27d2`. These short runs check correctness. SwiftShader at 1550 × 960 timed out waiting for frames during placement at nine lights. Full-size software rendering remains unverified.
+
+| Lamps | Lovelace drag median ms | SwiftShader initial median ms | SwiftShader front median ms | SwiftShader drag median / p95 ms |
+| --- | --- | --- | --- | --- |
+| 9 | 9.9 | 332 | 297 | 336.2 / 361.6 |
+| 21 | 10.1 | 366.15 | 307.65 | 396.8 / 407.6 |
+| 57 | 10 | 505.4 | 367.25 | 515.3 / 539.6 |
+
 ## Capture preview 7bad1bd
 
 Chrome 159.0.8154.113 on Windows, patched fixtures, automatic quality. At a 1550 × 960 window with an 812 × 562 Stage, NVIDIA Lovelace completed 32 measured frames after eight warmup frames. Dragging a caster changed the depth texture. A separate offline browser context reproduced every depth sample, tile assignment and captured color. Undo restored the initial map. The three reopened depth digests match the earlier scissor measurements.

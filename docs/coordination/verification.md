@@ -79,9 +79,17 @@ The Stagehand command and driver discovery checks use `src/stagehand/driver_test
 
 Review [versioned checks](releases.md) for platform and revision details. Package success from another commit cannot certify this candidate. No live AI call or physical output is required for the local commands above.
 
+## Firefox Stage and keyboard checks
+
+Run `node release/test-firefox-stage.cjs candidate/site previous/site` from `apps/studio` with a matching Playwright Firefox and WebGPU. Each package receives a fresh browser and profile. The test opens the full Temple workspace at 1550 × 960 on loopback, samples Studio frames for ten seconds, then runs the keyboard proposal and permission journey in a new document. It samples ten more seconds after adding a spotlight and checks that capture evaluation continues. The frame counts measure Studio updates, not display refreshes.
+
+On Windows with Playwright Firefox 144.0.2, `bf678d4f27d2` produced 60.32 updates/s at 15 fixtures and 61.26 with 16. The prior `6e83675cbb14` produced 59.83 and 64.57 in the same run. Both passed the keyboard assertions. An earlier candidate sample measured 45.37 and 65.16 while a previous test browser was still open during startup. Reusing one Firefox process across both packages stalled during the second launch. These samples do not establish parity on other machines or sustained performance with large builds.
+
 ## Browser release rollback
 
-From `apps/studio`, run `node release/test-rollback.cjs previous/site candidate/site` with two packaged site directories and distinct workers. The isolated Chrome profile uses only loopback. It installs the previous version, upgrades to the candidate with a simulated host toolbar, adds a door and saves. It opens that project in the prior build, reinstalls the candidate, then starts Temple offline. Each switch waits for the old tab to close and verifies cache replacement. The local project rows must match byte for byte and the offline document must exclude injected host scripts.
+From `apps/studio`, run `node release/test-rollback.cjs previous/site candidate/site` with two packaged site directories and distinct workers. The isolated Chrome profile uses only loopback. It installs the previous version, upgrades to the candidate with a simulated host toolbar, adds a door, applies the local blue lighting recipe and saves. It opens that project in the prior build, reinstalls the candidate, then opens the saved project offline. The test compares exported scene nodes, lighting stacks and explicitly included Stagehand messages at all three points. Each switch waits for the old tab to close and verifies cache replacement. The local project rows must match byte for byte and the offline document must exclude injected host scripts.
+
+Passed with `6e83675cbb14` and `bf678d4f27d2`. The offline navigation uses `?workspace=temple`. The test enables diagnostic hit targets after the service worker serves the ordinary URL. Diagnostic URLs themselves remain outside the cache.
 
 ## Shared engine
 

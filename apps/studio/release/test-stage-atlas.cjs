@@ -300,7 +300,14 @@ async function run(page, base, directory, lights, suffix, samples, warmup, timeo
       reopenedDepth=saved.depth
     } finally { await fresh.close() }
   }
-  const drag=motion ? await dragBox(page,tap,lights,samples,warmup,reopen && roundTrip) : undefined
+  let drag
+  if(motion){
+    try { drag=await dragBox(page,tap,lights,samples,warmup,reopen && roundTrip) }
+    catch(error){
+      console.error('Stage motion failed',{lights,adapter:first.adapter,viewport:first.viewport,errors})
+      throw error
+    }
+  }
   const settled=motion ? await sample() : first
   await tap('cube:front')
   await page.waitForFunction(camera=>camera.some((v,i)=>v!==window.atlas.frame[i]),first.camera,{timeout:15000})
@@ -346,7 +353,11 @@ async function main(){
     const browser=await chromium.launch(require('./chrome.cjs'))
     try {
       console.log(JSON.stringify({version,chrome:browser.version()}))
-      await module.exports(browser,base,directory,{suffix:'-patched',motion:true,reopen:true,timeout:180000})
+      const compact=process.argv.includes('--compact')
+      await module.exports(browser,base,directory,{
+        suffix:'-patched',motion:true,reopen:true,timeout:180000,
+        ...(compact ? {viewport:{width:1024,height:620},samples:8,warmup:2} : {})
+      })
     } finally { await browser.close() }
   } finally { server.close() }
 }
