@@ -1,5 +1,9 @@
 # Implementation developments for scene lab
 
+## Firefox redraw recovery · local artifact 4b0e635
+
+The single-frame startup guard could keep Stage at the rate of isolated WebGPU completions. The browser now retries pipelining after three inexpensive draws and caps the queue at two. Compare the Temple layout before and after a spotlight edit using the [Firefox checks](../coordination/verification.md#firefox-stage-and-keyboard-checks). The change does not alter capture, scene data or hardware output. The public Preview remains on the earlier artifact until a verified rollout.
+
 ## Native Stagehand text sharing · desktop review candidate
 
 In a capture preview, apply two local recipes, leave a third pending, then open Share → Share chat only. Save the newest exchange and check the new text file in saves. The pending proposal and earlier exchange must be absent. Select both completed exchanges and save again. The first file must remain intact. Portable project inclusion, undo history and output remain unchanged.
