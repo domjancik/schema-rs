@@ -129,6 +129,26 @@ function createHandler(blob) {
     if(h['content-type']?.split(';')[0].trim().toLowerCase()!=='application/json')fail(415,'JSON required.')
     check(object(req.body))
     const {action,base,revision,document}=req.body
+    if(action==='classic'){
+      // Classic view links already grant read access. Never accept an edit
+      // token here, return a grant, or pass a Classic path to the writer.
+      const {id}=req.body
+      check(Object.keys(req.body).every(k=>['action','id','revision'].includes(k)))
+      check(valid(id) && (revision===undefined || valid(revision)))
+      const row=await read('projects/'+id+'.bin')
+      const versions=row?.data?.versions
+      const item=revision===undefined ? versions?.[0] : versions?.find(v=>v.rev===revision)
+      if(!item)fail(404,revision===undefined?'Classic project unavailable.':'Classic version unavailable.')
+      const {name,bundle,scene,selected,commander}=item.document
+      check(Array.isArray(scene?.parts) && scene.parts.length<=1500)
+      const copy=portable({name:name?.trim()||'Classic Temple',bundle})
+      const {parts,visible,eye,target}=scene
+      copy.scene={parts,visible,eye,target}
+      if(typeof selected==='string')copy.selected=selected
+      if(commander)copy.commander={messages:commander.messages,effects:commander.effects}
+      size(copy,limit)
+      return {classic:copy}
+    }
     const creating=action==='create'
     check(creating || (['open','save','rotate','upload','publish','download'].includes(action) && valid(req.body.id)))
     const id=creating ? uid() : req.body.id

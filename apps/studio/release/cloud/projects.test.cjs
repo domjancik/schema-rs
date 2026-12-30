@@ -1,8 +1,11 @@
 const {test} = require('node:test')
 const assert = require('node:assert/strict')
 const {createHandler} = require('./projects.cjs')
-function setup(interrupt=()=>false) {
+function setup(interrupt=()=>false,classic) {
   const objects = new Map()
+  if(classic)objects.set('projects/'+classic.id+'.bin',{
+    bytes:require('node:zlib').gzipSync(JSON.stringify(classic)),etag:'original'
+  })
   class BlobNotFoundError extends Error {}
   class BlobPreconditionFailedError extends Error {}
   let serial = 0
@@ -41,6 +44,27 @@ function sample() {
     project:{name:'Stage',version:2,fixtures:[{id:'wash'}],content:{wash:[null]},authoring:{version:1,custom:{n:5}},
       output:{enabled:false,target:'192.168.1.1:6454',fps:30,device:'serial',destinations:{strip:{target:'192.168.1.2:6454',channels_per_universe:510}}}}}}
 }
+
+test('Classic view access reads just the selected version as a separate project',async()=>{
+  const id='a'.repeat(32),rev='b'.repeat(32)
+  const old={...sample(),name:'Old',scene:{parts:[],token:'removed'},invite:'removed',
+    commander:{messages:[{role:'user',text:'hello'}],effects:[],token:'removed'}}
+  const api=setup(()=>false,{id,hash:'removed',versions:[
+    {rev:'c'.repeat(32),document:{...old,name:'Latest'}},{rev,document:old}]})
+  const request={action:'classic',id,revision:rev}
+  const {code,data}=await api(request)
+  assert.equal(code,200)
+  assert.deepEqual(Object.keys(data),['classic'])
+  assert.equal(data.classic.name,'Old')
+  assert.deepEqual(data.classic.commander.messages,old.commander.messages)
+  assert.equal(data.classic.bundle.project.output.target,'127.0.0.1:6454')
+  assert.doesNotMatch(JSON.stringify(data),/removed|192\.168|Latest/)
+  assert.equal((await api({action:'classic',id})).data.classic.name,'Latest')
+  assert.equal((await api({...request,revision:'d'.repeat(32)})).code,404)
+  assert.equal((await api({...request,token:'e'.repeat(32)})).code,400)
+  assert.equal((await api({...request,id:'../other'})).code,400)
+  for(const action of ['save','rotate','open'])assert.equal((await api({action,id})).code,404)
+})
 
 test('multipart files stay private until publish, tied to the exact revision and editor',async()=>{
   const api=setup(), document=sample()

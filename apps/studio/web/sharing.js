@@ -3,18 +3,19 @@
   const fragment = new URLSearchParams(location.hash.slice(1))
   window.addEventListener('hashchange',()=>{
     const next=new URLSearchParams(location.hash.slice(1))
-    if(!next.has('project')&&!next.has('invite')) return
+    if(!next.has('project')&&!next.has('invite')&&!next.has('classic')) return
     if(confirm('Open this link and discard any unsaved changes?')) location.reload()
     else history.replaceState(null,'',location.pathname+location.search)
   })
   const opening = fragment.get('project')
+  const classic = fragment.get('classic')
   const snapshot = fragment.get('revision')
   const editor = snapshot === null ? fragment.get('edit') : null
-  if (fragment.has('invite') && snapshot === null) {
+  if (classic===null && fragment.has('invite') && snapshot === null) {
     const invite = fragment.get('invite')
     if (/^[A-Za-z0-9_-]{32}$/.test(invite)) sessionStorage.setItem('temple.invite',invite)
   }
-  if (opening || fragment.has('invite') || editor)
+  if (classic!==null || opening || fragment.has('invite') || editor)
     history.replaceState(null,'',location.pathname+location.search)
   let active, pending, result='', epoch=0
   const link = (edit,revision=active.snapshot) => {
@@ -141,6 +142,10 @@
     }
   }
   window.studioCloudStart=()=>{
+    if(classic!==null){
+      window.studioCloud(JSON.stringify({action:'classic',id:classic,revision:fragment.get('version')??undefined}))
+      return true
+    }
     if(!opening) return false
     window.studioCloud(JSON.stringify({action:'open',id:opening,token:editor||undefined,revision:snapshot??undefined}))
     return true
@@ -152,6 +157,25 @@
     if(action==='accept'){active=pending;pending=null;return}
     const base=epoch
     try{
+      if(action==='importClassic'){
+        const raw=prompt('Paste a Classic Temple Builder link. A separate Studio copy will open in a new tab. The original stays unchanged.')
+        if(!raw){emit('Import cancelled');return}
+        let url
+        try{url=new URL(raw.trim())}catch{}
+        const params=new URLSearchParams(url?.hash.slice(1))
+        const id=params.get('project'), version=params.get('version')
+        const valid=v=>typeof v==='string' && /^[A-Za-z0-9_-]{32}$/.test(v)
+        if(url?.origin!=='https://schema-temple-builder.vercel.app'||!['/','/classic.html'].includes(url.pathname)||
+          url.username||url.password||params.has('revision')||!valid(id)||(version!==null&&!valid(version)))
+          throw Error('Use a Classic Temple project or version link.')
+        const target=new URL('/?workspace=build',location.origin)
+        const clean=new URLSearchParams({classic:id})
+        if(version!==null)clean.set('version',version)
+        target.hash=clean.toString()
+        window.open(target.href,'_blank','noopener,noreferrer')
+        emit('Allow pop-ups to open the Classic copy.')
+        return
+      }
       if(action==='version'){
         const item=active?.history[r.index]
         if(!item)throw Error('Version unavailable')
@@ -188,6 +212,12 @@
       const {parts,...request}=r
       if(action==='open')request.transfer=1
       let {res,reply}=await post(request)
+      if(action==='classic'){
+        if(base!==epoch)return
+        if(!reply.classic)throw Error('Classic reader unavailable')
+        emit('Classic copy',{classic:reply.classic},null)
+        return
+      }
       if(parts){
         if(!reply.upload||!reply.id)throw Error('Hosting update required for project files')
         const ticket={id:reply.id,token:reply.token||r.token,base:r.base,upload:reply.upload}

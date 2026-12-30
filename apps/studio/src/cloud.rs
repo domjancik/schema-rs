@@ -217,6 +217,7 @@ impl Studio {
             );
         }
         c.label(row(), "Anyone with the edit link can save.", 11., DIM);
+        c.btn(row(), "cloud:importClassic", "Import Classic link…", false);
         if h.linked {
             c.label(
                 row(),
@@ -314,6 +315,22 @@ impl Studio {
             }
             self.cloud.pending = false;
             let r: Value = serde_json::from_str(&raw).unwrap_or_default();
+            if let Some(classic) = r.get("classic") {
+                if self.serial != self.cloud.revision
+                    || self.drag.is_some()
+                    || self.preview
+                    || self.stagehand_preview_doc().is_some()
+                    || self.output_state().busy()
+                {
+                    self.say("Local work kept · import the Classic link again");
+                } else if let Err(error) = self.open_classic(classic.clone()) {
+                    self.cloud.message = error.clone();
+                    self.say(error);
+                } else {
+                    self.cloud.message = "Classic copy · create a new link to share".into();
+                }
+                return;
+            }
             if let Some(b) = r.get("bundle") {
                 if self.serial != self.cloud.revision {
                     self.say("Local changes kept. Reopen the shared link in a new tab.");
