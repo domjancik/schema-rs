@@ -4,6 +4,15 @@
 
 ## Current checkpoint
 
+Local revision e53db86 on top of 644c0cb. Activation and rollback are local only. No deployment. [Setup, examples and staff retrieval](../../apps/studio/STAGEHAND.md).
+
+- P0.1 now shows the outgoing browser conversation before saving, the local eligible count and known truncation. A separate editor-approved report can be downloaded in JSON or Markdown by staff using a dedicated secret and opaque ID. Expiry is enforced at seven days. Physical deletion is explicit or lazy after expiry. Do not enable collection without a configured secret. Revert the report endpoint, UI and packaging together. Keep deletion available for any previously collected reports.
+- P1 includes a single capability-gated correction of a failed continuation within the same eight responses and deadline. The original action prefix stays intact. The 300-fixture test covers two refinements and one undo. The 64 and 65 fixture tests check exact targets and late failure. Timed /compare uses the current camera or top, front and side projections. The original and draft share a time. Bounds, axes, beams, emitter paths and influence volumes are selectable. These are schematics. They do not prove rendered lighting, surface contact or mesh occlusion.
+- Chrome on SwiftShader passed comparison, draft privacy through Apply, masked repair and copy, backup during stalled upload, and report consent, deletion and fresh chat-free copy using mock storage. All 75 Node tests passed. Studio library passed 608 tests with six ignored at two test threads. The first high-concurrency run had a pairing transport failure at node/sharing.rs:436. It did not recur on rerun. A 101-turn unit test compared retained rows and project text with Markdown.
+- Remaining gates include rendered frame capture, more parameter types, full scoped command discovery, spatial and masking edge cases and a complete final cross-platform audit.
+
+## Animation inspection checkpoint
+
 The planner now chooses up to two distinct animation windows on the selected block per request. [Examples and costs](../../apps/studio/STAGEHAND.md#time-window-inspection). Original or draft measurements are read-only. An inspection cannot accompany edits. Selection, revision, permissions, duplicate requests and bounds are checked before resubmitting. Five local Chrome checks passed including a 60-second survey and a 40 ms close-up after 41.5 seconds through the loopback server with simulated model replies. Studio library 602 passed with six ignored. The Node suite covers malformed windows and capability gating. No live inference or deployment.
 
 ## Integration checkpoint
