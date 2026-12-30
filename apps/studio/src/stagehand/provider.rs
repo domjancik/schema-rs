@@ -3,6 +3,8 @@ use super::*;
 use std::sync::mpsc::{Receiver, channel};
 
 pub(super) type Response = Receiver<Result<Plan, String>>;
+const INSPECTION_NODES: usize = 256;
+const REQUEST_BYTES: usize = 1_800_000;
 pub(super) fn context(
     d: &Doc,
     prompt: &str,
@@ -17,7 +19,7 @@ pub(super) fn context(
         in_stack: bool,
         out: &mut Vec<Value>,
     ) {
-        if out.len() >= 49 {
+        if out.len() > INSPECTION_NODES {
             return;
         }
         let props = node
@@ -74,8 +76,8 @@ pub(super) fn context(
                         true,
                         &mut nodes,
                     );
-                    let truncated = nodes.len() > 48;
-                    nodes.truncate(48);
+                    let truncated = nodes.len() > INSPECTION_NODES;
+                    nodes.truncate(INSPECTION_NODES);
                     let bases = crate::base_colors::colors(&stack.root);
                     let colors=bases.iter().take(4).map(|n|json!({"node":n.id,"color":n.properties.get("Color").and_then(Value::as_str).filter(|s|crate::base_colors::rgb(s)),"driven":n.drivers.contains_key("Color")})).collect::<Vec<_>>();
                     let mut layer = json!({"layer":i+1,"name":stack.name,"root":stack.root.behavior,"enabled":stack.enabled,"baseCount":bases.len(),"bases":colors});
@@ -129,6 +131,72 @@ pub(super) fn context(
        .map(|e|(&e.id,&e.name)).collect::<BTreeMap<_,_>>(),
    "blockCatalog":blocks::catalog(),"trees":trees})
 }
+// Preserve at least the previous 48-node window for every inspected layer.
+// Shrink only expanded trees when a large rig exceeds the hosted byte limit.
+fn request_body(mut data: Value) -> Result<String, String> {
+    for limit in [INSPECTION_NODES, 128, 64, 48] {
+        if limit < INSPECTION_NODES {
+            for tree in data["trees"].as_array_mut().unwrap() {
+                let nodes = tree["nodes"].as_array_mut().unwrap();
+                if nodes.len() > limit {
+                    nodes.truncate(limit);
+                    tree["truncated"] = json!(true);
+                }
+            }
+        }
+        let body = data.to_string();
+        if body.len() <= REQUEST_BYTES {
+            return Ok(body);
+        }
+    }
+    Err("Project is too large for AI inspection. Select fewer lights or use Local recipes.".into())
+}
+
+#[cfg(test)]
+mod inspection_tests {
+    use super::*;
+
+    #[test]
+    fn inspect_past_the_old_limit_and_flag_bounded_trees() {
+        let s = Studio::new();
+        let mut d = s.doc.clone();
+        let f = d.fixture.clone();
+        d.switch(f.clone(), 0);
+        let mut root = scenic::new_node("Combine.Add", 1).unwrap();
+        for id in 2..=257 {
+            root.children
+                .push(scenic::new_node("Create.Color", id).unwrap());
+        }
+        d.set_root(Some(root)).unwrap();
+        let data = context(&d, "inspect", &Scope::from_studio(&s), &[], false);
+        let tree = data["trees"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["id"] == f && t["layer"] == 1)
+            .unwrap();
+        assert_eq!(tree["nodes"][127]["id"], 128);
+        assert_eq!(tree["nodes"].as_array().unwrap().len(), INSPECTION_NODES);
+        assert_eq!(tree["truncated"], true);
+    }
+
+    #[test]
+    fn oversized_inspection_keeps_small_layers_and_marks_only_shortened_lists() {
+        let nodes = vec![json!({"data":"x".repeat(8000)}); 256];
+        let body = request_body(json!({"trees":[{"nodes":nodes,"truncated":false},
+            {"nodes":[{"id":9}],"truncated":false}]}))
+        .unwrap();
+        assert!(body.len() <= REQUEST_BYTES);
+        let data: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(data["trees"][0]["nodes"].as_array().unwrap().len(), 128);
+        assert_eq!(data["trees"][0]["truncated"], true);
+        assert_eq!(
+            data["trees"][1],
+            json!({"nodes":[{"id":9}],"truncated":false})
+        );
+    }
+}
+
 pub(super) fn start(
     d: &Doc,
     prompt: &str,
@@ -140,10 +208,7 @@ pub(super) fn start(
     let invite =
         invite().ok_or("AI needs a Stagehand invite. Open an invite link or use Local recipes.")?;
     data["invite"] = json!(invite);
-    let body = data.to_string();
-    if body.len() > 1_800_000 {
-        return Err("Project is too large for AI inspection. Use Local recipes.".into());
-    }
+    let body = request_body(data)?;
     let (sender, rx) = channel();
     #[cfg(target_arch = "wasm32")]
     wasm_bindgen_futures::spawn_local(async move {

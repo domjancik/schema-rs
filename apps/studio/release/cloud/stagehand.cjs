@@ -79,7 +79,8 @@ For wrapTree on a layer root, rootId and root in each layer summary with graph:t
 - "connect" with property and either tree or from:{"layer":1,"node":7,"behavior":"Create.Value"} copies a tree to the property. Replacing an existing driver requires exact driver and driverBehavior identifiers and explicit user intent. Use connect directly to retain the property's scalar or vector range. Inspect again before targeting the new driver. "disconnect" requires the same identifiers and property, restoring fallback or setting optional value. Explain that disconnection removes both the driver and its mapping.
 - "copyTo" or "moveTo" sends the branch to another toLayer (1-3) of the same fixture. On empty destination omit destination and index. Otherwise include destination:{"node":8,"behavior":"Combine.Add"} and insertion index. Move removes the source. Do not move protected nodes or driver branches.`:''}
 For Studio command help include {"workflow":"blocks","id":"fixture-id","layer":1} or {"workflow":"drivers","id":"fixture-id","layer":1} in inspect. Use only names in availableWorkflows. Omit id and layer for general help. Batch workflow and tree requests in the same inspection round. Commands are references only. Use typed actions, never execute UI commands. When edits is present, only propose listed edits. Check the whole proposal against permissions.
-For block animations inspect the exact owner first. Only use keys listed in numericTargets. An owner lists existing driven keys and ranges. Find the driver root whose driverOf is [property,owner node ID]. For an existing animation prefer changing an individual driver property using set, or adjusting the range on the owner, preserving the driver tree.
+For long stacks inspect a particular block with {"id":"fixture-id","layer":1,"node":7} or all exact behavior matches with {"id":"fixture-id","layer":1,"behavior":"Create.Value.LFO"}. Results include each match, its direct inputs, parent, driver owner and immediate drivers. A sameNodesAs reference identifies an earlier inspection with identical node IDs, properties, connections and edits. A partial result never proves other blocks are absent.
+For block animations inspect the exact owner first. Only use keys listed in numericTargets. An owner lists existing driven keys, ranges and optional vectorRanges. Find the driver root whose driverOf is [property,owner node ID]. For an existing animation prefer changing an individual driver property using set, or adjusting the range on the owner, preserving the driver tree.
 - To animate a free numeric property use {"op":"block","action":"animate","ids":["lamp"],"layer":1,"node":7,"behavior":"Modify.Color.Dim","property":"Value","period":4,"wave":"sine","range":[0.2,1]}. Period is seconds (0.05 to 3600), wave is sine, triangle or sawtooth. Never overwrite a driven property.
 - For an existing driver use the same owner fields with "action":"range", "driver":8, "driverBehavior":"Create.Value.LFO" and "range":[0.2,1]. Include the exact inspected driver root ID and behavior. Only when explicitly asked to disconnect the entire driver use "action":"detach" with the same owner and driver identifiers. This removes its subtree and range and restores the static fallback. Explain the removal. Do not infer missing nodes from a truncated inspection.`
  const current={prompt,context,history:history.slice(-8),availableWorkflows:[...flows.keys()]}
@@ -138,6 +139,7 @@ For block animations inspect the exact owner first. Only use keys listed in nume
    if(answer?.inspect?.length){
     if(pass||!Array.isArray(answer.inspect)||answer.inspect.length>24)throw Error('Inspection limit reached. Select a smaller set of lights.')
     const scope=context.permissions
+    const seen=new Map()
     current.inspection=answer.inspect.map(ref=>{
       let help
       if(ref?.workflow!==undefined){
@@ -150,7 +152,16 @@ For block animations inspect the exact owner first. Only use keys listed in nume
         return {id:ref.id,layer:ref.layer,outsideSelection:true}
       const tree=trees.find(t=>t.id===ref.id&&t.layer===ref.layer)
       if(!tree)return {id:ref.id,layer:ref.layer,missing:true}
-      return help?{...tree,help}:tree
+      const result=inspectNodes(tree,ref)
+      if(help)result.help=help
+      if(result.nodes?.length>48){
+        const key=JSON.stringify(result.nodes)
+        if(seen.has(key)){
+          result.sameNodesAs=seen.get(key)
+          delete result.nodes
+        }else seen.set(key,{id:tree.id,layer:tree.layer})
+      }
+      return result
     })
     continue
    }
@@ -158,6 +169,22 @@ For block animations inspect the exact owner first. Only use keys listed in nume
       answer.actions.some(a=>!operations.has(a?.op)&&!sceneOps.has(a?.op)))throw Error('Unsupported Stagehand command. No changes applied.')
    return {actions:answer.actions,reply:answer.reply.slice(0,1800)}
  }
+}
+function inspectNodes(tree,ref){
+ const {node,behavior}=ref
+ if(node===undefined&&behavior===undefined)return {...tree}
+ if((node!==undefined&&(!Number.isSafeInteger(node)||node<0))||
+    (behavior!==undefined&&(typeof behavior!=='string'||!behavior.length||behavior.length>160)))
+   throw Error('Inspect a numeric node ID or exact block behavior.')
+ const matches=tree.nodes.filter(n=>(node===undefined||n.id===node)&&(behavior===undefined||n.behavior===behavior))
+ const ids=new Set(matches.map(n=>n.id))
+ const near=new Set(ids)
+ for(const n of matches){
+   for(const id of n.inputs||[])near.add(id)
+   if(n.driverOf)near.add(n.driverOf[1])
+ }
+ const nodes=tree.nodes.filter(n=>near.has(n.id)||ids.has(n.driverOf?.[1])||n.inputs?.some(id=>ids.has(id)))
+ return {...tree,nodes,matches:[...ids],partial:nodes.length<tree.nodes.length||!!tree.truncated}
 }
 // Keep draft handles separate from real IDs. Studio assigns the IDs, checks
 // descendants and permissions and revalidates the complete candidate.

@@ -93,6 +93,8 @@ exercise('Assembly import previews a parented lamp and preserves the destination
   require('./test-assembly.cjs'),{timeout:process.env.STUDIO_TEST_MESA?360000:180000})
 exercise('Stagehand discovers Studio workflows before drafting a block edit',require('./test-studio-workflow.cjs'))
 exercise('Stagehand driver replacement preserves mapping and undoes exactly',require('./test-driver-replacement.cjs'))
+exercise('Stagehand inspects and edits a late branch of a large mix',
+  (page,base)=>require('./test-driver-replacement.cjs')(page,base,{deep:true}))
 exercise('Stagehand drafts stay private until Apply',require('./test-preview-isolation.cjs'))
 exercise('Stagehand change lists are included only with an opted-in conversation',async(page,base)=>{
   await temple(page,base)

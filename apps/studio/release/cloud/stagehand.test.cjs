@@ -86,6 +86,39 @@ test('disallow arbitrary Studio actions and transport commands',async()=>{
 test('provider failure is private and cannot apply changes',async()=>{
  await assert.rejects(plan(input,{apiKey:'key',model:'model',fetchImpl:async()=>({ok:false,status:429})}),/429/)
 })
+test('inspect deep driver matches and immediate wiring without unrelated or unselected nodes',async()=>{
+ const nodes=[...Array.from({length:60},(_,i)=>({id:i+1,behavior:'unrelated'})),
+   {id:61,behavior:'Modify.Color.Dim',inputs:[]},
+   {id:62,behavior:'Modify.Value.Hold',driverOf:['Value',61],inputs:[63]},
+   {id:63,behavior:'Create.Value.Trigger',inputs:[]},
+   {id:64,behavior:'Create.Value.LFO',driverOf:['Time',62]}]
+ const ref={id:'wash-1',layer:1}
+ const {calls,options}=provider({inspect:[{...ref,behavior:'Modify.Value.Hold'},{...ref,node:63},
+  {id:'wash-2',layer:2,node:3}]},{actions:[],reply:'Read'})
+ await plan({...input,trees:[{...ref,nodes},input.trees[1]]},options)
+ const [hold,trigger,hidden]=requestData(calls[1]).inspection
+ assert.deepEqual(hold.matches,[62])
+ assert.equal(hold.partial,true)
+ assert.deepEqual(hold.nodes.map(n=>n.id),[61,62,63,64])
+ assert.deepEqual(trigger.nodes.map(n=>n.id),[62,63])
+ assert.equal(hidden.outsideSelection,true)
+ assert.doesNotMatch(calls[1].input,/unrelated|hidden/)
+})
+
+test('equivalent long layers share inspection details but different settings stay independent',async()=>{
+ const nodes=Array.from({length:160},(_,id)=>({id,behavior:'Create.Color',properties:{Color:'#101010'}}))
+ const trees=[1,2,3].map(layer=>({id:'wash-1',layer,nodes:structuredClone(nodes)}))
+ trees[2].nodes[150].properties.Color='#333333'
+ const {calls,options}=provider({inspect:trees.map(({id,layer})=>({id,layer}))},{actions:[],reply:'Read'})
+ await plan({...input,trees},options)
+ const [a,b,c]=requestData(calls[1]).inspection
+ assert.equal(a.nodes.length,160)
+ assert.deepEqual(b.sameNodesAs,{id:'wash-1',layer:1})
+ assert.equal(b.nodes,undefined)
+ assert.equal(c.nodes[150].properties.Color,'#333333')
+ assert.equal(trees[1].nodes.length,160)
+})
+
 test('no unbounded inspection requests and no implicit retries',async()=>{
  const inspect={inspect:[{id:'wash-1',layer:1}]}
  const {calls,options}=provider(inspect,inspect)
