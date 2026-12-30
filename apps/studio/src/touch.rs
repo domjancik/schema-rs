@@ -386,7 +386,10 @@ impl Contacts {
             || (key.starts_with("layer:") && (!vertical || held))
             || key.starts_with("block:")
             || key.starts_with("exchange:")
-            || matches!(key, "pan" | "map" | "mapsweep" | "orbit" | "artmove")
+            || matches!(
+                key,
+                "pan" | "map" | "mapsweep" | "orbit" | "stagesweep" | "artmove"
+            )
             || (key.starts_with("add:") && (!vertical || held))
             || (slider
                 && (!vertical
