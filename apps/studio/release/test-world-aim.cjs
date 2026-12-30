@@ -43,6 +43,9 @@ module.exports=async function worldAim(page,base){
   assert.ok(f.beamDirection[1]>0)
   assert.ok(delta.every((v,i)=>Math.abs(v/Math.hypot(...delta)-f.beamDirection[i])<1e-5))
  }
+ // A network response can arrive before the Studio frame accepts the reply.
+ await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='stagehand:reuse:1'))
  await tap('stagehand:undo')
+ await page.waitForFunction(n=>JSON.parse(document.querySelector('#studio').dataset.state).scene.fixtures.length===n,before.scene.fixtures.length)
  assert.equal((await state()).scene.fixtures.length,before.scene.fixtures.length)
 }
