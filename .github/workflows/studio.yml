@@ -12,6 +12,7 @@ on:
       - apps/studio/src/package_check.rs
       - apps/studio/release/desktop.sh
       - apps/studio/release/check-desktop.mjs
+      - apps/studio/release/receive-handoffs.cjs
 permissions:
   contents: read
 jobs:
@@ -119,6 +120,7 @@ jobs:
           export STUDIO_CAPTURE_PAIR="$RUNNER_TEMP/studio-capture-pair"
           export STUDIO_TEST_DESKTOP_BIN="$GITHUB_WORKSPACE/target/debug/atelier"
           node --test release/workspace.test.cjs
+          node release/test-storage-restart.cjs
       - name: Compare real browser downloads in the standalone engine
         run: |
           cargo test --locked -p schema-rs --no-default-features --lib bundle::playback
@@ -186,6 +188,9 @@ jobs:
           retention-days: 1
   receive:
     needs: packages
+    # Collect evidence from the other platforms even when a runner is unavailable.
+    # A skipped matrix (ordinary PR verification) must not start this job.
+    if: ${{ !cancelled() && (needs.packages.result == 'success' || needs.packages.result == 'failure') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -206,11 +211,4 @@ jobs:
           pattern: handoff-*
           path: ${{ runner.temp }}/handoffs
       - name: Reopen each edited project in a fresh process and refine its pulse
-        run: |
-          for platform in windows-x64 macos-arm64 linux-x64; do
-            echo "Reading $platform"
-            file="$RUNNER_TEMP/handoffs/handoff-$platform/$platform.schema.json"
-            test -s "$file"
-            cd "$(mktemp -d)"
-            STUDIO_TEST_HANDOFF_INPUT="$file" "$GITHUB_WORKSPACE/target/debug/atelier" --check-workspace
-          done
+        run: node apps/studio/release/receive-handoffs.cjs "$RUNNER_TEMP/handoffs" "$GITHUB_WORKSPACE/target/debug/atelier"
