@@ -11,7 +11,7 @@ pub(super) fn mask(value: &mut Value) {
     }
 }
 
-fn mask_text(text: &mut String) {
+pub(crate) fn mask_text(text: &mut String) {
     let bytes = text.as_bytes();
     let mut output = String::new();
     let mut copied = 0;

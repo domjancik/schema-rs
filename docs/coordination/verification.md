@@ -83,6 +83,8 @@ Review [versioned checks](releases.md) for platform and revision details. Packag
 
 ### Conversation exports and pasted links
 
+The native test `desktop_review_exports_only_the_visible_selection` renders a narrow Share panel, saves selected text to a temporary folder, checks chronological order and pending proposal exclusion, and checks that a changed transcript or disabled provider cancels the old selection. The browser and desktop use the same completed exchange filter.
+
 For G12, run the stalled upload check above. It applies an offline animation, switches to AI for a simulated follow-up and supplies synthetic credentials in both directions. The request must mask the pasted link while preserving the independent authentication field. Check the hosted document, unpacked backup and offline reopen. The Rust test `outgoing_chat_masks_access_links_without_mutating_the_editor` also verifies that the prompt and reply in local memory stay intact. No live model or user records are needed.
 
 ## Firefox Stage and keyboard checks

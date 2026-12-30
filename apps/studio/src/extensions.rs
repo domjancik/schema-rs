@@ -280,6 +280,7 @@ impl Studio {
         if !on {
             if close_invite {
                 self.dismiss_ai_invite();
+                self.dismiss_chat_review();
             }
             if self.layout.phone.stage_widget.as_deref() == Some(m.title) {
                 self.layout.phone.stage_widget = None;

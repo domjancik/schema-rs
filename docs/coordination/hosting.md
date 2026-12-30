@@ -2,6 +2,8 @@
 
 ## Send selected Stagehand messages
 
+On desktop, open **Share → Share chat only…** after a completed exchange. The newest exchange starts selected. Review the messages, choose **Include** or **Included** to toggle an exchange, then choose **Save selected text**. Studio writes a new UTF-8 file named `stagehand-<id>.txt` in the saves folder. Send that file to share only the selected prompts, replies and statuses in conversation order. Saving text does not upload anything or change your next portable export. If the conversation changes, open the picker again.
+
 In the web Builder, open **Share → Share chat only…**. The latest completed exchange starts checked. Review the text, select any other exchanges and choose **Copy chat link**. For a long conversation, select fewer messages or choose **Copy text**. This works without saving or granting access to the project.
 
 The link contains readable text in its URL fragment. Anyone with the link can read, change or forward the snapshot. It cannot be revoked. Check for private details even though the picker masks common access links. The viewer treats messages as plain text and does not verify the sender. It does not load the project or call the model. A snapshot cannot recover a conversation omitted from a previous save.
