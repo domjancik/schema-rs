@@ -38,13 +38,21 @@ The first command uses loopback and a disposable Chrome profile. It updates the 
 
 For an authorized switch, append `--apply` to the second command. Only the fixed Studio preview alias can change. The tool rechecks its source immediately before assignment. Run one switch at a time because the alias service has no atomic compare-and-swap. If verification fails after assignment, inspect the alias and public version before retrying. To return to the newer build, reverse the two build arguments and repeat the checks. No project files or saved revisions are rewritten.
 
-The packaged 28db0d2 and 7bad1bd previews passed the Chrome rehearsal and live read-only checks. The write path was tested with simulated deployments. Run `node --test release/switch-preview.test.mjs` without credentials.
+The packaged 769d971 and 424e7ba previews passed the Chrome rehearsal. The live switch to 769d971 also exercised the guarded alias write. Run `node --test release/switch-preview.test.mjs` without credentials to simulate both successful and rejected switches.
 
 ### Live preview handoff
 
 The [30 December preview](https://schema-temple-builder-7m01x2zeb-domjanciks-projects.vercel.app) at `b099e5b` passed the handoff using public Chrome sessions and the matching handler backed by disposable storage. An editor added a column after a 883-triangle scene was shared. The original tab received HTTP 409 and kept its 883 triangles. View latest opened the listed 893-triangle revision without a writer token or opener. Separate viewer, snapshot and editor contexts recovered the expected 893, 883 and 893 triangles. No project was retained on the live service. [Previous preview](https://schema-temple-builder-o1ckews9x-domjanciks-projects.vercel.app).
 
 The loopback conflict test in `release/test-recovery.cjs` also publishes another version after the conflict, refreshes, opens that specific revision and saves the local door edit under a fresh project ID. It checks that the original history and local undo count survive and that no request silently advances the local save point.
+
+### When a save reply is lost
+
+After a timeout, interrupted response or server error on a final save or edit link replacement, Studio requests version metadata once. It never retries the write automatically. A newer version might be yours or another editor’s. **View latest in a new tab** opens a read-only snapshot. Compare it with your local work before choosing **Create separate copy**. If Studio cannot verify the save, use **Download backup** before leaving the tab. Choose whether to include chat first.
+
+An interrupted link replacement can leave the old link invalid and the new one unavailable. Studio drops the old editing controls when the server confirms revocation. Keep your changes in a new copy. A first-time project creation that loses its reply may leave no usable link. The metadata check only applies to an existing editor with a known project ID.
+
+Run `node --test --test-name-pattern=lost.save.reply release/workspace.test.cjs` from `apps/studio`. The handler commits to a disposable store before the browser gets truncated JSON. The test checks the request order, local geometry and history, read-only reopening, independent copy and loss of the replacement edit link.
 
 On `a42613fd113a`, the first run saved and read a project but timed out before confirming geometry. A second run waited for the interactive controls and passed on the public test alias with real storage. It saved a 739-triangle Temple with an added door, copied the edit and view links into test memory, and opened the editor in a separate browser context with no invite. Adding a column and saving gave 749 triangles. The original editor received HTTP 409 on a stale save and retained its local scene. After closing both editor contexts, a fresh reader opened the latest 749 triangles without a save action, a read-only snapshot opened 739, and a new editor could still save. This verifies read-after-write across independent sessions. It does not establish long-term retention.
 

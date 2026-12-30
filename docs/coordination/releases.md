@@ -2,6 +2,14 @@
 
 The Temple Builder site has two entry points in the integrated deployment. The root serves the Rust Studio using WASM and WebGPU. The classic editor at `/classic.html` and its original `/api/cloud` remain available to readers of older projects and for issuing invites. When the new store cannot find a project, the production client forwards its fragment to the classic editor on the same origin. Do not treat that fallback as a format converter. Preview URLs use the new store only.
 
+## Preview 424e7bae3dee
+
+[Open Temple](https://schema-temple-builder-studio-preview.vercel.app/?workspace=temple) · [Lost save replies](hosting.md#when-a-save-reply-is-lost)
+
+The browser checks the current revision and editing permission after an ambiguous save or link replacement. It keeps local edits, avoids a duplicate write and offers a read-only comparison when the shared version has advanced. This change affects browser transport only. The Windows package below remains current.
+
+The guarded alias switch moved the public preview to `424e7bae3dee.b8a6696b7936` from rollback target `769d971daabb.f25076c4dd5a`. Production remained unchanged. Seven Chrome sharing journeys passed on the package, plus 50 hosted handler and alias checks. Chrome upgraded, saved, rolled back, reopened and restored the candidate offline. The public alias passed the truncated save and rotation tests with disposable storage. No customer projects or production credentials were used.
+
 ## Preview 769d971daabb
 
 [Open Temple](https://schema-temple-builder-studio-preview.vercel.app/?workspace=temple) · [Touch verification](verification.md#finger-selection-and-mobile-editing)
