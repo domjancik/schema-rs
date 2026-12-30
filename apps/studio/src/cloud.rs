@@ -190,6 +190,10 @@ pub(crate) struct Cloud {
     versions: Vec<String>,
     message: String,
     revision: u64,
+    // Local authored state when the upload started. The server base and
+    // the local folder save point have separate lifetimes.
+    uploading: Option<u64>,
+    shared: Option<u64>,
 }
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
@@ -201,6 +205,17 @@ extern "C" {
     fn studioCloudCloseInvite();
 }
 impl Studio {
+    fn unshared_changes(&self) -> bool {
+        self.cloud
+            .shared
+            .is_some_and(|code| code != self.revision_codes().1)
+    }
+    #[cfg(any(test, target_arch = "wasm32"))]
+    fn finish_cloud_save(&mut self, saved: bool) {
+        if let Some(code) = self.cloud.uploading.take().filter(|_| saved) {
+            self.cloud.shared = Some(code);
+        }
+    }
     pub(crate) fn dismiss_ai_invite(&self) {
         #[cfg(target_arch = "wasm32")]
         if self.extension_enabled("schema.sharing") {
@@ -267,6 +282,8 @@ impl Studio {
             row(),
             if h.snapshot {
                 "Saved snapshot · read only"
+            } else if h.write && self.unshared_changes() {
+                "Local changes not shared"
             } else if h.write {
                 "Editing a shared project"
             } else if h.linked {
@@ -302,7 +319,16 @@ impl Studio {
             false,
         );
         if h.write {
-            c.btn(row(), "cloud:save", "Save new version", true);
+            c.btn(
+                row(),
+                "cloud:save",
+                if self.unshared_changes() {
+                    "Save local changes"
+                } else {
+                    "Save new version"
+                },
+                true,
+            );
             c.btn(
                 row(),
                 "cloud:edit",
@@ -405,7 +431,9 @@ impl Studio {
             json!({"action":"version","index":index})
         } else if op == "create" || op == "save" {
             self.sync_view();
-            self.hosted_document(op, self.cloud.include_chat)?
+            let request = self.hosted_document(op, self.cloud.include_chat)?;
+            self.cloud.uploading = Some(self.revision_codes().1);
+            request
         } else {
             json!({"action":op})
         };
@@ -424,6 +452,7 @@ impl Studio {
             }
             self.cloud.pending = false;
             let r: Value = serde_json::from_str(&raw).unwrap_or_default();
+            self.finish_cloud_save(r["saved"] == true);
             if let Some(classic) = r.get("classic") {
                 if self.serial != self.cloud.revision
                     || self.drag.is_some()
@@ -466,6 +495,7 @@ impl Studio {
                     ..Default::default()
                 };
                 studioCloud("{\"action\":\"accept\"}");
+                self.cloud.shared = Some(self.revision_codes().1);
             }
             self.cloud.linked = r["linked"] == true;
             self.cloud.write = r["write"] == true;
@@ -479,7 +509,31 @@ impl Studio {
                 .as_str()
                 .unwrap_or("Sharing unavailable")
                 .into();
-            self.say(self.cloud.message.clone());
+            if r["saved"] == true && self.unshared_changes() {
+                self.say("Saved · newer edits still local");
+            } else {
+                self.say(self.cloud.message.clone());
+            }
         }
     }
+}
+
+#[test]
+fn shared_save_point_follows_uploaded_content_across_edits_and_undo() {
+    let mut s = Studio::new();
+    let start = s.revision_codes().1;
+    s.cloud.uploading = Some(start);
+    s.desk_action("keep:0").unwrap();
+    s.finish_cloud_save(true);
+    assert!(s.unshared_changes());
+    s.cloud.uploading = Some(s.revision_codes().1);
+    s.finish_cloud_save(false);
+    assert!(s.unshared_changes());
+    s.action("undo");
+    assert!(!s.unshared_changes());
+    s.action("savecontent");
+    assert!(s.unshared_changes());
+    s.cloud.uploading = Some(s.revision_codes().1);
+    s.finish_cloud_save(true);
+    assert!(!s.unshared_changes());
 }

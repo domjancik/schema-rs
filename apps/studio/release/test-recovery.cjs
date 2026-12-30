@@ -1,7 +1,7 @@
 // Fresh Chrome context with service workers blocked. Real handler, disposable Blob store.
 const assert = require('node:assert/strict')
 const {createHandler} = require('./cloud/projects.cjs')
-module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=false,large=false,stale=false}={}) {
+module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=false,large=false,stale=false,duringSave=false}={}) {
   const context=page.context(), files=new Map(), calls=[]
   class BlobNotFoundError extends Error {}
   class BlobPreconditionFailedError extends Error {}
@@ -24,10 +24,12 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
     await serve({method:'POST',headers:{host:'test.local',origin:'https://test.local','content-type':'application/json'},body},res)
     return res
   }
+  const upload=Promise.withResolvers()
   const projectRoute=async route=>{
     const body=route.request().postDataJSON()
     const res=await exchange(body)
     calls.push({body,...res})
+    if(duringSave && body.action==='create')await upload.promise
     await route.fulfill({status:res.code,json:res.data})
   }
   await context.route('**/api/projects', projectRoute)
@@ -83,6 +85,34 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
   await page.goto(base+'?workspace=temple&inspect=motion')
   await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').scene?.triangles>500)
   await page.waitForTimeout(1000)
+  if(duringSave){
+    const label=async ()=>(await state(page)).hits.find(h=>h.key==='cloud:save')?.label
+    const count=()=>Object.keys(calls.at(-1).body.document.bundle.project.scene.nodes).length
+    let initial
+    try{
+      await tap(page,'open:Share')
+      await tap(page,'cloud:create')
+      initial=count()
+      await page.keyboard.press('Escape')
+      await tap(page,'builder:add:box')
+    }finally{upload.resolve()}
+    await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).notice==='Saved · newer edits still local')
+    await tap(page,'open:Share')
+    assert.equal(await label(),'Save local changes')
+    await tap(page,'cloud:save')
+    assert.equal(calls.at(-1).body.base,calls[0].data.rev)
+    assert.equal(count(),initial+1)
+    assert.equal(await label(),'Save new version')
+    await page.keyboard.press('Escape')
+    await tap(page,'stagehand:undo')
+    await tap(page,'open:Share')
+    assert.equal(await label(),'Save local changes')
+    await page.keyboard.press('Escape')
+    await tap(page,'stagehand:redo')
+    await tap(page,'open:Share')
+    assert.equal(await label(),'Save new version')
+    return
+  }
   if(stale){
     await page.evaluate(()=>{
       window.copies=[]

@@ -41,15 +41,18 @@ impl Studio {
     pub(crate) fn library_changed(&self) {
         self.revisions.cache.set(None);
     }
-    pub fn revisions(&self) -> (String, String) {
-        let (scene, show) = match self.revisions.cache.get() {
+    pub(crate) fn revision_codes(&self) -> (u64, u64) {
+        match self.revisions.cache.get() {
             Some((serial, a, b)) if serial == self.serial => (a, b),
             _ => {
                 let (a, b) = codes(&self.doc, &self.library);
                 self.revisions.cache.set(Some((self.serial, a, b)));
                 (a, b)
             }
-        };
+        }
+    }
+    pub fn revisions(&self) -> (String, String) {
+        let (scene, show) = self.revision_codes();
         (
             format!("{:08X}", scene as u32),
             format!("{:08X}", show as u32),
