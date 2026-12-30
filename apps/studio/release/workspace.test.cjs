@@ -77,6 +77,7 @@ exercise('Studio explains an unavailable WebGPU adapter without a blank canvas',
   assert.equal(await page.locator('#controls button').count(),0)
 })
 exercise('Editor providers mount independently without hosted services',require('./test-extensions.cjs'))
+exercise('Classic version links create independent Studio copies',require('./test-classic-link.cjs'))
 exercise('Stage switches between editing and presentation views per pane',require('./test-stage-modes.cjs'))
 exercise('Unknown extensions survive editing and private history stays opt-in',async(page,base)=>{
   await temple(page,base)

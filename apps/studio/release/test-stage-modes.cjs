@@ -15,7 +15,7 @@ module.exports=async function modes(page,base,snap=async()=>{}){
   const state=()=>page.evaluate(()=>JSON.parse(document.querySelector('#studio').dataset.state))
   const step=async()=>{
     const {frame}=await state()
-    await page.waitForFunction(n=>JSON.parse(document.querySelector('#studio').dataset.state).frame>n+4,frame)
+    await page.waitForFunction(n=>JSON.parse(document.querySelector('#studio').dataset.state).frame>n+1,frame)
   }
   const point=async key=>{
     const hit=(await state()).hits.find(h=>h.key===key)
