@@ -124,6 +124,25 @@ fn generated(cue: &Cue, phase: f64) -> Result<Node, String> {
     let stack: Stack = serde_json::from_value(cue.stack(phase)?).map_err(|e| e.to_string())?;
     Ok(stack.root)
 }
+// The caller has verified the original generated branch. Match ordered inputs
+// and named drivers before treating a refinement as a parameter-only edit.
+// On mismatch the caller assigns fresh IDs to the entire replacement.
+fn retain_ids(next: &mut Node, old: &Node) -> bool {
+    next.id = old.id;
+    next.behavior == old.behavior
+        && next.children.len() == old.children.len()
+        && next.drivers.len() == old.drivers.len()
+        && next
+            .children
+            .iter_mut()
+            .zip(&old.children)
+            .all(|(a, b)| retain_ids(a, b))
+        && next.drivers.iter_mut().all(|(key, node)| {
+            old.drivers
+                .get(key)
+                .is_some_and(|prior| retain_ids(node, prior))
+        })
+}
 fn check(stack: &Stack, link: &Link) -> Result<(), String> {
     // JSON.stringify serializes integral floats (including -0.0) as integers.
     // serde_json::Number distinguishes these variants, while the engine treats
@@ -232,10 +251,13 @@ pub(super) fn edit(d: &mut Doc, v: &Value, ids: &[String]) -> Result<(), String>
                 -(i as f64) * cue.spread / ids.len() as f64
             };
             let mut root = generated(cue, phase)?;
-            let max = s.root.max_id();
-            max.checked_add(32).ok_or("No free block IDs")?;
-            root.reidentify(&mut (max + 1));
-            root.id = link.root;
+            let prior = s.root.find(link.root).ok_or("Missing effect")?;
+            if !retain_ids(&mut root, prior) {
+                let max = s.root.max_id();
+                max.checked_add(32).ok_or("No free block IDs")?;
+                root.reidentify(&mut (max + 1));
+                root.id = link.root;
+            }
             *s.root.find_mut(link.root).ok_or("Missing effect")? = root;
             link.phase = phase;
             link.cue = cue.clone();

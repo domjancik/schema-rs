@@ -1,6 +1,51 @@
 use super::*;
 
 #[test]
+fn pulse_refinement_preserves_referenced_inputs_and_drivers() {
+    let mut s = Studio::new();
+    s.stagehand_submit("Make all lights pulse amber").unwrap();
+    s.stagehand_action("apply").unwrap();
+    std::sync::Arc::make_mut(&mut s.doc.portable_files)
+        .insert("vendor.labels/palette.bin".into(), vec![0, 255]);
+    let original = s.doc.project.clone();
+    let count = s.undo.len();
+    s.stagehand_submit("Make it slower").unwrap();
+    assert_eq!(s.doc.project, original);
+    s.stagehand_action("apply").unwrap();
+    assert_eq!(s.undo.len(), count + 1);
+    let mut expected = original.content.clone();
+    fn slower(n: &mut Node) {
+        if n.behavior == "Create.Value.LFO" && n.properties.get("Period") == Some(&json!(3.0)) {
+            n.properties.insert("Period".into(), json!(4.5));
+        }
+        for child in n.children.iter_mut().chain(n.drivers.values_mut()) {
+            slower(child);
+        }
+    }
+    for id in original.scene.extensions["schema.effects"]
+        .as_object()
+        .unwrap()
+        .keys()
+    {
+        let root = original.scene.extensions["schema.effects"][id]["Stagehand pulse"]["root"]
+            .as_u64()
+            .unwrap();
+        slower(
+            expected.get_mut(id).unwrap()[0]
+                .as_mut()
+                .unwrap()
+                .root
+                .find_mut(root)
+                .unwrap(),
+        );
+    }
+    assert_ne!(expected, original.content);
+    assert_eq!(s.doc.project.content, expected);
+    s.history_step(false);
+    assert_eq!(s.doc.project, original);
+}
+
+#[test]
 fn applied_changes_follow_one_undo_and_refine_the_latest_cue_after_reopen() {
     let mut s = Studio::new();
     s.stagehand_submit("Make all lights pulse amber").unwrap();

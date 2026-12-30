@@ -59,6 +59,47 @@ module.exports=async function opaque(page){
   assert.equal((await state()).commands,edits)
   await tap('projects:check')
   console.log('Opaque extension preserved and deletion refused. Lighting copy exported.')
+  // A pulse refinement only edits the LFO period. Unknown references must
+  // keep resolving to the same blocks, including the dimmer's driver tree.
+  const closeProjects=async()=>{
+    const panel=(await state()).hits.find(h=>h.key==='import:portable')
+    if(panel)await tap('close:'+panel.pane)
+  }
+  await closeProjects()
+  await tap('stagehand:example:0')
+  await tap('stagehand:apply')
+  await tap('open:Projects')
+  const pulse=(await download('saveexport')).project
+  const expected=structuredClone(pulse.content)
+  const links=Object.entries(pulse.scene.extensions['schema.effects'])
+  assert.equal(links.length,9)
+  function* walk(node){
+    yield node
+    for(const child of [...(node.children||[]),...Object.values(node.drivers||{})])yield* walk(child)
+  }
+  for(const [id,row] of links){
+    const branch=[...walk(expected[id][0].root)].find(n=>n.id===row['Stagehand pulse'].root)
+    const clocks=[...walk(branch)].filter(n=>n.behavior==='Create.Value.LFO')
+    assert.equal(clocks.length,1)
+    assert.equal(clocks[0].properties.Period,3)
+    clocks[0].properties.Period=4.5
+  }
+  await closeProjects()
+  const depth=(await state()).commands
+  await tap('stagehand:prompt')
+  await page.keyboard.type('Make it slower')
+  await page.keyboard.press('Enter')
+  await tap('stagehand:apply')
+  assert.equal((await state()).commands,depth+1)
+  await tap('open:Projects')
+  const refined=(await download('saveexport')).project
+  assert.deepEqual(refined.content,expected)
+  assert.deepEqual(refined.scene.extensions['vendor.notes'],data)
+  await closeProjects()
+  await tap('stagehand:undo')
+  await tap('open:Projects')
+  assert.deepEqual((await download('saveexport')).project.content,pulse.content)
+  console.log('Nine pulse clocks refined without changing block IDs. Undo restored every stack.')
   // An unsupported conversation must never be decoded and overwritten.
   // A shareable copy can omit it without changing the original project.
   const privateText='future-private-message-384'

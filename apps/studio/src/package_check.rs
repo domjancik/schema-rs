@@ -266,6 +266,14 @@ fn test_plan() -> schema_rs::map_images::Graphic {
     }
 }
 
+// Simulate a project from a studio with an editor that neither machine has.
+const LABEL_FILE: &str = "vendor.labels/palette.bin";
+const PALETTE: &[u8] = &[0, 255, 1, 128, 0, 13, 10];
+
+fn label_record(parent: &str) -> serde_json::Value {
+    serde_json::json!({"anchor":parent,"palette":LABEL_FILE,"labels":["Door","כניסה"]})
+}
+
 fn check_transfer(raw: &str) -> Result<(), String> {
     let folder = |data: &str| {
         schema_rs::project_folder::Folder::from_archive(data, None)
@@ -310,6 +318,12 @@ fn check_transfer(raw: &str) -> Result<(), String> {
         .project
         .map_images
         .insert("top".into(), test_plan());
+    *source
+        .bundle
+        .project
+        .scene
+        .extension_mut("vendor.labels", 7)? = label_record(&parent);
+    source.extras.insert(LABEL_FILE.into(), PALETTE.to_vec());
     let enriched = source.clone().archive()?;
     if !source
         .bundle
@@ -342,11 +356,14 @@ fn check_transfer(raw: &str) -> Result<(), String> {
     let edited = core.portable_copy(true)?;
     let saved = folder(&edited)?;
     if incoming.bundle.resources != saved.bundle.resources
+        || source.extras != saved.extras
+        || source.bundle.project.scene.extension_versions
+            != saved.bundle.project.scene.extension_versions
         || saved.bundle.project.map_images != source.bundle.project.map_images
         || source.bundle.project.content != saved.bundle.project.content
         || source.bundle.project.scene.extensions != saved.bundle.project.scene.extensions
     {
-        return Err("Core edit changed resources, stacks, effects or conversation".into());
+        return Err("Core edit changed resources, stacks, extension data or conversation".into());
     }
     let mut recipient = Studio::new();
     recipient.open_portable(&edited)?;
@@ -403,6 +420,21 @@ fn receive_transfer(raw: &str) -> Result<(), String> {
         .iter()
         .find(|f| f.id == "l")
         .ok_or("Missing fixture")?;
+    // A recipient can share without chat and still preserve unrelated editor
+    // records. Compare against the synthetic source, not just the imported copy.
+    let detached = Folder::from_archive(&recipient.portable_copy(false)?, None)?.0;
+    let mut without_chat = scene.clone();
+    without_chat.extensions.remove("schema.stagehand");
+    without_chat.extension_versions.remove("schema.stagehand");
+    if scene.extension("vendor.labels", 7)? != Some(&label_record(parent))
+        || incoming.extras.get(LABEL_FILE).map(Vec::as_slice) != Some(PALETTE)
+        || detached.bundle.project.scene != without_chat
+        || detached.extras != incoming.extras
+        || detached.bundle.resources != incoming.bundle.resources
+        || detached.bundle.project.content != project.content
+    {
+        return Err("Chat-free handoff changed protected labels, files or lighting".into());
+    }
     if project.output.enabled
         || project.map_images.get("top") != Some(&test_plan())
         || recipient.lighting_bundle()?["project"]

@@ -2,6 +2,12 @@
 
 Open a lighting project in capture, select Entire scene, and send “Add animation from black using trigger with hold and attack decay” in Local recipes. The first layer on each physical fixture gets a Dim wrapper with Trigger → Hold → Attack/Decay on its Value driver. Empty first layers get a warm constant as well. Existing darkness stays dark. The other layers keep contributing, so the whole output may not go black. Switch to Selected to limit the same recipe to the current light selection. Compare, Apply, then use one Studio undo.
 
+## Refining a managed effect
+
+After applying a pulse, type “Make it slower”. Studio verifies the managed branch against its recipe before editing. If the behaviors, ordered children and named drivers still match, each block keeps its original ID. The pulse clock changes from 3 to 4.5 seconds. This lets a project with unavailable extensions keep references to any of those blocks. A structural replacement still allocates fresh descendant IDs and can be refused when unknown files may reference the old blocks. A manually edited branch still needs review.
+
+Run `node --test --test-name-pattern=Unknown release/workspace.test.cjs` in Studio against a packaged site. The test imports a protected record, checks a destructive edit is refused, then compares the complete stacks before refinement, after Apply and after Undo.
+
 ## Hosted proposals
 
 The client supplies a lighting block catalog from the same engine as Studio. The service exposes it through the catalog inspection workflow alongside exact stack inspections. No provider-supplied UI commands run. The field lightingTargets gives writable physical fixture IDs. The focus and selection appear separately. A single action can address many lights only when every addressed block has the exact inspected node ID and behavior.
