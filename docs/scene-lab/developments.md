@@ -1,5 +1,11 @@
 # Implementation developments for scene lab
 
+## Stagehand targeting and conversation review · f86016f
+
+Local integration candidate on top of the Temple Preview at `6bc1eba`. The active scope shows the targeted light count or Object, and the permission labels distinguish lighting edits from fixture placement. The Local and AI controls stay next to the composer. Native Studio tests and desktop and 390 × 844 simulated phone checks passed with capture enabled and physical output disabled.
+
+Retest the warm nine-light Temple with Entire scene and two selected lamps. Compare the scope counts, independently toggle lighting and fixture access, refine a proposal and undo once. In the web Builder use Share, choose With chat for the next save, then copy the view link to review the project. Old revisions can contain conversations. Use a separate copy for a clean history. No project format or output routing changed.
+
 ## Studio workspace candidate — fa33083
 
 The integration branch imports Studio at `e6bda8d` alongside the engine at `98ee440`. This is a review build only. Existing clients, hosted sites and physical outputs remain unchanged. For follow-up, reopen the initial batch and four-par soft rectangle in a disposable, output-disabled Studio session. Check layer order, driver links, positioning and capture before and after save and undo. Record any differences from the released Studio build. The Temple companion and timeline branches remain separate.
