@@ -76,5 +76,29 @@ test('Studio is installable and can open its captured editor offline', { timeout
   await updated.goto(url)
   await updated.waitForSelector('#controls button', {state:'attached'})
   assert.equal(await updated.title(), title + ' update')
+  await updated.setViewportSize({width:1550,height:960})
+  updated.on('pageerror',error=>errors.push(error.message))
+  for(const [entry,door,temple] of [
+    ['?workspace=build',true,false],
+    ['?workspace=temple',true,true],
+    ['index.html?workspace=build&extensions=stagehand',false,false],
+  ]){
+    const response=await updated.goto(url+entry)
+    assert(response.fromServiceWorker(),entry)
+    assert.equal(updated.url(),url+entry)
+    await updated.waitForSelector('#controls button',{state:'attached'})
+    const controls=await updated.locator('#controls button').allTextContents()
+    assert(controls.some(label=>label.startsWith('Local recipes')),entry)
+    assert.equal(controls.some(label=>label.startsWith('Place Door')),door,entry)
+    assert.equal(controls.some(label=>label.startsWith('Temple section')),temple,entry)
+  }
+  const keys=await updated.evaluate(async()=>{
+    const cache=await caches.open((await caches.keys())[0])
+    return (await cache.keys()).map(request=>request.url).sort()
+  })
+  assert.deepEqual(keys,cached)
+  for(const entry of ['?workspace=build&project=test','?workspace=build&workspace=studio','api/projects?workspace=build']){
+    await assert.rejects(updated.goto(url+entry),/ERR_INTERNET_DISCONNECTED/)
+  }
   assert.deepEqual(errors, [])
 })
