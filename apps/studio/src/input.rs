@@ -962,7 +962,10 @@ impl Studio {
                     self.selection_ui.adjust = false;
                 }
                 if x == "Projects" {
-                    self.refresh_names()
+                    self.refresh_names();
+                    if !phone::compact(self.size) && self.reuse_widget(x, 0) {
+                        return Ok(());
+                    }
                 }
                 self.show_from(x, source)
             }
