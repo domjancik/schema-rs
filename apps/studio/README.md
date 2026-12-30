@@ -60,6 +60,12 @@ Preview and stable have separate names, origins and storage. Complete the first 
 
 Online launches request current files. An updated offline copy takes over after all Studio windows and tabs on that origin close. Studio never forces a refresh of an active session.
 
+## Recover a missing Builder model
+
+If Stage reports a missing or damaged GLB, open Builder and choose **+ GLB**. Select the original file. Its name can change, but its contents must match exactly. Studio restores every placement of that model in one undoable edit. Other models stay visible. Save a copy to keep the original project for recovery.
+
+A different model imports as a new object. If the portable archive itself fails its integrity check, return to a complete saved version before attempting a repair.
+
 ## Stage and split view on a phone
 
 Open **Stage → Build** for the inline kit. Temple opens here automatically when Builder is enabled. Page through the pieces with the arrows. Tap to place a piece or drag it directly onto the Stage. Use the transform handles to adjust it. **Close** hides the kit.

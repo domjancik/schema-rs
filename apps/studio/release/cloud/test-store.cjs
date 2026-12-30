@@ -34,11 +34,13 @@ function setup(interrupt=()=>false,classic,readPart=bytes=>bytes) {
     }
   }
   const handle = createHandler(blob)
-  return async (body, headers={}, method='POST') => {
+  const request = async (body, headers={}, method='POST') => {
     const res = {code:200, setHeader(k,v){this[k]=v},status(n){this.code=n;return this},json(v){this.data=v}}
     await handle({method,body,headers:{origin:'https://studio.test',host:'studio.test','content-type':'application/json',...headers}},res)
     assert.match(res['Cache-Control'],/no-store/)
     return res
   }
+  // Exercise both handlers against the same private test store.
+  return Object.assign(request,{blob,objects})
 }
 module.exports=setup

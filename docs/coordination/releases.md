@@ -192,3 +192,11 @@ Share now saves library stacks and attached project files. The Share panel shows
 Live fixture references resolve inherited motion in fixture order. Explicit setup coordinates stay fixed. A two-metre offset under a parent translated three metres and rotated a quarter turn now gives a distance of √13 metres from the origin. A test-only follow-up assigns the virtual emitter its neutral address.
 
 Verified 108 engine tests, 500 Studio tests (5 ignored), 50 browser and service tests and the extracted Windows archive with output disabled. A 120-frame Stage and headless comparison covers a nested lamp, an emitter, a distance stack and changing receiver RGB. The Temple exports matched for 120 frames at 40 Hz with 80 output changes. Chrome on the public alias confirmed icon-only tools, direct box drag, undo, Alt+wheel and W/E/R handle drags.
+
+## 0.4.1-preview+83c8f5fe6984.fbac122e53ae
+
+[Public preview](https://schema-temple-builder-studio-preview.vercel.app/?workspace=temple) · [Deployment](https://schema-temple-builder-gv0qjjein-domjanciks-projects.vercel.app) · source `83c8f5f`. Production remains on `30095a4`.
+
+Builder can recover missing or damaged imported geometry. Use **+ GLB** with the original model. The content address identifies all its placements even when the filename changed. Undo returns the original resource state. Archive integrity checks still run before opening.
+
+Chrome on the public alias restored both placements offline from one renamed model (384 triangles). The local suite passed 501 Studio tests with five ignored and 50 browser and service checks. Verified the extracted Windows archive with 15 fixtures and output disabled. A follow-up test for independent AI and edit access passed with the other 13 project service tests using local storage and a stub planner.

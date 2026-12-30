@@ -183,6 +183,44 @@ test('edit authority stays separate, portable resources and unknown contribution
   assert.equal((await api({action:'save',id,token,base:rev,document})).code,403)
   assert.equal((await api({action:'open',id,token:rotated.token})).data.writable,true)
 })
+test('removing a Stagehand invite leaves editing intact and neither credential grants the other capability',async()=>{
+  const api=setup(), document=sample()
+  const invite='private1'.repeat(4)
+  const key='invites/'+require('node:crypto').createHash('sha256').update(invite).digest('hex')+'.bin'
+  const row={remaining:'unlimited',expires:Date.now()+60000}
+  api.objects.set(key,{bytes:require('node:zlib').gzipSync(JSON.stringify(row)),etag:'ai'})
+  let calls=0
+  const plan=require('./access.cjs').createHandler(api.blob,
+    {OPENAI_API_KEY:'test-provider-key',COMMANDER_ADMIN_CODE:'test-admin-code'},
+    async()=>{calls++;return {actions:[],reply:'ready'}})
+  async function draft(credential){
+    const res={code:200,setHeader(){},status(n){this.code=n;return this},json(v){this.body=v}}
+    await plan({method:'POST',headers:{host:'studio.test',origin:'https://studio.test','content-type':'application/json'},
+      body:{invite:credential,prompt:'private draft',context:{permissions:{lighting:true}}}},res)
+    return res.code
+  }
+  const {id,token,rev}= (await api({action:'create',document})).data
+  assert.equal(await draft(invite),200)
+  assert.equal(await draft(token),403)
+  assert.equal((await api({action:'save',id,token:invite,base:rev,document})).code,403)
+  await api.blob.del([key])
+  assert.equal(await draft(invite),403)
+  assert.equal(calls,1)
+  document.name='Still editable'
+  const saved=await api({action:'save',id,token,base:rev,document})
+  assert.equal(saved.code,200)
+  const reader=(await api({action:'open',id})).data
+  assert.equal(reader.document.name,document.name)
+  assert.equal(reader.writable,false)
+  assert.equal(reader.history.length,2)
+  for(const {rev:revision} of reader.history){
+    const version=await api({action:'open',id,revision})
+    assert.equal(version.code,200)
+    assert.equal(version.data.rev,revision)
+    for(const secret of [invite,token,'test-provider-key','test-admin-code','private draft'])
+      assert(!JSON.stringify(version.data).includes(secret))
+  }
+})
 test('new chat-free history excludes Stagehand records without changing older links or effect data',async()=>{
   const api=setup(), document=sample()
   const chat={version:1,messages:[{prompt:'private prompt',reply:'private reply'}]}
