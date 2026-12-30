@@ -31,6 +31,7 @@ pub(super) fn markdown(turns: &[Turn]) -> Option<String> {
             }
         }
     }
+    schema_stagehand::privacy::mask_text(&mut out);
     (!out.is_empty()).then_some(out)
 }
 
@@ -46,6 +47,17 @@ mod tests {
             status: status.into(),
             applied: None,
         }
+    }
+
+    #[test]
+    fn copy_masks_credentials_without_editing_the_conversation() {
+        let mut t = turn(&format!("#invite={}", "x".repeat(32)), "Answer");
+        t.reply = format!("#edit={}", "y".repeat(32));
+        let original = t.prompt.clone();
+        let text = markdown(std::slice::from_ref(&t)).unwrap();
+        assert!(text.contains("#invite=[hidden]"));
+        assert!(text.contains("#edit=[hidden]"));
+        assert_eq!(t.prompt, original);
     }
 
     #[test]
