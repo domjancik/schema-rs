@@ -1,6 +1,8 @@
 use crate::*;
 use schema_rs::parameters::{self, Descriptor, ParameterEdit, ParameterRef};
+mod destinations;
 mod ranges;
+pub(crate) use destinations::ParameterDestination;
 pub(crate) mod typed;
 
 #[cfg(test)]
@@ -196,6 +198,12 @@ impl Studio {
         }
     }
     pub(crate) fn instrument_action(&mut self, action: &str) -> Result<(), String> {
+        if let Some(encoded) = action.strip_prefix("reveal:") {
+            let (reference, destination) =
+                serde_json::from_str::<(ParameterRef, ParameterDestination)>(encoded)
+                    .map_err(|_| "Invalid parameter destination")?;
+            return self.reveal_parameter(&reference, destination);
+        }
         if action == "surface" || action == "controller" {
             self.tools.surface.open = true;
             self.tools.surface.page = usize::from(action == "controller");
@@ -243,12 +251,7 @@ impl Studio {
         let reference = d.reference.clone();
         match op {
             "source" | "owner" => {
-                self.doc.navigate(if op == "owner" {
-                    d.owner
-                } else {
-                    d.node.ok_or("Target missing")?
-                });
-                self.publish(false);
+                self.focus_parameter_node(&d, op == "owner")?;
             }
             "menu" => {
                 let mut rows = vec![(
@@ -269,6 +272,7 @@ impl Studio {
                     "Open controller mapping".into(),
                 ));
                 rows.push((format!("binding:menu:{key}"), "Controller bindings…".into()));
+                self.parameter_destinations(&d, &mut rows);
                 self.parameter_actions(&d, &mut rows);
                 if d.order > 0 {
                     rows.push((format!("instrument:first:{key}"), "Move to top".into()))
