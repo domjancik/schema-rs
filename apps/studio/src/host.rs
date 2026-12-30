@@ -380,6 +380,8 @@ pub async fn start() {
     let mut inflight = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     #[cfg(target_arch = "wasm32")]
     let mut frame_limit = 1;
+    #[cfg(target_arch = "wasm32")]
+    let mut serial_frames = 0u8;
     #[cfg(target_os = "windows")]
     let mut access = access::Access::new(&win);
     #[cfg(target_os = "windows")]
@@ -420,6 +422,7 @@ pub async fn start() {
                 // new device's in-flight count or block its first frame.
                 inflight = Arc::new(std::sync::atomic::AtomicUsize::new(0));
                 frame_limit = 1;
+                serial_frames = 0;
                 let scale = gpu.scale;
                 gpu = Gpu::new(device, queue, gpu.config.clone());
                 gpu.scale = scale;
@@ -533,15 +536,12 @@ pub async fn start() {
                 // starts after surface acquisition and message processing,
                 // so using it here omits time spent waiting for the GPU.
                 let redraw = now();
-                // Start new devices with a single submission. Only pipeline
-                // frames when the last redraw completed at interactive speed.
                 #[cfg(target_arch = "wasm32")]
-                {
-                    frame_limit = if !dirty && redraw - last_redraw < 0.05 {
-                        2
-                    } else {
-                        1
-                    };
+                let interval = redraw - last_redraw;
+                #[cfg(target_arch = "wasm32")]
+                if dirty {
+                    frame_limit = 1;
+                    serial_frames = 0;
                 }
                 let dt = if s.paused || dirty || s.mode == "idle" {
                     0.
@@ -688,6 +688,26 @@ pub async fn start() {
                 win.pre_present_notify();
                 frame.present();
                 let t5 = now();
+                #[cfg(target_arch = "wasm32")]
+                {
+                    // Firefox can defer completion of an isolated submission
+                    // until its next device poll. Waiting for a fast callback
+                    // before ever submitting a second frame then locks Studio
+                    // at the polling rate. Probe after three inexpensive draws,
+                    // backing off again on slow presentation or a deep stall.
+                    if t5 - redraw >= 0.05 || interval >= 0.25 {
+                        frame_limit = 1;
+                        serial_frames = 0;
+                    } else if frame_limit == 1 {
+                        serial_frames += 1;
+                        if serial_frames >= 3 {
+                            frame_limit = 2;
+                            serial_frames = 0;
+                        }
+                    } else if interval >= 0.05 {
+                        frame_limit = 1;
+                    }
+                }
                 if !s.mode.is_empty() && s.tick % 30 == 1 {
                     eprintln!(
                         "acquire/update/stage/UI/present ms {:.2?}",
