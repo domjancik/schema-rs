@@ -2,6 +2,14 @@
 
 The Temple Builder site has two entry points in the integrated deployment. The root serves the Rust Studio using WASM and WebGPU. The classic editor at `/classic.html` and its original `/api/cloud` remain available to readers of older projects and for issuing invites. When the new store cannot find a project, the production client forwards its fragment to the classic editor on the same origin. Do not treat that fallback as a format converter. Preview URLs use the new store only.
 
+## Preview 6e83675cbb14
+
+[Open Temple](https://schema-temple-builder-studio-preview.vercel.app/?workspace=temple) · [Stagehand inspection](stagehand.md)
+
+The preview moved from `4060ad98c9f9.4e57e5bc5418` to `6e83675cbb14.e82b4b08730b` after checking live main `98ee440`. Stagehand can inspect up to 256 nodes per layer within the request size budget and look up a block with its parent and drivers.
+
+554 native tests passed with five ignored. All 57 service and switch checks and 19 Stagehand browser checks passed. Chrome on the public alias verified a 56-input graph, editing the last input and undoing the two edits separately. Model replies were simulated.
+
 ## Preview 4060ad98c9f9
 
 [Open Temple](https://schema-temple-builder-studio-preview.vercel.app/?workspace=temple) · [Driver replacement](graph.md)
