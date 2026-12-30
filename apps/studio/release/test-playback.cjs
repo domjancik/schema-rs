@@ -31,6 +31,7 @@ module.exports=async function exportPair(page,directory){
   await tap('projects:check')
   const lighting=await download('export:lighting','lighting')
   assert.equal((await state()).commands,before.commands)
+  assert.match((await state()).hits.find(h=>h.key==='saveexport')?.label,/with chat/)
   const full=await download('saveexport','full')
   assert(full.project.scene.extensions['schema.stagehand'])
   assert(Object.keys(full.project.scene.nodes).length>Object.keys(lighting.project.scene.nodes).length)

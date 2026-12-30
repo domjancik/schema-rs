@@ -175,6 +175,19 @@ impl Studio {
         self.stagehand = Stagehand::default();
         self.stagehand_restore_history();
     }
+    pub(crate) fn stagehand_fork(&mut self) {
+        // Save As retains the authored revision, so the revision check alone
+        // cannot invalidate a preview, pending reply or one-time approval.
+        self.stagehand_cancel();
+        self.stagehand_restore();
+    }
+    pub(crate) fn full_export_label(&self) -> &'static str {
+        if self.doc.project.scene.extensions.contains_key(KEY) {
+            "Save + export bundle with chat"
+        } else {
+            "Save + export bundle"
+        }
+    }
     pub(crate) fn stagehand_restore_history(&mut self) {
         if !self.extension_enabled(KEY) {
             self.stagehand = Stagehand {

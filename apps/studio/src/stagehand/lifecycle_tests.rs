@@ -198,6 +198,32 @@ fn wait_for_plan(s: &mut Studio) -> std::sync::mpsc::Sender<Result<Plan, String>
 }
 
 #[test]
+fn fork_cancels_approved_drafts_and_late_replies_but_keeps_applied_chat() {
+    let mut s = Studio::new();
+    s.build_layout();
+    s.stagehand_submit("Make all lights pulse amber").unwrap();
+    s.stagehand_action("apply").unwrap();
+    let original = s.doc.project.clone();
+    let history = s.undo.len();
+    s.stagehand_submit("Add a spotlight").unwrap();
+    s.stagehand_action("once").unwrap();
+    assert!(s.stagehand_preview_doc().is_some());
+    s.save().unwrap();
+    assert!(s.stagehand_preview_doc().is_some());
+    s.project_action("copy").unwrap();
+    assert!(!s.stagehand_busy());
+    assert!(s.stagehand_action("apply").is_err());
+    assert_eq!(s.doc.project, original);
+    assert_eq!(s.undo.len(), history);
+    assert_eq!(s.stagehand.transcript.len(), 1);
+    assert!(s.full_export_label().contains("with chat"));
+    let tx = wait_for_plan(&mut s);
+    s.project_action("copy").unwrap();
+    assert!(tx.send(Err("late response".into())).is_err());
+    assert!(!s.stagehand_busy());
+}
+
+#[test]
 fn selection_rejects_an_escaping_action_and_revocation_ends_the_preview() {
     let mut s = selected_four();
     let before = s.doc.bundle().unwrap();

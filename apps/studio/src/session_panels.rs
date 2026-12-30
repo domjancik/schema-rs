@@ -268,7 +268,7 @@ impl Studio {
             "portablechat",
             "message-square",
             if chat {
-                "Include chat once"
+                "Portable file · include chat once"
             } else {
                 "Portable file · omit chat"
             },
@@ -278,7 +278,7 @@ impl Studio {
             next!(39.).part(0., 0., w, 33.),
             "saveexport",
             "save",
-            "Save + export bundle",
+            self.full_export_label(),
             MINT,
         );
         c.action(

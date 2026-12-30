@@ -1573,7 +1573,7 @@ impl Studio {
                 take!(38.),
                 "saveexport",
                 "save",
-                "Save + export engine bundle",
+                self.full_export_label(),
                 MINT,
             );
             self.revision_rows(c, take!(88.));
