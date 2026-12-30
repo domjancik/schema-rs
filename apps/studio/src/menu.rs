@@ -29,7 +29,7 @@ pub fn widget(name: &str) -> &'static str {
         "Fixture setup" => "settings-2",
         "Builder" => "columns",
         "Hierarchy" => "hierarchy",
-        "Stagehand" => "spark",
+        "Stagehand" => "crew-cap",
         "Share" => "git-branch",
         "Widgets" => "panels-top-left",
         _ => "grip-vertical",

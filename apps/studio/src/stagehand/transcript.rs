@@ -36,8 +36,8 @@ pub(super) fn markdown(turns: &[Turn]) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::history::{Applied, Change, Effect, Kind};
     use super::*;
+    use schema_stagehand::{Applied, Change, Effect, Kind};
 
     fn turn(prompt: &str, status: &str) -> Turn {
         Turn {

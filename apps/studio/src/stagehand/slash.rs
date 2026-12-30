@@ -123,23 +123,7 @@ fn copy(text: &str) -> Result<(), String> {
 #[cfg(target_arch = "wasm32")]
 fn copy(text: &str) -> Result<(), String> {
     use wasm_bindgen::prelude::*;
-    #[wasm_bindgen(inline_js = r#"
-    export function copyStagehand(text) {
-        const focus = document.activeElement;
-        const field = document.createElement("textarea");
-        field.readOnly = true;
-        field.value = text;
-        field.style.cssText = 'position:fixed;left:-9999px;top:0';
-        document.body.appendChild(field);
-        try {
-            field.focus({preventScroll:true});
-            field.select();
-            return document.execCommand('copy');
-        } finally {
-            field.remove();
-            focus?.focus({preventScroll:true});
-        }
-    }"#)]
+    #[wasm_bindgen]
     extern "C" {
         #[wasm_bindgen(catch,js_name=copyStagehand)]
         fn write(text: &str) -> Result<bool, JsValue>;

@@ -5,6 +5,7 @@ mod blocks;
 mod classic;
 pub(crate) use classic::import_classic;
 mod composer;
+pub(crate) mod crew;
 mod cue;
 mod edits;
 mod history;
@@ -17,6 +18,7 @@ mod panel;
 pub(crate) use privacy::mask_text;
 use schema_stagehand::{Turn, privacy};
 mod provider;
+mod repair;
 mod slash;
 mod spatial;
 #[cfg(test)]
@@ -93,6 +95,7 @@ pub(crate) struct Stagehand {
     transcript: Vec<Turn>,
     draft: Option<Draft>,
     pending: Option<Pending>,
+    repair_hints: Vec<&'static str>,
     error: String,
 }
 impl Default for Stagehand {
@@ -116,6 +119,7 @@ impl Default for Stagehand {
             transcript: vec![],
             draft: None,
             pending: None,
+            repair_hints: Vec::new(),
             error: String::new(),
         }
     }
@@ -463,6 +467,7 @@ impl Studio {
             .map(|d| &d.doc)
             .unwrap_or(&self.doc);
         if self.stagehand.ai && !local_only {
+            self.stagehand.repair_hints.clear();
             let rx = provider::start(
                 self,
                 base,
@@ -513,12 +518,7 @@ impl Studio {
         let Some(p) = self.stagehand.pending.take() else {
             return;
         };
-        let result = result.and_then(|plan| {
-            if self.serial != p.revision {
-                return Err("Project changed while planning. Try again.".into());
-            }
-            self.stagehand_finish(p.prompt, p.scope, plan)
-        });
+        let result = result.and_then(|plan| self.finish_or_repair(p, plan, provider::start));
         if let Err(e) = result {
             self.stagehand.error = e
         }

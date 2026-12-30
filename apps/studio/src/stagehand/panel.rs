@@ -128,7 +128,7 @@ impl Rows {
         }
         self.bubble(c, &turn.prompt, travel);
         let line = self.row(19.);
-        c.icon(line.at() + p(0., 2.), "spark", 15., MINT);
+        crew::draw(c, line.at() + p(0., 2.), 15., 0., crew::State::Idle, true);
         c.bold(line.at() + p(20., 2.), "Stagehand", 12., MINT);
         c.right(
             line.part(95., 0., line.w - 95., line.h),
@@ -320,7 +320,14 @@ impl Studio {
             if st.transcript.is_empty() && body.h >= 198. {
                 rows.y += 8.;
                 let title = rows.row(30.);
-                c.icon(title.at() + p(0., 3.), "spark", 22., MINT);
+                crew::draw(
+                    c,
+                    title.at() + p(0., 3.),
+                    22.,
+                    self.time,
+                    crew::State::Idle,
+                    self.reduced,
+                );
                 c.heading(title.at() + p(30., 4.), "What should change?", 15., WHITE);
                 rows.note(
                     c,
@@ -369,6 +376,21 @@ impl Studio {
             );
         }
         if let Some(draft) = &st.draft {
+            let status = rows.row(20.);
+            crew::draw(
+                c,
+                status.at(),
+                18.,
+                self.time,
+                crew::State::Review,
+                self.reduced,
+            );
+            c.label(
+                status.part(23., 0., status.w - 23., 20.),
+                "Review proposal",
+                12.,
+                MINT,
+            );
             rows.proposal(c, draft, body.h);
         }
         if st.parameters_open && st.pending.is_none() {
@@ -439,7 +461,43 @@ impl Studio {
             } else {
                 rows.note(c, "Select a block in Stack.", DIM, 2);
             }
-            rows.note(c, "Open the current selection in Studio", DIM, 2);
+
+            if !self.stagehand_busy() {
+                for d in self
+                    .inspected_parameters()
+                    .iter()
+                    .filter(|d| {
+                        d.fixture == doc.fixture
+                            && d.layer == doc.layer
+                            && (d.owner == doc.selection || d.node == Some(doc.selection))
+                    })
+                    .take(8)
+                {
+                    rows.note(
+                        c,
+                        &format!(
+                            "{} · {} {}",
+                            d.label,
+                            d.typed_value
+                                .as_ref()
+                                .map(Value::to_string)
+                                .or_else(|| d.value.map(|v| v.to_string()))
+                                .unwrap_or_else(|| "Unavailable".into()),
+                            d.unit
+                        ),
+                        MINT,
+                        2,
+                    );
+                    let mut destinations = Vec::new();
+                    self.parameter_destinations(d, &mut destinations);
+                    for (key, label) in destinations {
+                        c.action(rows.row(28.), key, "arrow-up-right", &label, WHITE);
+                    }
+                }
+            } else {
+                rows.note(c, "Finish the proposal to follow parameter links.", DIM, 2);
+            }
+            rows.note(c, "Open a Studio panel", DIM, 2);
             for (key, label) in [
                 ("stack", "Stack"),
                 ("inspector", "Inspector"),
@@ -480,6 +538,15 @@ impl Studio {
             }
         }
         if !st.error.is_empty() {
+            let line = rows.row(19.);
+            crew::draw(
+                c,
+                line.at(),
+                18.,
+                self.time,
+                crew::State::Error,
+                self.reduced,
+            );
             rows.note(c, &st.error, DANGER, usize::MAX)
         }
         let end = rows.y + 6.;
@@ -920,10 +987,21 @@ impl Dock {
                 c.action(cell(line, 2, 3), "stagehand:apply", "check", "Apply", MINT);
             }
         } else if st.pending.is_some() {
-            c.icon(line.at() + p(0., 8.), "spark", 15., MINT);
+            crew::draw(
+                c,
+                line.at() + p(0., 8.),
+                17.,
+                s.time,
+                crew::State::Working,
+                s.reduced,
+            );
             c.label(
                 line.part(21., 0., line.w - 104., line.h),
-                "Planning…",
+                if st.repair_hints.is_empty() {
+                    "Planning…"
+                } else {
+                    "Adjusting proposal…"
+                },
                 13.,
                 WHITE,
             );
