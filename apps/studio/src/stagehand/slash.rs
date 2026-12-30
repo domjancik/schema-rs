@@ -6,6 +6,7 @@ use super::{Studio, phone, transcript};
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Command {
     Help,
+    Generate,
     Parameters,
     Stack,
     Inspector,
@@ -16,6 +17,7 @@ pub(super) enum Command {
 }
 use self::Command::*;
 pub(super) const COMMANDS: &[(Command, &str, &str)] = &[
+    (Generate, "generate", "Create a control surface"),
     (Parameters, "parameters", "Selected block values"),
     (Stack, "stack", "Open Stack"),
     (Inspector, "inspector", "Open Inspector"),
@@ -78,6 +80,7 @@ impl Studio {
                     self.stagehand_focus();
                     return Ok(());
                 }
+                Generate => self.control_request(None)?,
                 Parameters => self.stagehand.parameters_open = true,
                 Range | Animate => {
                     let verb = if command == Range { "range" } else { "animate" };

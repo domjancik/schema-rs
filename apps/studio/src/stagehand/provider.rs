@@ -143,7 +143,7 @@ pub(super) fn context(
         .collect::<Vec<_>>();
     recent.reverse();
     let mut request = json!({"prompt":prompt,"history":recent,
-   "context":{"hierarchy":true,"draftRefs":true,"topSides":scope.builder,"allowOnce":true,"permissions":scope,"pending":pending,"fixtures":fixtures,"objects":scene,"effects":managed::cues(d),
+   "context":{"hierarchy":true,"draftRefs":true,"actionBatches":true,"topSides":scope.builder,"allowOnce":true,"permissions":scope,"pending":pending,"fixtures":fixtures,"objects":scene,"effects":managed::cues(d),
    "selection":{"fixtures":scope.fixtures,"object":scope.object},
    "lightingTargets":if scope.lighting {scope.targets(d)} else {vec![]},
    "sources":spatial::paths(d),"active":{"fixture":d.fixture,"layer":d.layer+1,"node":d.selection}},

@@ -565,3 +565,63 @@ test('Stagehand opens an exposed driver through its typed parameter link', {time
   assert.equal((await state()).commands,count)
   assert.deepEqual(errors,[])
 })
+
+test('Stagehand combines an inline edit and surface in one reversible proposal',{timeout:150000},async t=>{
+  const {page,state,find,tap,errors}=await session(t,false,false,true)
+  const count=(await state()).commands
+  await tap('stagehand:prompt')
+  await page.keyboard.type('/parameters')
+  await tap('stagehand:slash:parameters')
+  await tap('stagehand:adjust:', 'Increase Breathing speed')
+  await find('stagehand:apply')
+  assert.equal((await state()).commands,count)
+  await tap('stagehand:generate-controls')
+  await find('stagehand:adjust:', 'Decrease Breathing speed')
+  await page.waitForFunction(()=>!JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='stagehand:generate-controls'))
+  if(process.env.STAGEHAND_SHOT) await page.screenshot({path:process.env.STAGEHAND_SHOT.replace('.png','-surface.png')})
+  assert.equal((await state()).commands,count)
+  await tap('stagehand:apply')
+  await find('instrument:reveal:','Open on Surface')
+  assert.equal((await state()).commands,count+1)
+  await tap('stagehand:undo')
+  await page.waitForFunction(()=>!JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key.startsWith('instrument:reveal:')&&h.label.includes('Open on Surface')))
+  await tap('stagehand:redo')
+  await tap('instrument:reveal:','Open on Surface')
+  await find('event:surface:add:slider')
+  assert.deepEqual(errors,[])
+})
+
+test('Stagehand batches 65 operations as a single preview and undo',{timeout:120000},async t=>{
+  const {page,state,find,tap,errors}=await session(t,false,false,true)
+  const {plan}=require('./cloud/stagehand.cjs')
+  await page.evaluate(()=>sessionStorage.setItem('temple.invite','d'.repeat(32)))
+  let calls=0,requests=0
+  await page.route('**/api/stagehand',async route=>{
+    requests++
+    const input=route.request().postDataJSON()
+    assert.equal(input.context.actionBatches,true)
+    const answer=await plan(input,{apiKey:'mock',model:'mock',fetchImpl:async()=>{
+      const offset=calls++===0?0:64
+      const actions=Array.from({length:offset===0?64:1},(_,i)=>({op:'tint',ids:['fixture-1'],color:'#ff00'+(offset+i).toString(16).padStart(2,'0')}))
+      const text=JSON.stringify({actions,batch:{offset,total:65},reply:'One wash'})
+      return {ok:true,json:async()=>({status:'completed',output:[{type:'message',content:[{type:'output_text',text}]}]})}
+    }})
+    assert.equal(answer.actions.length,65)
+    await route.fulfill({json:answer})
+  })
+  await tap('stagehand:ai')
+  const count=(await state()).commands
+  await tap('stagehand:prompt')
+  await page.keyboard.type('Test a long wash')
+  await tap('stagehand:send')
+  await find('stagehand:apply')
+  assert.equal((await state()).commands,count)
+  assert.equal(calls,2)
+  assert.equal(requests,1)
+  await tap('stagehand:apply')
+  await find('stagehand:copy-transcript')
+  assert.equal((await state()).commands,count+1)
+  await tap('stagehand:undo')
+  await page.waitForFunction(()=>!JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='stagehand:copy-transcript'))
+  assert.deepEqual(errors,[])
+})

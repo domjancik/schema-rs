@@ -463,32 +463,95 @@ impl Studio {
             }
 
             let mut linked = false;
-            if !self.stagehand_busy() {
-                for d in self
-                    .inspected_parameters()
-                    .iter()
-                    .filter(|d| {
-                        d.fixture == doc.fixture
-                            && d.layer == doc.layer
-                            && (d.owner == doc.selection || d.node == Some(doc.selection))
-                    })
-                    .take(8)
-                {
+            let tab = control_preview::new_surface(self, doc);
+            let descriptors = doc
+                .stack()
+                .map(|stack| schema_rs::parameters::stack_catalogue(&doc.fixture, doc.layer, stack))
+                .unwrap_or_default();
+            let can_edit = st.lighting
+                && st
+                    .draft
+                    .as_ref()
+                    .is_none_or(|d| d.visible && !d.awaiting && d.revision == self.serial);
+            let numeric = |d: &schema_rs::parameters::Descriptor| {
+                d.writable && matches!(d.kind.as_str(), "float" | "integer") && d.value.is_some()
+            };
+            if let Some(page) = &tab {
+                rows.note(
+                    c,
+                    &format!(
+                        "{} · {}",
+                        page.name,
+                        control_preview::count(page.root.children.len())
+                    ),
+                    MINT,
+                    2,
+                );
+            }
+            for d in &descriptors {
+                if let Some(page) = &tab {
+                    if !page.root.children.iter().any(|w| {
+                        w.properties.get("Target").is_some_and(|v| {
+                            schema_rs::surface::target(v).as_ref() == Ok(&d.reference)
+                        })
+                    }) {
+                        continue;
+                    }
+                } else if d.owner != doc.selection && d.node != Some(doc.selection) {
+                    continue;
+                }
+                if numeric(d) {
+                    let v = d.value.unwrap();
+                    let mut line = rows.row(51.);
+                    line.w = line.w.min(500.);
+                    c.fill(line, 7., BASE);
+                    let width = (line.w - 88.).max(20.);
+                    c.label(line.part(9., 1., width, 21.), &d.label, 12., WHITE);
+                    let value = controls::display(v);
+                    c.label(
+                        line.part(9., 20., width, 19.),
+                        &format!("{value} {}", d.unit),
+                        12.,
+                        MINT,
+                    );
+                    let fraction = controls::fraction(d, v);
+                    c.fill(line.part(9., 42., width, 3.), 1., EDGE);
+                    if fraction > 0. {
+                        c.fill(line.part(9., 42., width * fraction, 3.), 1., MINT);
+                    }
+                    if can_edit {
+                        for (i, (dir, icon, verb)) in
+                            [(-1i8, "minus", "Decrease"), (1, "plus", "Increase")]
+                                .into_iter()
+                                .enumerate()
+                        {
+                            let key = json!([&d.reference, dir, self.serial]);
+                            let r = line.part(line.w - 74. + i as f32 * 36., 8., 33., 34.);
+                            c.fill(r, 6., if r.has(c.at) { HOVER } else { BG });
+                            c.icon(r.at() + p(8., 8.), icon, 17., WHITE);
+                            c.hit(
+                                r,
+                                format!("stagehand:adjust:{key}"),
+                                format!("{verb} {}", d.label),
+                            );
+                        }
+                    }
+                } else {
                     rows.note(
                         c,
                         &format!(
-                            "{} · {} {}",
+                            "{} · {}",
                             d.label,
                             d.typed_value
                                 .as_ref()
                                 .map(Value::to_string)
-                                .or_else(|| d.value.map(|v| v.to_string()))
-                                .unwrap_or_else(|| "Unavailable".into()),
-                            d.unit
+                                .unwrap_or_else(|| "Unavailable".into())
                         ),
                         MINT,
                         2,
                     );
+                }
+                if !self.stagehand_busy() {
                     let mut destinations = Vec::new();
                     self.parameter_destinations(d, &mut destinations);
                     linked |= !destinations.is_empty();
@@ -506,8 +569,17 @@ impl Studio {
                         }
                     }
                 }
-            } else {
-                rows.note(c, "Finish the proposal to follow parameter links.", DIM, 2);
+            }
+            if tab.is_none() && can_edit && descriptors.iter().any(numeric) {
+                let mut r = rows.row(32.);
+                r.w = r.w.min(500.);
+                c.action(
+                    r,
+                    "stagehand:generate-controls",
+                    "sliders-horizontal",
+                    "Create surface from this stack",
+                    MINT,
+                );
             }
             if !linked && !self.stagehand_busy() {
                 let mut line = rows.row(28.);

@@ -351,3 +351,42 @@ test('enabled and legacy clients retain scene planning',async()=>{
   assert.match(calls[0].input,/entrance/)
  }
 })
+
+const batched={...input,context:{...input.context,actionBatches:true,draftRefs:true}}
+function segment(offset,n,total=65) {
+ return {batch:{offset,total},reply:'Draft '+(offset+n),
+  actions:Array.from({length:n},(_,i)=>({op:'block',ids:['wash-1'],layer:1,node:i+offset+1,action:'bypass',value:true}))}
+}
+test('assemble 65 actions after one inspection without publishing intermediate replies',async()=>{
+ const a=segment(0,64),b=segment(64,1)
+ const {calls,options}=provider({inspect:[{id:'wash-1',layer:1}]},a,b)
+ assert.deepEqual(await plan(batched,options),{actions:[...a.actions,...b.actions],reply:'Draft 65'})
+ assert.equal(calls.length,3)
+ assert.deepEqual(requestData(calls[2]).continuation,{offset:64,total:65,previous:a.actions})
+ assert.ok(!calls[2].input.includes(input.invite))
+})
+test('the aggregate accepts eight complete chunks and shares validated draft handles',async()=>{
+ const chunks=Array.from({length:8},(_,i)=>segment(i*64,64,512))
+ chunks[0].actions[0]={op:'addLight',as:'beam'}
+ chunks[7].actions[63]={op:'light',id:{ref:'beam'}}
+ const result=await plan(batched,provider(...chunks).options)
+ assert.equal(result.actions.length,512)
+ assert.deepEqual(result.actions.at(-1).id,{ref:'beam'})
+})
+test('bad continuations reject the entire proposal and never fall back to the prefix',async()=>{
+ for(const next of [segment(63,1),segment(64,0),segment(64,1,66),segment(64,2),
+  {actions:[],reply:'incomplete'},{inspect:[{id:'wash-1',layer:1}]},
+  {...segment(64,1),actions:[{op:'unsupported'}]},
+  {...segment(64,1),actions:[{op:'light',id:{ref:'undeclared'}}]}]){
+  const {options,calls}=provider(segment(0,64),next)
+  await assert.rejects(plan(batched,options),/No changes applied/)
+  assert.equal(calls.length,2)
+ }
+})
+test('reject oversized responses, impossible totals and unsupported batch clients',async()=>{
+ for(const first of [segment(0,65),segment(0,64,513),segment(0,1,512),
+   {...segment(0,1,1),actions:[{op:'block',description:'é'.repeat(56000)}]}]){
+  await assert.rejects(plan(batched,provider(first).options),/No changes applied/)
+ }
+ await assert.rejects(plan(input,provider(segment(0,64)).options),/Incomplete/)
+})
