@@ -108,6 +108,16 @@ The browser extracts the Classic project ID and optional version only. It never 
 
 ## Local revisions and recovery
 
+### Browser storage limits
+
+The browser tries to save each local project and recovery copy in the original folder format. If localStorage reports a quota error, Studio tries a smaller lossless copy of the same row. It keeps undo, redo, project files and attachment bytes. It never deletes another project to make room. If the compressed copy also fails, use **Projects → Save portable** to download your current work, or **Share** to save on the server. Keep the tab open until you have a copy.
+
+The browser-only prefix `schema-folder-zlib-v1:` marks a base64 zlib stream of the original folder JSON. The uncompressed row is limited to 32 MiB on both fallback write and decode. Ordinary writes, desktop projects, portable files and hosted versions keep their previous formats. Builds before `5df52c532c69` cannot read compressed rows. Before rolling back, open any affected project in this version or newer and save a portable copy. Do not clear site data to troubleshoot a missing project.
+
+Run the Chrome workspace checks with `--test-name-pattern=Local` for both original and compressed recovery. The forced quota test first refuses both writes, checks the original row, then allows only compressed saves. It verifies the old data in the backup, damages the new row and recovers the earlier stack library under a new identity.
+
+### Recover a previous version
+
 Choose **Projects → Recover previous as copy** to open the previous local save as an unsaved draft. If the current project has unsaved changes, select the action again to discard them. **Save** writes a fresh project ID. Neither the newer revision nor its backup is rewritten. The recovered copy opens with output disarmed, no active share and a fresh chat export choice.
 
 If the current folder disappears or its manifest cannot be read, open Projects or refresh the list. **Recover copy** appears for an available backup with a matching identity. If the manifest opens but Studio cannot read the editor history, try opening the project to expose its recovery row. The backup must itself pass normal load checks. This recovers an earlier saved revision, not edits that were never saved.

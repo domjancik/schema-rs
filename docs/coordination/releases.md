@@ -2,6 +2,16 @@
 
 The Temple Builder site has two entry points in the integrated deployment. The root serves the Rust Studio using WASM and WebGPU. The classic editor at `/classic.html` and its original `/api/cloud` remain available to readers of older projects and for issuing invites. When the new store cannot find a project, the production client forwards its fragment to the classic editor on the same origin. Do not treat that fallback as a format converter. Preview URLs use the new store only.
 
+## Preview 5df52c532c69
+
+[Open Temple](https://schema-temple-builder-studio-preview.vercel.app/?workspace=temple) · [Browser storage](hosting.md#browser-storage-limits) · [Pulse refinement](graph.md#refining-a-managed-effect)
+
+The public alias moved from `bf678d4f27d2.13e8764c1e63` to `5df52c532c69.f1c7ea34f0e6` after checking live main `98ee440`. The intermediate build `39cb2abdc4d2` fixed pulse refinement but still failed Save + Export after undo. Its recovery write would have brought the local rows to 5,534,899 characters. The new version compresses on quota errors. The prior build reopened an ordinary save during the rollback test. Compressed browser rows require this release or later.
+
+556 active native tests passed at the refinement change, five ignored. The subsequent save change is browser-only. All 96 browser and service tests passed. The Windows receiver built without Temple assets preserved the unknown labels, binary palette, door, lamp and managed effects through a chat-free export and pulse refinement. A corrupted palette failed by filename. Both Windows launchers presented frames. Chrome reopened the Windows parent edit with both lights moved offline. Capture ZIP SHA-256 `dbb8fb63bd9cac0768c1cb4767cd3f9bf569e26e84de2c92cb3953021c2c0e0b`.
+
+On the public alias, Chrome refined all nine clock periods without changing the other block data. Undo restored every stack. The recovery row used 461,834 characters instead of 2,313,726. The unavailable extension survived, destructive editing stayed blocked and chat was excluded again after the single opted-in export.
+
 ## Preview bf678d4f27d2
 
 [Open Temple](https://schema-temple-builder-studio-preview.vercel.app/?workspace=temple) · [Panel review script](../../apps/studio/release/test-stagehand-panel.cjs) · [Shadow checks](atlas-check.md)
