@@ -22,7 +22,7 @@ Paths in the table are relative to [Studio](../../apps/studio/) unless linked el
 
 | Gate | Evidence to inspect | Additional check |
 |---|---|---|
-| G1 | `src/extensions.rs` tests for test-provider registration, failure isolation and remount. `release/test-extensions.cjs` exercises four browser profiles with API calls monitored | Run the browser matrix after host or permission changes |
+| G1 | [Registry tests](../../crates/studio-extensions/tests/registry.rs) verify platforms, collisions and transitive dependencies. `src/extensions.rs` covers test-provider registration, core command isolation and project remounts. `release/test-extensions.cjs` exercises four browser profiles with API calls monitored | Run the browser matrix after host or permission changes |
 | G2 | `src/stagehand/precision_tests.rs` builds two groups with 18 fixtures and compares full authored projects, including undo and reopen | Preserve existing driver structure when extending edits |
 | G3 | `src/stagehand/lifecycle_tests.rs` checks four selected lamps, revocation, stale revisions and late replies | Repeat with hosted access before releasing AI |
 | G4 | `src/stagehand/spatial.rs` exercises five muted helpers, a retained source, receiver retargeting and atomic refusals | Recheck custom receiver and driver handling on new effects |

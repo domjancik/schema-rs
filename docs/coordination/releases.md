@@ -214,3 +214,11 @@ The previous build left focus on a removed button and the next Tab jumped to Bui
 [Public preview](https://schema-temple-builder-studio-preview.vercel.app/?workspace=temple) · [Deployment](https://schema-temple-builder-k4q89gfup-domjanciks-projects.vercel.app) · source `7f0a1f5`. Production remains on `30095a4`.
 
 Stage checks placement bounds before redrawing shadows for a moving module. The 57-light edge test updated 17 tiles and matched the full depth map. See [measurements and limitations](atlas-check.md#selective-caster-updates-on-7f0a1f5). Verified 503 native tests, two additional WGPU checks, 52 service and browser tests, the Windows archive and hardware Chrome on the shared alias. Forced Windows SwiftShader lost its device.
+
+## 0.4.1-preview+0fb8567c1c5a.63b3fabb042f
+
+[Public preview](https://schema-temple-builder-studio-preview.vercel.app/?workspace=temple) · [Deployment](https://schema-temple-builder-2aeldj5cd-domjanciks-projects.vercel.app) · source `0fb8567`. Production remains on `30095a4`.
+
+[Studio provider activation](../../crates/studio-extensions/README.md) is a separate Rust package. Dispatch and panel lookup exclude rejected declarations. Project remounts recheck dependencies against session choices. Third-party binary loading remains deferred.
+
+Verified three package tests, 505 Studio tests with five ignored, 52 browser and service checks and the extracted Windows build. The public preview passed four browser activation profiles. No cloud API calls were needed to edit lighting, create a group or restore geometry after toggling Builder.
