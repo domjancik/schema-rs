@@ -14,6 +14,7 @@ use winit::{
 #[wasm_bindgen::prelude::wasm_bindgen]
 extern "C" {
     fn studioFirstFrame();
+    fn studioStartupPhase(phase: &str);
     fn studioStartupError(message: &str);
     fn touchDisplay() -> bool;
     fn appleKeyboard() -> bool;
@@ -299,11 +300,15 @@ pub async fn start() {
             "Studio needs a graphics device with WebGPU compute support. The capture runtime can run independently.",
         );
     }
+    #[cfg(target_arch = "wasm32")]
+    studioStartupPhase("adapter");
     let Ok((device, queue)) = adapter.request_device(&Default::default()).await else {
         return graphics_unavailable(
             "Studio could not start the graphics device. Close other graphics applications and try again.",
         );
     };
+    #[cfg(target_arch = "wasm32")]
+    studioStartupPhase("device");
     let Some(mut config) = surface.get_default_config(&adapter, 1280, 800) else {
         return graphics_unavailable(
             "This display has no compatible graphics format. Try another display or device.",
@@ -359,6 +364,8 @@ pub async fn start() {
         }
     }
     s.init_extensions();
+    #[cfg(target_arch = "wasm32")]
+    studioStartupPhase("initialized");
     #[cfg(target_arch = "wasm32")]
     let mut first_frame = true;
     let mut dirty = true;

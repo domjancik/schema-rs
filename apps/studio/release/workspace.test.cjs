@@ -80,6 +80,7 @@ async function temple(page,base){
     return s.tick>5 && s.scene?.triangles>500 && s.hits?.some(h=>h.key==='builder:add:door')
   })
 }
+exercise('Studio symbol follows real bytes and GPU milestones',require('./test-studio-start.cjs').progress)
 exercise('Studio symbol waits for first presentation on cold and warm startup',require('./test-studio-start.cjs').handoff)
 exercise('Studio symbol stops on a failed download and supports reload',require('./test-studio-start.cjs').failure)
 exercise('Studio explains an unavailable WebGPU adapter without a blank canvas',async(page,base)=>{
