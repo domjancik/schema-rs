@@ -71,7 +71,7 @@ impl Studio {
     }
     pub fn save_status(&self) -> (String, bool) {
         if self.revisions.recovered == Some(self.serial) {
-            ("Recovered previous save".into(), false)
+            ("Recovered copy · unsaved".into(), false)
         } else if self.revisions.saved.is_empty() {
             ("Unsaved project".into(), false)
         } else if self.revisions.saved == self.revisions().1 {

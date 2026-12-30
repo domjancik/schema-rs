@@ -983,7 +983,7 @@ impl Studio {
                     Ok(())
                 })?
             }
-            "recover" => self.restore_save(true)?,
+            "recover" => self.request_recovery()?,
             "lock" => {
                 self.desk.surface.edit = false;
                 self.desk.locked = !self.desk.locked;

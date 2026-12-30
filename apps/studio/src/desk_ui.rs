@@ -1588,7 +1588,7 @@ impl Studio {
                     take!(32.),
                     "op:recover",
                     "rotate-ccw",
-                    "Recover previous save",
+                    "Recover previous as copy",
                     DIM,
                 );
             }

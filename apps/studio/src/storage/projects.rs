@@ -189,6 +189,8 @@ struct Entry {
     id: String,
     name: String,
     path: PathBuf,
+    #[serde(default)]
+    recovery: bool,
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Projects {
@@ -436,10 +438,32 @@ impl Projects {
                     id: f.id,
                     name: f.bundle.project.name,
                     path,
+                    recovery: false,
                 }),
                 Ok(None) => (),
                 Err(e) => self.warning = format!("Unreadable project · {e}"),
             }
+        }
+        // A damaged or missing current manifest must not hide an intact backup.
+        // Check the identity in the backup itself before offering a read-only source.
+        let known: BTreeSet<_> = self.entries.iter().map(|e| self.backup(&e.id)).collect();
+        match backend::list(&self.root.join("recovery")) {
+            Ok(backups) => {
+                for path in backups {
+                    if !known.contains(&path)
+                        && let Ok(Some(f)) = backend::read(&path)
+                        && path == self.backup(&f.id)
+                    {
+                        self.entries.push(Entry {
+                            id: f.id,
+                            name: format!("Recover copy · {}", f.bundle.project.name),
+                            path,
+                            recovery: true,
+                        });
+                    }
+                }
+            }
+            Err(e) => self.warning = format!("Cannot list backups · {e}"),
         }
         self.entries
             .sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
@@ -493,6 +517,7 @@ impl Studio {
             id: projects.id.clone(),
             path: projects.path.clone(),
             name: self.doc.project.name.clone(),
+            recovery: false,
         });
         projects
             .entries
@@ -593,7 +618,6 @@ impl Studio {
         }
         if let Some(prior) = old
             && prior.files()? != files
-            && self.revisions.recovered.is_none()
         {
             backend::write(&self.projects.backup(&id), &prior)?;
             previous = true;
@@ -634,9 +658,47 @@ impl Studio {
         if self.projects.id.is_empty() {
             return Err("Open a project first".into());
         }
-        self.open_folder(self.projects.path.clone(), previous)
+        if previous {
+            self.recover_copy(&self.projects.id.clone())
+        } else {
+            self.open_folder(self.projects.path.clone())
+        }
     }
-    fn open_folder(&mut self, path: PathBuf, previous: bool) -> Result<(), String> {
+    pub(crate) fn request_recovery(&mut self) -> Result<(), String> {
+        if !self.save_status().1 && self.projects.confirm != Some(("recover".into(), self.serial)) {
+            self.projects.confirm = Some(("recover".into(), self.serial));
+            self.say("Unsaved work · choose Recover again to replace");
+            return Ok(());
+        }
+        self.restore_save(true)
+    }
+    fn recover_copy(&mut self, id: &str) -> Result<(), String> {
+        if self.desk.open && self.desk.locked {
+            return Err("Unlock editing to open projects".into());
+        }
+        let old = backend::read(&self.projects.backup(id))?.ok_or("No previous save")?;
+        if old.id != id {
+            return Err("Recovery belongs to a different project".into());
+        }
+        let mut save = Save::from_folder(old)?;
+        // Editor history can contain the ID of an earlier imported bundle.
+        // Undo before the first Save must not reattach that project.
+        for doc in std::iter::once(&mut save.doc)
+            .chain(save.undo.iter_mut().map(|e| &mut e.0))
+            .chain(save.redo.iter_mut().map(|e| &mut e.0))
+            .chain(save.history.iter_mut().map(|e| &mut e.1))
+        {
+            if let Some(source) = &mut doc.source {
+                Arc::make_mut(source).extra.remove("schema_project_id");
+            }
+        }
+        self.install_save(save)?;
+        self.detach_project();
+        self.revisions.recovered = Some(self.serial);
+        self.say("Recovered copy · Save creates a new project");
+        Ok(())
+    }
+    fn open_folder(&mut self, path: PathBuf) -> Result<(), String> {
         if self.desk.open && self.desk.locked {
             return Err("Unlock editing to open projects".into());
         }
@@ -646,16 +708,29 @@ impl Studio {
         let name = folder.bundle.project.name.clone();
         let backup = backend::read(&self.projects.backup(&id));
         let has_backup = matches!(backup, Ok(Some(_)));
-        let saved = if previous {
-            let old = backup?.ok_or("No previous save")?;
-            if old.id != id {
-                return Err("Recovery belongs to a different project".into());
+        let s = match Save::from_folder(folder) {
+            Ok(save) => save,
+            Err(e) => {
+                if let Ok(Some(old)) = backup
+                    && old.id == id
+                {
+                    let recovery = self.projects.backup(&id);
+                    self.projects.entries.retain(|entry| entry.path != recovery);
+                    self.projects.entries.insert(
+                        0,
+                        Entry {
+                            id,
+                            name: format!("Recover copy · {}", old.bundle.project.name),
+                            path: recovery,
+                            recovery: true,
+                        },
+                    );
+                    self.projects.confirm = None;
+                    return Err(format!("Open failed · Recover copy in Projects · {e}"));
+                }
+                return Err(e);
             }
-            old
-        } else {
-            folder
         };
-        let s = Save::from_folder(saved)?;
         self.install_save(s)?;
         self.detach_project();
         self.projects.baseline = Some(version);
@@ -668,13 +743,7 @@ impl Studio {
         {
             entry.name = name;
         }
-        if previous {
-            self.revisions.saved.clear();
-            self.revisions.recovered = Some(self.serial);
-            self.say("Recovered previous save · Save to keep")
-        } else {
-            self.say("Project opened")
-        }
+        self.say("Project opened");
         Ok(())
     }
     pub(crate) fn project_action(&mut self, k: &str) -> Result<(), String> {
@@ -711,14 +780,19 @@ impl Studio {
                     .get(index)
                     .ok_or("Refresh projects")?
                     .clone();
+                let target = entry.path.to_string_lossy().into_owned();
                 if !self.save_status().1
-                    && self.projects.confirm.as_ref() != Some(&(entry.id.clone(), self.serial))
+                    && self.projects.confirm.as_ref() != Some(&(target.clone(), self.serial))
                 {
-                    self.projects.confirm = Some((entry.id, self.serial));
+                    self.projects.confirm = Some((target, self.serial));
                     self.say("Unsaved work · select again to replace");
                     return Ok(());
                 }
-                self.open_folder(entry.path, false)
+                if entry.recovery {
+                    self.recover_copy(&entry.id)
+                } else {
+                    self.open_folder(entry.path)
+                }
             }
         }
     }
@@ -729,7 +803,7 @@ impl Studio {
             return Err("Enter an absolute folder path".into());
         }
         match key {
-            "open" => self.open_folder(path, false),
+            "open" => self.open_folder(path),
             "as" if !path.try_exists().map_err(err)? => self.save_folder(true, Some(path)),
             _ => Err("Choose a new folder".into()),
         }
@@ -755,11 +829,10 @@ impl Studio {
         for (i, item) in self.projects.entries.iter().enumerate() {
             let row = take(38.);
             let active = item.path == self.projects.path;
-            let confirm = self
-                .projects
-                .confirm
-                .as_ref()
-                .is_some_and(|(id, s)| id == &item.id && *s == self.serial);
+            let confirm =
+                self.projects.confirm.as_ref().is_some_and(|(path, s)| {
+                    path == &item.path.to_string_lossy() && *s == self.serial
+                });
             let name = if confirm {
                 "Open and discard changes?"
             } else {
@@ -776,7 +849,12 @@ impl Studio {
                 row,
                 format!("projects:{i}"),
                 active,
-                &format!("Open {} · {}", item.name, item.path.display()),
+                &format!(
+                    "{}{} · {}",
+                    if item.recovery { "" } else { "Open " },
+                    item.name,
+                    item.path.display()
+                ),
             );
             c.caption(row.part(9., 0., row.w - 85., row.h), name, 13., tone);
             c.right(
@@ -951,7 +1029,7 @@ mod tests {
         first.doc.portable_files = Arc::new(original.clone());
         first.save().unwrap();
         let path = first.projects.path.clone();
-        second.open_folder(path.clone(), false).unwrap();
+        second.open_folder(path.clone()).unwrap();
         second.write("name", json!("Local draft")).unwrap();
         let writer = backend::writer(&path).unwrap();
         assert!(second.save().unwrap_err().contains("Another Studio"));
@@ -986,7 +1064,7 @@ mod tests {
         a.save().unwrap();
         let path = a.projects.path.clone();
         let mut b = Studio::new();
-        b.open_folder(path.clone(), false).unwrap();
+        b.open_folder(path.clone()).unwrap();
         a.write("name", json!("First edit")).unwrap();
         b.write("name", json!("Second edit")).unwrap();
         a.save().unwrap();
@@ -1044,7 +1122,7 @@ mod tests {
             .find(|e| s.projects.backup(&e.id).is_dir())
             .unwrap()
             .clone();
-        s.open_folder(entry.path, false).unwrap();
+        s.open_folder(entry.path).unwrap();
         assert_eq!(s.doc.project.name, "Matinee");
         assert_eq!(s.marks()[0].0, "Focus");
         assert!(s.revisions.previous);
@@ -1115,6 +1193,64 @@ mod tests {
     }
 
     #[test]
+    fn recovery_forks_on_plain_save_and_keeps_both_revisions() {
+        let mut s = Studio::new();
+        s.write("name", json!("First")).unwrap();
+        s.save().unwrap();
+        let path = s.projects.path.clone();
+        let id = s.projects.id.clone();
+        s.write("name", json!("Latest")).unwrap();
+        s.save().unwrap();
+        let backup = s.projects.backup(&id);
+        let bytes = Folder::load(&backup).unwrap().files().unwrap();
+        s.write("name", json!("Work in progress")).unwrap();
+        s.request_recovery().unwrap();
+        assert_eq!(s.doc.project.name, "Work in progress");
+        s.request_recovery().unwrap();
+        assert_eq!(s.doc.project.name, "First");
+        assert!(s.projects.path.as_os_str().is_empty());
+        assert!(!s.output_state().busy());
+        s.save().unwrap();
+        assert_ne!(s.projects.id, id);
+        assert_eq!(Folder::load(&path).unwrap().bundle.project.name, "Latest");
+        assert_eq!(Folder::load(&backup).unwrap().files().unwrap(), bytes);
+        assert_eq!(
+            Folder::load(&s.projects.path).unwrap().bundle.project.name,
+            "First"
+        );
+    }
+    #[test]
+    fn recovery_survives_damaged_current_manifest_or_editor() {
+        let mut s = Studio::new();
+        s.save().unwrap();
+        s.write("name", json!("Later")).unwrap();
+        s.save().unwrap();
+        let path = s.projects.path.clone();
+        let mut f = Folder::load(&path).unwrap();
+        f.extras.insert(EDITOR.into(), b"bad".to_vec());
+        f.save(&path).unwrap();
+        assert!(
+            s.open_folder(path.clone())
+                .unwrap_err()
+                .contains("Recover copy")
+        );
+        assert!(s.projects.entries[0].recovery);
+        fs::write(path.join("schema.json"), b"broken").unwrap();
+        let mut restarted = Studio::new();
+        restarted.projects.root = s.projects.root.clone();
+        restarted.refresh_names();
+        assert_eq!(restarted.projects.entries.len(), 1);
+        assert!(restarted.projects.entries[0].recovery);
+        restarted.project_action("0").unwrap();
+        if restarted.projects.confirm.is_some() {
+            restarted.project_action("0").unwrap();
+        }
+        assert!(restarted.revisions.recovered.is_some());
+        restarted.save().unwrap();
+        assert_ne!(restarted.projects.id, f.id);
+        assert_eq!(fs::read(path.join("schema.json")).unwrap(), b"broken");
+    }
+    #[test]
     fn engine_only_folder_and_invalid_editor_do_not_replace_active_work() {
         let mut s = Studio::new();
         let mut f = Folder {
@@ -1125,12 +1261,12 @@ mod tests {
         let path = s.projects.root.join("external");
         f.bundle.project.name = "External".into();
         f.save(&path).unwrap();
-        s.open_folder(path.clone(), false).unwrap();
+        s.open_folder(path.clone()).unwrap();
         assert_eq!(s.doc.project.name, "External");
         s.write("name", json!("Do not discard")).unwrap();
         f.extras.insert(EDITOR.into(), b"bad".to_vec());
         f.save(&path).unwrap();
-        assert!(s.open_folder(path, false).is_err());
+        assert!(s.open_folder(path).is_err());
         assert_eq!(s.doc.project.name, "Do not discard");
     }
 }

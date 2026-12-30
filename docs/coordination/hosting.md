@@ -61,6 +61,10 @@ The browser extracts the Classic project ID and optional version only. It never 
 
 ## Local revisions and recovery
 
+Choose **Projects → Recover previous as copy** to open the previous local save as an unsaved draft. If the current project has unsaved changes, select the action again to discard them. **Save** writes a fresh project ID. Neither the newer revision nor its backup is rewritten. The recovered copy opens with output disarmed, no active share and a fresh chat export choice.
+
+If the current folder disappears or its manifest cannot be read, open Projects or refresh the list. **Recover copy** appears for an available backup with a matching identity. If the manifest opens but Studio cannot read the editor history, try opening the project to expose its recovery row. The backup must itself pass normal load checks. This recovers an earlier saved revision, not edits that were never saved.
+
 Studio compares the open revision against the authored bundle, editor history and **all** Studio attachments before saving an existing project. When another editor changes any of them, reopen the project to load their revision or choose **Save copy** to preserve the current draft under a fresh ID. Copy snapshots the open files even if the source folder has changed or is unavailable. History without attachment slots inherits the opened inventory. Explicit slots still distinguish a revision with no attachments from one with attachments.
 
 Native Studio holds an OS file lock on `.schema-studio.lock` through comparison, backup, publication and readback. The file stays outside the manifest and portable export. Closing Studio releases the lock even after a crash. New native saves claim an unused folder. Other programs must cooperate for locking to provide exclusion.

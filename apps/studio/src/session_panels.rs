@@ -301,7 +301,7 @@ impl Studio {
                 next!(39.).part(0., 0., w, 33.),
                 "op:recover",
                 "rotate-ccw",
-                "Recover previous save",
+                "Recover previous as copy",
                 GOLD,
             );
         }
