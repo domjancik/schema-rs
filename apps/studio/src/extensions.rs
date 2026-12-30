@@ -181,6 +181,24 @@ impl Studio {
                     .map(|w| (m.title, w))
             })
     }
+    /// Offer a matching object editor without enabling a disabled provider
+    /// or changing the saved workspace when a project opens.
+    pub(crate) fn suggested_stage_editor(&self) -> Option<&'static str> {
+        let scene = &self.doc.project.scene;
+        self.providers.registered().find_map(|m| {
+            (m.companion
+                && !m.objects.is_empty()
+                && self.extension_enabled(m.id)
+                && !self.layout.items.values().any(|name| name == m.title)
+                && scene.nodes.values().any(|node| {
+                    node.fixture.is_none()
+                        && m.objects
+                            .iter()
+                            .any(|rule| rule.kinds.contains(&node.kind.as_str()))
+                }))
+            .then_some(m.title)
+        })
+    }
     pub(crate) fn stage_companion(&self, panel: &str) -> bool {
         self.providers
             .modules
@@ -790,6 +808,38 @@ mod tests {
             .unwrap();
         s.extensions_reset();
         assert!(s.extension_enabled("schema.builder"));
+    }
+    #[test]
+    fn stage_offers_a_compatible_editor_without_changing_the_project() {
+        let mut s = Studio::new();
+        s.build_layout();
+        s.action("close:1");
+        assert_eq!(s.suggested_stage_editor(), None);
+        s.build_layout();
+        s.action("builder:add:box");
+        assert_eq!(s.suggested_stage_editor(), None);
+        s.action("close:1");
+        let before = s.doc.project.clone();
+        let serial = s.serial;
+        let size = p(1550., 960.);
+        let offer = |s: &mut Studio| {
+            s.frame(size);
+            s.canvas
+                .hits
+                .iter()
+                .find(|h| h.key == "open:Builder")
+                .map(|h| h.r.center())
+        };
+        s.set_extension_enabled("schema.builder", false).unwrap();
+        assert!(offer(&mut s).is_none());
+        s.set_extension_enabled("schema.builder", true).unwrap();
+        let button = offer(&mut s).unwrap();
+        s.down(button, false);
+        s.up(button);
+        assert!(offer(&mut s).is_none());
+        assert!(s.layout.items.values().any(|k| k == BUILDER));
+        assert_eq!(s.doc.project, before);
+        assert_eq!(s.serial, serial);
     }
     #[test]
     fn native_panels_registered_and_reopenable() {

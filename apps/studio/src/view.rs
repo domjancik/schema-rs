@@ -306,6 +306,16 @@ impl Studio {
                     WHITE,
                 );
             } else if k == "Stage" && !mobile {
+                if h.w >= 396.
+                    && let Some(editor) = self.suggested_stage_editor()
+                {
+                    c.btn(
+                        h.part(h.w - 295., 6., 86., 26.),
+                        format!("open:{editor}"),
+                        editor,
+                        false,
+                    );
+                }
                 c.btn(
                     h.part(h.w - 202., 6., 98., 26.),
                     "reference",
