@@ -1,9 +1,8 @@
 // Build and verify an isolated capture-only desktop archive. No upload.
 import {execFileSync} from 'node:child_process'
-import {copyFileSync,mkdirSync,mkdtempSync,readFileSync,writeFileSync} from 'node:fs'
-import {createHash} from 'node:crypto'
+import {copyFileSync,mkdirSync,mkdtempSync,readFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
-import {join,resolve,basename} from 'node:path'
+import {join,resolve} from 'node:path'
 
 const studio=fileURLToPath(new URL('../',import.meta.url))
 const platform=({'win32-x64':'windows-x64','darwin-arm64':'macos-arm64','linux-x64':'linux-x64'})[process.platform+'-'+process.arch]
@@ -47,9 +46,7 @@ delete env.SCHEMA_CAPTURE_REVISION
 const result=run(binary,['--check-workspace'],check,true)
 if(!result.includes('Capture preview OK: '+commit)||!result.includes('Workspace OK:'))throw Error('Offline verification failed')
 if(revision()!==commit)throw Error('Checkout changed during verification')
-const sha256=createHash('sha256').update(readFileSync(archive)).digest('hex')
-writeFileSync(join(stage,'dist','SHA256SUMS'),sha256+'  '+basename(archive)+'\n',{flag:'wx'})
-writeFileSync(join(stage,'dist','version.json'),JSON.stringify({version:label,commit,engine:commit,platform,
-  channel:'capture-preview',archive:basename(archive),sha256},null,2)+'\n',{flag:'wx'})
+env.SCHEMA_CAPTURE_REVISION=commit
+run(process.execPath,[join(studio,'release/desktop-receipt.mjs')],stage)
 console.log(result)
 console.log('Verified local desktop preview',archive)

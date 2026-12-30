@@ -1,5 +1,13 @@
 # Studio pilot release notes
 
+## Desktop capture downloads
+
+Run `node apps/studio/release/desktop-preview.mjs` from a clean checkout for a local build. The script prints the verified archive path and leaves the checksum and version beside it. Windows uses ZIP. Linux x64 and macOS arm64 use tar.gz so launchers keep their executable permissions.
+
+On a branch with the updated Studio workspace workflow, manual runs can opt into seven-day GitHub Actions downloads with `retain_preview`. Leave this off for routine checks. Enabling it makes the tested binaries available to users who can download artifacts from this public repository. There is no release tag, installer or automatic update. A platform artifact means its own extracted package passed. Check the separate receiver job for cross-platform handoff results.
+
+Extract the outer Actions ZIP first. Compare the inner archive with `SHA256SUMS` using `Get-FileHash` on Windows, `shasum -a 256 -c SHA256SUMS` on macOS or `sha256sum -c SHA256SUMS` on Linux. Compare the commit in `version.json` with the workflow revision. Extract into a new writable directory. Open Temple launches the sample, Open Builder launches the blank layout, and Schema-Studio launches regular Studio. Preserve the previous saves folder.
+
 ## Temple Preview checkpoints through d1a71d0
 
 | Source | What to try | Evidence |
