@@ -7,8 +7,6 @@ impl Stagehand {
         self.prompt = text;
     }
     pub(super) fn composer(&self, c: &mut Canvas, r: Box2, away_from_end: bool) {
-        let hot = self.composing || r.has(c.at);
-        c.outline(r, 9., BG, if hot { MINT } else { EDGE });
         let send = r.part(r.w - 53., r.h - 34., 48., 30.);
         let input = r.part(
             10.,

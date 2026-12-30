@@ -546,29 +546,122 @@ impl Dock {
     fn feed(&self, r: Box2) -> Box2 {
         r.part(0., 0., r.w, (self.top - self.review_height - r.y).max(0.))
     }
+    fn mode_switch(&self, c: &mut Canvas, r: Box2, ai: bool) {
+        c.fill(r, 6., 0x172132);
+        let w = r.w * 0.5;
+        for (i, (key, icon, short, name, active)) in [
+            ("stagehand:local", "workflow", "Local", "Local recipes", !ai),
+            ("stagehand:ai", "spark", "AI", "AI assistant", ai),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let b = r.part(i as f32 * w, 0., w, r.h);
+            let hot = b.has(c.at) && c.clips.last().is_none_or(|clip| clip.has(c.at));
+            if active || hot {
+                c.fill(
+                    b.part(1., 1., b.w - 2., b.h - 2.),
+                    5.,
+                    if active {
+                        panel_kit::blend(BASE, LILAC, 22)
+                    } else {
+                        HOVER
+                    },
+                );
+            }
+            let tone = if active {
+                LILAC
+            } else if hot {
+                WHITE
+            } else {
+                DIM
+            };
+            let label = if w >= 114. { name } else { short };
+            let width = panel_kit::width(label, 12.5);
+            let show_label = w >= width + 9.;
+            let show_icon = !show_label || w >= width + 28.;
+            let total = if show_label {
+                width + if show_icon { 20. } else { 0. }
+            } else {
+                15.
+            };
+            let mut x = (w - total) * 0.5;
+            if show_icon {
+                c.icon(b.at() + p(x, 8.), icon, 15., tone);
+                x += 20.;
+            }
+            if show_label {
+                c.text(b.at() + p(x, 8.), label, 12.5, tone);
+            }
+            c.hit(b, key, name);
+            if hot {
+                c.port_hint = Some(name.into());
+            }
+        }
+    }
     fn paint(&self, s: &Studio, c: &mut Canvas, r: Box2, review: Box2, away_from_end: bool) {
         let st = &s.stagehand;
         let controls_y = self.editor.map_or(self.top, |editor| editor.end().y) + 5.;
         let mut line = rect(r.x + 7., controls_y, r.w - 14., 31.);
         c.line(p(r.x, self.top), p(r.end().x, self.top), 1., EDGE);
+        let attached = self.toolbar == 3 && self.editor.is_some();
+        if let Some(editor) = self.editor {
+            let frame = editor.part(0., 0., editor.w, editor.h + if attached { 36. } else { 0. });
+            let hot = st.composing || editor.has(c.at);
+            c.outline(frame, 9., BG, if hot { MINT } else { EDGE });
+        }
         if self.toolbar > 0 {
             let compact = self.toolbar == 1;
-            if !compact {
-                let scope = Scope::from_studio(s);
-                let n = scope.targets(&s.doc).len();
-                let target = if scope.selected_only && scope.object.is_some() {
-                    "Selected object".into()
-                } else if n == 1 {
-                    "1 light".into()
-                } else {
-                    format!("{n} lights")
-                };
-                c.section(
-                    line.part(0., 0., line.w - 74., line.h),
+            let mode_width = if compact {
+                ((line.w - 51.) * 0.46).round()
+            } else {
+                line.w
+            };
+            let pad = if attached { 5. } else { 0. };
+            let mode = line.part(pad, 0., mode_width - 2. * pad, line.h);
+            self.mode_switch(c, mode, st.ai);
+
+            let scope = Scope::from_studio(s);
+            let n = scope.targets(&s.doc).len();
+            let target = if scope.selected_only && scope.object.is_some() {
+                "Selected object".into()
+            } else if n == 1 {
+                "1 light".into()
+            } else {
+                format!("{n} lights")
+            };
+            let pair = if compact {
+                c.action(
+                    line.part(line.w - 36., 0., 36., 31.),
+                    "stagehand:controls",
                     "sliders-horizontal",
-                    "Allow changes",
-                    &target,
+                    "Controls",
+                    WHITE,
                 );
+                line.part(mode_width + 10., 0., line.w - mode_width - 51., line.h)
+            } else {
+                line.y += 36.;
+                let start = if line.w >= 345. {
+                    124.
+                } else if line.w >= 293. {
+                    95.
+                } else {
+                    24.
+                };
+                if start > 24. {
+                    c.section(
+                        line.part(0., 0., start - 4., line.h),
+                        "",
+                        if start >= 124. {
+                            "Allow changes"
+                        } else {
+                            "Allow"
+                        },
+                        "",
+                    );
+                } else {
+                    c.icon(line.at() + p(0., 8.), "sliders-horizontal", 15., MINT);
+                }
                 for (i, (key, icon, label)) in [
                     ("undo", "undo-2", "Studio undo"),
                     ("redo", "redo-2", "Studio redo"),
@@ -578,10 +671,41 @@ impl Dock {
                 {
                     let b = line.part(line.w - 65. + i as f32 * 35., 0., 30., 31.);
                     c.action(b, format!("stagehand:{key}"), icon, label, DIM);
-                    if b.has(c.at) {
-                        c.port_hint = Some(label.into());
-                    }
                 }
+                line.part(start, 0., line.w - 75. - start, line.h)
+            };
+            for (i, (key, icon, label, on, hint)) in [
+                ("all", "layers", "All", !st.selected_only, "Entire scene"),
+                (
+                    "selected",
+                    "locate",
+                    "Selected",
+                    st.selected_only,
+                    "Selected only",
+                ),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let b = cell(pair, i, 2);
+                let counted = format!("{label} · {n}");
+                let show_count = !compact
+                    && on
+                    && !(scope.selected_only && scope.object.is_some())
+                    && panel_kit::width(&counted, 12.5) + 10. <= b.w;
+                c.named_action(
+                    b,
+                    format!("stagehand:{key}"),
+                    icon,
+                    if show_count { &counted } else { label },
+                    hint,
+                    if on { MINT } else { DIM },
+                );
+                if on && b.has(c.at) {
+                    c.port_hint = Some(format!("{hint} · {target}"));
+                }
+            }
+            if !compact {
                 line.y += 36.;
                 for (i, (key, icon, label, on)) in toggles(st).into_iter().enumerate() {
                     let b = cell(line, i, 4);
@@ -599,48 +723,6 @@ impl Dock {
                         ));
                     }
                 }
-                line.y += 36.;
-            }
-            let width = if compact { line.w - 41. } else { line.w };
-            // Keep the two mutually exclusive pairs visually separate.
-            let left = ((width - 14.) * 0.45).round();
-            let pair = [
-                line.part(0., 0., left, line.h),
-                line.part(left + 14., 0., width - left - 14., line.h),
-            ];
-            for (i, (key, icon, label, on, hint)) in [
-                ("local", "workflow", "Local", !st.ai, "Local recipes"),
-                ("ai", "spark", "AI", st.ai, "AI assistant"),
-                ("all", "layers", "All", !st.selected_only, "Entire scene"),
-                (
-                    "selected",
-                    "locate",
-                    "Selected",
-                    st.selected_only,
-                    "Selected only",
-                ),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                let b = cell(pair[i / 2], i % 2, 2);
-                c.named_action(
-                    b,
-                    format!("stagehand:{key}"),
-                    icon,
-                    label,
-                    hint,
-                    if on { LILAC } else { DIM },
-                );
-            }
-            if compact {
-                c.action(
-                    line.part(line.w - 36., 0., 36., 31.),
-                    "stagehand:controls",
-                    "sliders-horizontal",
-                    "Controls",
-                    WHITE,
-                );
             }
         }
         let line = review;
