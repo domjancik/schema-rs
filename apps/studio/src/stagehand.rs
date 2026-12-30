@@ -334,6 +334,15 @@ impl Studio {
         }
     }
     fn stagehand_finish(&mut self, prompt: String, scope: Scope, plan: Plan) -> Result<(), String> {
+        self.finish_checked(prompt, scope, plan, &mut None)
+    }
+    fn finish_checked(
+        &mut self,
+        prompt: String,
+        scope: Scope,
+        plan: Plan,
+        issue: &mut Option<edits::ValidationIssue>,
+    ) -> Result<(), String> {
         self.stagehand_check()?;
         if scope != Scope::from_studio(self) {
             return Err("Selection or permissions changed. Review the scope and try again.".into());
@@ -359,7 +368,13 @@ impl Studio {
                 ..scope.clone()
             };
             let (mut doc, _) =
-                edits::candidate_with(base, &plan.actions, &review, &self.providers)?;
+                edits::candidate_checked(base, &plan.actions, &review, &self.providers).map_err(
+                    |detail| {
+                        let message = detail.message.clone();
+                        *issue = Some(detail);
+                        message
+                    },
+                )?;
             self.guard_extension_links(&mut doc)?;
             let impact = edits::audit(&self.doc.project, &doc.project, &review)?;
             if impact.is_empty() {

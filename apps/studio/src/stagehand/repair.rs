@@ -4,6 +4,7 @@ use super::*;
 
 const LIMIT: usize = 3;
 const CORRECTABLE: &[&str] = &[
+    "Use a valid target reference from the inspected scene.",
     "Choose a hex color.",
     "Expected a positive scale.",
     "Expected full beam angle 1–179°",
@@ -46,15 +47,41 @@ impl Studio {
         if self.serial != pending.revision || Scope::from_studio(self) != pending.scope {
             return Err("Project or selection changed while planning. Try again.".into());
         }
-        let Err(error) = self.stagehand_finish(pending.prompt.clone(), pending.scope.clone(), plan)
-        else {
+        let mut issue = None;
+        let Err(error) = self.finish_checked(
+            pending.prompt.clone(),
+            pending.scope.clone(),
+            plan,
+            &mut issue,
+        ) else {
             return Ok(());
         };
-        let Some((hint, request)) =
-            correction(&pending.prompt, &self.stagehand.repair_hints, &error)
+        let Some(detail) = issue else {
+            return Err(error);
+        };
+        if detail.code != "invalid_action" && !detail.retryable {
+            return Err(error);
+        }
+        let safe = if detail.retryable && detail.code == "reference" {
+            "Use a valid target reference from the inspected scene."
+        } else {
+            &error
+        };
+        let Some((hint, mut request)) =
+            correction(&pending.prompt, &self.stagehand.repair_hints, safe)
         else {
             return Err(error);
         };
+        if let Some(index) = detail.action_index {
+            request.push_str(&format!(
+                " Recheck action {} ({}).",
+                index + 1,
+                detail.field.unwrap_or("arguments")
+            ));
+            if request.encode_utf16().count() > 4000 {
+                return Err(error);
+            }
+        }
         self.stagehand_check()?;
         let st = &self.stagehand;
         if !st.ai || st.draft.as_ref().is_some_and(|draft| draft.awaiting) {

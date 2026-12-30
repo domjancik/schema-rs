@@ -462,6 +462,7 @@ impl Studio {
                 rows.note(c, "Select a block in Stack.", DIM, 2);
             }
 
+            let mut linked = false;
             if !self.stagehand_busy() {
                 for d in self
                     .inspected_parameters()
@@ -490,26 +491,43 @@ impl Studio {
                     );
                     let mut destinations = Vec::new();
                     self.parameter_destinations(d, &mut destinations);
-                    for (key, label) in destinations {
-                        c.action(rows.row(28.), key, "arrow-up-right", &label, WHITE);
+                    linked |= !destinations.is_empty();
+                    for group in destinations.chunks(if rows.r.w >= 320. { 2 } else { 1 }) {
+                        let mut line = rows.row(28.);
+                        line.w = line.w.min(500.);
+                        for (i, (key, label)) in group.iter().enumerate() {
+                            c.action(
+                                cell(line, i, group.len()),
+                                key.clone(),
+                                "arrow-up-right",
+                                label,
+                                WHITE,
+                            );
+                        }
                     }
                 }
             } else {
                 rows.note(c, "Finish the proposal to follow parameter links.", DIM, 2);
             }
-            rows.note(c, "Open a Studio panel", DIM, 2);
-            for (key, label) in [
-                ("stack", "Stack"),
-                ("inspector", "Inspector"),
-                ("surface", "Surface"),
-            ] {
-                c.action(
-                    rows.row(27.),
-                    format!("stagehand:slash:{key}"),
-                    "arrow-up-right",
-                    label,
-                    WHITE,
-                );
+            if !linked && !self.stagehand_busy() {
+                let mut line = rows.row(28.);
+                line.w = line.w.min(500.);
+                for (i, (key, label)) in [
+                    ("stack", "Stack"),
+                    ("inspector", "Inspector"),
+                    ("surface", "Surface"),
+                ]
+                .iter()
+                .enumerate()
+                {
+                    c.action(
+                        cell(line, i, 3),
+                        format!("stagehand:slash:{key}"),
+                        "arrow-up-right",
+                        label,
+                        WHITE,
+                    );
+                }
             }
         }
         if let Some(query) = st.prompt.trim_start().strip_prefix('/')
