@@ -72,3 +72,9 @@ Browser Studio requests an exclusive Web Lock per local project ID while saving 
 Studio checks the server’s retained version IDs and chat flags before copying a link. A view check sends only the project ID. An edit check includes its editing credential. If the list changed, review the updated disclosure before choosing Copy again. An expired snapshot cannot be copied and a replaced edit link loses its editing controls. Checking a link leaves the local document and its save revision alone. An outdated Save still conflicts.
 
 When including editing in an AI invite, Studio checks before submitting the administrator code. A changed history requires review and a fresh code entry. The link still points to a shared project whose editors can save new versions later. For an independent history choose **Create copy without chat**.
+
+## Changes during an upload
+
+In the browser, **Share → Create shared project** uploads the committed project. On an editable project **Save local changes** stores another version. The status compares the local authored revision at the start of the last successful upload or open with the current project. The check uses the same content fingerprint as folder revision labels, including library edits. Undo and redo can return to the shared save point. A change during upload stays local and a failed save leaves the previous save point intact.
+
+This indicator tracks local edits only. It does not monitor other editors or imply that private conversation, output authorization or a Stagehand preview was uploaded. New versions still check the server’s expected revision.

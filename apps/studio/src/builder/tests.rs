@@ -492,6 +492,61 @@ fn mobile_temple_resizes_rotates_and_replaces_the_companion() {
 }
 
 #[test]
+fn two_stage_cameras_move_the_same_selected_spotlight() {
+    let mut s = Studio::new();
+    s.build_layout();
+    s.layout.items.insert(5, "Stage".into());
+    let size = p(1750., 980.);
+    s.frame(size);
+    s.action("builder:add:fixture");
+    let id = s.doc.fixture.clone();
+    let key = format!("builder:axis:0:light:{id}");
+    let position = |s: &Studio| {
+        s.doc
+            .project
+            .fixtures
+            .iter()
+            .find(|f| f.id == id)
+            .unwrap()
+            .position
+    };
+    let start = position(&s);
+    s.camera_for(2);
+    let original = s.camera;
+    s.camera_for(5);
+    s.camera.yaw += 0.4;
+    let other = s.camera;
+    for (pane, camera) in [(2, original), (5, other)] {
+        s.frame(size);
+        let before = position(&s);
+        let tip = s
+            .canvas
+            .hits
+            .iter()
+            .find(|h| h.pane == pane && h.key == key)
+            .unwrap_or_else(|| panic!("Missing {key} in pane {pane}"))
+            .r
+            .center();
+        assert_eq!(s.canvas.find(tip).unwrap().key, key);
+        s.down(tip, false);
+        assert_eq!(s.selection_ui.camera, pane);
+        assert!(s.camera == camera);
+        let end = tip + p(85., 0.);
+        s.motion(end);
+        s.up(end);
+        s.frame(size);
+        assert_eq!(s.doc.fixture, id);
+        let after = position(&s);
+        assert_ne!(before[0], after[0]);
+        assert_eq!(before[1..], after[1..]);
+        assert!(!s.doc.project.output.enabled);
+    }
+    s.history_step(false);
+    s.history_step(false);
+    assert_eq!(position(&s), start);
+}
+
+#[test]
 fn gizmo_stems_apply_the_active_axis_tool() {
     let mut s = Studio::new();
     s.build_layout();

@@ -41,7 +41,11 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
     await p.waitForFunction(k=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').hits?.some(h=>h.key===k),key,{timeout:15000})
     const {x,y,w,h}=(await state(p)).hits.find(hit=>hit.key===key).r
     await p.mouse.click(x+w/2,y+h/2)
-    await p.waitForTimeout(650)
+    if(!duringSave && !stale)return p.waitForTimeout(650)
+    // Software WebGPU may present less than one frame per second. Let
+    // Studio consume the pointer event and paint the resulting control set.
+    const {frame}=await state(p)
+    await p.waitForFunction(n=>JSON.parse(document.querySelector('#studio').dataset.state).frame>n+1,frame)
   }
   if(large){
     await page.goto(base+'?workspace=build&inspect=motion')
@@ -100,6 +104,7 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
     await tap(page,'open:Share')
     assert.equal(await label(),'Save local changes')
     await tap(page,'cloud:save')
+    await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).notice==='Version saved')
     assert.equal(calls.at(-1).body.base,calls[0].data.rev)
     assert.equal(count(),initial+1)
     assert.equal(await label(),'Save new version')
@@ -122,9 +127,11 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
     const label=async key=>(await state(page)).hits.find(h=>h.key===key)?.label
     await tap(page,'open:Share')
     await tap(page,'cloud:create')
+    await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='cloud:edit'))
     const first=calls.at(-1),{id,token,rev}=first.data
     assert.doesNotMatch(await label('cloud:edit'),/includes chat/)
     await tap(page,'cloud:view')
+    await page.waitForFunction(()=>window.copies.length===1)
     assert.deepEqual(await copies(),[false])
     const other=structuredClone(first.body.document)
     const scene=other.bundle.project.scene
@@ -157,6 +164,7 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
       await panel.locator('header button').click()
     }
     await tap(page,'cloud:view')
+    await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='cloud:edit'&&h.label.includes('includes chat')))
     assert.deepEqual(await copies(),[false])
     const checked=calls.at(-1)
     assert.equal(checked.body.action,'history')
@@ -164,12 +172,14 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
     assert.match(await label('cloud:edit'),/includes chat/)
     assert.match(await label('cloud:create'),/without chat/)
     await tap(page,'cloud:edit')
+    await page.waitForFunction(()=>window.copies.length===2)
     assert.deepEqual(await copies(),[false,true])
     await tap(page,'cloud:save')
     assert.equal(calls.at(-1).code,409)
     assert.equal(calls.at(-1).body.base,rev)
     assert.equal((await exchange({action:'rotate',id,token,base:next.data.rev})).code,200)
     await tap(page,'cloud:edit')
+    await page.waitForFunction(()=>!JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='cloud:edit'))
     assert.deepEqual(await copies(),[false,true])
     assert.equal(await label('cloud:edit'),undefined)
     assert(await label('cloud:view'))

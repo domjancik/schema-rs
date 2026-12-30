@@ -8,14 +8,19 @@ const {createHash}=require('node:crypto')
 // transport is deterministic and no invite, quota or network service is used.
 module.exports=async function studioWorkflow(page,base){
  const state=()=>page.evaluate(()=>JSON.parse(document.querySelector('#studio').dataset.state))
+ const rendered=async()=>{
+  const {frame}=await state()
+  await page.waitForFunction(n=>JSON.parse(document.querySelector('#studio').dataset.state).frame>n+1,frame)
+ }
  const tap=async key=>{
   const {x,y,w,h}=(await state()).hits.find(h=>h.key===key).r
   await page.mouse.click(x+w/2,y+h/2)
-  await page.waitForTimeout(250)
+  await rendered()
  }
  const invite='test-only'.padEnd(32,'0')
  const path='invites/'+createHash('sha256').update(invite).digest('hex')+'.bin'
- let failure,passes=0,remaining=1
+ const prompt='Toggle bypass on the first lamp root'
+ let failure,passes=0,remaining=1,requests=0
  const blob={
   BlobNotFoundError:class extends Error{},BlobPreconditionFailedError:class extends Error{},
   async head(key){assert.equal(key,path);return {etag:'one'}},
@@ -25,6 +30,8 @@ module.exports=async function studioWorkflow(page,base){
  await page.route('**/api/stagehand',async route=>{
   try{
    const body=route.request().postDataJSON()
+   requests++
+   assert.equal(body.prompt,prompt)
    const {id,layer}=body.trees.find(t=>t.nodes[0]?.edits?.bypass)
    const handler=createHandler(blob,{OPENAI_API_KEY:'dummy',COMMANDER_ADMIN_CODE:'test-only-host'},(payload,settings)=>plan(payload,{...settings,fetchImpl:async(_,opts)=>{
     const {input}=JSON.parse(opts.body)
@@ -55,16 +62,25 @@ module.exports=async function studioWorkflow(page,base){
  await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').hits?.some(h=>h.key==='stagehand:ai'))
  const before=(await state()).commands
  await tap('stagehand:ai')
+ assert((await state()).hits.some(h=>h.key==='cloud:invite'),'AI mode did not open')
  await tap('stagehand:prompt')
- await page.keyboard.type('Toggle bypass on the first lamp root')
+ assert.equal((await state()).focus,'stagehand:prompt')
+ await page.keyboard.type(prompt)
+ await rendered()
  await page.keyboard.press('Enter')
  try{
-  await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='stagehand:apply'),null,{timeout:10000})
- }catch(e){throw failure||e}
+  await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='stagehand:apply'))
+ }catch(e){
+  const {focus,commands}=await state()
+  console.log('Workflow progress',{focus,commands,requests,passes,remaining})
+  throw failure||e
+ }
+ assert.equal(requests,1)
  assert.equal(passes,2)
  assert.equal(remaining,0)
  assert.equal((await state()).commands,before)
  await tap('stagehand:apply')
  assert.equal((await state()).commands,before+1)
  await tap('stagehand:undo')
+ assert.equal((await state()).commands,before)
 }

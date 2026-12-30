@@ -258,3 +258,17 @@ The [Studio preview](https://schema-temple-builder-studio-preview.vercel.app/) m
 All 60 local browser and service tests passed. The expanded invite regression also passed separately with a simulated issuer. Chrome on the preview switched Stage modes, paused before copying a link after another editor added chat, preserved the original save base through a 409 and stopped copying revoked edit links. Project storage and the clipboard were intercepted for this check. No live invites or outputs.
 
 The transform controls retain icon-only buttons and W/E/R hints. On the preceding preview with the same Rust UI, Chrome verified Alt+wheel without camera motion, direct movement while Stretch was active, undo and one command per axis drag for each of the three tools.
+
+## 0.4.1-preview+a6405bf49bbc.a64e0ccdb4b7
+
+[Studio preview](https://schema-temple-builder-studio-preview.vercel.app/) runs [a6405bf](https://schema-temple-builder-pb25tsfvl-domjanciks-projects.vercel.app/). The previous preview is 064ab02. Production remained at 30095a4. See [changes during upload](hosting.md#changes-during-an-upload).
+
+All 61 service and browser checks passed locally against the packaged site. Chrome with a temporary in-memory project store also passed the delayed-save test on the public preview. A new box placed while Create was pending stayed local until the next Save. Undo and redo changed the save indicator in both directions. The Windows x64 archive was extracted and checked with hardware output disabled. It restored the Temple workspace (883 triangles, three textures, 15 fixtures) and the offline handoff with resources, parent and lamp edits, stacks, effect links and chat.
+
+The candidate passed 511 active Rust tests. A further P5 regression test in `builder/tests.rs` brings the total to 512 passing and five ignored. It moves a spotlight using the X gizmo from each of two Stage panes, checks camera and fixture identity, and undoes both movements. No live AI or device access was used.
+
+### Software rendering checks
+
+[Linux run 52667439561](https://github.com/domjancik/schema-rs/actions/runs/52667439561) and [run 52668141483](https://github.com/domjancik/schema-rs/actions/runs/52668141483) timed out waiting for Stagehand Apply. The workflow test now waits for rendered frames and checks AI mode, prompt focus, submitted text, planner passes, Apply and Undo. It passed on Windows with the NVIDIA GPU and forced SwiftShader. The cause on Linux needs confirmation on the new revision.
+
+Both new Share tests also wait for the rendered controls and asynchronous results. Both passed again on NVIDIA. Forced Windows SwiftShader reported device loss on both after the wait change. Keep the device-loss assertion enabled. See [prior software checks](atlas-check.md).
