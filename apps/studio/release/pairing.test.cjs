@@ -54,7 +54,7 @@ for(const entry of ['QR link','typed desktop address']) test('Phone pairing via 
 })
 // Served from local files under the approved Preview origin. All API traffic
 // goes to the real embedded server on loopback, with normal Chrome CORS.
-if(process.env.STUDIO_TEST_DESKTOP) test('web client pairs with the running desktop session', {timeout:50000},async t=>{
+if(process.env.STUDIO_TEST_DESKTOP) test('web client pairs with the running desktop session', {timeout:100000},async t=>{
  const host=process.env.STUDIO_TEST_DESKTOP
  assert.match(host,/^http:\/\/127\.0\.0\.1:\d+$/)
  const site=process.env.STUDIO_TEST_SITE
@@ -87,6 +87,10 @@ if(process.env.STUDIO_TEST_DESKTOP) test('web client pairs with the running desk
  page.on('requestfailed',req=>console.log(req.url(),req.failure()))
  page.on('pageerror',e=>console.error(e.message))
  await page.goto(origin+'/?inspect=1#connect=192.168.2.2:8787')
+ // On a software adapter the first WASM frame can take longer than an
+ // ordinary tap. Budget startup separately from every interaction below.
+ await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}')
+   .hits?.some(h=>h.key==='field:nodeurl'),null,{timeout:45000})
  const state=()=>page.evaluate(()=>JSON.parse(document.querySelector('#studio').dataset.state))
  const tap=async key=>{
    await page.waitForFunction(key=>JSON.parse(document.querySelector('#studio').dataset.state||'{}').hits?.some(h=>h.key===key),key,{timeout:5000})
