@@ -13,16 +13,16 @@ mod lifecycle_tests;
 mod local;
 mod managed;
 mod panel;
-mod privacy;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use privacy::mask_text;
+use schema_stagehand::{Turn, privacy};
 mod provider;
 mod spatial;
 #[cfg(test)]
 mod tests;
 use cue::Cue;
 use edits::Scope;
-const KEY: &str = "schema.stagehand";
+const KEY: &str = schema_stagehand::MANIFEST.id;
 
 /// Omit the entire conversation partition from an outgoing copy even when
 /// the local reader cannot interpret its version. Never touch the source.
@@ -34,12 +34,9 @@ pub(crate) fn omit_conversation(copy: &mut Project) {
 pub(crate) const RECORDS: &[crate::extensions::Record] = &[
     crate::extensions::Record {
         id: KEY,
-        version: 1,
+        version: schema_stagehand::MANIFEST.schema,
         links: |data| {
-            (data.as_object()?.len() == 2
-                && data["version"] == 1
-                && Vec::<Turn>::deserialize(data.get("messages")?).is_ok())
-            .then_some(crate::extensions::Links::Independent)
+            schema_stagehand::readable(data).then_some(crate::extensions::Links::Independent)
         },
     },
     crate::extensions::Record {
@@ -48,27 +45,9 @@ pub(crate) const RECORDS: &[crate::extensions::Record] = &[
         links: |data| managed::readable(data).then_some(crate::extensions::Links::FixtureRows),
     },
 ];
-const BUILDER_ID: &str = "schema.builder";
+const BUILDER_ID: &str = schema_builder::MANIFEST.id;
 const BUILDER_REQUIRED: &str = "Enable Builder to edit geometry.";
 
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Turn {
-    prompt: String,
-    reply: String,
-    status: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    applied: Option<history::Applied>,
-}
-impl Turn {
-    fn pending(&self) -> bool {
-        matches!(self.status.as_str(), "Draft" | "Draft answer")
-    }
-
-    fn publishable(&self) -> bool {
-        !self.pending() && self.status != "Discarded"
-    }
-}
 #[derive(Deserialize)]
 struct Plan {
     actions: Vec<Value>,
@@ -382,7 +361,7 @@ impl Studio {
                 );
             }
             let title = short(&prompt, 70);
-            let effect = history::Effect::changed(base, &doc);
+            let effect = history::changed(base, &doc);
             let once = review.review.unwrap().into_inner();
             let awaiting = !once.is_empty();
             if awaiting && self.stagehand_preview_doc().is_some() {

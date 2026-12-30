@@ -2,12 +2,6 @@
 use super::*;
 #[cfg(test)]
 mod tests;
-pub(super) struct ObjectRule {
-    pub kinds: &'static [&'static str],
-    pub node_fields: &'static [&'static str],
-    pub fixture_fields: &'static [&'static str],
-    pub reflect_mesh: bool,
-}
 type Map = BTreeMap<String, String>;
 
 #[cfg(test)]

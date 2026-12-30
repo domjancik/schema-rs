@@ -2,6 +2,14 @@
 //! No project data, UI types, graphics or evaluator dependencies.
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Object kinds and reference fields understood during copy and import.
+pub struct ObjectRule {
+    pub kinds: &'static [&'static str],
+    pub node_fields: &'static [&'static str],
+    pub fixture_fields: &'static [&'static str],
+    pub reflect_mesh: bool,
+}
+
 pub const HOST_API: u16 = 1;
 pub type Id = &'static str;
 pub type Issues = BTreeMap<Id, String>;
