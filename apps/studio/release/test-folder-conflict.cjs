@@ -27,6 +27,7 @@ module.exports = async function folderConflict(page, base) {
   await page.evaluate(([k,v]) => localStorage.setItem(k,v),[key,external])
   await tap('savecontent')
   await tap('save')
+  await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).notice!=='Saving project…')
   assert.match((await state()).notice,/changed outside Studio/)
   await tap('projects:copy')
   const updated = await rows()

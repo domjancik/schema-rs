@@ -2,7 +2,10 @@ use crate::*;
 impl Studio {
     pub fn frame(&mut self, size: P) {
         #[cfg(target_arch = "wasm32")]
-        self.receive();
+        {
+            self.receive();
+            self.poll_folder_writer();
+        }
         self.poll_scene();
         self.extensions_tick();
         self.poll_map_art();

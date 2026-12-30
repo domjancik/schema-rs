@@ -56,6 +56,39 @@ body{overscroll-behavior:none}
 <script src="./sharing.js"></script>
 <script src="./install.js"></script>
 <script type=module>
+// Hold a per-project Web Lock until Studio finishes the synchronous folder
+// transaction on its next frame. Never queue a save behind another tab.
+let folderWriter
+function releaseFolderWriter(){
+ const current=folderWriter
+ folderWriter=null
+ if(current){clearTimeout(current.timer);current.release?.()}
+}
+globalThis.studioFolderBegin=id=>{
+ if(!navigator.locks?.request)return false
+ const request=folderWriter={state:'waiting'}
+ const expire=()=>{
+  if(folderWriter===request){
+   request.state='failed'
+   request.release?.()
+  }
+ }
+ request.timer=setTimeout(expire,10000)
+ try{
+  navigator.locks.request('schema-folder:'+id,{ifAvailable:true},lock=>{
+   if(folderWriter!==request||request.state!=='waiting')return
+   if(!lock){request.state='busy';return}
+   return new Promise(resolve=>{
+    request.release=resolve
+    request.state='held'
+   })
+  }).catch(expire)
+ }catch{expire()}
+ return true
+}
+globalThis.studioFolderState=()=>folderWriter?.state||'failed'
+globalThis.studioFolderRelease=releaseFolderWriter
+window.addEventListener('pagehide',releaseFolderWriter)
 document.querySelector('#studio').addEventListener('contextmenu',e=>e.preventDefault())
 const actions=document.querySelector('#controls'),commands=[]
 let editor=document.querySelector('#typing')

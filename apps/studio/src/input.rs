@@ -1016,8 +1016,7 @@ impl Studio {
                 self.layout = loaded;
                 self.publish(false)
             }
-            "save" => self.save()?,
-            "saveexport" => self.save_export()?,
+            "save" | "saveexport" => self.request_save(op == "saveexport")?,
             "portablechat" => self.projects.portable_chat = !self.projects.portable_chat,
             "revisiondetails" => self.revisions.details = !self.revisions.details,
             "load" => self.load()?,

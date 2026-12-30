@@ -7,6 +7,8 @@ const EDITOR: &str = "editor.json";
 mod attachments;
 mod modules;
 mod portable;
+#[cfg(target_arch = "wasm32")]
+mod writer;
 
 // The current graph, Show, images, LED data and resources live only in the bundle.
 // Navigation and undo still belong to the Studio document.
@@ -190,6 +192,9 @@ struct Entry {
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Projects {
+    #[cfg(target_arch = "wasm32")]
+    #[serde(skip)]
+    writer: Option<writer::Request>,
     #[serde(skip)]
     pub(crate) portable_chat: bool,
     pub(crate) id: String,
@@ -203,6 +208,8 @@ pub struct Projects {
 impl Default for Projects {
     fn default() -> Self {
         Self {
+            #[cfg(target_arch = "wasm32")]
+            writer: None,
             portable_chat: false,
             #[cfg(not(test))]
             root: PathBuf::from("saves"),
@@ -453,6 +460,8 @@ impl Studio {
             .unwrap_or_default();
     }
     fn detach_project(&mut self) {
+        #[cfg(target_arch = "wasm32")]
+        self.cancel_folder_writer();
         self.projects.portable_chat = false;
         self.projects.baseline = None;
         self.projects.id.clear();
@@ -503,6 +512,20 @@ impl Studio {
     }
     pub fn save(&mut self) -> Result<(), String> {
         self.save_folder(false, None)
+    }
+    pub(crate) fn request_save(&mut self, export: bool) -> Result<(), String> {
+        #[cfg(target_arch = "wasm32")]
+        if self.begin_folder_writer(export)? {
+            return Ok(());
+        }
+        self.finish_local_save(export)
+    }
+    fn finish_local_save(&mut self, export: bool) -> Result<(), String> {
+        if export {
+            self.save_export()
+        } else {
+            self.save()
+        }
     }
     fn save_folder(&mut self, copy: bool, custom: Option<PathBuf>) -> Result<(), String> {
         let new = copy || self.projects.id.is_empty();
@@ -641,7 +664,11 @@ impl Studio {
         match k {
             "check" => self.check_compatibility(),
             _ if k.starts_with("classic:") => self.resolve_classic(&k[8..]),
-            "copy" => self.save_folder(true, None),
+            "copy" => {
+                #[cfg(target_arch = "wasm32")]
+                self.cancel_folder_writer();
+                self.save_folder(true, None)
+            }
             "refresh" => {
                 self.refresh_names();
                 Ok(())
