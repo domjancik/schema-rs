@@ -128,3 +128,7 @@ Shift+H or Alt+5 removes aiming cones while preserving illumination and shadows.
 Repeated compatible geometry uses shared meshes in Stage and shadow rendering. The [motion benchmark](atlas-check.md#shared-meshes-and-moving-objects) measured 1,088 bytes of geometry uploads per drag update with 16 domes, down from 2,555,904. Initial storage, grouping rules and limitations are documented alongside that measurement.
 
 486 Studio tests, the separate Vulkan atlas benchmark and ten Chrome workspace tests passed locally. The public preview verified a four-column ring with actual indexed instanced draws in both passes, undo, reversed row export, and two independent GLB placements with a single resource and offline reopen.
+
+## 0.4.1-preview+cc5cff714d97.1952ee0f478f
+
+Stage now offers Diagram, Solid, Lighting and Presentation per pane. Both transform strips retain icon-only controls. Verified on the public test alias in Chrome, including separate Diagram and lit monitor draws. Local checks passed for 490 native tests, 11 browser workspace tests and the 9/21/57-light native shadow comparison. Preview deployment https://schema-temple-builder-eq9a5yzfi-domjanciks-projects.vercel.app. Production remains at 30095a4983ef.

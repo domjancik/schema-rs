@@ -77,6 +77,7 @@ exercise('Studio explains an unavailable WebGPU adapter without a blank canvas',
   assert.equal(await page.locator('#controls button').count(),0)
 })
 exercise('Editor providers mount independently without hosted services',require('./test-extensions.cjs'))
+exercise('Stage switches between editing and presentation views per pane',require('./test-stage-modes.cjs'))
 exercise('Builder aligns both sides of an off-grid column',require('./test-builder-edges.cjs'))
 exercise('Builder finishes and top lights persist across a Stagehand undo',require('./test-finishes.cjs'))
 exercise('Builder finds kit variants and places project copies',require('./test-library.cjs'))

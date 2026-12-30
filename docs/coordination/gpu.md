@@ -38,3 +38,11 @@ Build coordinator verification
 - Verify the source material for each perforated Builder surface is MASK with nonnegative cutoff and blend flag 0. A glass material retains blending and intentionally casts no opaque shadow.
 - In an isolated capture, overlap red and blue spots on a floor and wall, move an alpha-tested card between them and check that each light independently passes through holes. Orbit, move one light and then remove the card. Confirm stale depth clears, lights disappear on blackout and return on release. Also check without scenery, 9 lights and 57 lights in desktop and WebGPU. Check preview pose and angle when a Stagehand draft differs from the authored document.
 - Rust formatting and diff whitespace checks passed. No builds, test runs, visual or performance verification by this worker. No commits or deployments.
+
+## Stage view modes
+
+Each pane keeps its own view. Use the Stage selector or Scenery menu. With the pointer inside Stage, Alt+7 shows structural edges in Diagram, Alt+8 shows neutral Solid shading, Alt+9 shows Lighting and Alt+0 starts Presentation. Escape restores the previous editing view. Shift+H hides editing controls while keeping the current shading. The monitor split opens a lit presentation pane.
+
+Diagram and Solid skip the light and shadow passes. Switching views preserves the camera, selection, commands and project. Move, Rotate and Scale remain icons in both tool strips. Hover reveals W, E and R. Dragging the body moves it directly when Drag to move is on. Dragging a handle uses the chosen transform.
+
+The Chrome regression in release/test-stage-modes.cjs checks actual pipeline draws, including both panes together. The native atlas benchmark cycles modes before comparing depth with separately baked geometry.
