@@ -175,11 +175,8 @@ impl Studio {
                 .into_iter()
                 .find(|d| format!("{}:{}", d.reference.instance, d.reference.parameter) == token)
                 .ok_or("Parameter removed")?;
-            self.doc.switch(d.fixture, d.layer);
-            self.doc.navigate(d.owner);
-            self.publish(false);
-            self.action("open:Inspector");
-            return Ok(());
+            return self
+                .reveal_parameter(&d.reference, instruments::ParameterDestination::Inspector);
         }
         if let Some(action) = op.strip_prefix("replica:") {
             return self.replica_action(action);

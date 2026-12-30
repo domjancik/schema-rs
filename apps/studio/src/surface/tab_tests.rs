@@ -24,6 +24,64 @@ fn setup() -> Studio {
 }
 
 #[test]
+fn parameter_navigation_resolves_the_live_source_and_surface_without_editing() {
+    use crate::instruments::ParameterDestination as Dest;
+    let mut s = setup();
+    s.frame(p(1550., 960.));
+    let d = catalogue(&s.doc.project)
+        .into_iter()
+        .find(|d| d.reference.instance == "wash-a" && d.reference.parameter == "level")
+        .unwrap();
+    let pages = surface_tabs::load(s.doc.source.as_deref()).unwrap();
+    let widget = pages[0].root.children[0].id;
+    let tab = pages[0].root.id;
+    let start = (s.serial, s.undo.len(), s.doc.project.clone());
+    let other = catalogue(&s.doc.project)
+        .into_iter()
+        .find(|x| x.fixture != d.fixture || x.layer != d.layer)
+        .unwrap();
+    s.doc.switch(other.fixture.clone(), other.layer);
+    s.instrument_action(&format!(
+        "source:{}",
+        crate::instruments::token(&d.reference)
+    ))
+    .unwrap();
+    assert_eq!(
+        (&s.doc.fixture, s.doc.layer, Some(s.doc.selection)),
+        (&d.fixture, d.layer, d.node)
+    );
+    s.doc.switch(other.fixture.clone(), other.layer);
+    s.reveal_parameter(&d.reference, Dest::Stack).unwrap();
+    assert_eq!(
+        (&s.doc.fixture, s.doc.layer, Some(s.doc.selection)),
+        (&d.fixture, d.layer, d.node)
+    );
+    s.reveal_parameter(&d.reference, Dest::Inspector).unwrap();
+    assert_eq!(s.doc.selection, d.owner);
+    let dest = Dest::Surface {
+        tab,
+        widget,
+        axis: "Target".into(),
+    };
+    let key = format!("reveal:{}", json!((&d.reference, &dest)));
+    s.instrument_action(&key).unwrap();
+    assert_eq!(s.tools.surface.tab, Some(tab));
+    assert_eq!(s.tools.surface.selected, Some(widget));
+    assert_eq!(s.tools.surface.page, 2);
+    assert_eq!((s.serial, s.undo.len(), s.doc.project.clone()), start);
+    s.surface_action(&format!("tab:pick:{}", pages[1].root.id))
+        .unwrap();
+    let prior = s.tools.surface.tab;
+    assert!(s.reveal_parameter(&other.reference, dest).is_err());
+    let mut missing = d.reference.clone();
+    missing.parameter = "deleted".into();
+    assert!(s.reveal_parameter(&missing, Dest::Stack).is_err());
+    assert_eq!(s.tools.surface.tab, prior);
+    assert_eq!(s.tools.surface.selected, None);
+    assert_eq!((s.serial, s.undo.len(), s.doc.project.clone()), start);
+}
+
+#[test]
 fn surface_tabs_are_independent_and_use_project_history() {
     let mut s = setup();
     let pages = surface_tabs::load(s.doc.source.as_deref()).unwrap();
