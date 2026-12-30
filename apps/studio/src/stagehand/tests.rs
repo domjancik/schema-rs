@@ -150,6 +150,14 @@ fn chat_anchors_the_editor_below_controls_and_animates_into_a_tool_preview() {
     let hit = |key: &str| initial.hits.iter().find(|h| h.key == key).unwrap().r;
     let prompt = hit("stagehand:prompt");
     assert!(prompt.h >= 40., "Empty editor must contain its send arrow");
+    for (key, name) in [
+        ("stagehand:local", "Local recipes"),
+        ("stagehand:ai", "AI assistant"),
+        ("stagehand:all", "Entire scene"),
+        ("stagehand:selected", "Selected only"),
+    ] {
+        assert!(initial.hits.iter().any(|h| h.key == key && h.label == name));
+    }
     assert!(prompt.end().y >= pane.end().y - 16. && prompt.w >= pane.w - 88.);
     assert!(hit("stagehand:local").end().y <= prompt.y);
     assert!(hit("stagehand:scene").end().y <= prompt.y);

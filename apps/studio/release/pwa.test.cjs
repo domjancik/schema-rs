@@ -17,7 +17,7 @@ test('Studio is installable and can open its captured editor offline', { timeout
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'studio-pwa-'))
   t.after(() => fs.rm(dir, {recursive:true, force:true}))
   await Promise.all(Object.keys(assets).map(name =>
-    fs.copyFile(path.join(__dirname,'../web',name), path.join(dir,name))))
+    fs.copyFile(path.join(process.env.STUDIO_TEST_SITE||path.join(__dirname,'../web'),name), path.join(dir,name))))
   const server = serve(0, dir)
   t.after(() => server.close())
   await browserPort(server)

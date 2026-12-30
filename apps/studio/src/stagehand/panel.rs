@@ -608,16 +608,14 @@ impl Dock {
             .enumerate()
             {
                 let b = cell(pair[i / 2], i % 2, 2);
-                c.action(
+                c.named_action(
                     b,
                     format!("stagehand:{key}"),
                     icon,
                     label,
+                    hint,
                     if on { LILAC } else { DIM },
                 );
-                if b.has(c.at) {
-                    c.port_hint = Some(hint.into());
-                }
             }
             if compact {
                 c.action(
