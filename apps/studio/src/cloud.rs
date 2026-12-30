@@ -434,7 +434,9 @@ impl Studio {
             11.,
             DIM,
         );
-        c.btn(row(), "cloud:importClassic", "Import Classic link…", false);
+        if !h.versions.is_empty() {
+            c.btn(row(), "cloud:refresh", "Refresh saved versions", false);
+        }
         if h.linked {
             c.label(
                 row(),
@@ -446,7 +448,6 @@ impl Studio {
                 11.,
                 DIM,
             );
-            c.label(row(), "A copy starts a new history.", 11., DIM);
         }
         if h.pending {
             c.label(row(), "Working…", 12., MINT)
@@ -454,7 +455,6 @@ impl Studio {
             c.label(row(), &h.message, 12., MINT)
         }
         if !h.versions.is_empty() {
-            c.btn(row(), "cloud:refresh", "Refresh saved versions", false);
             c.label(row(), "Last 5 saves · open in new tab", 13., WHITE);
             for (i, date) in h.versions.iter().enumerate() {
                 let prefix = if i == 0 { "Latest" } else { "Open" };
@@ -466,6 +466,7 @@ impl Studio {
                 );
             }
         }
+        c.btn(row(), "cloud:importClassic", "Import Classic link…", false);
         if self.extension_enabled("schema.stagehand") {
             c.label(row(), "Stagehand access", 14., WHITE);
             c.btn(row(), "cloud:invite", "Create AI invite…", false);
