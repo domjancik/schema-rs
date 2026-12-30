@@ -6,7 +6,7 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
   class BlobNotFoundError extends Error {}
   class BlobPreconditionFailedError extends Error {}
   let serial=0
-  const serve=createHandler({
+  const store={
     BlobNotFoundError,BlobPreconditionFailedError,
     async del(keys){for(const key of keys)files.delete(key)},
     async head(key){
@@ -18,7 +18,8 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
       if(files.get(key)?.etag!==options.ifMatch)throw new BlobPreconditionFailedError()
       files.set(key,{bytes,etag:String(++serial)})
     }
-  })
+  }
+  const serve=createHandler(store)
   async function exchange(body){
     const res={code:200,setHeader(){},status(n){this.code=n;return this},json(data){this.data=data}}
     await serve({method:'POST',headers:{host:'test.local',origin:'https://test.local','content-type':'application/json'},body},res)
@@ -47,7 +48,7 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
     await p.waitForFunction(k=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').hits?.some(h=>h.key===k),key,{timeout:15000})
     const {x,y,w,h}=(await state(p)).hits.find(hit=>hit.key===key).r
     await p.mouse.click(x+w/2,y+h/2)
-    if(!duringSave && !stale && !legacy && !localCopy && !conflict && !large)return p.waitForTimeout(650)
+    if(!privacy && !duringSave && !stale && !legacy && !localCopy && !conflict && !large)return p.waitForTimeout(650)
     // Software WebGPU may present less than one frame per second. Let
     // Studio consume the pointer event and paint the resulting control set.
     const {frame}=await state(p)
@@ -352,22 +353,71 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
     await tap(page,'open:Share')
     await tap(page,'cloud:chat')
     await tap(page,'cloud:create')
+    const review=page.getByRole('dialog',{name:'Review chat before saving'})
+    await review.waitFor()
+    assert.equal(calls.length,0)
+    const shown=await review.locator('article').textContent()
+    await review.getByText('Cancel',{exact:true}).click()
+    assert.equal(calls.length,0)
+    await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).notice==='Save cancelled')
+    await tap(page,'cloud:create')
+    await review.getByText('Save with chat',{exact:true}).click()
+    await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='cloud:report'))
     const first=calls[0]
     assert(!JSON.stringify(first.body).includes(testInvite))
     assert.equal(first.body.includeChat,true)
     const record=first.body.document.bundle.project.scene.extensions['schema.stagehand']
     const prompt=record.messages.at(-1).prompt
     assert(prompt.length>3)
+    assert(shown.includes(prompt))
+    assert(shown.includes(record.messages.at(-1).reply))
+    const reports=require('./cloud/reports.cjs').createHandler(store,{secret:'test-'.repeat(8)})
+    const actions=[]
+    await page.route('**/api/reports',async route=>{
+      const body=route.request().postDataJSON()
+      actions.push(body.action)
+      const reply={code:200,setHeader(){},status(n){this.code=n;return this},json(data){this.data=data}}
+      await reports({method:'POST',headers:{host:'test.local',origin:'https://test.local','content-type':'application/json'},body},reply)
+      await route.fulfill({status:reply.code,json:reply.data})
+    })
+    await tap(page,'cloud:report')
+    const dialog=page.getByRole('dialog',{name:'Review development report'})
+    await dialog.waitFor()
+    assert((await dialog.textContent()).includes(prompt))
+    const submit=dialog.getByText('Send report',{exact:true})
+    assert(await submit.isDisabled())
+    assert.deepEqual(actions,['preview'])
+    await dialog.getByRole('checkbox').check()
+    await submit.click()
+    const receipt=page.getByRole('dialog',{name:'Report ready'})
+    await receipt.waitFor()
+    assert.match(await receipt.locator('article').textContent(),/^[A-Za-z0-9_-]{32}$/)
+    await receipt.getByText('Delete report',{exact:true}).click()
+    await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).notice==='Report deleted')
+    assert.deepEqual(actions,['preview','submit','delete'])
     const label=async key=>(await state(page)).hits.find(h=>h.key===key)?.label
+    // The click can be painted before the project handler finishes. Wait for
+    // this write and for Studio to consume its result before the next edit.
+    const write=async (p,action)=>{
+      const [response]=await Promise.all([
+        p.waitForResponse(r=>new URL(r.url()).pathname==='/api/projects' &&
+          r.request().method()==='POST' && r.request().postDataJSON().action===action),
+        tap(p,'cloud:'+action)
+      ])
+      assert.equal(response.status(),200)
+      assert.equal(await response.finished(),null)
+      const {frame}=await state(p)
+      await p.waitForFunction(n=>JSON.parse(document.querySelector('#studio').dataset.state).frame>n+1,frame)
+    }
     assert.match(await label('cloud:view'),/includes chat/)
     assert.match(await label('cloud:chat'),/No chat/)
-    await tap(page,'cloud:save')
+    await write(page,'save')
     assert.equal(calls[1].body.includeChat,false)
     assert(!JSON.stringify(calls[1].body.document).includes(prompt))
     assert.deepEqual(calls[1].data.history.map(v=>v.chat),[false,true])
     assert.match(await label('cloud:edit'),/includes chat/)
     assert.match(await label('cloud:create'),/without chat/)
-    await tap(page,'cloud:create')
+    await write(page,'create')
     const copy=calls[2]
     assert(!JSON.stringify(copy.body).includes(testInvite))
     assert.equal(copy.body.action,'create')
@@ -379,25 +429,41 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
     assert.equal(await label('cloud:edit'),'Copy edit link')
     // Removing AI access must leave the project link and its permissions intact.
     await page.evaluate(()=>sessionStorage.removeItem('temple.invite'))
-    await tap(page,'cloud:save')
+    await write(page,'save')
     assert.equal(calls[3].code,200)
     assert.equal(calls[3].body.id,copy.data.id)
     // Simulate a different user with no cookies, local project or AI invite.
     const clean=await context.browser().newContext({serviceWorkers:'block',viewport:page.viewportSize()})
+    // Release the sender's GPU before cold-starting another Studio. The
+    // recipient must restore the saved copy without a running sender.
+    await page.goto('about:blank')
+    await clean.route('**/*',route=>route.request().url().startsWith(base)&&
+      !new URL(route.request().url()).pathname.startsWith('/api/')?route.continue():route.abort())
     await clean.route('**/api/projects',projectRoute)
     const recipient=await clean.newPage()
     try {
       await recipient.goto(base+'?inspect=motion#project='+copy.data.id+'&edit='+copy.data.token)
-      await tap(recipient,'builder:add:column')
+      await recipient.waitForFunction(()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}')
+        .notice==='Opened for editing',null,{timeout:60000})
       assert.equal(await recipient.evaluate(()=>sessionStorage.getItem('temple.invite')),null)
       assert.equal(calls[4].body.action,'open')
+      assert.equal(calls[4].body.id,copy.data.id)
       assert(!JSON.stringify(calls[4].data).includes(prompt))
       assert(!JSON.stringify(calls[4].data).includes('schema.stagehand'))
       assert(!JSON.stringify(calls[4].data).includes(first.data.token))
+      const before=await state(recipient)
+      await tap(recipient,'builder:add:column')
+      const after=await state(recipient)
+      assert.equal(after.commands,before.commands+1)
+      assert(after.scene.triangles>before.scene.triangles)
       await tap(recipient,'open:Share')
-      await tap(recipient,'cloud:save')
+      await write(recipient,'save')
       assert.equal(calls[5].code,200)
       assert.equal(calls[5].body.id,copy.data.id)
+      const nodes=doc=>doc.bundle.project.scene.nodes
+      const prior=nodes(calls[4].data.document)
+      const added=Object.entries(nodes(calls[5].body.document)).filter(([id])=>!Object.hasOwn(prior,id))
+      assert.deepEqual(added.map(([,node])=>node.kind),['column'])
       assert.deepEqual(calls[5].data.history.map(v=>v.chat),[false,false,false])
     } finally { await clean.close() }
     return

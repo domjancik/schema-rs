@@ -264,3 +264,6 @@ for(const failure of ['unavailable','unresponsive']){
  },{isolatedGPU:true})
 }
 exercise('Offline Studio restores a Windows project edited without providers',require('./test-transfer.cjs'))
+
+exercise('Stagehand report consent and fresh chat-free copy',
+  (page,base)=>require('./test-recovery.cjs')(page,base,{privacy:true}),{isolatedGPU:true})

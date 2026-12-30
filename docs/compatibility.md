@@ -101,3 +101,7 @@ Combine.Merge replaces the Tool.Merge key on import and export, with the same or
 ## Integrated Studio preview
 
 See the [pilot limits](coordination/README.md). Scene nodes and namespaced extension records are optional. Use this engine revision or newer for editing these projects. Older tools may discard unfamiliar fields. Capture does not enable hardware output.
+
+## Studio Stagehand interaction
+
+The [Studio interaction guide](../apps/studio/STAGEHAND.md) describes the local command registry, configuration and sampling limits. Session pins, parameter recipes, capture buffers and trace links are transient. Exposed parameters and approved generated tabs use the current instrument and Surface formats. The Stagehand conversation extension remains v1. Offline images approximate the engine snapshot on static geometry and exclude live inputs, shadows and post-patch device behavior. Older planners can continue using single responses. Discovery and bounded repair require compatible planner code. No remote model can apply edits or navigate the editor.

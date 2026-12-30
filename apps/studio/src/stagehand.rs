@@ -1,17 +1,27 @@
 //! Stagehand is a Studio editing client. Proposals never alter the committed
 //! document until Apply and never invoke transport or arbitrary UI actions.
 use crate::*;
+#[cfg(test)]
+mod acceptance;
 mod blocks;
 mod capture;
 mod classic;
+#[cfg(test)]
+mod signal_gates;
+#[cfg(test)]
+mod spatial_gates;
 pub(crate) use classic::import_classic;
+mod compare;
 mod composer;
 mod control_preview;
 mod controls;
+#[cfg(test)]
+mod coverage_tests;
 pub(crate) mod crew;
 mod cue;
 mod edits;
 mod history;
+mod inline;
 #[cfg(test)]
 mod lifecycle_tests;
 mod local;
@@ -22,6 +32,8 @@ mod surfaces;
 pub(crate) use privacy::mask_text;
 use schema_stagehand::{Turn, privacy};
 mod provider;
+mod recipes;
+mod rendered;
 mod repair;
 mod sampling;
 mod slash;
@@ -84,7 +96,12 @@ struct Pending {
 }
 pub(crate) struct Stagehand {
     suspended: bool,
+    windows: Vec<Value>,
+    window_target: Option<(String, usize, u64)>,
+    comparison: Option<compare::Card>,
     capture: Option<capture::Capture>,
+    recipes: BTreeMap<String, recipes::Recipe>,
+    pins: Vec<schema_rs::parameters::ParameterRef>,
     parameters_open: bool,
     pub prompt: String,
     pub composing: bool,
@@ -99,9 +116,11 @@ pub(crate) struct Stagehand {
     scene: bool,
     selected_only: bool,
     ai: bool,
+    truncated: bool,
     transcript: Vec<Turn>,
     draft: Option<Draft>,
     pending: Option<Pending>,
+    validation: Option<Value>,
     repair_hints: Vec<&'static str>,
     error: String,
 }
@@ -109,7 +128,12 @@ impl Default for Stagehand {
     fn default() -> Self {
         Self {
             suspended: false,
+            windows: Vec::new(),
+            window_target: None,
+            comparison: None,
             capture: None,
+            recipes: BTreeMap::new(),
+            pins: vec![],
             parameters_open: false,
             prompt: String::new(),
             composing: false,
@@ -124,9 +148,11 @@ impl Default for Stagehand {
             scene: false,
             selected_only: false,
             ai: false,
+            truncated: false,
             transcript: vec![],
             draft: None,
             pending: None,
+            validation: None,
             repair_hints: Vec::new(),
             error: String::new(),
         }
@@ -153,9 +179,23 @@ impl Studio {
         let Some((revision, scope)) = current else {
             return Ok(());
         };
+        let base = self
+            .stagehand
+            .draft
+            .as_ref()
+            .map(|d| &d.doc)
+            .unwrap_or(&self.doc);
+        let moved = self.stagehand.pending.is_some()
+            && self
+                .stagehand
+                .window_target
+                .as_ref()
+                .is_some_and(|(fixture, layer, node)| {
+                    fixture != &base.fixture || *layer != base.layer || *node != base.selection
+                });
         let reason = if revision != self.serial {
             "The project changed. Draft discarded."
-        } else if scope != &Scope::from_studio(self) {
+        } else if moved || scope != &Scope::from_studio(self) {
             "The selection or permissions changed. Draft discarded."
         } else {
             return Ok(());
@@ -258,7 +298,9 @@ impl Studio {
         }
         self.stagehand.draft = None;
         self.stagehand.pending = None;
+        self.stagehand.comparison = None;
         self.stagehand.capture = None;
+        self.stagehand.truncated = false;
         self.stagehand.transcript.clear();
         self.stagehand.expanded_edit = None;
         if let Ok(Some(state)) = self.doc.project.scene.extension(KEY, 1)
@@ -358,6 +400,8 @@ impl Studio {
         }
         let editing = !plan.actions.is_empty();
         if editing {
+            self.stagehand.comparison = None;
+            self.stagehand.capture = None;
             let base = self
                 .stagehand
                 .draft
@@ -434,6 +478,7 @@ impl Studio {
         self.stagehand.composing = false;
         self.stagehand_reveal();
         if self.stagehand.transcript.len() > 100 {
+            self.stagehand.truncated = true;
             // An extended discussion must not evict the only message that
             // can receive the current draft's transaction receipt.
             let owner = self
@@ -502,6 +547,9 @@ impl Studio {
             .unwrap_or(&self.doc);
         if self.stagehand.ai && !local_only {
             self.stagehand.repair_hints.clear();
+            self.stagehand.validation = None;
+            self.stagehand.windows.clear();
+            self.stagehand.window_target = Some((base.fixture.clone(), base.layer, base.selection));
             let rx = provider::start(
                 self,
                 base,
@@ -569,6 +617,24 @@ impl Studio {
         result
     }
     fn stagehand_do(&mut self, key: &str) -> Result<(), String> {
+        if let Some(value) = key.strip_prefix("typed:") {
+            return self.set_control(value, true);
+        }
+        if let Some(arg) = key.strip_prefix("pin:") {
+            return self.pin_control(arg);
+        }
+        if let Some(arg) = key.strip_prefix("fill:") {
+            return self.fill_control(arg);
+        }
+        if let Some(k) = key.strip_prefix("trace-target:") {
+            return self.reveal_trace(k);
+        }
+        if let Some(option) = key.strip_prefix("render:") {
+            return self.render_sample(option, None);
+        }
+        if let Some(mode) = key.strip_prefix("compare:") {
+            return self.compare_action(mode);
+        }
         if let Some(i) = key.strip_prefix("sample:") {
             return self.scrub_sample(i);
         }
@@ -578,6 +644,7 @@ impl Studio {
                 "apply" | "discard" | "generate-controls" | "cancel" | "send"
             )
         {
+            self.stagehand.comparison = None;
             self.stagehand.capture = None;
         }
         if let Some(arg) = key.strip_prefix("adjust:") {
