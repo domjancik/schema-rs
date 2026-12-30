@@ -139,6 +139,70 @@ test('core-only Stagehand can refine a pending group and parent exact fixtures a
  }
  assert.equal(coreContext.objects[1].parent,'hidden-node')
 })
+test('one draft groups existing and new lights without Builder or guessed IDs',async()=>{
+ const context={...coreContext,draftRefs:true}
+ const actions=[
+  {op:'place',kind:'group',as:'rig'},
+  {op:'parent',id:'wash-1',parent:{ref:'rig'}},
+  {op:'addLight',as:'key'},
+  {op:'parent',id:{ref:'key'},parent:{ref:'rig'}},
+  {op:'object',id:{ref:'rig'},position:[1,0,0]},
+  {op:'place',kind:'group',as:'child',parent:{ref:'key'}},
+  {op:'light',id:{ref:'key'},angle:22},
+  {op:'addLight',copyOf:{ref:'key'}},
+  {op:'tint',ids:['wash-1',{ref:'key'}],color:'#4488ff'}
+ ]
+ const {calls,options}=provider({inspect:[{workflow:'hierarchy'}],actions:[]},{actions,reply:'Group and tint.'})
+ assert.deepEqual((await plan({...input,context},options)).actions,actions)
+ for(const call of calls){
+  assert.match(call.instructions,/"parent":\{"ref":"rig"\}/)
+  assert.doesNotMatch(call.instructions,/topOf|"kind":"door"|request a follow-up/)
+  assert.doesNotMatch(call.input,/hidden-node|Secret entrance|next turn/)
+ }
+ assert.match(requestData(calls[1]).inspection[0].steps.join(' '),/ref/)
+})
+test('Builder proposes a parented entrance spotlight and targets it in one draft',async()=>{
+ const context={...coreContext,draftRefs:true,permissions:{...coreContext.permissions,builder:true}}
+ const actions=[
+  {op:'place',kind:'door',as:'entry'},
+  {op:'addLight',as:'spot',topOf:{ref:'entry'},follow:true},
+  {op:'cue',ids:[{ref:'spot'}],name:'Pulse',cue:{effect:'pulse'}}
+ ]
+ const {calls,options}=provider({actions,reply:'Create the entrance.'})
+ assert.deepEqual((await plan({...input,context},options)).actions,actions)
+ assert.match(calls[0].instructions,/"topOf":\{"ref":"entry"\}/)
+ assert.match(calls[0].instructions,/"ids":\[\{"ref":"spot"\}\]/)
+ const core=async list=>plan({...input,context:{...coreContext,draftRefs:true}},provider({actions:list,reply:''}).options)
+ await assert.rejects(core(actions),/Builder is disabled/)
+ await assert.rejects(core([{op:'place',kind:'group',as:'rig'},{op:'object',id:{ref:'rig'},finish:'clay'}]),/Builder is disabled/)
+ await assert.rejects(core([{op:'place',kind:'group',as:'rig'},{op:'parent',id:{ref:'rig'},parent:'hidden-node'}]),/Builder is disabled/)
+})
+test('proposal references are local, typed, unique, and declared before use',async()=>{
+ const context={...coreContext,draftRefs:true,permissions:{...coreContext.permissions,builder:true}}
+ const group={op:'place',kind:'group',as:'a'}
+ const light={op:'addLight',as:'b'}
+ const child={op:'parent',id:'wash-1',parent:{ref:'a'}}
+ for(const actions of [
+  [child,group],[group,group],[group,{op:'light',id:'wash-1',as:'c'}],
+  ...['','bad name','x'.repeat(49),42].map(as=>[{...group,as}]),
+  [group,{...child,parent:{ref:'a',extra:true}}],[group,{...child,parent:{ref:'missing'}}],
+  [group,{op:'cue',ids:[{ref:'a'}]}],[group,{op:'addLight',copyOf:{ref:'a'}}],
+  [group,{op:'light',id:{ref:'a'}}],[light,{op:'object',id:{ref:'b'}}],
+  [light,{op:'addLight',parent:{ref:'b'}}],[light,{op:'addLight',topOf:{ref:'b'}}],
+  [group,{op:'block',parent:{ref:'a'}}],[group,{op:'removeBranch',id:'rig',parent:{ref:'a'}}],
+  [light,{op:'tint',ids:{ref:'b'}}],[light,{op:'addLight',parent:'rig'}]
+ ])await assert.rejects(plan({...input,context},provider({actions,reply:''}).options),/reference/i)
+ await assert.rejects(plan({...input,context},provider({inspect:[{workflow:'hierarchy'}],actions:[group]},{actions:[child],reply:''}).options),/reference/i)
+})
+test('clients without draft references still use the two-turn hierarchy workflow',async()=>{
+ const {calls,options}=provider({inspect:[{workflow:'hierarchy'}],actions:[]},{reply:'Create a group.',actions:[{op:'place',kind:'group'}]})
+ await plan({...input,context:coreContext},options)
+ assert.match(calls[0].instructions,/request a follow-up/)
+ assert.doesNotMatch(calls[0].instructions,/"ref":/)
+ assert.match(requestData(calls[1]).inspection[0].steps.join(' '),/next turn/)
+ const actions=[{op:'place',kind:'group',as:'rig'},{op:'parent',id:'wash-1',parent:{ref:'rig'}}]
+ await assert.rejects(plan({...input,context:coreContext},provider({actions,reply:''}).options),/reference/i)
+})
 test('core hierarchy access never grants geometry operations or module placement options',async()=>{
  for(const action of [
   {op:'place',kind:'door'},{op:'place',kind:'group',parent:'hidden-node'},

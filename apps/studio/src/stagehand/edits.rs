@@ -3,6 +3,7 @@
 use super::history::{Change, Kind};
 use super::*;
 use schema_rs::scene::{Node as Object, Transform};
+mod refs;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub(super) struct Scope {
@@ -162,7 +163,7 @@ fn scene_edit(
     v: &Value,
     scope: &Scope,
     host: &crate::extensions::Host,
-) -> Result<(), String> {
+) -> Result<String, String> {
     let op = req(v, "op")?;
     if !scope.builder
         && (v.get("finish").is_some()
@@ -257,7 +258,8 @@ fn scene_edit(
         scope.selected_object(&id)?;
     }
     if op == "removeObject" {
-        return sc.remove(&id);
+        sc.remove(&id)?;
+        return Ok(id);
     }
     if op == "removeBranch" {
         if crate::hierarchy::branches::branch(d, &id)?
@@ -267,7 +269,8 @@ fn scene_edit(
             // The resolved fixture diff checks Lights and Emitters separately.
             scope.allow("Lighting")?;
         }
-        return crate::hierarchy::branches::remove_branch(d, &id);
+        crate::hierarchy::branches::remove_branch(d, &id)?;
+        return Ok(id);
     }
     let id = if matches!(op, "duplicateObject" | "mirrorObject") {
         scope.creation()?;
@@ -302,7 +305,7 @@ fn scene_edit(
         let to = lift(v, sc.world(&id)?)?;
         sc.set_world(&id, to)?;
     }
-    Ok(())
+    Ok(id)
 }
 fn fixture(d: &mut Doc, v: &Value, scope: &Scope, new: &mut Vec<String>) -> Result<(), String> {
     scope.allow("Lights")?;
@@ -512,12 +515,29 @@ pub(super) fn candidate_with(
     }
     d.project.scene.extension(KEY, 1)?;
     let mut new = vec![];
-    for a in actions {
+    let mut refs = refs::DraftRefs::default();
+    for action in actions {
+        let resolved = refs.resolve(action)?;
+        let a = resolved.as_ref();
         let before = d.project.clone();
         match req(a, "op")? {
             "place" | "object" | "parent" | "removeObject" | "duplicateObject" | "mirrorObject"
-            | "removeBranch" => scene_edit(&mut d, a, scope, host)?,
-            "addLight" | "light" | "removeLight" => fixture(&mut d, a, scope, &mut new)?,
+            | "removeBranch" => {
+                let id = scene_edit(&mut d, a, scope, host)?;
+                refs.declare(a, id, None)?;
+            }
+            "addLight" | "light" | "removeLight" => {
+                fixture(&mut d, a, scope, &mut new)?;
+                if a.get("as").is_some() {
+                    let id = new.last().ok_or("Missing new light")?;
+                    let node = d
+                        .project
+                        .scene
+                        .fixture_node(id)
+                        .ok_or("Missing new light node")?;
+                    refs.declare(a, node.to_owned(), Some(id.clone()))?;
+                }
+            }
             "removeSources" => {
                 scope.allow("Emitters")?;
                 spatial::remove(&mut d, a)?
@@ -549,6 +569,7 @@ pub(super) fn candidate_with(
             _ => return Err("The proposed command isn't supported. No changes applied.".into()),
         }
         d.project.sync_scene(&before)?;
+        refs.retire_removed(&d);
         // Validate *resolved* child poses and secondary changes such as receiver unlinking.
         audit(&before, &d.project, scope)?;
     }

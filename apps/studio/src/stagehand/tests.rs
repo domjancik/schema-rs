@@ -243,6 +243,126 @@ fn protect_selected_and_disallow_implicit_receiver_cleanup() {
     );
 }
 #[test]
+fn draft_group_selection_keeps_world_pose_without_builder() {
+    let mut s = Studio::new();
+    s.set_extension_enabled("schema.builder", false).unwrap();
+    s.group = s
+        .doc
+        .project
+        .fixtures
+        .iter()
+        .take(2)
+        .map(|f| f.id.clone())
+        .collect();
+    let before = s.doc.project.clone();
+    let history = s.undo.len();
+    s.stagehand_submit("Group selection").unwrap();
+    assert!(s.stagehand_preview_doc().is_none());
+    assert_eq!(
+        s.stagehand.draft.as_ref().unwrap().once,
+        BTreeSet::from(["Lights", "Scene"])
+    );
+    s.stagehand_action("once").unwrap();
+    let p = &s.stagehand_preview_doc().unwrap().project;
+    assert_eq!(before.fixtures, p.fixtures);
+    assert_eq!(s.group.len(), 2);
+    for id in &s.group {
+        let child = p.scene.fixture_node(id).unwrap();
+        let parent = p.scene.nodes[child].parent.as_ref().unwrap();
+        assert_eq!(p.scene.nodes[parent].name, "Group 01");
+    }
+    s.stagehand_action("apply").unwrap();
+    assert_eq!(s.undo.len(), history + 1);
+    s.stagehand_action("undo").unwrap();
+    assert_eq!(s.doc.project, before);
+}
+
+#[test]
+fn draft_lit_door_is_one_edit_with_an_independent_address_and_stack() {
+    let mut s = Studio::new();
+    let before = s.doc.project.clone();
+    let depth = s.undo.len();
+    s.stagehand_submit("Add a door with a blue light").unwrap();
+    assert!(s.stagehand_preview_doc().is_none());
+    assert_eq!(
+        s.stagehand.draft.as_ref().unwrap().once,
+        BTreeSet::from(["Lights", "Scene"])
+    );
+    s.stagehand_action("once").unwrap();
+    let p = &s.stagehand_preview_doc().unwrap().project;
+    assert_eq!(p.fixtures.len(), before.fixtures.len() + 1);
+    let light = p.fixtures.last().unwrap();
+    assert_eq!(light.output, crate::map_add::NO_OUTPUT);
+    let child = &p.scene.nodes[p.scene.fixture_node(&light.id).unwrap()];
+    assert_eq!(p.scene.nodes[child.parent.as_ref().unwrap()].kind, "door");
+    assert!(
+        serde_json::to_string(&p.content[&light.id])
+            .unwrap()
+            .contains("#366cff")
+    );
+    for (id, layers) in &before.content {
+        assert_eq!(&p.content[id], layers);
+    }
+    s.stagehand_action("apply").unwrap();
+    assert_eq!(s.undo.len(), depth + 1);
+    s.stagehand_action("undo").unwrap();
+    assert_eq!(s.doc.project, before);
+}
+
+#[test]
+fn draft_references_are_typed_ordered_and_do_not_escape_the_proposal() {
+    let d = Doc::new(seed());
+    let mut scope = permissions();
+    scope.lights = true;
+    scope.scene = true;
+    let group = json!({"op":"place","kind":"group","as":"rig"});
+    let spot = json!({"op":"addLight","as":"spot"});
+    let parent = json!({"op":"parent","id":{"ref":"spot"},"parent":{"ref":"rig"}});
+    let original = d.project.clone();
+    let actions = [
+        group.clone(),
+        spot.clone(),
+        parent.clone(),
+        json!({"op":"object","id":{"ref":"rig"},"position":[3,0,0]}),
+    ];
+    let (next, _) = edits::candidate(&d, &actions, &scope).unwrap();
+    assert_eq!(next.project.fixtures.last().unwrap().position, [3., 3., 0.]);
+    assert!(edits::candidate(&next, std::slice::from_ref(&parent), &scope).is_err());
+    for invalid in [
+        vec![spot.clone(), parent.clone(), group.clone()],
+        vec![group.clone(), group.clone()],
+        vec![
+            group.clone(),
+            json!({"op":"light","id":{"ref":"rig"},"angle":30}),
+        ],
+        vec![
+            spot.clone(),
+            json!({"op":"tint","ids":[{"ref":"spot","other":1}],"color":"#123456"}),
+        ],
+        vec![
+            group.clone(),
+            json!({"op":"removeObject","id":{"ref":"rig"}}),
+            spot.clone(),
+            parent.clone(),
+        ],
+        vec![
+            group.clone(),
+            spot.clone(),
+            parent,
+            json!({"op":"parent","id":{"ref":"rig"},"parent":{"ref":"spot"}}),
+        ],
+    ] {
+        assert!(
+            edits::candidate(&d, &invalid, &scope).is_err(),
+            "{invalid:?}"
+        );
+    }
+    scope.selected_only = true;
+    assert!(edits::candidate(&d, &actions, &scope).is_err());
+    assert_eq!(original, d.project);
+}
+
+#[test]
 fn core_group_refinement_is_one_world_preserving_edit() {
     let mut s = Studio::new();
     s.set_extension_enabled("schema.builder", false).unwrap();

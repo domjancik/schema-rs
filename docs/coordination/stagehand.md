@@ -47,6 +47,10 @@ The precision tests use 18 lights under two scene parents with Builder disabled.
 
 ## Core hierarchy in Stagehand
 
+Try “Group selection” to create a group while preserving world positions, or “Add a door with a blue light” with Builder enabled. The second request creates an unpatched spotlight parented to the door. Both work offline. Review all requested permissions before applying. One Undo removes the whole edit.
+
+Clients advertising `context.draftRefs` can declare a name with `as` on place or addLight and refer to it in later actions using `{"ref":"name"}`. Names expire with the proposal and never become project IDs. Duplicate declarations, forward references, removed targets, cycles or permission failures prevent the entire edit. Older clients still use a follow-up proposal. See `release/test-lit-door.cjs` for the browser approval, undo and portable export checks.
+
 Open [Stagehand alone](https://schema-temple-builder-studio-preview.vercel.app/?workspace=build&extensions=stagehand). Enable **Scene** and **Lights** before starting a draft. With Entire scene active, choose **Add group**. Follow up with **Parent to Group 01** using the group name from the reply. Only the current selection is reparented. Original and Preview compare the complete change. Apply creates one Studio history entry. **Clear parent** detaches the selection without moving it in world space. Selected scope permits reparenting to existing groups but excludes group creation.
 
 The provider request advertises `context.hierarchy` independently of `permissions.builder`. With Builder disabled the service exposes groups and linked fixtures only. Older clients still require Builder for Scene. Rust audits each step and the complete proposal, including world transforms of indirect descendants. Geometry, finish edits and placing a lamp on a module require Builder. Changing Builder availability cancels pending drafts and resets Scene consent.

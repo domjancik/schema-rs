@@ -104,7 +104,7 @@ pub(super) fn context(
     // History receipts can name deleted or now out-of-scope objects. They are
     // private to the editor. The provider gets the usual conversational fields.
     json!({"prompt":prompt,"history":history.iter().rev().take(8).rev().map(|t|json!({"prompt":t.prompt,"reply":t.reply,"status":t.status})).collect::<Vec<_>>(),
-   "context":{"hierarchy":true,"allowOnce":true,"permissions":scope,"pending":pending,"fixtures":fixtures,"objects":scene,"effects":managed::cues(d),
+   "context":{"hierarchy":true,"draftRefs":true,"allowOnce":true,"permissions":scope,"pending":pending,"fixtures":fixtures,"objects":scene,"effects":managed::cues(d),
    "sources":spatial::paths(d),"active":{"fixture":d.fixture,"layer":d.layer+1,"node":d.selection}},
    "editorCommands":crate::commands::catalog().iter()
        .filter(|e|scope.lighting && matches!(e.id.as_str(),"keyinsert"|"keywrap"|"keymove"|"duplicate"|"bypass"|"remove:one"|"blockmenu"|"drivers"|"keystack"))

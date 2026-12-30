@@ -10,6 +10,26 @@ pub(super) fn plan(
 ) -> Result<Plan, String> {
     let lower = prompt.to_lowercase();
     if matches!(
+        lower.trim_end_matches('.'),
+        "group selection" | "group the selection" | "group selected lights"
+    ) {
+        if lower.trim_end_matches('.').ends_with("lights") && scope.object.is_some() {
+            return Err("Select the lights to group first.".into());
+        }
+        let name = crate::hierarchy::next_group_name(doc);
+        let mut actions = vec![json!({"op":"place","kind":"group","name":name,"as":"rig"})];
+        for id in scope.object.iter().chain(&scope.fixtures) {
+            actions.push(json!({"op":"parent","id":id,"parent":{"ref":"rig"}}));
+        }
+        if actions.len() == 1 {
+            return Err("Select a light or scene object first.".into());
+        }
+        return Ok(Plan {
+            reply: format!("Create {name} and keep the selection in place inside it."),
+            actions,
+        });
+    }
+    if matches!(
         lower.as_str(),
         "add a group" | "add group" | "create a group"
     ) {
@@ -143,6 +163,47 @@ pub(super) fn plan(
         json!("all")
     };
     let unsupported = "Local recipes support solid colors, pulses, chases, expanding spheres, adding lights and speed changes. Choose AI for more detailed edits.";
+    if !prompt.ends_with('?')
+        && has(&["door", "column", "box", "panel", "dome"])
+        && has(&["light", "spotlight"])
+    {
+        if !scope.builder {
+            return Err(BUILDER_REQUIRED.into());
+        }
+        let rest = match words.as_slice() {
+            ["add" | "place" | "create", "a", rest @ ..]
+            | ["add" | "place" | "create", rest @ ..] => rest,
+            _ => return Err(unsupported.into()),
+        };
+        let [
+            kind @ ("door" | "column" | "box" | "panel" | "dome"),
+            "with",
+            lamp @ ..,
+        ] = rest
+        else {
+            return Err(unsupported.into());
+        };
+        let lamp = lamp.strip_prefix(&["a"]).unwrap_or(lamp);
+        let lamp = lamp.strip_suffix(&["on", "top"]).unwrap_or(lamp);
+        if !matches!(lamp, ["light" | "spotlight"])
+            && !(matches!(lamp, [_, "light" | "spotlight"]) && color.is_some())
+        {
+            return Err(unsupported.into());
+        }
+        let mut actions = vec![
+            json!({"op":"place","kind":kind,"as":"base"}),
+            json!({"op":"addLight","topOf":{"ref":"base"},"follow":true,"as":"spot"}),
+        ];
+        if let Some(color) = color {
+            actions.push(json!({"op":"tint","ids":[{"ref":"spot"}],"color":color}));
+        }
+        return Ok(Plan {
+            actions,
+            reply: format!(
+                "Place a {kind} with an unpatched spotlight on top. The light follows the {kind}."
+            ),
+        });
+    }
     if prompt.ends_with('?')
         || has(&[
             "not", "never", "avoid", "except", "delete", "remove", "without", "don't", "replace",
