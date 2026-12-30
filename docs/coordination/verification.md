@@ -16,6 +16,12 @@ node --test --test-concurrency=1 release/cloud/access.test.cjs release/cloud/sta
 
 For the storage preview at `d668918`, the first three test commands passed locally with 498 active Studio tests, 7 engine folder tests and 12 project tests. Five optional Studio tests were ignored. The independent public Chrome run used a fresh profile, modified an attachment on the local origin, refused the stale save and checked both file inventories. It reproduced the incorrect success on the prior preview. Cloud tests use disposable storage.
 
+### Desktop transfer check
+
+From `apps/studio`, run `node release/test-transfer.cjs windows.schema.json` with a fresh output path. This reconstructs the digest-checked synthetic Windows export used in browser tests. Set `STUDIO_TEST_WINDOWS_COPY` to its absolute path when running the extracted binary with `--check-workspace`. The check opens the transferred project, adds an amber pulse, disables all optional editors and changes a parent door and its lamp. It then opens the new portable copy with the editors restored. The project stays in memory. No user project folder or output device is required.
+
+The package matrix runs this check on Windows x64, Apple Silicon and Linux x64. The fixed incoming file carries the original geometry, stacks, child transform and opted-in conversation. The receiving process creates and checks the managed effect links. The separate Rust hierarchy test covers Save As and reload on disk.
+
 ## Where to inspect each requirement
 
 Paths in the table are relative to [Studio](../../apps/studio/) unless linked elsewhere. Recheck the indicated boundaries before release.

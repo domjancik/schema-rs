@@ -228,3 +228,9 @@ Verified three package tests, 505 Studio tests with five ignored, 52 browser and
 [Studio preview](https://schema-temple-builder-studio-preview.vercel.app/) moved to [this deployment](https://schema-temple-builder-arsxi9bk9-domjanciks-projects.vercel.app) at `0482a2f`. Production remained at `30095a4`. [Stagehand workflow discovery](stagehand.md#discovering-studio-workflows) adds scoped command help, per-block editable properties, driver identities and typed color insertion in an additive mix.
 
 Windows passed 506 Studio library tests with five ignored. The Windows x64 ZIP passed archive and extracted workspace checks with 883 triangles, three textures, 15 fixtures and output disabled. The combined local Chrome and host suite passed 55 tests. A separate run on the public alias exercised the WASM client and intercepted the Stagehand endpoint to run the matching host planner with a simulated provider. This did not test paid AI or grant preview access to production credentials.
+
+## 0.4.1-preview+0e80f77bcfcc.68f3521d7e31
+
+[Shared preview](https://schema-temple-builder-studio-preview.vercel.app/) moved to [this deployment](https://schema-temple-builder-cz75u3qx6-domjanciks-projects.vercel.app). Production stayed on `30095a4`. The previous planner check bypassed the invite handler, which discarded command labels. The host now forwards them. The red regression test passed after the fix, along with the other 31 cloud tests. The alias passed the corrected Chrome check using the real WASM request and a local copy of the access handler and planner with simulated storage and model responses. No production credential was used.
+
+The [desktop transfer check](verification.md#desktop-transfer-check) passed in the extracted Windows x64 archive at `fa852ba`, SHA-256 `9b2fda2de486ee368a87f7224b3dc000d9cd90d0138fcff761e90818ab220e17`. The [package run](https://github.com/domjancik/schema-rs/actions/runs/52667430768) tracks verification on the hosted runners.
