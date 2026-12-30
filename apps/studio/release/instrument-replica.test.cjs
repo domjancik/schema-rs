@@ -158,6 +158,14 @@ for(const touch of [false,true])test('surface tabs switch independently on '+(to
   const original=await find(widget)
   await tap(tab+'new')
   await tap('menu:'+tab+'start:')
+  // A single widget can still belong to the original tab while creation
+  // is pending. Wait for the new tab and its own widget in the same frame.
+  await page.waitForFunction(({tab,widget,prior,control})=>{
+    const hits=JSON.parse(document.querySelector('#studio').dataset.state).hits
+    return hits.some(h=>h.key.startsWith(tab+'pick:')&&h.key!==prior)
+      && hits.some(h=>h.key.startsWith(widget)&&h.key!==control)
+      && !hits.some(h=>h.key===control)
+  },{tab,widget,prior:first.key,control:original.key})
   const single=async()=>page.waitForFunction(prefix=>{
     const hits=JSON.parse(document.querySelector('#studio').dataset.state).hits
     return hits.filter(h=>h.key.startsWith(prefix)).length===1

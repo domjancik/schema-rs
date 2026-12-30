@@ -71,7 +71,14 @@ module.exports = async function localRecovery(page, base, packed = false) {
   await tap('open:Projects')
   assert.match((await hit('projects:0')).label, /^Recover copy/)
   await tap('projects:0')
-  if ((await state()).notice.includes('select again')) await tap('projects:0')
+  // A rendered frame can precede the result of the open request. Only
+  // confirm replacement when Studio actually asks for it.
+  const outcome = await page.waitForFunction(() => {
+    const {notice} = JSON.parse(document.querySelector('#studio').dataset.state)
+    return notice.startsWith('Recovered copy') ? 'opened'
+      : notice.includes('select again') ? 'confirm' : false
+  })
+  if (await outcome.jsonValue() === 'confirm') await tap('projects:0')
   await page.waitForFunction(() => JSON.parse(document.querySelector('#studio').dataset.state).notice.startsWith('Recovered copy'))
   assert.equal((await rows()).length, 1, 'Recovery should open an unsaved draft')
   if (!(await state()).hits.some(h => h.key === 'save')) await tap('open:Projects')

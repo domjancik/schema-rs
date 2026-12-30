@@ -22,7 +22,10 @@ module.exports=async function worldAim(page,base){
   const actions=[{op:'place',name:'Raised cube',kind:'box',position:[2,y+1.5,-3],scale:[2,2,2]}]
   for(const [x,z] of [[4,0],[-4,0],[0,4],[0,-4]])
    actions.push({op:'addLight',position:[2+x,y,-3+z],aimAt:[2,y+2.7,-3],angle:35})
-  await route.fulfill({json:{reply:'Aim at center',actions:requests.length===1?actions:[]}})
+  const refine=requests.length===2?context.fixtures
+    .filter(f=>!requests[0].fixtures.some(a=>a.id===f.id))
+    .map(f=>({op:'light',id:f.id,angle:22})):[]
+  await route.fulfill({json:{reply:'Aim at center',actions:requests.length===1?actions:refine}})
  })
  await page.goto(base+'?workspace=build&inspect=motion')
  await tap('stagehand:ai')
@@ -30,21 +33,36 @@ module.exports=async function worldAim(page,base){
  await send('Aim four ground lights at a raised cube')
  await tap('stagehand:once')
  assert.equal((await state()).commands,before.commands)
+ await Promise.all([page.waitForResponse(response=>response.url().endsWith('/api/stagehand')),send('Narrow those four beams to 22 degrees')])
+ const draft=requests[1]
+ assert.equal(draft.pending,true)
+ const proposed=draft.fixtures.filter(f=>!requests[0].fixtures.some(a=>a.id===f.id))
+ assert.equal(proposed.length,4)
+ assert.ok(proposed.every(f=>f.angle===35))
+ const cube=draft.objects.find(o=>o.name==='Raised cube')
+ assert.ok(cube.placementBounds.center[1]>draft.grid.floorY)
+ await tap('stagehand:once')
+ assert.equal((await state()).commands,before.commands)
  await tap('stagehand:apply')
  assert.equal((await state()).commands,before.commands+1)
  await Promise.all([page.waitForResponse(response=>response.url().endsWith('/api/stagehand')),send('Check the beam directions')])
- const after=requests[1]
+ const after=requests[2]
+ assert.equal(after.pending,false)
  assert.equal(after.aimAt,true)
  const center=after.objects.find(o=>o.name==='Raised cube').placementBounds.center
  const lights=after.fixtures.filter(f=>!requests[0].fixtures.some(a=>a.id===f.id))
  assert.equal(lights.length,4)
+ assert.deepEqual(lights.map(f=>f.id),proposed.map(f=>f.id))
+ assert.deepEqual(after.objects.find(o=>o.id===cube.id).placementBounds,cube.placementBounds)
  for(const f of lights){
+  assert.equal(f.angle,22)
+  assert.deepEqual(f.beamDirection,proposed.find(o=>o.id===f.id).beamDirection)
   const delta=center.map((v,i)=>v-f.position[i])
   assert.ok(f.beamDirection[1]>0)
   assert.ok(delta.every((v,i)=>Math.abs(v/Math.hypot(...delta)-f.beamDirection[i])<1e-5))
  }
  // A network response can arrive before the Studio frame accepts the reply.
- await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='stagehand:reuse:1'))
+ await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='stagehand:reuse:2'))
  await tap('stagehand:undo')
  await page.waitForFunction(n=>JSON.parse(document.querySelector('#studio').dataset.state).scene.fixtures.length===n,before.scene.fixtures.length)
  assert.equal((await state()).scene.fixtures.length,before.scene.fixtures.length)

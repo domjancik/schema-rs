@@ -12,7 +12,29 @@
 #installHelp p{color:#cfdbed;margin:16px 0 22px}
 #installHelp button{display:block;margin-left:auto;background:#72dec2;color:#0b1019;min-height:44px;min-width:96px;border:0;border-radius:8px;font:600 14px system-ui}
 </style>
-<style>canvas{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;display:block}body,html,canvas{width:100%!important;height:100%!important;margin:0;overflow:hidden;background:#0b1019;outline:none}#loading{position:fixed;top:40%;left:6%;right:6%;text-align:center;color:#72dec2;font:17px system-ui}</style>
+<style>canvas{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;display:block}body,html,canvas{width:100%!important;height:100%!important;margin:0;overflow:hidden;background:#0b1019;outline:none}</style>
+<style>
+#loading{position:fixed;inset:0;z-index:8;display:grid;place-content:center;justify-items:center;gap:20px;padding:20px;background:#0b1019;color:#e3edf5;font:16px/1.5 system-ui;text-align:center;overflow:auto;transition:opacity 140ms ease-out}
+#loading>svg>path{opacity:.18}
+#loading .draw{stroke-dasharray:var(--progress,0) 1}
+#loading .glint{display:none}
+#loading[data-busy] .glint{display:inline;stroke-dasharray:.07 1;filter:brightness(1.45);animation:glint 1.4s ease-in-out infinite}
+#loading[data-unknown]>svg>path{animation:waiting 1.4s ease-in-out alternate infinite}
+#loading[data-state]>svg>path{opacity:1}
+#loading[data-state] use{display:none}
+#loading[data-state]>svg>path{animation:none}
+#loading[data-state=ready]{opacity:0;pointer-events:none}
+#loading p{max-width:40ch;margin:0}
+#loading:not([data-state=error]) p{position:absolute;clip-path:inset(100%)}
+#loading button{background:#72DEC2;color:#0b1019;min-height:44px;border:0;border-radius:8px;padding:0 20px;font:600 15px system-ui;cursor:pointer}
+@keyframes glint{from{stroke-dashoffset:0;opacity:0}20%,80%{opacity:1}to{stroke-dashoffset:calc(.07 - var(--progress));opacity:0}}
+@keyframes waiting{to{opacity:.65}}
+@media(prefers-reduced-motion:reduce){
+ #loading{transition:none}
+ #loading[data-unknown]>svg>path{animation:none;opacity:.6}
+ #loading[data-busy] .glint{display:none;animation:none}
+}
+</style>
 <style>
 body{overscroll-behavior:none}
 #studio{position:fixed;top:var(--visible-top,0px);height:var(--visible-height,100dvh)!important}
@@ -22,7 +44,12 @@ body{overscroll-behavior:none}
 #typing::placeholder{color:transparent;opacity:0}
 #typing::selection{background:#275953;color:#fff}
 </style>
-<canvas id=studio aria-label="Schéma Studio project editor" tabindex=0></canvas><div id=loading>Opening Schéma Studio…</div>
+<canvas id=studio aria-label="Schéma Studio project editor" tabindex=0></canvas>
+<div id=loading data-wasm-bytes="0" data-unknown>
+ <svg aria-hidden="true" width="88" height="88" xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 544 544"><path id="symbol" pathLength="1" d="M256.12,256.36c0,35.3-28.61,63.91-63.91,63.91h0H96.35h0c-35.3,0-63.91-28.61-63.91-63.91v0v-63.91v-63.91v0 c0-35.3,28.61-63.91,63.91-63.91h0h95.86v0c0-35.3,28.61-63.91,63.91-63.91h0h0c35.3,0,63.91,28.61,63.91,63.91v0h95.86h0 c35.3,0,63.91,28.61,63.91,63.91v0H415.9h-95.86h-63.91h0c-35.3,0-63.91,28.61-63.91,63.91v0v0 C192.21,227.75,220.83,256.36,256.12,256.36L256.12,256.36L256.12,256.36L256.12,256.36L256.12,256.36L256.12,256.36 c35.3,0,63.91,28.61,63.91,63.91v0v0c0,35.3-28.61,63.91-63.91,63.91h0h-63.91H96.35H32.44v63.91v0c0,35.3,28.61,63.91,63.91,63.91 h0h95.86v0c0-35.3,28.61-63.91,63.91-63.91h0h0c35.3,0,63.91,28.61,63.91,63.91v0h95.86h0c35.3,0,63.91-28.61,63.91-63.91v0v-63.91 v-63.91v-63.91v0c0-35.3-28.61-63.91-63.91-63.91h0h-95.86h0C284.74,192.45,256.12,221.06,256.12,256.36" fill="none" stroke="#72DEC2" stroke-width="22" stroke-linejoin="round"/><use class="draw" href="#symbol"/><use class="glint" href="#symbol"/></svg>
+ <p role=status>Opening Schéma Studio…</p>
+ <button hidden type=button>Reload Studio</button>
+</div>
 <style>
 #restoring{display:none;position:fixed;inset:0;z-index:9;place-items:center;background:#070b12cc;color:#72dec2;font:16px system-ui}
 #studio[aria-busy=true]~#restoring{display:grid}
@@ -390,7 +417,95 @@ window.atelierNodeRequest=async (url,body,limit,mode,credential)=>{
   if(activeNodeRequest===current){nodeReply=status+'\n'+text;activeNodeRequest=null}
  }
 }
-const runtime=new Worker('capture.js',{type:'module'})
+const loading=document.querySelector('#loading')
+let runtime
+// Weights allocate stroke length to real events, not estimates of time left.
+const startupSteps={
+ compiling:[.8,'Compiling Studio…'],
+ compiled:[.86,'Finding a graphics adapter…'],
+ adapter:[.91,'Starting the graphics device…'],
+ device:[.96,'Preparing the editor…'],
+ initialized:[.98,'Drawing the first frame…']
+}
+let progress=0
+function advanceSymbol(value){
+ if(loading.dataset.state||value<=progress)return
+ progress=value
+ loading.style.setProperty('--progress',value)
+}
+globalThis.studioStartupPhase=phase=>{
+ const [value,label]=startupSteps[phase]
+ if(loading.dataset.state||value<=progress)return
+ advanceSymbol(value)
+ loading.removeAttribute('data-unknown')
+ loading.setAttribute('data-busy','')
+ loading.querySelector('p').textContent=label
+}
+async function compileStudio(){
+ const response=await fetch('./studio_bg.wasm')
+ if(!response.ok)throw Error('Studio download failed ('+response.status+')')
+ // The build records decoded bytes. HTTP Content-Length can be compressed.
+ const total=Number(loading.dataset.wasmBytes)||
+   (!response.headers.has('content-encoding')&&Number(response.headers.get('content-length')))
+ let reader
+ if(response.body&&Number.isSafeInteger(total)&&total>0){
+  // Tee one fetch. Give the original response to the browser for native
+  // streaming compilation and code caching. Never buffer a second binary.
+  reader=response.clone().body.getReader()
+  loading.removeAttribute('data-unknown')
+  loading.querySelector('p').textContent='Downloading Studio…'
+  const observe=async()=>{
+   let bytes=0,scheduled=false
+   while(!loading.dataset.state){
+    const {value,done}=await reader.read()
+    if(done){
+     studioStartupPhase('compiling')
+     break
+    }
+    bytes+=value.byteLength
+    if(!scheduled){
+     scheduled=true
+     requestAnimationFrame(()=>{
+      scheduled=false
+      if(bytes<total)advanceSymbol(.8*bytes/total)
+     })
+    }
+   }
+  }
+  // The compiler owns errors. A stopped progress reader must not block launch.
+  observe().catch(()=>{})
+ }
+ try{
+  const module=await WebAssembly.compileStreaming(response)
+  studioStartupPhase('compiled')
+  return module
+ }finally{
+  reader?.cancel().catch(()=>{})
+ }
+}
+function finishSymbol(state){
+ loading.removeAttribute('data-unknown')
+ loading.removeAttribute('data-busy')
+ loading.dataset.state=state
+}
+globalThis.studioStartupError=message=>{
+ if(loading.dataset.state)return
+ finishSymbol('error')
+ loading.querySelector('p').textContent=message
+ const reload=loading.querySelector('button')
+ reload.hidden=false
+ reload.onclick=()=>location.reload()
+ runtime?.terminate()
+}
+globalThis.studioFirstFrame=()=>{
+ if(loading.dataset.state)return
+ advanceSymbol(1)
+ finishSymbol('ready')
+ loading.setAttribute('aria-hidden','true')
+ studio.focus({preventScroll:true})
+ // Do not delay input or wait for the stroke to finish.
+ Promise.allSettled(loading.getAnimations().map(a=>a.finished)).then(()=>loading.remove())
+}
 globalThis.studioGraphicsLost=(project,chatCopy,issue)=>{
  const dialog=document.querySelector('#recovery')
  if(dialog.open)return
@@ -417,7 +532,7 @@ globalThis.studioGraphicsLost=(project,chatCopy,issue)=>{
  ;(project?save:reload).focus()
 }
 const trail=[]
-runtime.onmessage=({data:[frame,points]})=>{
+const receiveFrame=({data:[frame,points]})=>{
  sample=frame
  trail.push(...points)
  if(trail.length>96)trail.splice(0,trail.length-96)
@@ -433,20 +548,22 @@ globalThis.latestFrame=()=>{
 }
 globalThis.touchDisplay=()=>navigator.maxTouchPoints>0
 globalThis.appleKeyboard=()=>/Mac|iPad|iPhone|iPod/i.test(navigator.platform)
-const message=document.querySelector('#loading')
 if(!isSecureContext){
- message.textContent='Open Schéma Studio over HTTPS to use WebGPU on this device.'
+ studioStartupError('Open Schéma Studio over HTTPS to use WebGPU on this device.')
 }else if(!navigator.gpu){
- message.textContent='Schéma Studio needs WebGPU. Try a browser and device with WebGPU enabled.'
+ studioStartupError('Schéma Studio needs WebGPU. Try a browser and device with WebGPU enabled.')
 }else try{
- const [m,compiled]=await Promise.all([import('./studio.js'), WebAssembly.compileStreaming(fetch('./studio_bg.wasm'))])
- dispatchEvent(new Event('studio-compiled'))
- runtime.postMessage(compiled)
- window.app=await m.default({module_or_path:compiled})
- studio.focus()
- // WASM removes the loading notice when async graphics setup succeeds.
+ runtime=new Worker('capture.js',{type:'module'})
+ runtime.onerror=()=>studioStartupError('Could not start the Studio engine. Check your connection and reload.')
+ runtime.onmessage=receiveFrame
+ const [m,compiled]=await Promise.all([import('./studio.js'),compileStudio()])
+ if(!loading.dataset.state){
+  dispatchEvent(new Event('studio-compiled'))
+  runtime.postMessage(compiled)
+  window.app=await m.default({module_or_path:compiled})
+ }
 }catch(e){
- message.textContent='Could not initialize WebGPU on this device.'
- console.error(e)
+ studioStartupError('Could not start Studio. Check your connection and reload.')
+ console.warn(e)
 }
 </script></html>

@@ -80,9 +80,9 @@ impl Studio {
 
         c.fill(rect(0., 0., w, 57.), 0., 0x101722);
         if w >= 850. {
-            Self::studio_wordmark(c);
+            let left = Self::studio_channel(c);
             c.caption(
-                rect(166., 9., (w - 857.).max(0.), 39.),
+                rect(left, 9., (w - 691. - left).max(0.), 39.),
                 &self.doc.project.name,
                 15.,
                 DIM,
