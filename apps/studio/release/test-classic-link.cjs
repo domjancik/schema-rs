@@ -54,9 +54,9 @@ module.exports=async function classicLink(page,base,snap=async()=>{}){
   await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').scene?.triangles>500)
   const initial=(await state(page)).scene.triangles
   // Old bookmarks must work directly, even without using the import picker.
-  // Reuse one disposable tab, with no real credentials or remote writes.
-  const direct=await context.newPage()
+  // Each bookmark starts a fresh navigation, not a hash change in an open project.
   for(const [path,pinned] of [['',false],['',true],['classic.html',false]]){
+    const direct=await context.newPage()
     const start=calls.length
     const fragment=new URLSearchParams({project:id,edit:secret,invite:secret})
     if(pinned)fragment.set('version',rev)
@@ -71,8 +71,8 @@ module.exports=async function classicLink(page,base,snap=async()=>{}){
     assert.equal(await direct.evaluate(()=>location.hash), '')
     assert.equal(await direct.evaluate(()=>sessionStorage.getItem('temple.invite')),null)
     assert.deepEqual(files.get(source),{etag:'original',bytes:original})
+    await direct.close()
   }
-  await direct.close()
   calls.length=0
   await tap(page,'builder:add:door')
   await page.waitForFunction(n=>JSON.parse(document.querySelector('#studio').dataset.state).scene.triangles>n,initial)
