@@ -2,6 +2,16 @@
 
 The Temple Builder site has two entry points in the integrated deployment. The root serves the Rust Studio using WASM and WebGPU. The classic editor at `/classic.html` and its original `/api/cloud` remain available to readers of older projects and for issuing invites. When the new store cannot find a project, the production client forwards its fragment to the classic editor on the same origin. Do not treat that fallback as a format converter. Preview URLs use the new store only.
 
+## Preview 7bad1bd6c1ec
+
+[Open Temple](https://schema-temple-builder-studio-preview.vercel.app/?workspace=temple) · [Version metadata](https://schema-temple-builder-studio-preview.vercel.app/version.json) · [Recovery instructions](hosting.md#browser-recovery) · [Shadow measurements](atlas-check.md#capture-preview-7bad1bd)
+
+This build excludes discarded prompts and their follow-up answers from new history entries and later planner requests. It keeps an active proposal available for refinement until Apply or Cancel. Older shared versions and previously transmitted prompts are unchanged.
+
+The public preview passed the stalled upload check using an intercepted server response and an independent offline recipient. The packaged site passed 83 browser and cloud tests. Windows passed 550 Studio library tests with five ignored. The matching local Windows archive passed both launchers, headless capture, the output guard and the offline two-light edit round trip. SHA-256 `4c885d249f7f2881e35af20282099ae9cd718fd4411afcfb85f7634f4fa33a23`.
+
+Preview deployment `schema-temple-builder-6wsmf2up0-domjanciks-projects.vercel.app`. Previous preview `schema-temple-builder-bl5hf8kfe-domjanciks-projects.vercel.app` at 28db0d2. Production remained at 30095a4. Hosted AI has no test branch credentials. The planner tests used a simulated model.
+
 ## Checkpoints
 
 | Revision | Change | Verification |

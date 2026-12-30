@@ -1,5 +1,25 @@
 # Stage shadow checks
 
+## Capture preview 7bad1bd
+
+Chrome 159.0.8154.113 on Windows, patched fixtures, automatic quality. At a 1550 × 960 window with an 812 × 562 Stage, NVIDIA Lovelace completed 32 measured frames after eight warmup frames. Dragging a caster changed the depth texture. A separate offline browser context reproduced every depth sample, tile assignment and captured color. Undo restored the initial map. The three reopened depth digests match the earlier scissor measurements.
+
+| Lamps | Tile px | Initial median / p95 ms | Front median / p95 ms | Drag median / p95 ms | Drag area | Initial JS heap MiB |
+| --- | --- | --- | --- | --- | --- | --- |
+| 9 | 512 | 10.0 / 10.5 | 9.95 / 10.8 | 9.9 / 10.6 | 2.02% | 45.0 |
+| 21 | 256 | 10.1 / 11.0 | 9.95 / 10.9 | 9.8 / 11.1 | 2.19% | 50.6 |
+| 57 | 256 | 10.1 / 11.0 | 9.95 / 10.9 | 9.9 / 10.8 | 2.41% | 61.3 |
+
+Small window comparison at 1024 × 620 with a 530 × 322 Stage. Use `{suffix:'-patched',viewport:{width:1024,height:620},samples:8,warmup:2,timeout:180000}`. The harness closes Projects after import because it can cover the view cube. Both adapters passed the two camera and capture checks. Software rendering was slow. This short run overlapped other tests and establishes correctness only. JS heap measurements exclude GPU allocations.
+
+| Lamps | Lovelace initial / front median ms | SwiftShader initial / front median ms | SwiftShader initial / front p95 ms |
+| --- | --- | --- | --- |
+| 9 | 10.2 / 9.85 | 366.15 / 316.4 | 495.3 / 327.7 |
+| 21 | 10.25 / 10.0 | 417.95 / 343.5 | 544.0 / 368.1 |
+| 57 | 10.05 / 10.05 | 551.5 / 409.75 | 749.4 / 432.8 |
+
+## Running the checks
+
 Run with output disabled. No devices or AI provider are needed. A WGPU adapter with compute support is required for depth readback.
 
 ```powershell

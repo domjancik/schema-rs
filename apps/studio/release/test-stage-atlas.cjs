@@ -225,6 +225,15 @@ async function run(page, base, directory, lights, suffix, samples, warmup, timeo
       }))
       throw new Error(`Expected ${lights} lights. Observed ${JSON.stringify(snapshot)}`, {cause:e})
     })
+  // The floating Projects pane can cover the view cube on small screens.
+  // Escape sometimes only clears focus after returning from the file picker.
+  const pickerPane = await page.evaluate(()=>JSON.parse(document.querySelector('#studio').dataset.state)
+    .hits.find(h=>h.key==='import:portable')?.pane)
+  if(pickerPane!==undefined){
+    await tap('close:'+pickerPane)
+    await page.waitForFunction(()=>!JSON.parse(document.querySelector('#studio').dataset.state)
+      .hits.some(h=>h.key==='import:portable'))
+  }
   const tiles = await page.evaluate(() => window.atlas.tiles.slice(-window.atlas.count))
   assert.equal(new Set(tiles.map(t => t.join(','))).size, lights)
   const side = tiles[0][2]
