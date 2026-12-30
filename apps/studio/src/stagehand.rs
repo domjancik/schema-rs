@@ -2,6 +2,7 @@
 //! document until Apply and never invoke transport or arbitrary UI actions.
 use crate::*;
 mod blocks;
+mod capture;
 mod classic;
 pub(crate) use classic::import_classic;
 mod composer;
@@ -22,10 +23,12 @@ pub(crate) use privacy::mask_text;
 use schema_stagehand::{Turn, privacy};
 mod provider;
 mod repair;
+mod sampling;
 mod slash;
 mod spatial;
 #[cfg(test)]
 mod tests;
+mod traces;
 mod transcript;
 use cue::Cue;
 use edits::Scope;
@@ -81,6 +84,7 @@ struct Pending {
 }
 pub(crate) struct Stagehand {
     suspended: bool,
+    capture: Option<capture::Capture>,
     parameters_open: bool,
     pub prompt: String,
     pub composing: bool,
@@ -105,6 +109,7 @@ impl Default for Stagehand {
     fn default() -> Self {
         Self {
             suspended: false,
+            capture: None,
             parameters_open: false,
             prompt: String::new(),
             composing: false,
@@ -253,6 +258,7 @@ impl Studio {
         }
         self.stagehand.draft = None;
         self.stagehand.pending = None;
+        self.stagehand.capture = None;
         self.stagehand.transcript.clear();
         self.stagehand.expanded_edit = None;
         if let Ok(Some(state)) = self.doc.project.scene.extension(KEY, 1)
@@ -563,6 +569,17 @@ impl Studio {
         result
     }
     fn stagehand_do(&mut self, key: &str) -> Result<(), String> {
+        if let Some(i) = key.strip_prefix("sample:") {
+            return self.scrub_sample(i);
+        }
+        if key.starts_with("adjust:")
+            || matches!(
+                key,
+                "apply" | "discard" | "generate-controls" | "cancel" | "send"
+            )
+        {
+            self.stagehand.capture = None;
+        }
         if let Some(arg) = key.strip_prefix("adjust:") {
             return self.control_request(Some(arg));
         }

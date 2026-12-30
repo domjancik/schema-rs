@@ -1,7 +1,8 @@
 const path = require('node:path'), http = require('node:http'), fs = require('node:fs')
 const {assets, worker} = require('./release/shell.cjs')
-module.exports = function serve(port, dir = path.join(__dirname, 'web')) {
+module.exports = function serve(port, dir = path.join(__dirname, 'web'), planner) {
   return http.createServer((req, res) => {
+    if(planner && req.url==='/api/stagehand')return planner(req,res)
     const file = new URL(req.url, 'http://127.0.0.1').pathname.slice(1) || 'index.html'
     res.setHeader('Cache-Control', 'no-cache')
     if (file === 'sw.js') {
@@ -23,4 +24,4 @@ module.exports = function serve(port, dir = path.join(__dirname, 'web')) {
     fs.createReadStream(path.join(dir, file)).on('error', () => res.writeHead(404).end()).pipe(res)
   }).listen(port, '127.0.0.1')
 }
-if (require.main === module) { module.exports(8751); console.log('http://127.0.0.1:8751/') }
+if (require.main === module) { module.exports(8751,undefined,process.env.STAGEHAND_PROVIDER?require('./local-planner.cjs').localPlanner(process.env):undefined); console.log('http://127.0.0.1:8751/') }

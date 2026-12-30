@@ -80,6 +80,27 @@ body{overscroll-behavior:none}
 <style>#controls{position:fixed;right:12px;top:12px;max-height:76vh;overflow:auto;background:#121a27;border-radius:9px;padding:8px;width:260px}#controls:not(:focus-within){clip-path:inset(100%);pointer-events:none}#controls button{display:block;width:100%;border:none;background:#1e2c3e;color:white;padding:8px;text-align:left}#controls button:focus{background:#72dec2;color:#0b1019}</style>
 <div id=commandStatus role=status aria-live=polite aria-atomic=true style="position:fixed;width:1px;height:1px;overflow:hidden;clip-path:inset(100%)"></div>
 <nav id=controls aria-label="Editor actions"></nav>
+<style>
+#transcriptCopy{box-sizing:border-box;width:min(570px,94vw);max-height:92dvh;overflow:auto;background:#141e2d;color:#e3edf5;border:1px solid #364356;border-radius:12px;padding:20px;font:15px/1.5 system-ui}
+#transcriptCopy::backdrop{background:#070b12dd}
+#transcriptCopy h2{font-size:19px;margin:0}
+#transcriptCopy p{color:#bdcbd8;margin:8px 0 14px}
+#transcriptCopy textarea{display:block;box-sizing:border-box;width:100%;height:min(40dvh,320px);resize:vertical;border-radius:6px;border:1px solid #364356;background:#0b1019;color:inherit;padding:10px;font:16px/1.4 system-ui;user-select:text}
+#transcriptCopy form{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+#transcriptCopy button{min-height:44px;border:none;border-radius:7px;background:#243449;color:inherit;padding:0 12px;font-weight:600;cursor:pointer}
+#transcriptCopy [data-download]{background:#72dec2;color:#0b1019}
+#transcriptCopy :focus-visible{outline:2px solid #72dec2;outline-offset:2px}
+</style>
+<dialog id="transcriptCopy" aria-labelledby="transcriptTitle" aria-describedby="transcriptNote">
+ <h2 id="transcriptTitle">Copy Stagehand transcript</h2>
+ <p id="transcriptNote">Clipboard access failed. Copy the selected text or download a Markdown file.</p>
+ <textarea readonly autofocus autocomplete="off" spellcheck="false" aria-label="Stagehand transcript"></textarea>
+ <form method="dialog">
+  <button type="button" data-select>Select all</button>
+  <button type="button" data-download>Download .md</button>
+  <button>Close</button>
+ </form>
+</dialog>
 <dialog id="installHelp" aria-labelledby="installTitle" aria-describedby="installSteps">
   <h2 id="installTitle"></h2>
   <p id="installSteps"></p>
@@ -310,28 +331,50 @@ globalThis.chooseProject=serial=>{
 }
 globalThis.takeProject=()=>{const file=pendingProject;pendingProject=undefined;return file}
 
-    globalThis.copyStagehand = function(text) {
-        const focus = document.activeElement;
-        const field = document.createElement("textarea");
-        field.readOnly = true;
-        field.value = text;
-        field.style.cssText = 'position:fixed;left:-9999px;top:0';
-        document.body.appendChild(field);
-        try {
-            field.focus({preventScroll:true});
-            field.select();
-            return document.execCommand('copy');
-        } finally {
-            field.remove();
-            focus?.focus({preventScroll:true});
-        }
-    }
+const transcriptDialog=document.querySelector('#transcriptCopy')
+const transcriptField=transcriptDialog.querySelector('textarea')
+function selectTranscript(){
+ transcriptField.focus({preventScroll:true})
+ transcriptField.select()
+}
+transcriptDialog.querySelector('[data-select]').onclick=selectTranscript
+transcriptDialog.querySelector('[data-download]').onclick=()=>{
+ downloadText('Stagehand transcript.md',transcriptField.value)
+}
+transcriptDialog.addEventListener('close',()=>{
+ if(!transcriptDialog.open)transcriptField.value=''
+})
+globalThis.copyStagehand=text=>{
+ const focus=document.activeElement
+ const field=document.createElement('textarea')
+ field.readOnly=true
+ field.value=text
+ field.style.cssText='position:fixed;left:-9999px;top:0'
+ document.body.appendChild(field)
+ let copied=false
+ try{
+  field.focus({preventScroll:true})
+  field.select()
+  copied=document.activeElement===field&&document.execCommand('copy')===true
+ }catch{
+  // Some browsers throw rather than returning false on denial.
+ }finally{
+  field.remove()
+  focus?.focus({preventScroll:true})
+ }
+ if(!copied){
+  transcriptField.value=text
+  if(!transcriptDialog.open)transcriptDialog.showModal()
+  selectTranscript()
+ }
+ return copied
+}
 globalThis.downloadText=(filename,text)=>{
  const a=document.createElement('a')
  a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download=filename;a.click()
  setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
-addEventListener('keydown',e=>{if(e.target===editor)return;if(e.key==='F6'){e.preventDefault();actions.firstChild?.focus()}if(e.key==='Escape')studio.focus()},true)
+addEventListener('keydown',e=>{if(e.target===editor||transcriptDialog.open)return;if(e.key==='F6'){e.preventDefault();actions.firstChild?.focus()}if(e.key==='Escape')studio.focus()},true)
 // Keep editor commands in the focused canvas. Leave native text input and
 // the semantic action list alone, including their clipboard shortcuts.
 studio.addEventListener('keydown',e=>{

@@ -153,6 +153,16 @@ pub(super) fn context(
    "blockCatalog":blocks::catalog(),"trees":trees});
     // The separate authentication field is added only after this step.
     request["context"]["aimAt"] = json!(true);
+    // Help for the designer only. Never export action IDs or user-entered arguments.
+    let commands: Vec<_> = super::slash::COMMANDS
+        .iter()
+        .filter(|entry| {
+            entry.0 != super::slash::Command::Copy
+                || cfg!(any(target_os = "windows", target_arch = "wasm32"))
+        })
+        .map(|(_, id, description)| json!({"name":format!("/{id}"),"description":description}))
+        .collect();
+    request["context"]["localCommands"] = Value::Array(commands);
     privacy::mask(&mut request);
     request
 }
@@ -180,6 +190,21 @@ fn request_body(mut data: Value) -> Result<String, String> {
 #[cfg(test)]
 mod inspection_tests {
     use super::*;
+
+    #[test]
+    fn local_help_matches_registered_commands_without_exposing_actions() {
+        let s = Studio::new();
+        let data = context(&s.doc, "Help", &Scope::from_studio(&s), &[], false);
+        let commands = data["context"]["localCommands"].as_array().unwrap();
+        let mut expected = Vec::new();
+        for &(_, id, description) in crate::stagehand::slash::COMMANDS {
+            if id != "copy" || cfg!(any(target_os = "windows", target_arch = "wasm32")) {
+                expected.push(json!({"name":format!("/{id}"),"description":description}));
+            }
+        }
+        assert_eq!(commands, &expected);
+        assert!(commands.iter().any(|c| c["name"] == "/help"));
+    }
 
     #[test]
     fn inspect_past_the_old_limit_and_flag_bounded_trees() {

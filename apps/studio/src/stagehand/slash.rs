@@ -6,6 +6,8 @@ use super::{Studio, phone, transcript};
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Command {
     Help,
+    Sample,
+    Trace,
     Generate,
     Parameters,
     Stack,
@@ -18,6 +20,8 @@ pub(super) enum Command {
 use self::Command::*;
 pub(super) const COMMANDS: &[(Command, &str, &str)] = &[
     (Generate, "generate", "Create a control surface"),
+    (Sample, "sample", "Compare layer and combined output"),
+    (Trace, "trace", "Trace block and emitter values"),
     (Parameters, "parameters", "Selected block values"),
     (Stack, "stack", "Open Stack"),
     (Inspector, "inspector", "Open Inspector"),
@@ -41,7 +45,7 @@ fn parse(input: &str) -> Result<(Command, &str), String> {
         .find(|(_, id, _)| name.eq_ignore_ascii_case(id))
         .map(|entry| entry.0)
         .ok_or("Unknown command. Type / for local commands.")?;
-    if !args.is_empty() && !matches!(command, Range | Animate) {
+    if !args.is_empty() && !matches!(command, Range | Animate | Sample | Trace) {
         return Err("This command takes no arguments.".into());
     }
     Ok((command, args.trim()))
@@ -81,7 +85,11 @@ impl Studio {
                     return Ok(());
                 }
                 Generate => self.control_request(None)?,
-                Parameters => self.stagehand.parameters_open = true,
+                Sample | Trace => self.capture_window(args, command == Trace)?,
+                Parameters => {
+                    self.stagehand.capture = None;
+                    self.stagehand.parameters_open = true
+                }
                 Range | Animate => {
                     let verb = if command == Range { "range" } else { "animate" };
                     if args.is_empty() {
@@ -134,7 +142,7 @@ fn copy(text: &str) -> Result<(), String> {
     if matches!(write(text), Ok(true)) {
         Ok(())
     } else {
-        Err("Clipboard unavailable. Try again.".into())
+        Err("Clipboard unavailable. Select the transcript or download it.".into())
     }
 }
 #[cfg(not(any(target_os = "windows", target_arch = "wasm32")))]
@@ -215,6 +223,21 @@ mod tests {
         assert_eq!(s.stagehand.prompt, "Unsent");
     }
 
+    #[test]
+    fn sample_card_is_read_only_and_stale_frames_cannot_be_scrubbed() {
+        let mut s = Studio::new();
+        s.doc.switch(s.doc.fixture.clone(), 0);
+        s.doc.selection = s.doc.stack().unwrap().root.id;
+        let before = s.doc.project.clone();
+        s.stagehand_submit("/trace 1 5").unwrap();
+        s.stagehand_action("sample:3").unwrap();
+        assert_eq!(s.stagehand.capture.as_ref().unwrap().index, 3);
+        assert!(s.stagehand_action("sample:5").is_err());
+        assert_eq!(s.doc.project, before);
+        s.serial += 1;
+        assert!(s.stagehand_action("sample:0").is_err());
+        assert!(s.stagehand.transcript.is_empty());
+    }
     #[test]
     fn filtered_discovery_and_inline_targets() {
         let mut s = Studio::new();
