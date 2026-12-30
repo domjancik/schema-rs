@@ -5,6 +5,14 @@ const path = require('node:path')
 
 function probe() {
   const stats = window.atlas = { times: [], passes: 0, tiles: [], count: -1 }
+  const requestDevice=GPUAdapter.prototype.requestDevice
+  GPUAdapter.prototype.requestDevice=async function(){
+    const device=await requestDevice.apply(this,arguments)
+    device.lost.then(info=>{
+      if(info.reason!=='destroyed')console.error('Stage device lost',info.message)
+    })
+    return device
+  }
   const createBuffer = GPUDevice.prototype.createBuffer
   GPUDevice.prototype.createBuffer = function (desc) {
     if (desc.label === 'Stage camera and spotlights' && this.adapterInfo) {
@@ -44,7 +52,7 @@ function probe() {
   }
 }
 
-async function run(page, base, directory, lights, suffix) {
+async function run(page, base, directory, lights, suffix, samples, warmup, timeout) {
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
   page.on('console', m => {
@@ -82,26 +90,31 @@ async function run(page, base, directory, lights, suffix) {
 
   const sample = async () => {
     await page.evaluate(() => { window.atlas.times = [] })
-    await page.waitForFunction(() => window.atlas.times.length >= 40, null, {timeout:60000})
-    return page.evaluate(async () => {
+    await page.waitForFunction(n => window.atlas.times.length >= n, samples+warmup, {timeout})
+      .catch(async e=>{
+        const observed=await page.evaluate(()=>({frames:window.atlas.times.length,lights:window.atlas.count}))
+        throw new Error('Atlas cadence timeout '+JSON.stringify({observed,errors}),{cause:e})
+      })
+    return page.evaluate(async ({samples,warmup}) => {
       const {times, queue, frame, passes, count} = window.atlas
-      const intervals = times.slice(8,40).map(([t],i) => t - times[7+i][0]).sort((a,b) => a-b)
+      const intervals = times.slice(warmup,warmup+samples).map(([t],i) => t - times[warmup-1+i][0]).sort((a,b) => a-b)
       const stage = JSON.parse(document.querySelector('#studio').dataset.state).hits.find(h => h.key === 'orbit')
       const rgb = [], slots = []
       for (let i = 24; i < frame.length; i += 28) {
         rgb.push(Array.from(frame.slice(i+20, i+23)))
         slots.push([frame[i+24],frame[i+25]])
       }
-      await queue.onSubmittedWorkDone()
+      try { await queue.onSubmittedWorkDone() }
+      catch(e) { throw new Error(JSON.stringify({adapter:window.atlas.adapter,count,intervals,error:e.message})) }
       return {
         count, passes, rgb, slots, camera:Array.from(frame.slice(0,16)),
         adapter:window.atlas.adapter, viewport:[stage.r.w,stage.r.h],
         stable:times.every(([,n]) => n === count),
-        medianMs:+((intervals[15]+intervals[16])/2).toFixed(2),
-        p95Ms:+intervals[30].toFixed(2),
+        medianMs:+((intervals[Math.floor((samples-1)/2)]+intervals[Math.floor(samples/2)])/2).toFixed(2),
+        p95Ms:+intervals[Math.ceil(samples*0.95)-1].toFixed(2),
         jsHeapMiB:performance.memory && +(performance.memory.usedJSHeapSize/1048576).toFixed(1)
       }
-    })
+    },{samples,warmup})
   }
   const first = await sample()
   assert.equal(first.count, lights)
@@ -111,6 +124,7 @@ async function run(page, base, directory, lights, suffix) {
   for (const c of first.rgb) assert.deepEqual(c.map(v => Math.round(v * 255)), [64,32,16])
   assert.equal(new Set(first.slots.map(t => t.join(','))).size, lights)
   await tap('cube:front')
+  await page.waitForFunction(camera=>camera.some((v,i)=>v!==window.atlas.frame[i]),first.camera,{timeout:15000})
   const front = await sample()
   assert.ok(front.stable)
   assert.equal(front.count, lights)
@@ -120,15 +134,16 @@ async function run(page, base, directory, lights, suffix) {
   assert.deepEqual(front.rgb, first.rgb)
   assert.deepEqual(errors, [])
   const summary = ({medianMs,p95Ms,jsHeapMiB}) => ({medianMs,p95Ms,jsHeapMiB})
-  return {lights, adapter:first.adapter, viewport:first.viewport, tile:side,
+  return {lights, samples, warmup, adapter:first.adapter, viewport:first.viewport, tile:side,
     initial:summary(first), front:summary(front)}
 }
 
-module.exports = async function stageAtlas(browser, base, directory, {counts = [9,21,57], suffix = ''} = {}) {
+module.exports = async function stageAtlas(browser, base, directory, {counts = [9,21,57], suffix = '', samples=32, warmup=8, timeout=60000, viewport={width:1550,height:960}} = {}) {
+  assert(Number.isInteger(samples) && samples>=2 && Number.isInteger(warmup) && warmup>=1)
   for (const lights of counts) {
-    const page = await browser.newPage({viewport:{width:1550,height:960}, serviceWorkers:'block'})
+    const page = await browser.newPage({viewport, serviceWorkers:'block'})
     try {
-      const result = await run(page, base, directory, lights, suffix)
+      const result = await run(page, base, directory, lights, suffix, samples, warmup, timeout)
       console.log(JSON.stringify(result))
     } finally {
       await page.close()

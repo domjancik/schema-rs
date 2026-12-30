@@ -87,6 +87,13 @@ jobs:
           pair="$RUNNER_TEMP/studio-capture-pair"
           cargo run --locked -p schema-rs --no-default-features --example compare_playback -- "$pair/full.bundle.json" "$pair/lighting.bundle.json" | tee "$RUNNER_TEMP/playback.log"
           grep -E '^15 fixtures, 120 frames at 40 Hz, [1-9][0-9]* output changes\. Poses and universe bytes identical\.$' "$RUNNER_TEMP/playback.log"
+      - name: Compare selective shadow tiles against full redraws on Mesa Vulkan
+        env:
+          WGPU_BACKEND: vulkan
+        run: |
+          cargo test --locked -p atelier --lib -- --ignored --test-threads=1 --nocapture stage_atlas_benchmark validate_stage_pipelines | tee "$RUNNER_TEMP/shadows.log"
+          grep -F '57 lights: repeated and baked caster depth matched' "$RUNNER_TEMP/shadows.log"
+          grep -F 'test result: ok. 2 passed' "$RUNNER_TEMP/shadows.log"
   packages:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     strategy:

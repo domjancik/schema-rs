@@ -208,3 +208,9 @@ Chrome on the public alias restored both placements offline from one renamed mod
 Stagehand now follows keyboard focus when Original changes to Preview. Tab exits the composer on the first press. Short draft panes use an inline message field and Send button so comparison and confirmation remain accessible.
 
 The previous build left focus on a removed button and the next Tab jumped to Builder. On this preview Chrome completed comparison and cancellation without an edit, then applied a second draft once. The mobile test passed at 390 × 844 and 844 × 390 in Chromium touch emulation. Native Studio passed 502 tests with five ignored, the browser and service suite passed 52 checks, and the extracted Windows archive opened the Temple workspace with output disabled.
+
+## 0.4.1-preview+7f0a1f55fc10.4e9d956f76b4
+
+[Public preview](https://schema-temple-builder-studio-preview.vercel.app/?workspace=temple) · [Deployment](https://schema-temple-builder-k4q89gfup-domjanciks-projects.vercel.app) · source `7f0a1f5`. Production remains on `30095a4`.
+
+Stage checks placement bounds before redrawing shadows for a moving module. The 57-light edge test updated 17 tiles and matched the full depth map. See [measurements and limitations](atlas-check.md#selective-caster-updates-on-7f0a1f5). Verified 503 native tests, two additional WGPU checks, 52 service and browser tests, the Windows archive and hardware Chrome on the shared alias. Forced Windows SwiftShader lost its device.

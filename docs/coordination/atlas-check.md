@@ -22,7 +22,7 @@ Each project has the Temple kit, its six helpers and nine physical lamps, a box 
 
 The mixer retains post-gain encoded bytes for unpatched fixtures in a transient map. Only an explicitly authored spotlight can use these bytes for Stage illumination. They do not occupy slots, count as a hardware capture, or enter serialized snapshots. A missing capture on a routed fixture still renders dark.
 
-The native test reads every shadow depth texel through a compute shader. Camera movement must leave depth untouched. Moving one light must update one tile and match a complete redraw. Moving the box must invalidate geometry and change depth. A clean reopen must reproduce the same atlas and colors. The 2048 × 2048 Depth24Plus texture is shared by the lights in each Stage. A 32-bit backing would take 16 MiB before driver overhead. The test allocates additional buffers for readback.
+The native test reads every shadow depth texel through a compute shader. Camera movement must leave depth untouched. Moving one light must update one tile and match a complete redraw. Moving the box through a beam must change depth in the affected tiles. A clean reopen must reproduce the same atlas and colors. The 2048 × 2048 Depth24Plus texture is shared by the lights in each Stage. A 32-bit backing would take 16 MiB before driver overhead. The test allocates additional buffers for readback.
 
 The browser probe observes the real uniform writes and shadow passes. Its 32-sample intervals after eight warmups measure submission cadence. They do not measure presentation or isolated GPU execution. JavaScript heap readings exclude device allocations.
 
@@ -58,7 +58,7 @@ The [parent test](../../apps/studio/release/test-stage-parent.cjs) drives an unp
 
 In Chrome on the same desktop, an extra probe summed byte lengths passed to WebGPU writeTexture across the whole app between Stage uniform writes after three warmups. On `1fbf882` the run included 1,762 MiB over 136 submissions with a mean interval of 18.15 ms. On `46f45e9` it included 5.70 MiB over 211 submissions at 11.69 ms. These are single short runs, not GPU memory usage or display frame rates. The committed test checks the stable invariant that the initial Stage material uploads are observed and none repeat during motion.
 
-The renderer checks immutable image identity, material bindings, draw ranges and mesh buffer sizes before reuse. It rewrites geometry and invalidates the shadow cache when a caster moves. The native test also replaces an image with a distinct allocation of the same dimensions to check resource invalidation.
+The renderer checks immutable image identity, material bindings, draw ranges and mesh buffer sizes before reuse. The original run rewrote geometry on motion. See the selective update results below for the current path. The native test also replaces an image with a distinct allocation of the same dimensions to check resource invalidation.
 
 ## Classic viewport comparison
 
@@ -105,3 +105,25 @@ The test places 16 identical domes, then drags one across the plan with 24 mouse
 | c402d84a4736 | 1,024 | 160,832 | 1,088 |
 
 The new movement stream contains 16 transforms plus an identity matrix for static geometry. Each matrix uses 64 bytes. This measures upload volume only. Changes to grouping, material, source or geometry can still require full uploads.
+
+## Selective caster updates on 7f0a1f5
+
+Transform-only updates test both the old and new placement bounds against each light's clip planes. Dark lights retain cached projections and receive the same invalidation checks. A caster crossing a light volume between two sampled positions only matters if it intersects the volume at either endpoint. Untracked geometry changes keep the full redraw path. Repeated modules and imported GLBs use placement transforms. Small sets of up to eight unique singleton shapes per material batch also use this path. Unique source sections and larger singleton sets stay batched.
+
+Windows Vulkan on the RTX 4070 Laptop, driver 617.42, passed pipeline validation and the 2048² depth readback benchmark. Moving the second box from x = −8 m to −40 m removed it from the outer beams. Moving to −41 m affected no beams. Returning to −8 m updated the same tiles as removal. All sampled depth texels matched new renderers, and the return to −3 m matched the original map. Moving through the center still updates all overlapping lights. Each camera used the 640 × 360 native Stage with yaw 0.58 / 1.78 respectively.
+
+| Lights | Updated on exit / outside / return | Mixer ms | Cached wall ms | Queue interval ms |
+| --- | --- | --- | --- | --- |
+| 9 | 4 / 0 / 4 | 1.693 | 1.01 / 1.11 | 1.00 / 1.09 |
+| 21 | 6 / 0 / 6 | 2.433 | 2.47 / 2.48 | 2.39 / 2.41 |
+| 57 | 17 / 0 / 17 | 3.864 | 5.35 / 5.08 | 5.27 / 5.00 |
+
+Chrome 159.0.8154.113, NVIDIA Lovelace, 812 × 562 Stage on the public alias. The probe verified all colors, distinct tile slots, and zero camera-induced shadow passes. Values are initial / front medians in ms over 32 submission intervals after eight warmups. These cached frames do not measure drag speed. Heap figures are point samples affected by garbage collection.
+
+| Lights | f11a252 median | 7f0a1f5 median | 7f0a1f5 p95 | JS heap MiB |
+| --- | --- | --- | --- | --- |
+| 9 | 11.70 / 11.75 | 11.70 / 11.70 | 12.70 / 12.60 | 45.5 / 28.3 |
+| 21 | 11.40 / 11.65 | 11.65 / 11.60 | 12.60 / 12.80 | 52.1 / 37.4 |
+| 57 | 11.60 / 11.50 | 11.65 / 11.65 | 12.70 / 12.80 | 65.8 / 63.4 |
+
+Windows software WebGPU remains unreliable. Forced SwiftShader timed out at 1550 × 960 and then lost its device with a shorter sample. At 1024 × 620 the camera change failed. At 1280 × 720 Chrome reported a lost device after seven observed intervals with nine lights. No software cadence results are inferred from these failures. The probe accepts optional viewport, samples, warmup and timeout arguments. Linux CI runs the native depth comparison under Mesa Vulkan separately.
