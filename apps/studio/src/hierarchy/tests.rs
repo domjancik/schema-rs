@@ -69,7 +69,8 @@ fn animated_parent_matches_headless_capture_and_stage_without_extensions() {
     }
     p.fixtures[1].position = [2., 0., 0.];
     p.fixtures[2].position = [1., 0., 0.];
-    p.fixtures[2].output = crate::map_add::NO_OUTPUT;
+    p.fixtures[2].output = crate::map_add::NO_OUTPUT.into();
+    p.fixtures[2].address = 1;
     p.fixtures[3].position = [4., 0., 0.];
     let parent = p.ensure_fixture_node("fixture-1").unwrap();
     let lamp = p.ensure_fixture_node("fixture-2").unwrap();

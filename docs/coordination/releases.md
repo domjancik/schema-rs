@@ -184,3 +184,11 @@ The public preview uses [per-project browser locks](hosting.md#local-revisions-a
 Share now saves library stacks and attached project files. The Share panel shows the attachment count and indicates when the saved version excludes a visible Stagehand draft. See [resource limits and version compatibility](hosting.md#large-project-resources). Production remains at 30095a4983ef.
 
 499 native Studio tests passed, with five ignored. The combined local run passed all 16 workspace tests and 28 service tests. Two independent Chrome profiles exercised the public browser build against the matching API handler with disposable storage. With chat opted in, the viewer received the committed box before Apply, then the new column and applied message after Apply and Save. The file test verified an empty attachment, a binary file spanning two upload parts, one additional stack and no local editor history in the recipient's portable export. The public checks did not write to the live Blob store or call AI.
+
+## 0.4.1-preview+54dae66c295d.cf4a5de14066
+
+[Preview](https://schema-temple-builder-studio-preview.vercel.app/?workspace=temple) · [Deployment](https://schema-temple-builder-n09zb3kvk-domjanciks-projects.vercel.app) · source `54dae66`. Production stays on `30095a4`.
+
+Live fixture references resolve inherited motion in fixture order. Explicit setup coordinates stay fixed. A two-metre offset under a parent translated three metres and rotated a quarter turn now gives a distance of √13 metres from the origin. A test-only follow-up assigns the virtual emitter its neutral address.
+
+Verified 108 engine tests, 500 Studio tests (5 ignored), 50 browser and service tests and the extracted Windows archive with output disabled. A 120-frame Stage and headless comparison covers a nested lamp, an emitter, a distance stack and changing receiver RGB. The Temple exports matched for 120 frames at 40 Hz with 80 output changes. Chrome on the public alias confirmed icon-only tools, direct box drag, undo, Alt+wheel and W/E/R handle drags.
