@@ -321,6 +321,7 @@ pub struct PreparedBundle {
     generation: u64,
 }
 pub struct Engine {
+    pub(crate) timeline: crate::timeline::Transport,
     pub(crate) gestures: crate::parameters::Gestures,
     plugins: Arc<crate::plugins::Registry>,
     inputs: std::sync::Arc<crate::inputs::Inputs>,
@@ -428,6 +429,7 @@ impl Engine {
             performance_parameters: self.performance_parameters.clone(),
             trims: self.trims.clone(),
             gestures: Default::default(),
+            timeline: Default::default(),
             color_preview: Default::default(),
             playback: Default::default(),
             inspection_pending: Vec::new(),
@@ -896,6 +898,7 @@ impl Engine {
             performance_parameters: BTreeMap::new(),
             trims: Default::default(),
             gestures: Default::default(),
+            timeline: Default::default(),
             color_preview: Default::default(),
             playback: Default::default(),
             inspection_pending: Vec::new(),
@@ -1706,6 +1709,7 @@ impl Engine {
     }
     fn tick_inner(&mut self, dt: f64) {
         self.gestures.prune(self.revision);
+        self.update_timeline(dt.clamp(0., 0.25));
         if let Some(authored) = self.authored_last.take() {
             self.last = authored;
         }
@@ -4034,5 +4038,71 @@ impl Engine {
         self.playback
             .rebase_checkpoint_revision(expected_revision, self.revision);
         Ok(self.revision)
+    }
+}
+
+impl Engine {
+    fn update_timeline(&mut self, dt: f64) {
+        let mut tr = std::mem::take(&mut self.timeline);
+        let mut out = std::mem::take(&mut self.gestures.2);
+        out.clear();
+        tr.frame(self, dt, self.paused, &mut out);
+        self.gestures.2 = out;
+        self.timeline = tr;
+    }
+    pub(crate) fn control_timeline(&mut self, c: crate::timeline::Control) -> Result<()> {
+        let mut tr = std::mem::take(&mut self.timeline);
+        let result = tr.control(self, c);
+        self.timeline = tr;
+        result?;
+        self.update_timeline(0.);
+        Ok(())
+    }
+    pub(crate) fn timeline_scalar(
+        &self,
+        s: &Stack,
+        time: f64,
+        d: &crate::parameters::Descriptor,
+    ) -> Option<f64> {
+        let index = self
+            .project
+            .fixtures
+            .iter()
+            .position(|f| f.id == d.fixture)?;
+        let mut ctx = Context {
+            now: crate::clock::Instant::now(),
+            fixture: &self.project.fixtures[index],
+            sources: &crate::bindings::macros::Sources::new(&self.project, &self.gestures),
+            host: &self.inputs,
+            frame: self.frame,
+            prior: &self.last,
+            pixel_runtime: None,
+            pixel_budget: &mut Default::default(),
+            pixel_providers: vec![],
+            index,
+            layer: d.layer,
+            lighting: &Default::default(),
+            spatial: &Default::default(),
+            fixtures: &self.project.fixtures,
+            live_positions: &Default::default(),
+            live_layers: &Default::default(),
+            time,
+            higher: &[],
+            prefix: "@timeline".into(),
+            nodes: &mut Default::default(),
+            scripts: &self.scripts,
+            script_engine: &self.script_engine,
+            color_preview: &Default::default(),
+            performance_parameters: &Default::default(),
+            plugins: self.plugins.clone(),
+            parameters: vec![],
+            plugin_inputs: vec![],
+            bindings: vec![],
+            diagnostics: &mut vec![],
+            trace: &mut Default::default(),
+            capture: &mut crate::inspection::Capture::new(vec![]),
+            budget: 4096,
+        };
+        evaluate(&s.root, &mut ctx).value
     }
 }
