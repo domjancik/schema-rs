@@ -352,15 +352,13 @@ impl Studio {
         if !st.error.is_empty() {
             rows.note(c, &st.error, DANGER, usize::MAX)
         }
-        let remaining = rows.y + 6. - body.h;
+        let end = rows.y + 6.;
         c.pop();
         // Keep the actions directly beneath a short proposal. When the
         // list overflows, reserve the last visible row for those actions.
-        let review = rows
-            .r
-            .part(0., (rows.y + 2.).clamp(0., body.h), rows.r.w, 31.);
-        dock.paint(self, c, r, review, remaining > 36.);
-        rows.y + 6. + r.h - body.h - 8.
+        let review = rows.r.part(0., end.clamp(0., body.h), rows.r.w, 31.);
+        dock.paint(self, c, r, review, end - body.h > 36.);
+        end + r.h - body.h - 8.
     }
 
     fn stagehand_examples_view(&self, c: &mut Canvas, rows: &mut Rows, empty: bool, height: f32) {
