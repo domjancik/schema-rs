@@ -570,7 +570,12 @@ fn trigger_envelope(doc: &Doc, scope: &Scope, selected: bool) -> Result<Plan, St
     Ok(Plan {
         reply: format!(
             "Use Trigger, Hold and Attack/Decay on {} {}. Fade layer one from black. Empty layers start warm. Other layers stay intact.",
-            actions.len(), if actions.len() == 1 { "light" } else { "lights" }
+            actions.len(),
+            if actions.len() == 1 {
+                "light"
+            } else {
+                "lights"
+            }
         ),
         actions,
     })
