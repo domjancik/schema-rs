@@ -28,7 +28,9 @@ async function exchange(page,action,trigger,status=200) {
   return data
 }
 async function copy(page,mode){
+  await page.evaluate(()=>{window.testLink=null})
   await tap(page,'cloud:'+mode)
+  await page.waitForFunction(()=>!!window.testLink)
   const url=await page.evaluate(()=>window.testLink)
   assert(url && new URL(url).origin===origin)
   const params=new URLSearchParams(new URL(url).hash.slice(1))
@@ -90,6 +92,21 @@ module.exports=async function hosted(browser,{createTestProject=false}={}){
     const save=await exchange(editor,'save',()=>tap(editor,'cloud:save'))
     assert(save.rev!==first.rev && save.history[1].rev===first.rev)
     await exchange(owner,'save',()=>tap(owner,'cloud:save'),409)
+    await owner.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state)
+      .hits.some(h=>h.key==='cloud:latest'))
+    assert(!(await state(owner)).hits.some(h=>h.key==='cloud:save'||h.key==='cloud:rotate'))
+    const [latest,loaded]=await Promise.all([
+      owner.context().waitForEvent('page'),
+      owner.context().waitForEvent('response',res=>res.url()===endpoint && res.request().postDataJSON().action==='open'),
+      tap(owner,'cloud:latest')
+    ])
+    const request=loaded.request().postDataJSON()
+    assert(request.revision===save.rev && !request.token)
+    assert(loaded.ok() && (await loaded.json()).writable===false)
+    await latest.waitForFunction(()=>!location.hash && [...document.querySelectorAll('#controls button')]
+      .some(b=>b.textContent.startsWith('Place Column')))
+    assert(await latest.evaluate(()=>window.opener===null && !sessionStorage.getItem('temple.invite')))
+    await latest.close()
     assert.equal((await state(owner)).scene.triangles,initial)
     await owner.context().close()
     await editor.context().close()

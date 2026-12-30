@@ -1,6 +1,12 @@
 # Hosted Studio projects
 ## Browser recovery
 
+Choose **Share → Refresh saved versions** to check for newer saves, chat disclosure and changes to your edit permission. The check reads the revision list without loading anyone else's document, writing the clipboard or changing your undo history. It keeps the version you started from as the basis of your local edits.
+
+If another editor saved first, Studio rechecks that list after a conflict. **View latest in a new tab** opens the latest listed version as a read-only snapshot. The original tab keeps your draft. **Create separate copy** saves your work to its own link. If previous versions contain chat, the default button reads **Create copy without chat**. The original edit link still leads to the other editor's saved project. Studio never automatically merges the drafts or retries a conflicting save.
+
+Once a newer version is known, Save and Replace edit link are unavailable in that older tab. A replaced edit permission also removes Copy edit link. If the network check fails, retry Refresh saved versions when back online.
+
 In Builder open Share and scroll to Saved versions. Each timestamp opens a read-only snapshot in a separate tab. Allow pop-ups for Studio. Use Restore as separate copy to start an independent history, then copy its new edit link. The original tab retains unsaved edits and its existing permissions. A stale editor can also use Create separate copy directly.
 
 The snapshot fragment contains project and revision only. It confers read access to the project, including all five retained revisions. A revision can expire when subsequent saves evict it. An expired snapshot must never silently load the latest version or open Classic.
@@ -16,6 +22,10 @@ Preview 245efa6 passed the Chrome exercise in apps/studio/release/test-recovery.
 ## Service contract
 
 ### Live preview handoff
+
+The [30 December preview](https://schema-temple-builder-7m01x2zeb-domjanciks-projects.vercel.app) at `b099e5b` passed the handoff using public Chrome sessions and the matching handler backed by disposable storage. An editor added a column after a 883-triangle scene was shared. The original tab received HTTP 409 and kept its 883 triangles. View latest opened the listed 893-triangle revision without a writer token or opener. Separate viewer, snapshot and editor contexts recovered the expected 893, 883 and 893 triangles. No project was retained on the live service. [Previous preview](https://schema-temple-builder-o1ckews9x-domjanciks-projects.vercel.app).
+
+The loopback conflict test in `release/test-recovery.cjs` also publishes another version after the conflict, refreshes, opens that specific revision and saves the local door edit under a fresh project ID. It checks that the original history and local undo count survive and that no request silently advances the local save point.
 
 On `a42613fd113a`, the first run saved and read a project but timed out before confirming geometry. A second run waited for the interactive controls and passed on the public test alias with real storage. It saved a 739-triangle Temple with an added door, copied the edit and view links into test memory, and opened the editor in a separate browser context with no invite. Adding a column and saving gave 749 triangles. The original editor received HTTP 409 on a stale save and retained its local scene. After closing both editor contexts, a fresh reader opened the latest 749 triangles without a save action, a read-only snapshot opened 739, and a new editor could still save. This verifies read-after-write across independent sessions. It does not establish long-term retention.
 
