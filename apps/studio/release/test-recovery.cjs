@@ -434,20 +434,36 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
     assert.equal(calls[3].body.id,copy.data.id)
     // Simulate a different user with no cookies, local project or AI invite.
     const clean=await context.browser().newContext({serviceWorkers:'block',viewport:page.viewportSize()})
+    // Release the sender's GPU before cold-starting another Studio. The
+    // recipient must restore the saved copy without a running sender.
+    await page.goto('about:blank')
+    await clean.route('**/*',route=>route.request().url().startsWith(base)&&
+      !new URL(route.request().url()).pathname.startsWith('/api/')?route.continue():route.abort())
     await clean.route('**/api/projects',projectRoute)
     const recipient=await clean.newPage()
     try {
       await recipient.goto(base+'?inspect=motion#project='+copy.data.id+'&edit='+copy.data.token)
-      await tap(recipient,'builder:add:column')
+      await recipient.waitForFunction(()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}')
+        .notice==='Opened for editing',null,{timeout:60000})
       assert.equal(await recipient.evaluate(()=>sessionStorage.getItem('temple.invite')),null)
       assert.equal(calls[4].body.action,'open')
+      assert.equal(calls[4].body.id,copy.data.id)
       assert(!JSON.stringify(calls[4].data).includes(prompt))
       assert(!JSON.stringify(calls[4].data).includes('schema.stagehand'))
       assert(!JSON.stringify(calls[4].data).includes(first.data.token))
+      const before=await state(recipient)
+      await tap(recipient,'builder:add:column')
+      const after=await state(recipient)
+      assert.equal(after.commands,before.commands+1)
+      assert(after.scene.triangles>before.scene.triangles)
       await tap(recipient,'open:Share')
       await write(recipient,'save')
       assert.equal(calls[5].code,200)
       assert.equal(calls[5].body.id,copy.data.id)
+      const nodes=doc=>doc.bundle.project.scene.nodes
+      const prior=nodes(calls[4].data.document)
+      const added=Object.entries(nodes(calls[5].body.document)).filter(([id])=>!Object.hasOwn(prior,id))
+      assert.deepEqual(added.map(([,node])=>node.kind),['column'])
       assert.deepEqual(calls[5].data.history.map(v=>v.chat),[false,false,false])
     } finally { await clean.close() }
     return
