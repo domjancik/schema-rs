@@ -15,10 +15,14 @@ after(async()=>{
   try {await browser?.close()} finally {server?.close()}
 })
 
-function exercise(name,run,{expectSaveConflict=false,...options}={}){
+function exercise(name,run,{expectSaveConflict=false,isolatedGPU=false,...options}={}){
   test(name,{timeout:180000},async t=>{
-    const context=await browser.newContext({serviceWorkers:'block',viewport:{width:1550,height:960},...options})
-    t.after(()=>context.close())
+    // Destroying multiple devices in one Chrome GPU process affects later
+    // software-renderer sessions, even in fresh browser contexts.
+    const host=isolatedGPU?await chromium.launch(require('./chrome.cjs')):browser
+    if(isolatedGPU)t.after(()=>host.close())
+    const context=await host.newContext({serviceWorkers:'block',viewport:{width:1550,height:960},...options})
+    if(!isolatedGPU)t.after(()=>context.close())
     const page=await context.newPage()
     const errors=[]
     const log=message=>errors.push(message.slice(0,700))
@@ -136,11 +140,10 @@ for(const failure of ['unavailable','unresponsive']){
       const request=result.requestDevice.bind(result)
       result.requestDevice=async opts=>{
         const device=await request(opts)
-        window.destroyForTest=async()=>{
+        window.destroyForTest=()=>{
+          window.deviceLossDelivered=false
+          device.lost.then(()=>{window.deviceLossDelivered=true})
           device.destroy()
-          // Mesa can drain submitted frames before reporting the loss.
-          // Start the UI response deadline once Chrome delivers that event.
-          await device.lost
         }
         return device
       }
@@ -149,11 +152,14 @@ for(const failure of ['unavailable','unresponsive']){
   },failure)
   await temple(page,base)
   await page.evaluate(()=>window.destroyForTest())
+  // Keep the device loss and the UI response deadlines separate. A hung
+  // device.lost promise must never stall the whole test process.
+  await page.waitForFunction(()=>window.deviceLossDelivered,null,{timeout:30000})
   if(failure==='unresponsive')await page.waitForSelector('#restoring',{timeout:5000})
   await page.waitForSelector('#recovery[open] #recover-file')
   assert.equal(await page.locator('#restoring').isVisible(),false)
   assert.equal(await page.evaluate(()=>window.requests),2)
   assert.equal(await page.locator('#recover-chat').isChecked(),false)
- })
+ },{isolatedGPU:true})
 }
 exercise('Offline Studio restores a Windows project edited without providers',require('./test-transfer.cjs'))
