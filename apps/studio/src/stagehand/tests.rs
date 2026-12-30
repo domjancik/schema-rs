@@ -149,6 +149,7 @@ fn chat_anchors_the_editor_below_controls_and_animates_into_a_tool_preview() {
     let initial = paint(&s);
     let hit = |key: &str| initial.hits.iter().find(|h| h.key == key).unwrap().r;
     let prompt = hit("stagehand:prompt");
+    assert!(prompt.h >= 40., "Empty editor must contain its send arrow");
     assert!(prompt.end().y >= pane.end().y - 16. && prompt.w >= pane.w - 88.);
     assert!(hit("stagehand:local").end().y <= prompt.y);
     assert!(hit("stagehand:scene").end().y <= prompt.y);
@@ -262,12 +263,17 @@ fn chat_scroll_keeps_the_latest_turn_and_separates_the_fixed_actions() {
             .unwrap()
     };
     assert!(y("Blue wash") < y("Make all lights pulse amber"));
-    s.stagehand_reveal();
+    // A paired view or a virtual keyboard can shrink the viewport while reading.
+    s.canvas = c;
     let latest = paint(&mut s, 260.);
+    assert!(latest.hits.iter().any(|h| h.key == "stagehand:controls"));
     assert!(latest.scroll_limits[&id] > 0.);
     assert_eq!(s.scroll[&id], latest.scroll_limits[&id]);
+    s.canvas = latest;
     s.scroll.insert(id, 0.);
     let top = paint(&mut s, 260.);
+    let latest = &s.canvas;
+    assert!(top.hits.iter().any(|h| h.key == "stagehand:latest"));
     for key in [
         "stagehand:apply",
         "stagehand:original",
@@ -275,8 +281,8 @@ fn chat_scroll_keeps_the_latest_turn_and_separates_the_fixed_actions() {
         "stagehand:prompt",
     ] {
         let pos = |c: &Canvas| c.hits.iter().find(|h| h.key == key).unwrap().r.center();
-        assert_eq!(pos(&top), pos(&latest));
-        assert_eq!(latest.find(pos(&latest)).unwrap().key, key);
+        assert_eq!(pos(&top), pos(latest));
+        assert_eq!(latest.find(pos(latest)).unwrap().key, key);
     }
 }
 

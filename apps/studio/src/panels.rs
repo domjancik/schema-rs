@@ -1,14 +1,16 @@
 use crate::*;
 impl Studio {
     pub fn panel(&mut self, c: &mut Canvas, id: u32, r: Box2, kind: &str) {
-        // A new conversation or an explicit reveal opens at the newest turn.
-        // scroll_rows clamps the request and paints the result in this frame.
         let chat = kind == crate::extensions::STAGEHAND && self.panel_available(kind);
-        let offset = self
-            .scroll
-            .get(&id)
-            .copied()
-            .unwrap_or(if chat { 1_000_000. } else { 0. });
+        let offset = self.scroll.get(&id).copied().unwrap_or_default();
+        let follow = chat
+            && (!self.scroll.contains_key(&id)
+                || self.stagehand_follow()
+                    && self
+                        .canvas
+                        .scroll_limits
+                        .get(&id)
+                        .is_some_and(|end| offset >= *end));
         let w = r.w - 24.;
         if kind == "Block library" {
             self.refresh_suggestions();
@@ -152,7 +154,7 @@ impl Studio {
 
             return;
         }
-        let (offset, max) = c.scroll_rows(id, offset, |c, offset| {
+        let (offset, max) = c.scroll_rows_follow(id, offset, follow, |c, offset| {
             let y = match kind {
                 "Fixtures" | "Fixture setup" | "Map" | "Layers" => {
                     self.rig_panel(c, id, r, kind, offset)

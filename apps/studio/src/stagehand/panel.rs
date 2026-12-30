@@ -115,11 +115,11 @@ impl Rows {
         expanded: bool,
         travel: f32,
     ) {
-        let label = self.row(23.);
+        let label = self.row(24.);
         c.right(label, "You", 11., DIM);
         if can_reuse {
             c.action(
-                label.part(0., 0., 66., label.h),
+                label.part(0., 0., 78., label.h),
                 format!("stagehand:reuse:{index}"),
                 "rotate-ccw",
                 "Reuse",
@@ -134,7 +134,7 @@ impl Rows {
             line.part(95., 0., line.w - 95., line.h),
             &turn.status,
             11.,
-            DIM,
+            if turn.applied.is_some() { MINT } else { DIM },
         );
         self.note(c, &turn.reply, WHITE, usize::MAX);
         if let Some(edit) = &turn.applied {
@@ -198,14 +198,35 @@ impl Studio {
         let dock = Dock::layout(&self.stagehand, r);
         r.part(0., 0., r.w, (dock.top - r.y).max(0.))
     }
+    // Expanding a list in place should reveal its beginning, even if the
+    // previous compact summary ended at the bottom of the viewport.
+    pub(crate) fn stagehand_follow(&self) -> bool {
+        self.stagehand.expanded_edit.is_none()
+            && !self.stagehand.draft.as_ref().is_some_and(|d| d.expanded)
+    }
 
     pub(crate) fn stagehand_controls_menu(&mut self) {
         let st = &self.stagehand;
         let mut rows = Vec::new();
+        for (key, label, on) in [
+            ("local", "Local recipes", !st.ai),
+            ("ai", "AI assistant", st.ai),
+            ("all", "Entire scene", !st.selected_only),
+            ("selected", "Selected only", st.selected_only),
+        ] {
+            rows.push((
+                format!("stagehand:{key}"),
+                if on {
+                    format!("{label} · Active")
+                } else {
+                    label.into()
+                },
+            ));
+        }
         for (key, _, label, on) in toggles(st) {
             rows.push((
                 format!("stagehand:{key}"),
-                format!("{}  {label}", if on { "✓" } else { "○" }),
+                format!("Allow {label} · {}", if on { "On" } else { "Off" }),
             ));
         }
         for (key, label) in [("undo", "Studio undo"), ("redo", "Studio redo")] {
@@ -354,7 +375,11 @@ impl Studio {
                 q,
                 format!("stagehand:example:{index}"),
                 icons[index],
-                label,
+                if !empty && *label == "Slower" {
+                    "Make it slower"
+                } else {
+                    label
+                },
                 if empty { WHITE } else { DIM },
             );
             if q.has(c.at) {
@@ -373,20 +398,24 @@ impl Rows {
         } else {
             DIM
         };
-        let title = if draft.awaiting {
-            "Needs approval"
+        let (title, icon) = if draft.awaiting {
+            ("Allow preview?", "sliders-horizontal")
         } else if draft.visible {
-            "Previewing"
+            ("Stage preview", "eye")
         } else {
-            "Original shown"
+            ("Original shown", "eye-off")
         };
-        let line = self.row(26.);
-        c.section(
-            line,
-            "eye",
-            title,
-            &format!("{} changes", draft.impact.len()),
-        );
+        let line = self.row(28.);
+        c.icon(line.at() + p(0., 5.), icon, 18., tone);
+        c.bold(line.at() + p(25., 6.), title, 13., tone);
+        if line.w > 215. {
+            c.right(
+                line.part(145., 0., line.w - 145., line.h),
+                &change_count(draft.impact.len()),
+                12.,
+                DIM,
+            );
+        }
         for (icon, label) in &draft.tools {
             let row = self.row(21.);
             c.icon(row.at() + p(1., 3.), icon, 15., LILAC);
@@ -396,10 +425,22 @@ impl Rows {
         if draft.impact.len() > max {
             let label = if draft.expanded {
                 "Hide changes".to_string()
+            } else if max == 0 {
+                "View changes".to_string()
             } else {
-                format!("Review {} changes", draft.impact.len())
+                format!("Review all {}", change_count(draft.impact.len()))
             };
-            c.action(self.row(29.), "stagehand:details", "layers", &label, tone);
+            c.action(
+                self.row(32.),
+                "stagehand:details",
+                if draft.expanded {
+                    "chevron-down"
+                } else {
+                    "layers"
+                },
+                &label,
+                tone,
+            );
         }
         for change in draft
             .impact
@@ -421,6 +462,14 @@ impl Rows {
                 usize::MAX,
             );
         }
+    }
+}
+
+fn change_count(n: usize) -> String {
+    if n == 1 {
+        "1 change".into()
+    } else {
+        format!("{n} changes")
     }
 }
 
@@ -450,15 +499,15 @@ impl Dock {
                 panel_kit::width(s, 13.)
             })
             .len();
-            let h = (20. + 20. * lines as f32).min((r.h * 0.24).clamp(40., 140.));
+            let h = (20. + 20. * lines.max(1) as f32).min((r.h * 0.24).clamp(40., 140.));
             Some(r.part(7., r.h - h - 7., r.w - 14., h))
         };
         let review = st.pending.is_some() || st.draft.is_some();
         let bottom = editor.map_or(r.end().y - 6., |v| v.y - 5.) - if review { 37. } else { 0. };
         let space = bottom - r.y;
-        let toolbar = if space >= 280. && r.w >= 240. {
-            2
-        } else if space >= 80. {
+        let toolbar = if space >= 320. && r.w >= 240. {
+            3
+        } else if space >= 80. && !review {
             1
         } else {
             0
@@ -474,49 +523,41 @@ impl Dock {
         let st = &s.stagehand;
         let mut line = rect(r.x + 7., self.top + 5., r.w - 14., 31.);
         c.line(p(r.x, self.top), p(r.end().x, self.top), 1., EDGE);
+        let compact_review = self.toolbar == 0 && (st.pending.is_some() || st.draft.is_some());
         if self.toolbar > 0 {
             let compact = self.toolbar == 1;
-            let count = if compact { 5 } else { 4 };
-            let scope = Scope::from_studio(s);
-            let n = scope.targets(&s.doc).len();
-            for (i, (key, icon, label, on)) in [
-                ("local", "workflow", "Local", !st.ai),
-                ("ai", "spark", "AI", st.ai),
-                ("all", "layers", "All", !st.selected_only),
-                ("selected", "locate", "Selected", st.selected_only),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                let b = cell(line, i, count);
-                c.action(
-                    b,
-                    format!("stagehand:{key}"),
-                    icon,
-                    label,
-                    if on { MINT } else { DIM },
-                );
-                if b.has(c.at) {
-                    c.port_hint = Some(match key {
-                        "local" => "Local recipes".into(),
-                        "ai" => "AI assistant".into(),
-                        _ => format!("{label} · {n} targeted lights"),
-                    });
-                }
-            }
-            if compact {
-                c.action(
-                    cell(line, 4, count),
-                    "stagehand:controls",
+            if !compact {
+                let scope = Scope::from_studio(s);
+                let n = scope.targets(&s.doc).len();
+                let target = if scope.selected_only && scope.object.is_some() {
+                    "Selected object".into()
+                } else if n == 1 {
+                    "1 light".into()
+                } else {
+                    format!("{n} lights")
+                };
+                c.section(
+                    line.part(0., 0., line.w - 74., line.h),
                     "sliders-horizontal",
-                    "Controls",
-                    WHITE,
+                    "Allow changes",
+                    &target,
                 );
-            } else {
+                for (i, (key, icon, label)) in [
+                    ("undo", "undo-2", "Studio undo"),
+                    ("redo", "redo-2", "Studio redo"),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let b = line.part(line.w - 65. + i as f32 * 35., 0., 30., 31.);
+                    c.action(b, format!("stagehand:{key}"), icon, label, DIM);
+                    if b.has(c.at) {
+                        c.port_hint = Some(label.into());
+                    }
+                }
                 line.y += 36.;
-                let width = (line.w - 71.).max(120.);
                 for (i, (key, icon, label, on)) in toggles(st).into_iter().enumerate() {
-                    let b = cell(line.part(0., 0., width, line.h), i, 4);
+                    let b = cell(line, i, 4);
                     c.action(
                         b,
                         format!("stagehand:{key}"),
@@ -531,23 +572,62 @@ impl Dock {
                         ));
                     }
                 }
-                for (i, (key, icon, label)) in [
-                    ("undo", "undo-2", "Studio undo"),
-                    ("redo", "redo-2", "Studio redo"),
-                ]
-                .into_iter()
-                .enumerate()
-                {
-                    c.action(
-                        line.part(line.w - 65. + i as f32 * 35., 0., 30., 31.),
-                        format!("stagehand:{key}"),
-                        icon,
-                        label,
-                        DIM,
-                    );
+                line.y += 36.;
+            }
+            let width = if compact { line.w - 41. } else { line.w };
+            // Keep the two mutually exclusive pairs visually separate.
+            let left = ((width - 14.) * 0.45).round();
+            let pair = [
+                line.part(0., 0., left, line.h),
+                line.part(left + 14., 0., width - left - 14., line.h),
+            ];
+            for (i, (key, icon, label, on, hint)) in [
+                ("local", "workflow", "Local", !st.ai, "Local recipes"),
+                ("ai", "spark", "AI", st.ai, "AI assistant"),
+                ("all", "layers", "All", !st.selected_only, "Entire scene"),
+                (
+                    "selected",
+                    "locate",
+                    "Selected",
+                    st.selected_only,
+                    "Selected only",
+                ),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let b = cell(pair[i / 2], i % 2, 2);
+                c.action(
+                    b,
+                    format!("stagehand:{key}"),
+                    icon,
+                    label,
+                    if on { LILAC } else { DIM },
+                );
+                if b.has(c.at) {
+                    c.port_hint = Some(hint.into());
                 }
             }
+            if compact {
+                c.action(
+                    line.part(line.w - 36., 0., 36., 31.),
+                    "stagehand:controls",
+                    "sliders-horizontal",
+                    "Controls",
+                    WHITE,
+                );
+            }
             line.y += 36.;
+        }
+        if compact_review && line.w >= 196. {
+            c.action(
+                line.part(0., 0., 36., 31.),
+                "stagehand:controls",
+                "sliders-horizontal",
+                "Controls",
+                WHITE,
+            );
+            line = line.part(41., 0., line.w - 41., line.h);
         }
         if let Some(draft) = st.draft.as_ref().filter(|_| st.pending.is_none()) {
             if self.access {

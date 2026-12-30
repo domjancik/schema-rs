@@ -40,9 +40,21 @@ async function exercise(browser, base, mobile) {
     }
     if(mobile) {await tap('widgets');await tap('menu:open:Stagehand')}
     await capture('start')
+    const initialPrompt=await hit('stagehand:prompt')
+    assert(initialPrompt.h>=40,'Empty composer clips send')
+    if(mobile) {
+      await tap('stagehand:controls')
+      await capture('controls')
+      await tap('menu:stagehand:local')
+    }
     const initial=(await read()).commands
     await tap('stagehand:example:1')
     await capture('review')
+    const fixed=await hit('stagehand:apply')
+    await tap('stagehand:details')
+    await capture('changes')
+    assert.deepEqual(await hit('stagehand:apply'),fixed)
+    assert.deepEqual(await hit('stagehand:prompt'),initialPrompt)
     await tap('stagehand:original')
     await capture('original')
     await tap('stagehand:preview')
@@ -56,6 +68,11 @@ async function exercise(browser, base, mobile) {
       await settle()
       await tap('stagehand:send')
       await capture('followup')
+      await tap('stagehand:cancel')
+      assert.equal((await read()).commands,initial+1)
+      await tap('stagehand:example:4')
+      await capture('access')
+      await tap('stagehand:once')
       await tap('stagehand:cancel')
       assert.equal((await read()).commands,initial+1)
     }

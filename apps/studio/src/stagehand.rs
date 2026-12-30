@@ -644,6 +644,7 @@ impl Studio {
             if key == "once" {
                 self.stagehand.draft.as_mut().unwrap().awaiting = false;
                 self.stagehand_render(true);
+                self.stagehand_reveal();
                 return Ok(());
             }
             let mut doc = draft.doc.clone();
