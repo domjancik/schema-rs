@@ -456,6 +456,7 @@ impl Studio {
             .unwrap_or(&self.doc);
         if self.stagehand.ai {
             let rx = provider::start(
+                self,
                 base,
                 &prompt,
                 &scope,

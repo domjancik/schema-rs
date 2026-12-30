@@ -90,8 +90,20 @@ pub(super) fn context(
                 }
             }
         }
-        fixtures.push(json!({"id":f.id,"name":f.name,"position":f.position,"rotation":f.rotation,"angle":crate::builder::angle(&d.project,&f.id),
-    "virtual":f.pixel_positions.is_empty(),"layers":summary}));
+        let mut item = json!({"id":f.id,"name":f.name,"position":f.position,"rotation":f.rotation,
+    "virtual":f.pixel_positions.is_empty(),"layers":summary});
+        if !f.pixel_positions.is_empty() {
+            let angle = d
+                .project
+                .scene
+                .fixture_node(&f.id)
+                .map(|_| crate::builder::angle(&d.project, &f.id));
+            let rotation = crate::capture::rotation(V::from_array(f.rotation.map(|x| x as f32)));
+            let (dir, spread) = crate::gpu::beam_axis(rotation, angle);
+            item["beamDirection"] = json!(dir.to_array());
+            item["angle"] = json!(angle.unwrap_or_else(|| 2. * spread.atan().to_degrees()));
+        }
+        fixtures.push(item);
     }
     let scene = d
         .project
@@ -103,6 +115,15 @@ pub(super) fn context(
             let mut item = json!({"id":id,"kind":n.kind,"name":n.name,"fixture":n.fixture,
                 "parent":n.parent,"world":d.project.scene.world(id).ok()});
             if scope.builder {
+                if crate::builder::finish::supported(n) && n.data["hidden"]!=true
+                    && let Ok(world)=d.project.scene.world(id)
+                    && let Ok(mut size)=crate::construction::top_bounds(d,n)
+                    && size.iter().all(|x|*x>0.) {
+                    if matches!(n.kind.as_str(),"dome"|"shell"){size=[2.4,1.2,2.4];}
+                    let [w,h,z]=size.map(|v|v as f32);
+                    let (lo,hi)=crate::scenery::Model::instance_bounds(crate::construction::mat(world),v(-w/2.,0.,-z/2.),v(w/2.,h,z/2.));
+                    item["placementBounds"]=json!({"min":lo.to_array(),"max":hi.to_array(),"center":((lo+hi)*0.5).to_array()});
+                }
                 item["finish"] = json!(
                     crate::builder::finish::current(n)
                         .map(|i| crate::builder::finish::FINISHES[i].key)
@@ -131,6 +152,7 @@ pub(super) fn context(
        .map(|e|(&e.id,&e.name)).collect::<BTreeMap<_,_>>(),
    "blockCatalog":blocks::catalog(),"trees":trees});
     // The separate authentication field is added only after this step.
+    request["context"]["aimAt"] = json!(true);
     privacy::mask(&mut request);
     request
 }
@@ -201,6 +223,7 @@ mod inspection_tests {
 }
 
 pub(super) fn start(
+    studio: &Studio,
     d: &Doc,
     prompt: &str,
     scope: &Scope,
@@ -208,6 +231,9 @@ pub(super) fn start(
     pending: bool,
 ) -> Result<Response, String> {
     let mut data = context(d, prompt, scope, history, pending);
+    if scope.builder {
+        data["context"]["grid"] = studio.builder_grid_context();
+    }
     let invite =
         invite().ok_or("AI needs a Stagehand invite. Open an invite link or use Local recipes.")?;
     data["invite"] = json!(invite);

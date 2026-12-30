@@ -369,6 +369,98 @@ fn chat_scroll_keeps_the_latest_turn_and_separates_the_fixed_actions() {
     }
 }
 
+#[test]
+fn four_lights_aim_at_the_raised_cube_on_an_offset_grid() {
+    let mut s = Studio::new();
+    s.builder_write("level", json!(1.5)).unwrap();
+    let grid = s.builder_grid_context();
+    assert_eq!(grid["offsetY"], 1.5);
+    let y = grid["planeY"].as_f64().unwrap();
+    let floor = grid["floorY"].as_f64().unwrap();
+    assert!((y - floor - 1.5).abs() < 1e-5);
+    let target = [2., y + 1.2, -3.];
+    let mut actions = vec![
+        json!({"op":"place","kind":"box","name":"Raised cube","position":[2.,y,-3.],"scale":[2.,2.,2.]}),
+    ];
+    for (x, z) in [(4., 0.), (-4., 0.), (0., 4.), (0., -4.)] {
+        actions
+            .push(json!({"op":"addLight","position":[2.+x,floor,-3.+z],"aimAt":target,"angle":34}));
+    }
+    let scope = Scope {
+        lights: true,
+        scene: true,
+        ..permissions()
+    };
+    let (next, _) = edits::candidate(&s.doc, &actions, &scope).unwrap();
+    let data = provider::context(&next, "check", &scope, &[], true);
+    let context = &data["context"];
+    let cube = context["objects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["name"] == "Raised cube")
+        .unwrap();
+    let center: [f64; 3] =
+        serde_json::from_value(cube["placementBounds"]["center"].clone()).unwrap();
+    for i in 0..3 {
+        assert!((center[i] - target[i]).abs() < 1e-5);
+    }
+    assert_eq!(
+        next.project.fixtures.len(),
+        s.doc.project.fixtures.len() + 4
+    );
+    for light in context["fixtures"].as_array().unwrap().iter().rev().take(4) {
+        let vec3 = |key: &str| V::from_array(serde_json::from_value(light[key].clone()).unwrap());
+        let dir = vec3("beamDirection");
+        assert!(dir.y > 0.);
+        assert!(
+            dir.distance((V::from_array(target.map(|n| n as f32)) - vec3("position")).normalize())
+                < 1e-5
+        );
+    }
+    assert!(edits::candidate(&s.doc, &actions, &permissions()).is_err());
+    for invalid in [
+        json!({"op":"addLight","position":target,"aimAt":target}),
+        json!({"op":"addLight","rotation":[0,0,0],"aimAt":target}),
+    ] {
+        assert!(edits::candidate(&s.doc, &[invalid], &scope).is_err());
+    }
+}
+
+#[test]
+fn world_aim_uses_the_final_axis_even_when_angle_links_a_legacy_fixture() {
+    let d = Doc::new(seed());
+    let f = d
+        .project
+        .fixtures
+        .iter()
+        .find(|f| !f.pixel_positions.is_empty() && d.project.scene.fixture_node(&f.id).is_none())
+        .unwrap();
+    let scope = Scope {
+        lights: true,
+        ..permissions()
+    };
+    for linked in [false, true] {
+        for target in [[2., 3., -4.], [0., 3., 0.], [0., -3., 0.]] {
+            let mut action = json!({"op":"light","id":f.id,"position":[0,0,0],"aimAt":target});
+            if linked {
+                action["angle"] = json!(40);
+            }
+            let (result, _) = edits::candidate(&d, &[action], &scope).unwrap();
+            assert_eq!(result.project.scene.fixture_node(&f.id).is_some(), linked);
+            let fixture = result
+                .project
+                .fixtures
+                .iter()
+                .find(|l| l.id == f.id)
+                .unwrap();
+            let q = crate::capture::rotation(V::from_array(fixture.rotation.map(|x| x as f32)));
+            let (dir, _) = crate::gpu::beam_axis(q, linked.then_some(40.));
+            assert!(dir.distance(V::from_array(target).normalize()) < 1e-5);
+        }
+    }
+}
+
 fn permissions() -> Scope {
     Scope {
         lighting: true,

@@ -222,7 +222,7 @@ impl Kit {
         })
     }
 }
-fn mat(t: Transform) -> Mat4 {
+pub(crate) fn mat(t: Transform) -> Mat4 {
     let vec = |a: [f64; 3]| V::from_array(a.map(|x| x as f32));
     let [x, y, z] = t.rotation.map(|r| r as f32 * std::f32::consts::TAU);
     Mat4::from_scale_rotation_translation(
