@@ -7,8 +7,16 @@ const encode=data=>Buffer.from(JSON.stringify(data)).toString('base64')
 module.exports=async function shareFiles(page,base) {
   const viewer=await page.context().browser().newContext({serviceWorkers:'block',viewport:{width:1550,height:960}})
   const serve=store(), calls=[]
+  const legacy={'vendor.notes':{version:8,items:[2,5]},'schema.stagehand':{
+    version:1,messages:[{prompt:'legacy-private-test',reply:'Done',status:'Applied'}]
+  }}
   const route=async r=>{
     const req=r.request().postDataJSON()
+    // Model an old writer that stored records outside the portable bundle.
+    if(req.action==='publish' && !calls.some(c=>c.action==='publish')){
+      req.document.extensions=legacy
+      req.includeChat=true
+    }
     const result=await serve(req)
     calls.push({action:req.action,code:result.code,id:result.data.id})
     await r.fulfill({status:result.code,json:result.data})
@@ -73,6 +81,15 @@ module.exports=async function shareFiles(page,base) {
     assert(Buffer.from(objects.get(paths.get('studio/vendor/data.bin')),'base64').equals(bytes))
     const received=decode(objects.get(paths.get('schema.json')))
     assert.equal(Object.keys(received.stacks).length,Object.keys(manifest.stacks).length+1)
+    const vendorPath='extensions/vendor.notes/state.json'
+    assert(paths.has(vendorPath),'Hosted extension omitted from portable copy')
+    assert.deepEqual(decode(objects.get(paths.get(vendorPath))),legacy['vendor.notes'])
+    assert(![...objects.values()].some(raw=>Buffer.from(raw,'base64').includes('legacy-private-test')))
+    await tap(recipient,'portablechat')
+    const [full]=await Promise.all([recipient.waitForEvent('download'),tap(recipient,'export:portable')])
+    const opted=JSON.parse(await fs.readFile(await full.path()))
+    const chat=new Map(opted.files).get('extensions/schema.stagehand/state.json')
+    assert.deepEqual(decode(new Map(opted.objects).get(chat)),legacy['schema.stagehand'])
     console.log('Two attachments and one locally saved stack reached an independent viewer.')
   } finally {await viewer.close()}
 }

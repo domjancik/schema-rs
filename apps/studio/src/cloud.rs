@@ -135,6 +135,32 @@ fn pack_files(
     Ok(())
 }
 #[cfg(any(test, target_arch = "wasm32"))]
+fn import_hosted_bundle(raw: &Value, reply: &Value) -> Result<schema_rs::bundle::Bundle, String> {
+    let mut bundle: schema_rs::bundle::Bundle =
+        serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
+    // Early hosted writers stored extension records next to the bundle.
+    // Fold them into the candidate before any validation or editor activation.
+    // Never resolve two different copies of an authored record by guessing.
+    if let Some(records) = reply.get("legacyExtensions") {
+        let records = records.as_object().ok_or("Invalid hosted extension data")?;
+        let scene = &mut bundle.project.scene;
+        for (id, value) in records {
+            if let Some(inner) = scene.extensions.get(id) {
+                if inner != value {
+                    return Err(format!(
+                        "Conflicting copies of {} · original link unchanged",
+                        short(id, 64)
+                    ));
+                }
+            } else {
+                scene.extensions.insert(id.clone(), value.clone());
+            }
+        }
+        scene.validate(&bundle.project.fixtures)?;
+    }
+    Ok(bundle)
+}
+#[cfg(any(test, target_arch = "wasm32"))]
 fn unpack_files(b: &mut schema_rs::bundle::Bundle, r: &Value) -> Result<Files, String> {
     let error = "Incomplete project resources. Reopen the project.";
     if r.get("files").is_none() && r.get("parts").is_none() {
@@ -470,18 +496,33 @@ impl Studio {
                 return;
             }
             if let Some(b) = r.get("bundle") {
-                if self.serial != self.cloud.revision {
+                if self.serial != self.cloud.revision
+                    || self.drag.is_some()
+                    || self.preview
+                    || self.stagehand_preview_doc().is_some()
+                    || self.repatch.is_some()
+                    || self.desk.open && self.desk.locked
+                    || self.output_state().busy()
+                {
+                    studioCloud("{\"action\":\"discard\"}");
                     self.say("Local changes kept. Reopen the shared link in a new tab.");
                     return;
                 }
                 let opened = (|| -> Result<(), String> {
-                    let mut bundle =
-                        serde_json::from_value(b.clone()).map_err(|e| e.to_string())?;
+                    let mut bundle = import_hosted_bundle(b, &r)?;
                     let attachments = unpack_files(&mut bundle, &r)?;
                     self.open_engine_bundle(bundle, attachments, false, false)
                 })();
                 if let Err(e) = opened {
+                    studioCloud("{\"action\":\"discard\"}");
                     self.say(e);
+                    return;
+                }
+                // A patch review has only staged the import. Granting the
+                // link here would attach it to the previous document.
+                if self.repatch.is_some() {
+                    studioCloud("{\"action\":\"discard\"}");
+                    self.say("Review channels · import as a local copy");
                     return;
                 }
                 self.build_layout();
@@ -514,6 +555,32 @@ impl Studio {
             }
         }
     }
+}
+
+#[test]
+fn hosted_records_merge_once_or_leave_the_source_untouched() {
+    let s = Studio::new();
+    let mut raw = s.hosted_document("create", false).unwrap()["document"]["bundle"].clone();
+    let outer = json!({"legacyExtensions":{"vendor.notes":{"items":[2,5]}}});
+    let merged = import_hosted_bundle(&raw, &outer).unwrap();
+    assert_eq!(
+        merged.project.scene.extensions["vendor.notes"]["items"],
+        json!([2, 5])
+    );
+    raw = json!(merged);
+    assert!(import_hosted_bundle(&raw, &outer).is_ok());
+    let conflict = json!({"legacyExtensions":{"vendor.notes":{"items":[9]}}});
+    assert!(
+        import_hosted_bundle(&raw, &conflict)
+            .err()
+            .unwrap()
+            .contains("Conflicting copies")
+    );
+    assert!(import_hosted_bundle(&raw, &json!({"legacyExtensions":{"../wrong":{}}})).is_err());
+    assert_eq!(
+        raw["project"]["scene"]["extensions"]["vendor.notes"]["items"],
+        json!([2, 5])
+    );
 }
 
 #[test]

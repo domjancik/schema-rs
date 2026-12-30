@@ -190,6 +190,7 @@
     const {action}=r
     if(action==='invite'){invitePanel();return}
     if(action==='accept'){active=pending;pending=null;return}
+    if(action==='discard'){pending=null;return}
     const base=epoch
     try{
       if(action==='importClassic'){
@@ -250,9 +251,16 @@
         const {id,token,base}=active
         Object.assign(r,{id,token,base})
       }
-      if(r.document && active?.extensions){
-        r.document.extensions={...active.extensions}
-        if(!r.includeChat)delete r.document.extensions['schema.stagehand']
+      if(action==='save' && active?.legacyKeys?.length){
+        // Preserve the old wire layout only on the original link. Rust
+        // supplies the current, privacy-filtered values for every save.
+        const scene=r.document.bundle.project.scene
+        const records=scene?.extensions||{}
+        r.document.extensions=Object.fromEntries(active.legacyKeys
+          .filter(id=>Object.hasOwn(records,id)).map(id=>[id,records[id]]))
+        for(const id of active.legacyKeys){
+          if(!active.mirrored.has(id) && !Object.hasOwn(scene?.extension_versions||{},id))delete records[id]
+        }
       }
       const post=async body=>{
         if(base!==epoch)throw Error('Project changed')
@@ -302,14 +310,16 @@
           if(base!==epoch)return
           resources={files:reply.files,parts}
         }
+        const legacyKeys=Object.keys(reply.document.extensions||{})
+        const inner=reply.document.bundle.project.scene?.extensions||{}
         pending={id:r.id,token:reply.writable&&!r.revision?r.token:undefined,base:reply.rev,
-          snapshot:r.revision,history,extensions:reply.document.extensions}
+          snapshot:r.revision,history,legacyKeys,mirrored:new Set(legacyKeys.filter(id=>Object.hasOwn(inner,id)))}
         emit(r.revision?'Snapshot · Share to save a copy':reply.writable?'Opened for editing':'Opened a view copy',
-          {bundle:reply.document.bundle,...resources},pending)
+          {bundle:reply.document.bundle,legacyExtensions:reply.document.extensions,...resources},pending)
       } else {
         if(action!=='save')closeInvite()
         active={id:reply.id,token:action==='save'?active.token:reply.token,base:reply.rev,history,
-          extensions:r.document?.extensions??active?.extensions}
+          legacyKeys:action==='create'?[]:active?.legacyKeys,mirrored:action==='create'?null:active?.mirrored}
         emit(action==='save'?'Version saved':action==='rotate'?'Copy your new edit link':'Saved. Choose a link to copy.',
           {saved:action==='create'||action==='save'})
       }
