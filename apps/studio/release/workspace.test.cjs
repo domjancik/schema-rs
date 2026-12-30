@@ -78,6 +78,7 @@ exercise('Studio explains an unavailable WebGPU adapter without a blank canvas',
 })
 exercise('Editor providers mount independently without hosted services',require('./test-extensions.cjs'))
 exercise('Builder aligns both sides of an off-grid column',require('./test-builder-edges.cjs'))
+exercise('Builder finishes and top lights persist across a Stagehand undo',require('./test-finishes.cjs'))
 exercise('Builder finds kit variants and places project copies',require('./test-library.cjs'))
 exercise('Builder embeds GLB instances and restores them offline',require('./test-import-glb.cjs'))
 exercise('Builder repeats a ring, undoes and saves a reversed row',require('./test-repeat.cjs'))

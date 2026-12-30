@@ -110,3 +110,13 @@ All 477 active Windows native tests passed (five ignored), including a legacy sn
 Shift+H or Alt+5 removes aiming cones while preserving illumination and shadows. The Stage filters material textures at distance and draws timber framing on original and new Temple doors. Frames follow the door through parenting and mirroring. Project files stay unchanged.
 
 [Classic comparison and measurement method](atlas-check.md#classic-viewport-comparison). 478 native tests passed with the frame geometry checks, plus the separate native depth benchmark. The public alias passed offline re-export of the Windows transfer, including the fourth framed door, as well as both routing variants for 9, 21 and 57 spots in two camera views. On NVIDIA Lovelace in Chrome the 57-light unpatched initial/front intervals were 11.65/11.6 ms median and 12.9/12.6 ms p95, with 60.7/45.8 MiB JS heap. Patched measured 11.6/11.75 ms median and 13.5/12.6 ms p95, with 9.1/4.7 MiB JS heap. Heap excludes GPU allocations and fluctuates with garbage collection.
+
+## 0.4.1-preview+f1009e9ad799.3d243e946589
+
+[Immutable deployment](https://schema-temple-builder-e898hkek6-domjanciks-projects.vercel.app/) (protected). Added independent module finishes and Stagehand support. Public preview Chrome verified a change from Clay to Slate using the offline planner, undo and exported Clay metadata.
+
+## 0.4.1-preview+3c2b8cd7e681.23ad67000128
+
+[Public preview](https://schema-temple-builder-studio-preview.vercel.app/) · [Immutable deployment](https://schema-temple-builder-377qk4eqs-domjanciks-projects.vercel.app/) (protected). Production remains 30095a4983ef.
+
+[Builder top lights and finishes](scene.md#finishes-and-top-placement) now share typed actions with Stagehand. 484 Studio tests passed, plus six engine scene tests, ten cloud planner tests with doubles and ten Chrome workspace tests. A nested, rotated and scaled column test checked placement, parenting, output isolation, undo and portable transfer. In Chrome on the public alias, a Clay box retained its finish after undoing Slate, and the exported spotlight had the box as parent with local offset [0, 1.2, 0] metres. No live AI or hardware output was used.
