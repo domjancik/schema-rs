@@ -7,6 +7,31 @@ function sample() {
       output:{enabled:false,target:'192.168.1.1:6454',fps:30,device:'serial',destinations:{strip:{target:'192.168.1.2:6454',channels_per_universe:510}}}}}}
 }
 
+test('a delayed read after creation or overwrite never repeats a write or changes its base',async()=>{
+  const api=setup(),creationKey='z'.repeat(32),document=sample()
+  const {id,token,rev}=(await api({action:'create',creationKey,document})).data
+  const {get,head}=api.blob
+  let attempts=0
+  api.blob.head=async key=>{
+    if(!attempts++)throw new api.blob.BlobNotFoundError()
+    return head(key)
+  }
+  assert.equal((await api({action:'recover',creationKey})).data.rev,rev)
+  api.blob.head=head
+  const save={action:'save',id,token,base:rev,document}
+  const next=await api(save)
+  assert.equal(next.code,200)
+  attempts=0
+  api.blob.get=async(...args)=>{
+    if(!attempts++)throw Error('Transient read failure')
+    return get(...args)
+  }
+  assert.equal((await api(save)).code,409)
+  assert.equal(attempts,2)
+  const current=(await api({action:'history',id,token})).data
+  assert.deepEqual(current.history.map(r=>r.rev),[next.data.rev,rev])
+})
+
 test('creation receipt expires five minutes after publishing',async t=>{
   const api=setup(),creationKey='x'.repeat(32)
   const first=await api({action:'create',creationKey,document:sample()})

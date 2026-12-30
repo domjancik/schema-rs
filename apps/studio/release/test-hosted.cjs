@@ -17,6 +17,7 @@ async function exchange(page,action,trigger,status=200) {
     page.waitForResponse(r=>r.url()===endpoint && r.request().postDataJSON().action===action),
     trigger()
   ])
+  if(res.status()!==status)console.log('Unexpected',action,'HTTP',res.status(),'expected',status)
   assert.equal(res.status(),status,action+' status')
   assert.match(res.headers()['cache-control'],/no-store/)
   const data=await res.json()
@@ -38,7 +39,7 @@ async function copy(page,mode){
   assert.equal(params.has('edit'),mode==='edit')
   return params
 }
-module.exports=async function hosted(browser,{createTestProject=false}={}){
+module.exports=async function hosted(browser,{createTestProject=false,loseCreationReply=false}={}){
   assert.equal(createTestProject,true,'Live storage requires explicit opt-in')
   const contexts=[]
   async function fresh(){
@@ -69,6 +70,10 @@ module.exports=async function hosted(browser,{createTestProject=false}={}){
   }
   try{
     const owner=await fresh()
+    owner.on('response',r=>{
+      if(r.url()===endpoint && r.request().postDataJSON().action==='history')
+        console.log('History HTTP',r.status())
+    })
     await owner.goto(origin+'/?workspace=temple&inspect=motion')
     await owner.waitForFunction(()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').scene?.triangles>500)
     await owner.waitForTimeout(1100)
@@ -78,7 +83,22 @@ module.exports=async function hosted(browser,{createTestProject=false}={}){
     console.log('Added door',original,initial)
     assert(initial>original)
     await tap(owner,'open:Share')
-    const first=await exchange(owner,'create',()=>tap(owner,'cloud:create'))
+    let created
+    if(loseCreationReply){
+      await owner.route(endpoint,async route=>{
+        if(route.request().postDataJSON().action!=='create')return route.continue()
+        if(created)return route.abort()
+        const response=await route.fetch({maxRedirects:0,maxRetries:0})
+        if(!response.ok())return route.fulfill({response})
+        created=await response.json()
+        return route.fulfill({status:200,contentType:'application/json',body:'{"rev":'})
+      })
+    }
+    const first=await exchange(owner,loseCreationReply?'recover':'create',()=>tap(owner,'cloud:create'))
+    if(loseCreationReply){
+      assert(created && created.id===first.id && created.token===first.token && created.rev===first.rev)
+      assert.equal(first.history.length,1)
+    }
     const edit=await copy(owner,'edit')
     const view=await copy(owner,'view')
     assert(edit.get('project')===first.id && edit.get('edit')===first.token)
@@ -91,7 +111,10 @@ module.exports=async function hosted(browser,{createTestProject=false}={}){
     await tap(editor,'open:Share')
     const save=await exchange(editor,'save',()=>tap(editor,'cloud:save'))
     assert(save.rev!==first.rev && save.history[1].rev===first.rev)
-    await exchange(owner,'save',()=>tap(owner,'cloud:save'),409)
+    // Let the browser finish its automatic metadata check even when the
+    // storage service returns an unexpected status. Still fail that response.
+    const conflictError=await exchange(owner,'save',()=>tap(owner,'cloud:save'),409)
+      .then(()=>null,error=>error)
     await owner.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state)
       .hits.some(h=>h.key==='cloud:latest'))
     assert(!(await state(owner)).hits.some(h=>h.key==='cloud:save'||h.key==='cloud:rotate'))
@@ -121,6 +144,7 @@ module.exports=async function hosted(browser,{createTestProject=false}={}){
     const reopened=await open(edit,changed,true,2)
     await tap(reopened,'open:Share')
     assert((await state(reopened)).hits.some(h=>h.key==='cloud:save'))
+    if(conflictError)throw conflictError
     console.log('Independent editor, viewer, conflict and snapshot verified',initial,changed)
   }finally{
     await Promise.all(contexts.map(c=>c.close()))

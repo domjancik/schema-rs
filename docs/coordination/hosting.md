@@ -50,7 +50,13 @@ The loopback conflict test in `release/test-recovery.cjs` also publishes another
 
 After a timeout, interrupted response or server error on a final save or edit link replacement, Studio requests version metadata once. It never retries the write automatically. A newer version might be yours or another editor’s. **View latest in a new tab** opens a read-only snapshot. Compare it with your local work before choosing **Create separate copy**. If Studio cannot verify the save, use **Download backup** before leaving the tab. Choose whether to include chat first.
 
-An interrupted link replacement can leave the old link invalid and the new one unavailable. Studio drops the old editing controls when the server confirms revocation. Keep your changes in a new copy. A first-time project creation that loses its reply may leave no usable link. The metadata check only applies to an existing editor with a known project ID.
+An interrupted link replacement can leave the old link invalid and the new one unavailable. Studio drops the old editing controls when the server confirms revocation. Keep your changes in a new copy.
+
+For a new project or independent copy, the browser generates a fresh 24-byte random receipt in memory. Treat `creationKey` like a private edit link. Never log request bodies. The server derives separate view and editing capabilities from the receipt. Only the usual project ID and editing credential digest are stored. Older clients can still create projects without receipts.
+
+If the first publication response is lost, Studio sends one metadata request with the receipt. Recovery requires a published first version less than five minutes old and unchanged editing access. It cannot restore a rotated link, an unfinished upload or a project with later saves. No document or file chunks are sent again. Closing the tab loses the in-memory receipt. A sustained outage can still leave a project without a usable link. Use **Download backup** if the save remains unconfirmed.
+
+Run `node --test --test-name-pattern=Share.recovers release/workspace.test.cjs` from `apps/studio` to exercise single and multipart publication with a truncated response. For the opt-in live handoff below, pass `loseCreationReply:true` alongside `createTestProject:true` to interrupt the reply after storage commits.
 
 Run `node --test --test-name-pattern=lost.save.reply release/workspace.test.cjs` from `apps/studio`. The handler commits to a disposable store before the browser gets truncated JSON. The test checks the request order, local geometry and history, read-only reopening, independent copy and loss of the replacement edit link.
 

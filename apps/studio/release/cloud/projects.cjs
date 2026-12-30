@@ -2,6 +2,7 @@
 // Private, capability-addressed documents. Only the Rust engine interprets stacks.
 const {randomBytes,createHash,timingSafeEqual} = require('node:crypto')
 const {gzipSync,gunzipSync} = require('node:zlib')
+const {setTimeout:delay}=require('node:timers/promises')
 const prefix = 'studio/projects/v1/'
 const limit = 2_000_000
 const partSize=2*1024*1024
@@ -120,7 +121,25 @@ function createHandler(blob) {
     if(!pack?.parts.length)return
     try{await blob.del(pack.parts.map(p=>partPath(id,p)))}catch{/* Already unreachable via the API. */}
   }
-  async function read(key) {
+  async function read(key,justPublished=false) {
+    // Blob reads immediately after publication can fail before a version
+    // is visible. Repeat only the read, including both revision checks.
+    const delays=[0,200,600]
+    for(const wait of delays){
+      if(wait)await delay(wait)
+      const last=wait===delays.at(-1)
+      try{
+        const row=await readOnce(key)
+        if(row || !justPublished || last)return row
+      }catch(error){
+        if(error.publicError)throw error
+        // Never log provider exceptions, request bodies or capability paths.
+        if(process.env.VERCEL)console.warn(last?'Studio storage read failed':'Retrying Studio storage read')
+        if(last)throw error
+      }
+    }
+  }
+  async function readOnce(key) {
     let meta
     try {meta=await blob.head(key)}
     catch(e) {if(e instanceof blob.BlobNotFoundError)return null;throw e}
@@ -200,7 +219,7 @@ function createHandler(blob) {
     const id=receipt ? capability('view') : creating ? uid() : req.body.id
     let token=receipt ? capability('edit') : creating ? uid() : req.body.token
     const key=prefix+id+'.bin'
-    const row=creating ? null : await read(key)
+    const row=creating ? null : await read(key,recovering)
     if(!creating && !row)fail(404,'Project unavailable.')
     const project=creating ? {hash:digest(token).toString('hex'),versions:[]} : row.data
     const writable=valid(token) && timingSafeEqual(digest(token),Buffer.from(project.hash,'hex'))
