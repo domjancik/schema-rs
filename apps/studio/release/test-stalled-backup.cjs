@@ -22,9 +22,9 @@ module.exports=async function stalledBackup(page,base){
   const chat='extensions/schema.stagehand/state.json'
   const prompt='Add animation from black using trigger with hold and attack decay'
   const pending=Promise.withResolvers(),release=Promise.withResolvers()
-  let requests=0
+  const requests=[]
   await page.route('**/api/projects',async route=>{
-    requests++
+    requests.push(route.request().postDataJSON())
     pending.resolve(route.request().postDataJSON())
     await release.promise
     await route.fulfill({status:200,body:'temporarily unavailable',contentType:'text/plain'})
@@ -48,7 +48,7 @@ module.exports=async function stalledBackup(page,base){
     const messages=sent.document.bundle.project.scene.extensions['schema.stagehand'].messages
     assert.deepEqual(messages.map(m=>m.prompt),[prompt])
     raw=await download(page)
-    assert.equal(requests,1)
+    assert.equal(requests.length,1)
   } finally {release.resolve()}
   const before=unpack(raw)
   assert.deepEqual(JSON.parse(before.get(chat)).messages.map(m=>m.prompt),[prompt])
@@ -61,7 +61,10 @@ module.exports=async function stalledBackup(page,base){
     assert.equal(envelope.children[0].behavior,'Modify.Value.Hold',id)
     assert.equal(envelope.children[0].children[0].behavior,'Create.Value.Trigger',id)
   }
-  await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).notice==='Hosted sharing unavailable')
+  await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).notice==='Save unconfirmed. Download a backup.')
+  assert.deepEqual(requests.map(r=>r.action),['create','recover'])
+  assert.deepEqual(Object.keys(requests[1]).sort(),['action','creationKey'])
+  assert(!raw.includes(requests[0].creationKey))
   const receiver=await page.context().browser().newContext({serviceWorkers:'block',viewport:{width:1550,height:960}})
   try {
     await receiver.route('**/*',r=>new URL(r.request().url()).origin===new URL(base).origin?r.continue():r.abort())

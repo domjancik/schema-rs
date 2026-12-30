@@ -187,10 +187,18 @@ function createHandler(blob) {
       size(copy,limit)
       return {classic:copy}
     }
-    const creating=action==='create'
-    check(creating || (['open','history','save','rotate','upload','publish','download'].includes(action) && valid(req.body.id)))
-    const id=creating ? uid() : req.body.id
-    let token=creating ? uid() : req.body.token
+    const creating=action==='create', recovering=action==='recover'
+    // Only the browser that initiated creation can check a lost reply.
+    // A receipt is a bearer secret. Never persist it or use a view ID as one.
+    const receipt=req.body.creationKey
+    if(receipt!==undefined || recovering){
+      check((creating||recovering) && valid(receipt) && req.body.id===undefined && req.body.token===undefined)
+      if(recovering)check(Object.keys(req.body).length===2)
+    }
+    check(creating || recovering || (['open','history','save','rotate','upload','publish','download'].includes(action) && valid(req.body.id)))
+    const capability=role=>digest('studio-create-v1/'+role+'/'+receipt).subarray(0,24).toString('base64url')
+    const id=receipt ? capability('view') : creating ? uid() : req.body.id
+    let token=receipt ? capability('edit') : creating ? uid() : req.body.token
     const key=prefix+id+'.bin'
     const row=creating ? null : await read(key)
     if(!creating && !row)fail(404,'Project unavailable.')
@@ -198,6 +206,11 @@ function createHandler(blob) {
     const writable=valid(token) && timingSafeEqual(digest(token),Buffer.from(project.hash,'hex'))
     const versions=project.versions
     const history=()=>versions.map(({rev,date,document})=>({rev,date,chat:hasChat(document)}))
+    if(recovering){
+      if(!writable || versions.length!==1 || Date.now()-versions[0].date>5*60*1000)
+        fail(404,'Project unavailable.')
+      return {id,token,rev:versions[0].rev,history:history()}
+    }
     if(action==='history'){
       if(!versions.length)fail(404,'Project unavailable.')
       // A link includes all retained revisions. Check the disclosure without

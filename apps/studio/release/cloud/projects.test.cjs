@@ -7,6 +7,60 @@ function sample() {
       output:{enabled:false,target:'192.168.1.1:6454',fps:30,device:'serial',destinations:{strip:{target:'192.168.1.2:6454',channels_per_universe:510}}}}}}
 }
 
+test('creation receipt expires five minutes after publishing',async t=>{
+  const api=setup(),creationKey='x'.repeat(32)
+  const first=await api({action:'create',creationKey,document:sample()})
+  const published=first.data.history[0].date
+  t.mock.method(Date,'now',()=>published+300001)
+  assert.equal((await api({action:'recover',creationKey})).code,404)
+  const {id,token}=first.data
+  assert.equal((await api({action:'history',id,token})).data.writable,true)
+})
+
+test('creation receipt only recovers its published first version with current editing access',async()=>{
+  const api=setup(),document=sample(),creationKey='r'.repeat(32)
+  const recover={action:'recover',creationKey}
+  assert.equal((await api(recover)).code,404)
+  const create={action:'create',creationKey,document}
+  const first=await api(create)
+  assert.equal(first.code,200)
+  const {id,token,rev}=first.data
+  assert.deepEqual((await api(recover)).data,first.data)
+  assert.equal(api.objects.size,2)
+  for(const item of api.objects.values()){
+    const raw=require('node:zlib').gunzipSync(item.bytes).toString()
+    assert(!raw.includes(creationKey) && !raw.includes(token))
+  }
+  assert.equal((await api({...recover,creationKey:id})).code,404)
+  assert.equal((await api({...recover,creationKey:token})).code,404)
+  assert.equal((await api({...recover,id})).code,400)
+  assert.equal((await api({...create,creationKey:'bad'})).code,400)
+  assert.equal((await api({...create,token})).code,400)
+  assert.equal((await api(create)).code,409)
+  assert.deepEqual((await api(recover)).data,first.data)
+  assert.equal((await api({action:'rotate',id,token,base:rev})).code,200)
+  assert.equal((await api(recover)).code,404)
+  const other={...create,creationKey:'s'.repeat(32)}
+  const second=(await api(other)).data
+  assert.notEqual(second.id,id)
+  assert.equal((await api({action:'save',id:second.id,token:second.token,base:second.rev,document})).code,200)
+  assert.equal((await api({...recover,creationKey:other.creationKey})).code,404)
+})
+
+test('unfinished attachment uploads cannot be recovered as saved projects',async()=>{
+  const api=setup(),document=sample(),creationKey='m'.repeat(32)
+  document.bundle.resources={}
+  const recover={action:'recover',creationKey}
+  const {id,token,upload}=(await api({action:'create',document,creationKey,files:[['a',1]]})).data
+  assert.equal((await api(recover)).code,404)
+  const ticket={id,token,upload}
+  assert.equal((await api({...ticket,action:'upload',index:0,data:'AQ=='})).code,200)
+  assert.equal((await api(recover)).code,404)
+  const published=await api({...ticket,action:'publish',document})
+  assert.equal(published.code,200)
+  assert.deepEqual((await api(recover)).data,{...published.data,token})
+})
+
 test('Classic view access reads just the selected version as a separate project',async()=>{
   const id='a'.repeat(32),rev='b'.repeat(32)
   const old={...sample(),name:'Old',scene:{parts:[],token:'removed'},invite:'removed',

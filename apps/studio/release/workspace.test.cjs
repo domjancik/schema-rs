@@ -123,6 +123,10 @@ exercise('Share refreshes a conflict without rebasing or losing the local scene'
   (page,base)=>require('./test-recovery.cjs')(page,base,{conflict:true}),{expectSaveConflict:true})
 exercise('Share checks history after a lost save reply without retrying the write',
   (page,base)=>require('./test-recovery.cjs')(page,base,{conflict:'lostReply'}))
+exercise('Share recovers a lost creation reply and saves the next edit to the same project',
+  (page,base)=>require('./test-recovery.cjs')(page,base,{conflict:'lostCreate'}))
+exercise('Share recovers a multipart publication and restores the exact geometry file',
+  (page,base)=>require('./test-recovery.cjs')(page,base,{large:true}))
 exercise('Classic version links create independent Studio copies',require('./test-classic-link.cjs'))
 exercise('Classic channel review retains the saved view only after approval',async(page,base)=>{
   await temple(page,base)

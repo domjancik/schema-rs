@@ -29,7 +29,9 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
     const body=route.request().postDataJSON()
     const res=await exchange(body)
     calls.push({body,...res})
-    if(conflict==='lostReply' && ['save','rotate'].includes(body.action)){
+    if((conflict==='lostReply' && ['save','rotate'].includes(body.action)) ||
+       (conflict==='lostCreate' && body.action==='create') ||
+       (large && body.action==='publish' && calls.length===4)){
       assert.equal(res.code,200)
       return route.fulfill({status:200,contentType:'application/json',body:'{"rev":'})
     }
@@ -45,7 +47,7 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
     await p.waitForFunction(k=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').hits?.some(h=>h.key===k),key,{timeout:15000})
     const {x,y,w,h}=(await state(p)).hits.find(hit=>hit.key===key).r
     await p.mouse.click(x+w/2,y+h/2)
-    if(!duringSave && !stale && !legacy && !localCopy && !conflict)return p.waitForTimeout(650)
+    if(!duringSave && !stale && !legacy && !localCopy && !conflict && !large)return p.waitForTimeout(650)
     // Software WebGPU may present less than one frame per second. Let
     // Studio consume the pointer event and paint the resulting control set.
     const {frame}=await state(p)
@@ -67,26 +69,29 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
     await tap(page,'open:Share')
     await tap(page,'cloud:create')
     const wait=async n=>{for(let i=0;i<120&&calls.length<n;i++)await page.waitForTimeout(250);assert.equal(calls.length,n)}
-    await wait(4)
-    assert.deepEqual(calls.map(c=>[c.body.action,c.code]),[['create',200],['upload',200],['upload',200],['publish',200]])
+    await wait(5)
+    assert.deepEqual(calls.map(c=>[c.body.action,c.code]),[['create',200],['upload',200],['upload',200],['publish',200],['recover',200]])
     const initial=calls[0].data
+    assert.equal(calls[4].data.rev,calls[3].data.rev)
+    assert.equal(calls[4].data.token,initial.token)
+    await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='cloud:save'))
     const link=base+'?inspect=motion#project='+initial.id
     await page.goto('about:blank')
     await page.goto(link+'&edit='+initial.token)
     await ready()
-    await wait(7)
-    assert(buffer.equals(Buffer.concat(calls.slice(5,7).map(c=>Buffer.from(c.data.data,'base64')))))
+    await wait(8)
+    assert(buffer.equals(Buffer.concat(calls.slice(6,8).map(c=>Buffer.from(c.data.data,'base64')))))
     await tap(page,'open:Share')
     await tap(page,'cloud:save')
-    await wait(11)
-    assert.equal(calls[10].code,200)
-    assert.equal(calls[10].data.history.length,2)
+    await wait(12)
+    assert.equal(calls[11].code,200)
+    assert.equal(calls[11].data.history.length,2)
     await page.goto('about:blank')
     await page.goto(link+'&revision='+calls[3].data.rev)
     await ready()
     await tap(page,'open:Share')
     assert(!(await state(page)).hits.some(h=>h.key==='cloud:save'))
-    assert(calls.slice(11).every(c=>!c.body.token))
+    assert(calls.slice(12).every(c=>!c.body.token))
     console.log('Two-part project, edit save and read-only history verified',buffer.length)
     return
   }
@@ -202,6 +207,24 @@ module.exports = async function exerciseRecovery(page,base,{privacy=false,glb=fa
     await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='cloud:save'))
     const first=calls.at(-1),{id,token,rev}=first.data
     const original=(await state(page)).scene.triangles
+    if(conflict==='lostCreate'){
+      assert.deepEqual(calls.map(c=>c.body.action),['create','recover'])
+      assert.deepEqual(calls[1].data,calls[0].data)
+      assert.deepEqual(Object.keys(calls[1].body).sort(),['action','creationKey'])
+      assert(!JSON.stringify(await state(page)).includes(calls[0].body.creationKey))
+      await page.keyboard.press('Escape')
+      await tap(page,'builder:add:door')
+      await tap(page,'open:Share')
+      await tap(page,'cloud:save')
+      await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).notice==='Version saved')
+      assert.deepEqual(calls.map(c=>c.body.action),['create','recover','save'])
+      assert.equal(calls[2].body.id,id)
+      assert.equal(calls[2].body.base,rev)
+      assert.equal(calls[2].body.token,token)
+      assert(!JSON.stringify(calls[2].body).includes(calls[0].body.creationKey))
+      assert.equal(calls[2].data.history.length,2)
+      return
+    }
     await page.keyboard.press('Escape')
     await tap(page,'builder:add:door')
     const local=await state(page)

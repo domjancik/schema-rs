@@ -373,8 +373,30 @@
         emit('Allow pop-ups to open the Classic copy.')
       }
       const {parts,...request}=r
+      if(action==='create'){
+        const bytes=crypto.getRandomValues(new Uint8Array(24))
+        request.creationKey=btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_')
+      }
       if(action==='open'){request.transfer=1;request.studioFiles=1}
-      let {res,reply}=await post(request)
+      async function commit(body){
+        const creating=action==='create' && (body.action==='publish'||!parts)
+        const confirmed=reply=>reply?.id && reply.rev && reply.history?.length===1 &&
+          reply.history[0]?.rev===reply.rev && (body.action==='publish'?reply.id===body.id:reply.token)
+        try{
+          const result=await post(body)
+          if(creating && !confirmed(result.reply))throw Error('Version not saved')
+          return result
+        }catch(error){
+          if(!creating || base!==epoch || error.status<500)throw error
+          // Metadata only. Never replay the upload or accept a different head.
+          try{
+            const recovered=await post({action:'recover',creationKey:request.creationKey})
+            if(confirmed(recovered.reply))return recovered
+          }catch{}
+          throw Error('Save unconfirmed. Download a backup.')
+        }
+      }
+      let {res,reply}=await commit(request)
       if(action==='classic'){
         if(base!==epoch)return
         if(!reply.classic)throw Error('Classic reader unavailable')
@@ -388,7 +410,7 @@
           const ack=await post({...ticket,action:'upload',index,data})
           if(ack.reply.received!==index+1)throw Error('Incomplete project upload')
         }
-        reply=(await post({...ticket,action:'publish',document:r.document,includeChat:r.includeChat})).reply
+        reply=(await commit({...ticket,action:'publish',document:r.document,includeChat:r.includeChat})).reply
         if(action==='create')reply.token=ticket.token
       }
       if(base!==epoch)return
