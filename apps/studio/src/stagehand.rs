@@ -519,6 +519,14 @@ impl Studio {
         result
     }
     fn stagehand_do(&mut self, key: &str) -> Result<(), String> {
+        if key == "controls" {
+            self.stagehand_controls_menu();
+            return Ok(());
+        }
+        if key == "latest" {
+            self.stagehand_reveal();
+            return Ok(());
+        }
         if let Some(i) = key
             .strip_prefix("changes:")
             .and_then(|n| n.parse::<usize>().ok())
@@ -673,6 +681,7 @@ impl Studio {
             self.commit(doc, &title)?;
             self.stagehand.transcript = turns;
             self.stagehand.draft = None;
+            self.stagehand_reveal();
             self.folded.clear();
             return Ok(());
         }

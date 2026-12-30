@@ -116,12 +116,12 @@ impl Rows {
         travel: f32,
     ) {
         let label = self.row(23.);
-        c.section(label, "", "You", "");
+        c.right(label, "You", 11., DIM);
         if can_reuse {
             c.action(
-                label.part(label.w - 62., 0., 62., label.h),
+                label.part(0., 0., 66., label.h),
                 format!("stagehand:reuse:{index}"),
-                "",
+                "rotate-ccw",
                 "Reuse",
                 DIM,
             );
@@ -183,9 +183,6 @@ fn cell(r: Box2, i: usize, n: usize) -> Box2 {
     let w = (r.w + 5.) / n as f32;
     r.part(w * i as f32, 0., w - 5., r.h)
 }
-fn choice(c: &mut Canvas, r: Box2, key: &str, label: &str, on: bool) {
-    c.btn(r, format!("stagehand:{key}"), label, on)
-}
 impl Studio {
     pub(super) fn stagehand_examples(
         &self,
@@ -197,338 +194,405 @@ impl Studio {
         };
         EXAMPLES.iter().chain(kit)
     }
-    pub(crate) fn stagehand_panel(&self, c: &mut Canvas, r: Box2, offset: f32) -> f32 {
+    pub(crate) fn stagehand_feed(&self, r: Box2) -> Box2 {
+        let dock = Dock::layout(&self.stagehand, r);
+        r.part(0., 0., r.w, (dock.top - r.y).max(0.))
+    }
+
+    pub(crate) fn stagehand_controls_menu(&mut self) {
         let st = &self.stagehand;
-        let access = st.draft.as_ref().filter(|d| d.awaiting);
-        if r.w < 80. || r.h < 100. {
+        let mut rows = Vec::new();
+        for (key, _, label, on) in toggles(st) {
+            rows.push((
+                format!("stagehand:{key}"),
+                format!("{}  {label}", if on { "✓" } else { "○" }),
+            ));
+        }
+        for (key, label) in [("undo", "Studio undo"), ("redo", "Studio redo")] {
+            rows.push((format!("stagehand:{key}"), label.into()));
+        }
+        self.menu(rows);
+    }
+
+    pub(crate) fn stagehand_panel(&self, c: &mut Canvas, r: Box2, offset: f32) -> f32 {
+        if r.w < 100. || r.h < 96. {
             return 0.;
         }
-        let compact = r.h < 180. && st.draft.is_some();
-        let editor_h = if compact {
-            36.
-        } else {
-            let lines = crate::ui_core::interaction::wrap(&st.prompt, (r.w - 40.).max(24.), |s| {
-                panel_kit::width(s, 13.)
-            })
-            .len();
-            let min = if r.h >= 480. {
-                108.
-            } else if r.h >= 270. {
-                88.
-            } else {
-                68.
-            };
-            (48. + 20. * lines as f32).min(r.h * 0.4).max(min)
+        let st = &self.stagehand;
+        let dock = Dock::layout(st, r);
+        let body = self.stagehand_feed(r);
+        let inset = if r.w >= 260. { 12. } else { 7. };
+        let mut rows = Rows {
+            r: body.part(inset, 0., body.w - inset * 2., body.h),
+            y: 10. - offset,
         };
-        let draft_h = if st.pending.is_none() && st.draft.is_some() {
-            if compact { 31. } else { 58. }
-        } else {
-            0.
-        };
-        let dock = if access.is_some() {
-            70.
-        } else if st.pending.is_some() {
-            47.
-        } else {
-            editor_h + 17. + draft_h
-        };
-        let body = r.part(0., dock, r.w, (r.h - dock).max(1.));
         let travel = st.sent_at.filter(|_| !self.reduced).map_or(1., |start| {
             let t = ((self.time - start) / 0.24).clamp(0., 1.);
             1. - (1. - t).powi(3)
         });
         c.clip(body);
-        let mut rows = Rows {
-            r: body.inset(10.),
-            y: -offset,
-        };
-        if !st.error.is_empty() {
-            rows.note(c, &st.error, DANGER, usize::MAX)
-        }
-        if let Some(pending) = &st.pending {
-            c.section(rows.row(20.), "", "You", "Sent");
-            rows.bubble(c, &pending.prompt, travel);
-        }
-        if let Some(draft) = access {
-            rows.note(
-                c,
-                &format!(
-                    "Allow {} for this draft? Review the changes before previewing.",
-                    draft.once.iter().copied().collect::<Vec<_>>().join(", ")
-                ),
-                GOLD,
-                usize::MAX,
+        let start = st.transcript.len().saturating_sub(st.history_count + 1);
+        if start > 0 {
+            c.action(
+                rows.row(30.),
+                "stagehand:earlier",
+                "rotate-ccw",
+                "Earlier messages",
+                DIM,
             );
         }
-        if let Some(last) = st.transcript.last() {
+        for (index, turn) in st.transcript.iter().enumerate().skip(start) {
             rows.message(
                 c,
-                st.transcript.len() - 1,
-                last,
-                st.pending.is_none() && access.is_none(),
-                st.expanded_edit == Some(st.transcript.len() - 1),
-                if st.pending.is_some() { 1. } else { travel },
+                index,
+                turn,
+                st.pending.is_none() && !dock.access,
+                st.expanded_edit == Some(index),
+                if st.pending.is_none() && index + 1 == st.transcript.len() {
+                    travel
+                } else {
+                    1.
+                },
             );
+        }
+        if let Some(pending) = &st.pending {
+            rows.bubble(c, &pending.prompt, travel);
         }
         if let Some(draft) = &st.draft {
-            if !draft.awaiting && !draft.once.is_empty() {
+            rows.proposal(c, draft, body.h);
+        } else if st.pending.is_none() {
+            if st.transcript.is_empty() && body.h >= 198. {
+                rows.y += 8.;
+                let title = rows.row(30.);
+                c.icon(title.at() + p(0., 3.), "spark", 22., MINT);
+                c.heading(title.at() + p(30., 4.), "What should change?", 15., WHITE);
                 rows.note(
                     c,
-                    &format!(
-                        "This draft only · {}",
-                        draft.once.iter().copied().collect::<Vec<_>>().join(", ")
-                    ),
-                    GOLD,
-                    3,
+                    "Preview a change on Stage. Refine it here or apply it as one undoable edit.",
+                    DIM,
+                    usize::MAX,
                 );
+                rows.y += 8.;
             }
-            c.section(rows.row(18.), "workflow", "Latest step", "");
-            let columns = if rows.r.w >= 328. { 2 } else { 1 };
-            for tools in draft.tools.chunks(columns) {
-                let line = rows.row(21.);
-                for (i, (icon, label)) in tools.iter().enumerate() {
-                    let slot = cell(line, i, columns);
-                    c.icon(slot.at() + p(0., 3.), icon, 15., LILAC);
-                    c.caption(slot.part(21., 0., slot.w - 21., slot.h), label, 12., WHITE);
-                }
-            }
-            if draft.impact.len() > 3 {
-                let label = if draft.expanded {
-                    "Show fewer".into()
-                } else {
-                    format!("Review all {} changes", draft.impact.len())
-                };
-                c.action(rows.row(25.), "stagehand:details", "layers", &label, WHITE);
-            }
-            for change in draft
-                .impact
-                .iter()
-                .take(if draft.expanded { usize::MAX } else { 3 })
-            {
-                rows.change(c, change);
+            if !st.ai {
+                self.stagehand_examples_view(c, &mut rows, st.transcript.is_empty(), body.h)
             }
         }
-        if st.transcript.is_empty() && st.pending.is_none() {
-            rows.note(
-                c,
-                "Send a request to preview it. Refine in chat or apply as one undoable edit.",
-                DIM,
-                3,
-            );
-        }
-        let line = rows.row(29.);
-        choice(c, cell(line, 0, 2), "local", "Local recipes", !st.ai);
-        choice(c, cell(line, 1, 2), "ai", "AI assistant", st.ai);
         if st.ai {
-            let available = provider::available();
-            let line = rows.row(26.);
-            c.caption(
-                line.part(0., 0., (line.w - 77.).max(0.), line.h),
-                if available {
+            let allowed = provider::available();
+            let line = rows.row(29.);
+            let invite = cfg!(target_arch = "wasm32") && self.extension_enabled("schema.sharing");
+            if invite {
+                c.action(
+                    line.part(line.w - 78., 0., 78., 29.),
+                    "cloud:invite",
+                    "plus",
+                    "Invite",
+                    WHITE,
+                )
+            }
+            c.label(
+                line.part(0., 0., line.w - if invite { 84. } else { 0. }, 29.),
+                if allowed {
                     "Invite loaded"
                 } else {
                     "Invite required"
                 },
                 12.,
-                if available { MINT } else { GOLD },
+                if allowed { MINT } else { GOLD },
             );
-            if cfg!(target_arch = "wasm32") && self.extension_enabled("schema.sharing") {
-                c.action(
-                    line.part(line.w - 72., 0., 72., line.h),
-                    "cloud:invite",
-                    "",
-                    "Invite…",
-                    WHITE,
-                );
-            }
             rows.note(
                 c,
-                if available {
-                    "Sends scene and stack details plus recent messages with your request."
+                if allowed {
+                    "AI receives scene and stack details and recent messages with your request."
                 } else {
-                    "AI needs an invite. Open an invite link or choose Local recipes."
+                    "Open an invite link or choose Local recipes."
                 },
-                if available { DIM } else { GOLD },
-                4,
-            )
+                DIM,
+                usize::MAX,
+            );
         }
-        let line = rows.row(20.);
-        let scope = Scope::from_studio(self);
-        let n = scope.targets(&self.doc).len();
-        let detail = match n {
-            1 => "1 light".into(),
-            _ => format!("{n} lights"),
-        };
-        c.section(line, "sliders-horizontal", "Allow changes", &detail);
-        let scopes = [
-            ("lighting", "Lighting", st.lighting),
-            ("emitters", "Emitters", st.emitters),
-            ("lights", "Lights", st.lights),
-            ("scene", "Scene", st.scene),
-        ];
-        let count = if r.w >= 335. { scopes.len() } else { 2 };
-        for row in scopes.chunks(count) {
-            let line = rows.row(27.);
-            for (i, (key, label, on)) in row.iter().enumerate() {
-                choice(c, cell(line, i, row.len()), key, label, *on)
-            }
+        if !st.error.is_empty() {
+            rows.note(c, &st.error, DANGER, usize::MAX)
         }
-        let line = rows.row(28.);
-        choice(
-            c,
-            cell(line, 0, 2),
-            "all",
-            "Entire scene",
-            !st.selected_only,
-        );
-        choice(
-            c,
-            cell(line, 1, 2),
-            "selected",
-            "Selected",
-            st.selected_only,
-        );
-        if st.selected_only {
-            let names = if let Some(object) = scope.object {
-                object
-            } else {
-                scope.fixtures.into_iter().collect::<Vec<_>>().join(", ")
-            };
-            rows.note(c, &names, MINT, 2);
-        }
-        rows.y += 5.;
-        if st.pending.is_none() && !st.ai && access.is_none() {
-            c.section(rows.row(18.), "", "Try a recipe", "");
-            let mut line = rows.row(29.);
-            for (index, (label, _)) in self.stagehand_examples().enumerate() {
-                if index > 0 && index % 2 == 0 {
-                    line = rows.row(29.);
-                }
-                c.action(
-                    cell(line, index % 2, 2),
-                    format!("stagehand:example:{index}"),
-                    "",
-                    label,
-                    if index % 2 == 0 { LILAC } else { WHITE },
-                )
-            }
-        }
-        if st.transcript.len() > 1 {
-            c.section(rows.row(20.), "", "Earlier messages", "Newest first");
-            for (index, turn) in st
-                .transcript
-                .iter()
-                .enumerate()
-                .rev()
-                .skip(1)
-                .take(st.history_count)
-            {
-                rows.message(
-                    c,
-                    index,
-                    turn,
-                    st.pending.is_none() && access.is_none(),
-                    st.expanded_edit == Some(index),
-                    1.,
-                );
-            }
-            if st.transcript.len() > st.history_count + 1 {
-                c.action(
-                    rows.row(28.),
-                    "stagehand:earlier",
-                    "",
-                    "Show older messages",
-                    DIM,
-                );
-            }
+        let remaining = rows.y + 6. - body.h;
+        if remaining > 36. && body.h >= 80. {
+            let b = body.part(body.w - 94., body.h - 36., 82., 30.);
+            c.action(b, "stagehand:latest", "chevron-down", "Latest", MINT);
         }
         c.pop();
-        let limit = rows.y + 20. + dock;
-        // Draw controls in keyboard review order, independent of the scroll position.
-        let show_editor = st.pending.is_none() && access.is_none();
-        let editor = r.part(4., 5., r.w - 8., editor_h);
-        rows.r = r.inset(10.);
-        rows.y = if show_editor { editor_h } else { -5. };
-        if show_editor && editor_h >= 60. && editor.w > 171. {
-            for (i, (key, icon, label)) in [
-                ("stagehand:undo", "undo-2", "Studio undo"),
-                ("stagehand:redo", "redo-2", "Studio redo"),
-            ]
+        dock.paint(self, c, r);
+        rows.y + 6. + r.h - body.h - 8.
+    }
+
+    fn stagehand_examples_view(&self, c: &mut Canvas, rows: &mut Rows, empty: bool, height: f32) {
+        let icons = [
+            "audio-waveform",
+            "palette",
+            "axis-3d",
+            "motion",
+            "lamp-ceiling",
+            "box",
+        ];
+        let columns = if !empty && rows.r.w >= 230. {
+            6
+        } else if height < 170. && rows.r.w >= 292. {
+            3
+        } else {
+            2
+        };
+        if empty && height > 155. {
+            c.section(rows.row(23.), "", "Try a recipe", "");
+        }
+        let mut line = rows.row(32.);
+        for (index, (label, _)) in self.stagehand_examples().enumerate() {
+            if index > 0 && index % columns == 0 {
+                line = rows.row(32.);
+            }
+            let q = cell(line, index % columns, columns);
+            c.action(
+                q,
+                format!("stagehand:example:{index}"),
+                icons[index],
+                label,
+                if empty { WHITE } else { DIM },
+            );
+            if q.has(c.at) {
+                c.port_hint = Some((*label).into());
+            }
+        }
+    }
+}
+
+impl Rows {
+    fn proposal(&mut self, c: &mut Canvas, draft: &Draft, available: f32) {
+        let tone = if draft.awaiting {
+            GOLD
+        } else if draft.visible {
+            MINT
+        } else {
+            DIM
+        };
+        let title = if draft.awaiting {
+            "Needs approval"
+        } else if draft.visible {
+            "Previewing"
+        } else {
+            "Original shown"
+        };
+        let line = self.row(26.);
+        c.section(
+            line,
+            "eye",
+            title,
+            &format!("{} changes", draft.impact.len()),
+        );
+        for (icon, label) in &draft.tools {
+            let row = self.row(21.);
+            c.icon(row.at() + p(1., 3.), icon, 15., LILAC);
+            c.caption(row.part(23., 0., row.w - 23., row.h), label, 13., WHITE);
+        }
+        let max = if available < 220. { 0 } else { 3 };
+        if draft.impact.len() > max {
+            let label = if draft.expanded {
+                "Hide changes".to_string()
+            } else {
+                format!("Review {} changes", draft.impact.len())
+            };
+            c.action(self.row(29.), "stagehand:details", "layers", &label, tone);
+        }
+        for change in draft
+            .impact
             .iter()
+            .take(if draft.expanded { usize::MAX } else { max })
+        {
+            self.change(c, change);
+        }
+        if !draft.once.is_empty() {
+            let names = draft.once.iter().copied().collect::<Vec<_>>().join(", ");
+            self.note(
+                c,
+                &if draft.awaiting {
+                    format!("Allow {names} for this preview only? You can still discard it.")
+                } else {
+                    format!("Allowed once · {names}")
+                },
+                GOLD,
+                usize::MAX,
+            );
+        }
+    }
+}
+
+type Toggle = (&'static str, &'static str, &'static str, bool);
+fn toggles(st: &Stagehand) -> [Toggle; 4] {
+    [
+        ("lighting", "sun", "Lighting", st.lighting),
+        ("emitters", "axis-3d", "Emitters", st.emitters),
+        ("lights", "lamp-ceiling", "Lights", st.lights),
+        ("scene", "box", "Scene", st.scene),
+    ]
+}
+
+struct Dock {
+    top: f32,
+    editor: Option<Box2>,
+    access: bool,
+    toolbar: usize,
+}
+impl Dock {
+    fn layout(st: &Stagehand, r: Box2) -> Self {
+        let access = st.draft.as_ref().is_some_and(|d| d.awaiting);
+        let editor = if st.pending.is_some() || access {
+            None
+        } else {
+            let lines = crate::ui_core::interaction::wrap(&st.prompt, (r.w - 94.).max(24.), |s| {
+                panel_kit::width(s, 13.)
+            })
+            .len();
+            let h = (20. + 20. * lines as f32).min((r.h * 0.24).clamp(40., 140.));
+            Some(r.part(7., r.h - h - 7., r.w - 14., h))
+        };
+        let review = st.pending.is_some() || st.draft.is_some();
+        let bottom = editor.map_or(r.end().y - 6., |v| v.y - 5.) - if review { 37. } else { 0. };
+        let space = bottom - r.y;
+        let toolbar = if space >= 280. && r.w >= 240. {
+            2
+        } else if space >= 80. {
+            1
+        } else {
+            0
+        };
+        Self {
+            top: bottom - 36. * toolbar as f32 - 5.,
+            editor,
+            access,
+            toolbar,
+        }
+    }
+    fn paint(&self, s: &Studio, c: &mut Canvas, r: Box2) {
+        let st = &s.stagehand;
+        let mut line = rect(r.x + 7., self.top + 5., r.w - 14., 31.);
+        c.line(p(r.x, self.top), p(r.end().x, self.top), 1., EDGE);
+        if self.toolbar > 0 {
+            let compact = self.toolbar == 1;
+            let count = if compact { 5 } else { 4 };
+            let scope = Scope::from_studio(s);
+            let n = scope.targets(&s.doc).len();
+            for (i, (key, icon, label, on)) in [
+                ("local", "workflow", "Local", !st.ai),
+                ("ai", "spark", "AI", st.ai),
+                ("all", "layers", "All", !st.selected_only),
+                ("selected", "locate", "Selected", st.selected_only),
+            ]
+            .into_iter()
             .enumerate()
             {
+                let b = cell(line, i, count);
                 c.action(
-                    editor.part(8. + i as f32 * 33., editor.h - 35., 29., 28.),
-                    *key,
+                    b,
+                    format!("stagehand:{key}"),
                     icon,
                     label,
-                    DIM,
+                    if on { MINT } else { DIM },
                 );
+                if b.has(c.at) {
+                    c.port_hint = Some(match key {
+                        "local" => "Local recipes".into(),
+                        "ai" => "AI assistant".into(),
+                        _ => format!("{label} · {n} targeted lights"),
+                    });
+                }
             }
-        }
-        if let Some(draft) = access {
-            let names = draft.once.iter().copied().collect::<Vec<_>>().join(", ");
-            let row = rows.row(25.);
-            c.caption(row, &names, 12., GOLD);
-            let line = rows.row(30.);
-            c.action(cell(line, 0, 2), "stagehand:cancel", "", "Cancel", DIM);
-            c.action(cell(line, 1, 2), "stagehand:once", "", "Allow once", GOLD);
-        } else if st.pending.is_some() {
-            let line = rows.row(30.);
-            c.caption(
-                line.part(0., 0., line.w - 77., line.h),
-                "Planning…",
-                13.,
-                MINT,
-            );
-            let width = (line.w - 77.).max(1.);
-            let travel = if self.reduced {
-                0.
+            if compact {
+                c.action(
+                    cell(line, 4, count),
+                    "stagehand:controls",
+                    "sliders-horizontal",
+                    "Controls",
+                    WHITE,
+                );
             } else {
-                0.5 - 0.5 * (self.time * 4.).cos()
-            };
-            c.fill(line.part(0., 29., width, 2.), 1., EDGE);
-            c.fill(
-                line.part(width * 0.65 * travel, 29., width * 0.35, 2.),
-                1.,
-                MINT,
-            );
-            c.action(
-                line.part(line.w - 72., 0., 72., line.h),
-                "stagehand:cancel",
-                "",
-                "Cancel",
-                DIM,
-            )
-        } else if let Some(draft) = &st.draft {
-            if !compact {
-                let row = rows.row(22.);
-                c.section(
-                    row,
-                    "layers",
-                    if draft.visible { "Preview" } else { "Original" },
-                    &format!("{} affected", draft.impact.len()),
-                );
+                line.y += 36.;
+                let width = (line.w - 71.).max(120.);
+                for (i, (key, icon, label, on)) in toggles(st).into_iter().enumerate() {
+                    let b = cell(line.part(0., 0., width, line.h), i, 4);
+                    c.action(
+                        b,
+                        format!("stagehand:{key}"),
+                        icon,
+                        label,
+                        if on { MINT } else { DIM },
+                    );
+                    if b.has(c.at) {
+                        c.port_hint = Some(format!(
+                            "Allow {label} changes · {}",
+                            if on { "On" } else { "Off" }
+                        ));
+                    }
+                }
+                for (i, (key, icon, label)) in [
+                    ("undo", "undo-2", "Studio undo"),
+                    ("redo", "redo-2", "Studio redo"),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    c.action(
+                        line.part(line.w - 65. + i as f32 * 35., 0., 30., 31.),
+                        format!("stagehand:{key}"),
+                        icon,
+                        label,
+                        DIM,
+                    );
+                }
             }
-            let line = rows.row(30.);
-            if draft.visible {
+            line.y += 36.;
+        }
+        if let Some(draft) = st.draft.as_ref().filter(|_| st.pending.is_none()) {
+            if self.access {
+                c.action(cell(line, 0, 2), "stagehand:cancel", "x", "Cancel", DIM);
+                c.action(
+                    cell(line, 1, 2),
+                    "stagehand:once",
+                    "check",
+                    "Allow once",
+                    GOLD,
+                );
+            } else {
+                let (key, label, icon) = if draft.visible {
+                    ("original", "Original", "eye-off")
+                } else {
+                    ("preview", "Preview", "eye")
+                };
                 c.action(
                     cell(line, 0, 3),
-                    "stagehand:original",
-                    "",
-                    "Original",
+                    format!("stagehand:{key}"),
+                    icon,
+                    label,
                     WHITE,
-                )
-            } else {
-                c.action(cell(line, 0, 3), "stagehand:preview", "", "Preview", WHITE)
+                );
+                c.action(cell(line, 1, 3), "stagehand:cancel", "x", "Discard", ROSE);
+                c.action(cell(line, 2, 3), "stagehand:apply", "check", "Apply", MINT);
             }
-            c.action(cell(line, 1, 3), "stagehand:cancel", "", "Cancel", DIM);
-            c.action(cell(line, 2, 3), "stagehand:apply", "", "Apply", MINT);
+        } else if st.pending.is_some() {
+            c.icon(line.at() + p(0., 8.), "spark", 15., MINT);
+            c.label(
+                line.part(21., 0., line.w - 104., line.h),
+                "Planning…",
+                13.,
+                WHITE,
+            );
+            c.action(
+                line.part(line.w - 80., 0., 80., line.h),
+                "stagehand:cancel",
+                "x",
+                "Cancel",
+                DIM,
+            );
         }
-        if show_editor {
+        if let Some(editor) = self.editor {
             st.composer(c, editor);
         }
-        c.line(body.at(), body.at() + p(r.w, 0.), 1., EDGE);
-        limit
     }
 }

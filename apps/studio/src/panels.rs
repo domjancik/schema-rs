@@ -1,7 +1,14 @@
 use crate::*;
 impl Studio {
     pub fn panel(&mut self, c: &mut Canvas, id: u32, r: Box2, kind: &str) {
-        let offset = *self.scroll.get(&id).unwrap_or(&0.);
+        // A new conversation or an explicit reveal opens at the newest turn.
+        // scroll_rows clamps the request and paints the result in this frame.
+        let chat = kind == crate::extensions::STAGEHAND && self.panel_available(kind);
+        let offset = self
+            .scroll
+            .get(&id)
+            .copied()
+            .unwrap_or(if chat { 1_000_000. } else { 0. });
         let w = r.w - 24.;
         if kind == "Block library" {
             self.refresh_suggestions();
@@ -171,7 +178,8 @@ impl Studio {
         });
         self.scroll.insert(id, offset);
         if max > 0. {
-            let h = (r.h * r.h / (r.h + max)).max(20.);
+            let r = if chat { self.stagehand_feed(r) } else { r };
+            let h = (r.h * r.h / (r.h + max)).max(20.).min(r.h);
             c.fill(
                 r.part(r.w - 4., (r.h - h) * offset.min(max) / max, 2., h),
                 1.,
