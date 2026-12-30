@@ -563,6 +563,12 @@ test('Stagehand opens an exposed driver through its typed parameter link', {time
   await tap('stagehand:prompt')
   const count=(await state()).commands
   await page.keyboard.type('/para')
+  // The unfiltered slash menu also contains this command, at another position.
+  await page.waitForFunction(()=>{
+    const hits=JSON.parse(document.querySelector('#studio').dataset.state).hits
+    const commands=hits.filter(h=>h.key.startsWith('stagehand:slash:'))
+    return commands.length===1 && commands[0].key==='stagehand:slash:parameters'
+  })
   await tap('stagehand:slash:parameters')
   const link=await find('instrument:reveal:', 'Show in Stack')
   assert.deepEqual(JSON.parse(link.key.slice('instrument:reveal:'.length)),[{instance:'wash-a',parameter:'speed'},'stack'])
