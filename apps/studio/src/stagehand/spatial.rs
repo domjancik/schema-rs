@@ -141,6 +141,67 @@ fn unlink(d: &mut Doc, id: &str, keep: &[String]) -> Result<(), String> {
     }
     Ok(())
 }
+fn check_source_removal(d: &Doc, id: &str) -> Result<(), String> {
+    check_path(d, id)?;
+    if d.project.content[id].iter().skip(1).any(Option::is_some) {
+        return Err(format!("Check custom layers on {id} in Studio first."));
+    }
+    Ok(())
+}
+
+// Inspect only the branches deletion would touch. Reuse detach on a scratch
+// node so custom gains, drivers and unrelated authored branches stay intact.
+fn removal_routing(d: &Doc, id: &str, name: &str) -> Result<(), String> {
+    check_source_removal(d, id)?;
+    let linked = || format!("Another stack still uses {id}. Disconnect it first.");
+    if d.project
+        .director
+        .iter()
+        .flatten()
+        .any(|s| references(&s.root, id, name))
+    {
+        return Err(linked());
+    }
+    for (key, layers) in &d.project.content {
+        if key == id {
+            continue;
+        }
+        for s in layers.iter().flatten() {
+            if !references(&s.root, id, name) && !receives(&s.root, id) {
+                continue;
+            }
+            let mut copy = s.root.clone();
+            if !detach(&mut copy, id)? && references(&copy, id, name) {
+                return Err(linked());
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn inspect_sources(d: &Doc, scope: &Scope) -> Vec<Value> {
+    let mut sources = paths(d);
+    for source in &mut sources {
+        let id = source["id"].as_str().unwrap();
+        let receivers = source["ids"].as_array().unwrap();
+        let outside: Vec<_> = std::iter::once(id)
+            .chain(receivers.iter().filter_map(Value::as_str))
+            .filter(|key| scope.selected_only && !scope.fixtures.contains(*key))
+            .collect();
+        let mut approval = Vec::new();
+        if !scope.emitters {
+            approval.push("Emitters");
+        }
+        if !scope.lighting && !receivers.is_empty() {
+            approval.push("Lighting");
+        }
+        let issue = removal_routing(d, id, source["name"].as_str().unwrap()).err();
+        let review =
+            json!({"outsideSelection":outside,"needsApproval":approval,"routingIssue":issue});
+        source["removal"] = review;
+    }
+    sources
+}
 pub(super) fn remove(d: &mut Doc, v: &Value) -> Result<(), String> {
     let ids: Vec<String> =
         serde_json::from_value(v["sources"].clone()).map_err(|e| e.to_string())?;
@@ -155,11 +216,7 @@ pub(super) fn remove(d: &mut Doc, v: &Value) -> Result<(), String> {
             .find(|f| f.id == id && managed(f))
             .ok_or("Unknown Stagehand source")?;
         let name = f.name.clone();
-        let ls = d.project.content.get(&id).ok_or("Missing emitter")?;
-        check_path(d, &id)?;
-        if ls.iter().skip(1).any(Option::is_some) {
-            return Err(format!("Check custom layers on {id} in Studio first."));
-        }
+        check_source_removal(d, &id)?;
         unlink(d, &id, &[])?;
         if d.project
             .director
@@ -336,6 +393,20 @@ mod tests {
         let (six, _) = edits::candidate(&original, &setup, &permissions).unwrap();
         let sources = paths(&six);
         assert_eq!(sources.len(), 6);
+        let mut limited = permissions.clone();
+        limited.selected_only = true;
+        limited.fixtures = BTreeSet::from(["motion-1".into()]);
+        limited.emitters = false;
+        limited.lighting = false;
+        let inspected = inspect_sources(&six, &limited);
+        let first = inspected.iter().find(|s| s["id"] == "motion-1").unwrap();
+        assert_eq!(
+            first["removal"]["needsApproval"],
+            json!(["Emitters", "Lighting"])
+        );
+        assert_eq!(first["removal"]["outsideSelection"], first["ids"]);
+        assert!(first["removal"]["routingIssue"].is_null());
+        assert_eq!(paths(&six), sources);
         let extras: Vec<_> = sources
             .iter()
             .filter(|v| v["emitter"]["Intensity"] == 0.)
@@ -420,6 +491,13 @@ mod tests {
                     .insert("Gain".into(), json!(0.55));
             }
             let before = edited.project.clone();
+            let inspected = inspect_sources(&edited, &permissions);
+            assert!(
+                inspected
+                    .iter()
+                    .any(|s| s["removal"]["routingIssue"].is_string())
+            );
+            assert_eq!(edited.project, before);
             let deletion = json!({"op":"removeSources","sources":["motion-1","motion-2"]});
             assert!(edits::candidate(&edited, &[deletion], &permissions).is_err());
             let mut change = bloom("motion-2", 0.5);
