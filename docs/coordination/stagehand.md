@@ -68,3 +68,13 @@ Leave Lights switched off and choose **Add spotlight**. Stagehand shows the miss
 Rust collects missing categories during validation of a disposable candidate. The reviewed document cannot reach playback or Apply before approval. Changing scope, selection, extension availability or the project invalidates the request. An edit refining an approved proposal requires fresh approval for its inherited categories. Selected remains a hard boundary, so creation still requires Entire scene. An unavailable extension cannot be granted through this path.
 
 Hosted clients advertise `context.allowOnce`. Older clients retain the instruction to request a permission toggle. The model can propose typed changes only. The local approval reuses the existing plan without spending a second draft. Submitting another AI message still makes a new request.
+
+## Reviewing an applied edit
+
+Choose **View changes** below an applied response. The list shows the resolved objects, lamps and emitters at Apply time. Its short history reference matches the suffix of the local Undo entry. A sequence of refinements creates a single transaction. The final draft is marked Applied and its predecessors are marked Refined. Answers and discarded drafts have no transaction. Opening a change list does not select or modify anything.
+
+New `schema.stagehand` messages can carry an optional `applied` record. It contains a transaction UUID, typed historical identifiers and labels, and an optional reference to the one managed effect changed in that step. These are historical records. Copying a project retains them when conversation is included, while duplicating an object does not remap a past edit. The full change list and transaction ID are left out of the AI history payload. Portable copies and shared projects without chat omit the Stagehand partition. An imported change list does not recreate a local undo stack.
+
+The local **Slower** recipe and “make it faster” check the current draft first, then the most recent applied edit when there is no draft. A single changed cue is resolved against its name and fixture IDs. A spatial effect must still have the same source and receiver set. Current selection, permissions and existing driver protection still apply. With several effects and no unique reference, the recipe asks for clarification. Earlier projects remain readable without this field. Earlier Studio builds that strictly validate message fields may keep the new chat partition opaque.
+
+Tests live in `src/stagehand/lifecycle_tests.rs`, `src/hierarchy/tests.rs`, `release/test-preview-isolation.cjs` and `release/test-portable.cjs`. The last test checks decoded archive objects for a transaction reference outside an opted-in conversation.

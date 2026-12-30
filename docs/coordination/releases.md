@@ -242,3 +242,11 @@ The [public preview](https://schema-temple-builder-studio-preview.vercel.app/) m
 The Windows x64 ZIP at `102423b` differs from the deployed source only in a Rust test. SHA-256 `565b639f7c1b18938d19f12fab11dfd6704bb43e1fed3378554c68e889687773`. The extracted binary passed workspace and Windows transfer checks. Windows passed 508 active Studio library tests with five ignored. The combined host and browser suite passed 57 tests.
 
 The [earlier distribution matrix](https://github.com/domjancik/schema-rs/actions/runs/52667430768) at `fa852ba` passed extracted archive, workspace, Windows transfer and headless checks on Windows x64, macOS arm64 and Linux x64. [Mesa depth parity and public hardware measurements](atlas-check.md#mesa-depth-comparison-and-public-preview-recheck) cover the earlier Linux run and the current browser preview separately.
+
+## 0.4.1-preview+4ee552de39a3.8c0aaa4794c4
+
+The [public preview](https://schema-temple-builder-studio-preview.vercel.app/) moved to [this deployment](https://schema-temple-builder-ghdawca8t-domjanciks-projects.vercel.app). Production remained at `30095a4`. [Applied edit history](stagehand.md#reviewing-an-applied-edit) links a response to the change list and keeps a local follow-up pointed at the most recently edited effect when identifiable.
+
+Windows passed 510 active Studio library tests including the pinned transfer, with five ignored. The combined browser and hosting suite passed 58 tests. Chrome on the alias applied a pulse and a growing sphere, slowed the sphere without creating another fixture, expanded the applied changes and verified undo and redo. Local Chrome also decoded three exports to check that the transaction ID and conversation were present only on opt-in. Hosted model responses were simulated.
+
+The extracted Windows x64 ZIP for `4ee552d` passed the workspace and transfer checks, with hardware output disabled. SHA-256 `24017b12e2b0abb4f2f74faa7de0940cb60faab73881dc3302be382335ddc61c`.
