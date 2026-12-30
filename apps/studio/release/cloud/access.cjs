@@ -13,10 +13,10 @@ function createHandler(blob,env=process.env,planner=plan){
   if(!native&&(!headers.host||headers.origin!=='https://'+headers.host))fail(403,'Same-origin requests only.')
   if(headers['content-type']?.split(';')[0].trim().toLowerCase()!=='application/json')fail(415,'JSON required.')
   if(!object(body)||!/^[-_a-zA-Z0-9]{32}$/.test(typeof body.invite==='string'?body.invite:''))fail(403,'A Stagehand invite is required.')
-  const {invite,prompt,history=[],context,trees=[]}=body
+  const {invite,prompt,history=[],context,trees=[],editorCommands={}}=body
   if(body.action!==undefined || typeof prompt!=='string'||!prompt.trim()||prompt.length>4000||
      !object(context)||!object(context.permissions)||!Array.isArray(history)||history.length>8||
-     !Array.isArray(trees)||Buffer.byteLength(JSON.stringify(body))>1800000||
+     !object(editorCommands)||!Array.isArray(trees)||Buffer.byteLength(JSON.stringify(body))>1800000||
      JSON.stringify({prompt,history,context}).length>155000)fail(400,'Invalid or oversized Stagehand draft.')
   const apiKey=env.OPENAI_API_KEY?.trim()
   if(!apiKey||apiKey==='REPLACE_ME'||!(env.COMMANDER_ADMIN_CODE?.trim().length>=12))fail(503,'Stagehand AI is waiting for host configuration.')
@@ -35,7 +35,7 @@ function createHandler(blob,env=process.env,planner=plan){
    })
   }
   try{
-    return await planner({prompt,history,context,trees},{apiKey,model:env.STAGEHAND_MODEL?.trim()||'gpt-6.3-astra'})
+    return await planner({prompt,history,context,trees,editorCommands},{apiKey,model:env.STAGEHAND_MODEL?.trim()||'gpt-6.3-astra'})
   }catch{
     fail(502,'Stagehand could not finish this draft. Try Local recipes or simplify the request.')
   }

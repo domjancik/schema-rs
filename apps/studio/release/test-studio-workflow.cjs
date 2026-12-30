@@ -1,5 +1,8 @@
 const assert=require('node:assert/strict')
 const {plan}=require('./cloud/stagehand.cjs')
+const {createHandler}=require('./cloud/access.cjs')
+const {gzipSync,gunzipSync}=require('node:zlib')
+const {createHash}=require('node:crypto')
 
 // Real WASM client, Rust-generated descriptors and hosted planner. The model
 // transport is deterministic and no invite, quota or network service is used.
@@ -10,15 +13,23 @@ module.exports=async function studioWorkflow(page,base){
   await page.mouse.click(x+w/2,y+h/2)
   await page.waitForTimeout(250)
  }
- let failure,passes=0
+ const invite='test-only'.padEnd(32,'0')
+ const path='invites/'+createHash('sha256').update(invite).digest('hex')+'.bin'
+ let failure,passes=0,remaining=1
+ const blob={
+  BlobNotFoundError:class extends Error{},BlobPreconditionFailedError:class extends Error{},
+  async head(key){assert.equal(key,path);return {etag:'one'}},
+  async get(){return {stream:gzipSync(JSON.stringify({remaining,expires:Date.now()+60000}))}},
+  async put(key,body){assert.equal(key,path);remaining=JSON.parse(gunzipSync(body)).remaining}
+ }
  await page.route('**/api/stagehand',async route=>{
   try{
-   const payload=route.request().postDataJSON()
-   const {id,layer}=payload.trees.find(t=>t.nodes[0]?.edits?.bypass)
-   const answer=await plan(payload,{apiKey:'dummy',model:'test',fetchImpl:async(_,opts)=>{
+   const body=route.request().postDataJSON()
+   const {id,layer}=body.trees.find(t=>t.nodes[0]?.edits?.bypass)
+   const handler=createHandler(blob,{OPENAI_API_KEY:'dummy',COMMANDER_ADMIN_CODE:'test-only-host'},(payload,settings)=>plan(payload,{...settings,fetchImpl:async(_,opts)=>{
     const {input}=JSON.parse(opts.body)
     const data=JSON.parse(input.slice(input.indexOf('{')))
-    assert(!input.includes(payload.invite))
+    assert(!input.includes(invite))
     let result
     if(++passes===1){
      assert(data.availableWorkflows.includes('blocks'))
@@ -31,11 +42,15 @@ module.exports=async function studioWorkflow(page,base){
      result={reply:'Toggle bypass',actions:[{op:'block',ids:[id],layer,node:node.id,behavior:node.behavior,action:'bypass',value:!node.bypassed}]}
     }
     return {ok:true,json:async()=>({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(result)}]}]})}
-   }})
-   await route.fulfill({json:answer})
+   }}))
+   const res={code:200,setHeader(){},status(n){this.code=n;return this},json(data){this.body=data}}
+   await handler({method:route.request().method(),headers:{host:'local.test',origin:'https://local.test',
+    'content-type':route.request().headers()['content-type']},body},res)
+   assert.equal(res.code,200,JSON.stringify(res.body))
+   await route.fulfill({json:res.body})
   }catch(e){failure=e;await route.fulfill({json:{error:'Workflow test failed'}})}
  })
- await page.addInitScript(()=>sessionStorage.setItem('temple.invite','test-only'.padEnd(32,'0')))
+ await page.addInitScript(key=>sessionStorage.setItem('temple.invite',key),invite)
  await page.goto(base+'?workspace=temple&inspect=motion')
  await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').hits?.some(h=>h.key==='stagehand:ai'))
  const before=(await state()).commands
@@ -47,6 +62,7 @@ module.exports=async function studioWorkflow(page,base){
   await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='stagehand:apply'),null,{timeout:10000})
  }catch(e){throw failure||e}
  assert.equal(passes,2)
+ assert.equal(remaining,0)
  assert.equal((await state()).commands,before)
  await tap('stagehand:apply')
  assert.equal((await state()).commands,before+1)

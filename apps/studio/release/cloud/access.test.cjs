@@ -6,7 +6,7 @@ const {createHandler}=require('./access.cjs')
 const invite='test'.repeat(8)
 const env={COMMANDER_ADMIN_CODE:'local fixture',OPENAI_API_KEY:'unit-test'}
 function studio(remaining=1,expires=Date.now()+60000){
- let used=0,version=1,data={remaining,expires}
+ let used=0,version=1,data={remaining,expires},last
  const path='invites/'+createHash('sha256').update(invite).digest('hex')+'.bin'
  class Missing extends Error{}
  class Conflict extends Error{}
@@ -27,6 +27,7 @@ function studio(remaining=1,expires=Date.now()+60000){
  async function planner(payload,settings){
   assert.equal(settings.model,'gpt-6.3-astra')
   assert.equal(payload.invite,undefined)
+  last=payload
   used++
   return {actions:[],reply:'ready'}
  }
@@ -37,8 +38,15 @@ function studio(remaining=1,expires=Date.now()+60000){
   await serve(req,res)
   return res
  }
- return {request,remaining:()=>data.remaining,used:()=>used}
+ return {request,remaining:()=>data.remaining,used:()=>used,last:()=>last}
 }
+test('authorized Studio command labels reach the planner without unrelated request fields',async()=>{
+ const s=studio()
+ const editorCommands={keyinsert:'Add input to selected Block'}
+ assert.equal((await s.request({editorCommands,privateNote:'stay local'})).code,200)
+ assert.deepEqual(s.last().editorCommands,editorCommands)
+ assert.equal(s.last().privateNote,undefined)
+})
 test('private legacy grants support bounded and unlimited usage',async()=>{
  for(const limit of [1,200,'unlimited']){
   const s=studio(limit)
@@ -57,7 +65,7 @@ test('concurrent requests cannot overspend a single grant',async()=>{
 })
 test('admin, malformed input and wrong-origin calls cannot invoke the provider',async()=>{
  const s=studio()
- for(const body of [{invite:null},{invite:'x'.repeat(32)},{action:'invite',code:env.COMMANDER_ADMIN_CODE},{prompt:''},{context:null}]){
+ for(const body of [{invite:null},{invite:'x'.repeat(32)},{action:'invite',code:env.COMMANDER_ADMIN_CODE},{prompt:''},{context:null},{editorCommands:[]}]){
   assert.ok((await s.request(body)).code>=400)
  }
  assert.equal((await s.request({},{origin:'https://elsewhere.test'})).code,403)
