@@ -105,12 +105,46 @@ impl Studio {
         );
         let mut d = self.doc.clone();
         let mut bundle = d.engine_bundle()?;
-        if bundle.resources.get(&key).is_some_and(|old| old != &bytes) {
+        // Only the exact original bytes can satisfy a missing content address.
+        // Keep all placements (including hidden and parented ones) intact.
+        let repair = !d.modules.contains_key(&key)
+            && d.project
+                .scene
+                .nodes
+                .values()
+                .any(|n| n.kind == "glb" && n.data["resource"].as_str() == Some(key.as_str()));
+        if repair && let Some(raw) = &mut d.extras {
+            // A damaged payload stays opaque on open. Remove only this key in
+            // the draft. The pre-repair document retains its bytes for undo.
+            let mut extra: schema_rs::bundle::Bundle =
+                serde_json::from_str(raw).map_err(|e| e.to_string())?;
+            if extra.resources.remove(&key).is_some() {
+                *raw = serde_json::to_string(&extra).map_err(|e| e.to_string())?;
+            }
+        }
+        if !repair && bundle.resources.get(&key).is_some_and(|old| old != &bytes) {
             return Err("Conflicting GLB resource".into());
         }
         bundle.resources.insert(key.clone(), bytes.clone());
         schema_rs::bundle::validate_resources(&bundle.resources)?;
         d.modules.entry(key.clone()).or_insert_with(|| bytes.into());
+        if let Some(kit) = d.temple_pack.as_deref().or(crate::construction::INSTALLED)
+            && (d.temple_pack.is_some()
+                || d.project
+                    .scene
+                    .nodes
+                    .values()
+                    .any(|n| crate::construction::temple_mesh(&n.kind)))
+        {
+            bundle
+                .resources
+                .entry("schema.builder/temple-v1.glb".into())
+                .or_insert_with(|| kit.to_vec());
+            schema_rs::bundle::validate_resources(&bundle.resources)?;
+        }
+        if repair {
+            return self.commit(d, "Restored GLB · kept existing placements");
+        }
         let title: String = name[..name.len() - 4]
             .trim()
             .chars()
@@ -127,22 +161,6 @@ impl Studio {
         );
         node.data = json!({"resource":key,"size":extent.to_array()});
         let id = d.project.scene.insert(node);
-        // Include the kit in the portability check even when installed locally.
-        if d.temple_pack.is_some()
-            || d.project
-                .scene
-                .nodes
-                .values()
-                .any(|n| crate::construction::temple_mesh(&n.kind))
-        {
-            if let Some(kit) = d.temple_pack.as_deref().or(crate::construction::INSTALLED) {
-                bundle
-                    .resources
-                    .entry("schema.builder/temple-v1.glb".into())
-                    .or_insert_with(|| kit.to_vec());
-                schema_rs::bundle::validate_resources(&bundle.resources)?;
-            }
-        }
         self.commit(d, "Imported GLB module")?;
         self.choose_target(Target::Object(id));
         self.builder.library.action("clear");

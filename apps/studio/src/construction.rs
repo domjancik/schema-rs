@@ -72,6 +72,7 @@ fn kit_pose(n: &Object) -> Mat4 {
 #[derive(Default)]
 pub(crate) struct Geometry {
     pub(crate) imports: BTreeMap<String, Model>,
+    module_keys: Vec<String>,
     kit: Option<Kit>,
     last: BTreeMap<String, Object>,
     generation: u64,
@@ -638,6 +639,9 @@ impl Studio {
             cache.viewer = None;
         }
         let doc = self.stagehand_preview_doc().unwrap_or(&self.doc);
+        // Repair, undo and redo can change availability without changing a
+        // single node. Compare content addresses, never mesh bytes per frame.
+        let resources_changed = !self.construction.module_keys.iter().eq(doc.modules.keys());
         let pack = doc.temple_pack.clone();
         let preview = self.dragged_mesh().map(|(id, pose)| {
             let mut tree = doc.project.scene.clone();
@@ -649,7 +653,7 @@ impl Studio {
         let tree = preview.as_ref().unwrap_or(&doc.project.scene);
         // Most frames only change lighting. Avoid cloning the whole scene tree
         // and its material metadata just to rediscover static scenery.
-        if !changed {
+        if !changed && !resources_changed {
             let meshes = tree
                 .nodes
                 .iter()
@@ -676,12 +680,17 @@ impl Studio {
             }
             scene.insert(id.clone(), part);
         }
-        if !changed && self.construction.last == scene {
+        if !changed && !resources_changed && self.construction.last == scene {
             return Ok(());
         }
         let resources = doc.modules.clone();
         let cache = &mut self.construction;
+        if resources_changed {
+            cache.module_keys = resources.keys().cloned().collect();
+            cache.imports.retain(|k, _| resources.contains_key(k));
+        }
         if !changed
+            && !resources_changed
             && cache.combined
             && let Some(model) = self.scenery.model.as_mut()
             && move_instances(model, &cache.last, &scene)

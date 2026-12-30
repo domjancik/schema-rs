@@ -230,6 +230,63 @@ fn glb_import_is_portable_shared_and_undoable() {
 }
 
 #[test]
+fn exact_glb_repairs_missing_or_damaged_placements_without_replacing_the_scene() {
+    let mesh = include_bytes!("../../Examples/Steps.glb");
+    let mut source = Studio::new();
+    source.action("builder:add:box");
+    source.refresh_geometry().unwrap();
+    let base = source.scenery.model.as_ref().unwrap().triangles();
+    source
+        .import_module("Steps.glb", mesh.to_vec(), source.serial)
+        .unwrap();
+    let root = source.hierarchy.selected.clone().unwrap();
+    source
+        .insert_at(&format!("reuse:{root}"), [3., 0., 0.])
+        .unwrap();
+    source.refresh_geometry().unwrap();
+    let full = source.scenery.model.as_ref().unwrap().triangles();
+    assert!(full > base);
+    let key = source.doc.modules.keys().next().unwrap().clone();
+    let good = source.doc.engine_bundle().unwrap();
+    for damaged in [false, true] {
+        let mut broken = good.clone();
+        if damaged {
+            broken.resources.insert(key.clone(), vec![1, 2, 3]);
+        } else {
+            broken.resources.remove(&key);
+        }
+        let mut s = Studio::new();
+        s.open_engine_bundle(broken.clone(), Default::default(), false, false)
+            .unwrap();
+        let issue = s.refresh_geometry().unwrap_err();
+        assert!(issue.contains("Steps") && issue.contains("GLB"), "{issue}");
+        assert_eq!(s.scenery.model.as_ref().unwrap().triangles(), base);
+        let before = s.doc.project.clone();
+        let history = s.undo.len();
+        s.import_module("renamed.glb", mesh.to_vec(), s.serial)
+            .unwrap();
+        assert_eq!(s.undo.len(), history + 1);
+        assert_eq!(s.doc.project, before);
+        s.refresh_geometry().unwrap();
+        assert_eq!(s.scenery.model.as_ref().unwrap().triangles(), full);
+        assert_eq!(s.doc.engine_bundle().unwrap().resources, good.resources);
+        s.action("undo");
+        assert_eq!(s.doc.engine_bundle().unwrap().resources, broken.resources);
+        assert!(s.refresh_geometry().is_err());
+        assert_eq!(s.scenery.model.as_ref().unwrap().triangles(), base);
+        s.action("redo");
+        s.refresh_geometry().unwrap();
+        assert_eq!(s.scenery.model.as_ref().unwrap().triangles(), full);
+        let mut reopened = Studio::new();
+        reopened
+            .open_portable(&s.portable_copy(false).unwrap())
+            .unwrap();
+        reopened.refresh_geometry().unwrap();
+        assert_eq!(reopened.scenery.model.as_ref().unwrap().triangles(), full);
+    }
+}
+
+#[test]
 fn library_reuses_a_parented_door_with_independent_children() {
     let mut s = Studio::new();
     s.load_temple(true).unwrap();

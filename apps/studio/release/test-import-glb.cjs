@@ -63,4 +63,27 @@ module.exports=async function importGlb(page,base,snap=async()=>{}){
  },two.scene.triangles)
  assert.equal((await state()).scene.meshTriangles,one.scene.meshTriangles)
  console.log('Offline GLB instances',items.length,'shared resources',refs.length,'triangles',two.scene.triangles)
+ // Keep the archive valid while breaking the model's own content address.
+ // Studio should still load the project and let us supply the exact original.
+ const damaged=Buffer.from('unreadable model')
+ const digest=require('node:crypto').createHash('sha256').update(damaged).digest('hex')
+ const record=a.objects.find(([hash])=>hash===refs[0][1])
+ record[0]=refs[0][1]=digest
+ record[1]=damaged.toString('base64')
+ if(!(await state()).hits.some(h=>h.key==='import:portable'))await click('open:Projects')
+ const [broken]=await Promise.all([page.waitForEvent('filechooser'),click('import:portable')])
+ await broken.setFiles({name:'damaged.schema.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(a))})
+ await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).notice?.includes('missing or damaged GLB'))
+ const partial=await state()
+ assert.match(partial.notice,/Steps.*\+ GLB/)
+ assert.equal(partial.scene.triangles,initial.scene.triangles)
+ if(!partial.hits.some(h=>h.key==='builder:import'))await click('open:Builder')
+ const [repair]=await Promise.all([page.waitForEvent('filechooser'),click('builder:import')])
+ await repair.setFiles({name:'renamed.glb',mimeType:'model/gltf-binary',buffer})
+ await page.waitForFunction(n=>{
+   const s=JSON.parse(document.querySelector('#studio').dataset.state)
+   return s.notice?.includes('Restored GLB') && s.scene.triangles===n
+ },two.scene.triangles)
+ assert.equal((await state()).commands,partial.commands+1)
+ assert.equal((await state()).scene.meshTriangles,one.scene.meshTriangles)
 }

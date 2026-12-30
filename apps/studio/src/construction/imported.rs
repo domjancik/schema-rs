@@ -97,7 +97,9 @@ pub(super) fn append(
     for (key, instances) in groups {
         if !cache.contains_key(key) {
             let read = || {
-                let bytes = resources.get(key).ok_or("missing or damaged GLB")?;
+                let bytes = resources
+                    .get(key)
+                    .ok_or("missing or damaged GLB · use + GLB with the original file")?;
                 if format!("schema.builder/{}.glb", digest(bytes)) != key {
                     return Err("GLB checksum mismatch".to_string());
                 }
