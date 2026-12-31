@@ -18,7 +18,8 @@ module.exports=async function sharedCommands(page,base){
   ['Make it feel underwater',{op:'tint',ids:'all',color:'#0088ff'}],
   ['way darker, expose a global parameter for me to tweak the brightness',{op:'studio',command:'dimming.master',value:0.12}],
   ['What is the master now?',null],
-  ['And after undo?',null]
+  ['And after undo?',null],
+  ['Show the master at 70% and a separate brightness control for the first two lamps','pair']
  ]
  let failure
  const received=[]
@@ -29,7 +30,11 @@ module.exports=async function sharedCommands(page,base){
    assert.equal(body.prompt,prompt)
    assert.equal(body.context.studioCommands,1)
    received.push(body.context.master)
-   const result={reply:action?'Preview change':'Read current level',actions:action?[action]:[]}
+   const actions=action==='pair'?[
+    {op:'studio',command:'dimming.master',value:.7},
+    {op:'studio',command:'control.group',ids:body.context.lightingTargets.slice(0,2),name:'Front',value:.6}
+   ]:action?[action]:[]
+   const result={reply:action?'Preview change':'Read current level',actions}
    const json=await plan(body,{apiKey:'dummy',model:'unit',fetchImpl:async()=>({ok:true,json:async()=>({
     status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(result)}]}]
    })})})
@@ -73,4 +78,15 @@ module.exports=async function sharedCommands(page,base){
  assert.equal((await state()).commands,initial+2)
  await ask(4)
  assert.equal(received[4],received[0])
+ await ask(5)
+ await hit('slider:stagehand:group')
+ await tap('card:0')
+ await hit('slider:stagehand:master')
+ await tap('card:1')
+ await hit('slider:stagehand:group')
+ assert.equal((await state()).commands,initial+2)
+ await tap('apply')
+ assert.equal((await state()).commands,initial+3)
+ await tap('undo')
+ assert.equal((await state()).commands,initial+2)
 }
