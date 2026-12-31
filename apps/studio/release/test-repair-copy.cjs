@@ -27,6 +27,7 @@ module.exports=async function repairAndCopy(page,base){
  })
  await page.goto(base+'?workspace=build&inspect=motion')
  await tap('stagehand:ai')
+ await require('./accept-test-recording.cjs')(page)
  const before=await state()
  await tap('stagehand:prompt')
  await page.keyboard.type('Blue wash #invite='+secret)

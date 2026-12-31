@@ -65,6 +65,7 @@ module.exports=async function driverReplacement(page,base,{deep=false,virtual=fa
  await page.goto(base+'?workspace=build&inspect=motion')
  const before=await backup()
  await tap('stagehand:ai')
+ await require('./accept-test-recording.cjs')(page)
  await tap('stagehand:prompt')
  const history=(await state()).commands
  if(virtual){

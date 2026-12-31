@@ -42,6 +42,7 @@ module.exports=async function worldAim(page,base){
  })
  await page.goto(base+'?workspace=build&inspect=motion#invite='+invite)
  await tap('stagehand:ai')
+ await require('./accept-test-recording.cjs')(page)
  assert(!page.url().includes(invite))
  const before=await state()
  await send('Aim four ground lights at a raised cube')
