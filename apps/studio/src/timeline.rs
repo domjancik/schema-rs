@@ -6,6 +6,7 @@ use schema_rs::{
 };
 mod media;
 mod panel;
+mod proposal;
 #[cfg(test)]
 mod tests;
 #[cfg(debug_assertions)]
@@ -13,6 +14,7 @@ mod trial;
 
 #[derive(Default)]
 pub(crate) struct Editor {
+    draft_key: usize,
     selected: String,
     beats: bool,
     lane: Option<String>,
@@ -150,6 +152,9 @@ impl Studio {
         }
     }
     pub(crate) fn sequence_range(&self, k: &str) -> [f64; 2] {
+        if k.starts_with("review:") {
+            return self.review_field(k).map_or([0., 1.], |(_, range)| range);
+        }
         let Ok(lib) = self.library_data() else {
             return [0., 1.];
         };
@@ -178,6 +183,9 @@ impl Studio {
         }
     }
     pub(crate) fn sequence_read(&self, k: &str) -> Value {
+        if k.starts_with("review:") {
+            return self.review_field(k).map_or(Value::Null, |(v, _)| v);
+        }
         let Ok(lib) = self.library_data() else {
             return Value::Null;
         };
@@ -242,6 +250,12 @@ impl Studio {
         }
     }
     pub(crate) fn sequence_write(&mut self, k: &str, v: Value) -> Result<(), String> {
+        if k.starts_with("review:") {
+            return self.review_key(k, Some(v));
+        }
+        if self.stagehand_busy() {
+            return Err("Finish Stagehand review before editing the original timeline.".into());
+        }
         #[cfg(not(any(target_os = "windows", target_arch = "wasm32")))]
         if k == "file" {
             return self.import_path(v.as_str().ok_or("Enter a file path")?);
@@ -329,6 +343,12 @@ impl Studio {
         self.save_sequence(lib)
     }
     pub(crate) fn sequence_action(&mut self, k: &str) -> Result<(), String> {
+        if k.starts_with("review:") {
+            return self.review_key(k, None);
+        }
+        if self.stagehand_busy() {
+            return Err("Finish Stagehand review before using the timeline transport.".into());
+        }
         let (op, arg) = pair(k);
         let mut lib = self.library_data()?;
         if op == "new" {

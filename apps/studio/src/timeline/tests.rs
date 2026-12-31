@@ -113,6 +113,59 @@ fn studio() -> Studio {
     s.sequence_action("new").unwrap();
     s
 }
+
+#[test]
+fn timeline_refines_a_single_stagehand_draft_without_transport_or_live_writes() {
+    let mut s = studio();
+    s.sequence_action("add:0").unwrap();
+    s.sequence_write("value", json!(0.5)).unwrap();
+    let id = s.sequence.selected.clone();
+    s.rig.timeline.selected = Some(id.clone());
+    s.rig.timeline.audio.seconds = 4.;
+    s.sequence_write("value", json!(1.5)).unwrap();
+    let original = s.library_data().unwrap();
+    let depth = s.undo.len();
+    s.stagehand_action("scene").unwrap();
+    s.stagehand_submit("Place a column").unwrap();
+    let addr = |s: &Studio, i: usize, op: &str| {
+        format!(
+            "review:{}:0:0:{i}:{op}",
+            s.stagehand_draft_version().unwrap()
+        )
+    };
+    let mut canvas = Canvas::default();
+    s.sequence_panel(&mut canvas, rect(0., 0., 390., 860.), 0.);
+    let curve = addr(&s, 0, "curve4");
+    assert!(canvas.hits.iter().any(|h| h.key == format!("seq:{curve}")));
+    assert!(!canvas.hits.iter().any(|h| h.key == "slider:seq:seek"));
+    assert!(s.sequence_write("value", json!(2.)).is_err());
+    assert!(s.sequence_write(&addr(&s, 0, "time"), json!(5.)).is_err());
+    assert_eq!(s.sequence_read(&addr(&s, 0, "value")), json!(0.5));
+    s.sequence_action(&curve).unwrap();
+    s.sequence_write(&addr(&s, 0, "value"), json!(0.75))
+        .unwrap();
+    s.sequence_action(&addr(&s, 0, "insert")).unwrap();
+    assert_eq!(s.sequence_read(&addr(&s, 1, "time")), json!(2.));
+    s.sequence_write(&addr(&s, 1, "time"), json!(1.)).unwrap();
+    assert_eq!(s.sequence_read(&addr(&s, 1, "time")), json!(1.));
+    s.sequence_action(&addr(&s, 1, "remove")).unwrap();
+    assert_eq!(s.library_data().unwrap(), original);
+    assert_eq!(s.undo.len(), depth);
+    let stale = addr(&s, 0, "value");
+    s.stagehand_action("original").unwrap();
+    assert!(s.sequence_write(&stale, json!(0.3)).is_err());
+    s.stagehand_action("preview").unwrap();
+    s.stagehand_action("apply").unwrap();
+    assert_eq!(s.undo.len(), depth + 1);
+    let lib = s.library_data().unwrap();
+    let keys = &lib.timelines[&id].lanes[0].keys;
+    assert_eq!(keys.len(), 2);
+    assert_eq!(keys[0].value, json!(0.75));
+    assert_eq!(keys[0].ease, Some(Ease::Smooth));
+    assert!(s.sequence_write(&stale, json!(0.3)).is_err());
+    s.stagehand_action("undo").unwrap();
+    assert_eq!(s.library_data().unwrap(), original);
+}
 #[test]
 fn nested_history_and_tempo() {
     let mut s = studio();
