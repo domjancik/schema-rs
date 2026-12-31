@@ -20,37 +20,54 @@ pub(super) fn impact(
         let old = surface_tabs::load(original.source.as_deref())?;
         let tabs = surface_tabs::load(next.source.as_deref())?;
         if tabs != old {
-            scope.stack_access(next, &next.fixture)?;
-            if tabs.len() != old.len() + 1 || !tabs.starts_with(&old) {
+            if !tabs.starts_with(&old) {
                 return Err("The generated tab would replace existing controls.".into());
             }
-            let tab = &tabs[old.len()];
             let active = schema_rs::parameters::catalogue(&next.project);
-            for widget in &tab.root.children {
-                let reference = schema_rs::surface::target(
-                    widget
+            for tab in &tabs[old.len()..] {
+                let mut owner = None;
+                for widget in &tab.root.children {
+                    let target = widget
                         .properties
                         .get("Target")
-                        .ok_or("Missing control target")?,
-                )?;
-                if !active.iter().any(|d| {
-                    d.reference == reference
-                        && d.fixture == next.fixture
-                        && d.layer == next.layer
-                        && d.writable
-                }) {
-                    return Err("The control target changed. Regenerate the surface.".into());
+                        .ok_or("Missing control target")?;
+                    let reference = schema_rs::surface::target(target)?;
+                    if widget
+                        .drivers
+                        .get("Level")
+                        .and_then(|read| read.properties.get("Target"))
+                        != Some(target)
+                    {
+                        return Err("Slider read and write targets differ.".into());
+                    }
+                    let d = active
+                        .iter()
+                        .find(|d| {
+                            d.reference == reference
+                                && d.writable
+                                && crate::instruments::typed::numeric(d)
+                        })
+                        .ok_or("The control target changed. Regenerate the surface.")?;
+                    let stack = (d.fixture.as_str(), d.layer);
+                    if owner.is_some_and(|first| first != stack) {
+                        return Err("A generated tab must belong to a single stack.".into());
+                    }
+                    owner = Some(stack);
                 }
+                let (fixture, layer) = owner.ok_or("Empty generated surface.")?;
+                scope.stack_access(next, fixture)?;
+                changes.push(history::Change {
+                    kind: history::Kind::Object,
+                    id: format!("surface:{}", tab.root.id),
+                    label: format!(
+                        "Add surface · {} · {} · Layer {} · {}",
+                        tab.name,
+                        fixture,
+                        layer + 1,
+                        count(tab.root.children.len())
+                    ),
+                });
             }
-            changes.push(history::Change {
-                kind: history::Kind::Object,
-                id: format!("surface:{}", tab.root.id),
-                label: format!(
-                    "Add surface · {} · {}",
-                    tab.name,
-                    count(tab.root.children.len())
-                ),
-            });
         }
     }
     Ok(changes)
@@ -61,11 +78,28 @@ pub(super) fn new_surface(studio: &Studio, doc: &Doc) -> Option<Stack> {
         return None;
     }
     let before = surface_tabs::load(studio.doc.source.as_deref()).ok()?;
-    let mut after = surface_tabs::load(doc.source.as_deref()).ok()?;
-    if after.len() != before.len() + 1 {
-        return None;
-    }
-    after.pop()
+    let after = surface_tabs::load(doc.source.as_deref()).ok()?;
+    let added = after.strip_prefix(before.as_slice())?;
+    let controls = schema_rs::parameters::stack_catalogue(&doc.fixture, doc.layer, doc.stack()?);
+    added
+        .iter()
+        .rev()
+        .find(|page| {
+            page.root.children.iter().any(|w| {
+                let Some(target) = w
+                    .properties
+                    .get("Target")
+                    .and_then(|v| schema_rs::surface::target(v).ok())
+                else {
+                    return false;
+                };
+                controls.iter().any(|d| {
+                    d.reference == target
+                        && (d.node == Some(doc.selection) || d.owner == doc.selection)
+                })
+            })
+        })
+        .cloned()
 }
 
 impl Studio {
@@ -83,9 +117,6 @@ impl Studio {
         if let Some(encoded) = key {
             self.adjust(encoded)
         } else {
-            if new_surface(self, doc).is_some() {
-                return Err("Review this surface before adding another.".into());
-            }
             self.generate_controls()
         }
     }
@@ -223,6 +254,82 @@ mod tests {
     }
 
     #[test]
+    fn multiple_tabs_validate_each_owner_independently_of_last_selection() {
+        let mut s = Studio::new();
+        s.write(
+            "bundle",
+            json!(schema_rs::instrument_package::breathing_demo().unwrap()),
+        )
+        .unwrap();
+        let original = s.doc.clone();
+        let scope = Scope::from_studio(&s);
+        let owners: BTreeSet<_> = schema_rs::parameters::catalogue(&original.project)
+            .into_iter()
+            .filter(|d| d.writable && crate::instruments::typed::numeric(d))
+            .map(|d| (d.fixture, d.layer))
+            .collect();
+        let mut actions:Vec<_>=owners.iter().take(2).map(|(id,layer)|json!({"op":"studio","command":"surface.generate","id":id,"layer":layer+1})).collect();
+        assert_eq!(actions.len(), 2);
+        let a = actions[0]["id"].as_str().unwrap().to_owned();
+        let b = actions[1]["id"].as_str().unwrap().to_owned();
+        assert_ne!(a, b);
+        let layer = actions[0]["layer"].as_u64().unwrap() as usize - 1;
+        actions.push(json!({"op":"studio","command":"parameter.show","id":a,"layer":layer+1,"node":original.project.content[&a][layer].as_ref().unwrap().root.id}));
+        s.stagehand_finish(
+            "Two tabs".into(),
+            scope.clone(),
+            Plan {
+                actions,
+                reply: "Two tabs".into(),
+            },
+        )
+        .unwrap();
+        let draft = s.stagehand_preview_doc().unwrap();
+        assert_eq!(draft.fixture, a);
+        let tabs = surface_tabs::load(draft.source.as_deref()).unwrap();
+        let start = surface_tabs::load(original.source.as_deref())
+            .unwrap()
+            .len();
+        assert_eq!(tabs.len(), start + 2);
+        assert_eq!(new_surface(&s, draft).unwrap(), tabs[start]);
+        let changes = impact(&original, draft, &scope).unwrap();
+        assert_eq!(
+            changes
+                .iter()
+                .filter(|v| v.id.starts_with("surface:"))
+                .count(),
+            2
+        );
+        for id in [a, b] {
+            let mut limited = scope.clone();
+            limited.selected_only = true;
+            limited.fixtures = BTreeSet::from([id]);
+            assert!(impact(&original, draft, &limited).is_err());
+        }
+        let mut broken = draft.clone();
+        let mut invalid = tabs.clone();
+        invalid[start].root.children[0]
+            .drivers
+            .get_mut("Level")
+            .unwrap()
+            .properties
+            .insert(
+                "Target".into(),
+                tabs[start + 1].root.children[0].properties["Target"].clone(),
+            );
+        broken.source = Some(
+            surface_tabs::store(original.source.as_deref(), invalid)
+                .unwrap()
+                .into(),
+        );
+        assert!(impact(&original, &broken, &scope).is_err());
+        s.stagehand_action("apply").unwrap();
+        assert_eq!(surface_tabs::load(s.doc.source.as_deref()).unwrap(), tabs);
+        s.stagehand_action("undo").unwrap();
+        assert_eq!(s.doc.source, original.source);
+    }
+
+    #[test]
     fn surface_only_cancel_and_history_are_atomic() {
         let mut s = Studio::new();
         s.write(
@@ -240,7 +347,9 @@ mod tests {
         s.stagehand_submit("/generate").unwrap();
         assert_eq!(before, s.doc.source);
         assert!(s.stagehand_action(&stale).is_err());
-        assert!(s.stagehand_action("generate-controls").is_err());
+        let original = s.stagehand.transcript.len();
+        s.stagehand_action("generate-controls").unwrap();
+        assert_eq!(s.stagehand.transcript.len(), original);
         s.stagehand_action("cancel").unwrap();
         assert_eq!(before, s.doc.source);
         s.stagehand_submit("Create a control surface").unwrap();

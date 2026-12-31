@@ -4,12 +4,20 @@ use crate::instruments::typed;
 use schema_rs::{parameters::catalogue, surface, surface_tabs};
 
 fn append_controls(base: &Doc) -> Result<(Doc, String), String> {
+    append_for(base, None)
+}
+
+fn append_for(base: &Doc, node: Option<u64>) -> Result<(Doc, String), String> {
     let mut pages = surface_tabs::load(base.source.as_deref())?;
     let mut page = surface::parse(surface::EXAMPLE)?;
     let template = page.root.find(4).ok_or("Missing slider")?.clone();
     page.root.children.clear();
     for d in catalogue(&base.project).iter().filter(|d| {
-        d.fixture == base.fixture && d.layer == base.layer && d.writable && typed::numeric(d)
+        d.fixture == base.fixture
+            && d.layer == base.layer
+            && d.writable
+            && typed::numeric(d)
+            && (node.is_none() || d.node == node)
     }) {
         let mut slider = template.clone();
         let target = json!(d.reference);
@@ -24,6 +32,17 @@ fn append_controls(base: &Doc) -> Result<(Doc, String), String> {
     let count = page.root.children.len();
     if count == 0 {
         return Err("Expose a writable number in this stack first".into());
+    }
+    // Compare the generated layout and bindings independently of allocated IDs.
+    // A hand-edited page with other settings is never overwritten.
+    let mut template = page.root.clone();
+    template.reidentify(&mut 1);
+    for existing in &pages {
+        let mut root = existing.root.clone();
+        root.reidentify(&mut 1);
+        if root == template {
+            return Ok((base.clone(), format!("Show {}", existing.name)));
+        }
     }
     if let Some(existing) = surface::load(base.source.as_deref())? {
         page.enabled = existing.enabled;
@@ -141,6 +160,15 @@ fn expose_properties(
     });
     let count = edits.len();
     if count == 0 {
+        if existing.iter().any(|d| {
+            d.node == Some(node.id)
+                && property.is_none_or(|key| key == d.key)
+                && d.writable
+                && (typed::numeric(d)
+                    || (!numeric_only && matches!(d.kind.as_str(), "bool" | "enum" | "color")))
+        }) {
+            return Ok((base.clone(), 0));
+        }
         return Err(if numeric_only {
             "Select a block with an available numeric property to build sliders."
         } else {
@@ -165,11 +193,15 @@ fn expose_properties(
 
 fn generate(base: &Doc) -> Result<(Doc, String), String> {
     let stack = base.stack().ok_or("Select a lighting stack first.")?;
-    if !schema_rs::parameters::stack_catalogue(&base.fixture, base.layer, stack).is_empty() {
-        return append_controls(base);
+    let node = base.node().ok_or("Select a current block first.")?.id;
+    if schema_rs::parameters::stack_catalogue(&base.fixture, base.layer, stack)
+        .iter()
+        .any(|d| d.node == Some(node) && d.writable && typed::numeric(d))
+    {
+        return append_for(base, Some(node));
     }
     let (exposed, count) = expose_properties(base, true, None)?;
-    let (doc, title) = append_controls(&exposed)?;
+    let (doc, title) = append_for(&exposed, Some(node))?;
     Ok((doc, format!("Expose {count} · {title}")))
 }
 
@@ -215,6 +247,9 @@ pub(super) fn run_command(base: &Doc, action: &Value) -> Result<(Doc, String), S
         "parameter.show" => Ok((doc, "Show block parameters".into())),
         "parameter.expose" => {
             let (doc, count) = expose_properties(&doc, false, property)?;
+            if count == 0 {
+                return Ok((doc, "Show existing controls".into()));
+            }
             Ok((
                 doc,
                 format!(
@@ -250,17 +285,31 @@ impl Studio {
             return Err("Review the active preview and stack access first.".into());
         }
         let action = local_command(base, "parameter.expose");
-        let (doc, title) = run_command(base, &action)?;
-        self.stagehand_control_draft(doc, title)?;
-        self.stagehand.control_command = Some(action);
-        Ok(())
+        self.preview_controls(action)
     }
 
     pub(super) fn generate_controls(&mut self) -> Result<(), String> {
         let base = self.stagehand.draft.as_ref().map_or(&self.doc, |d| &d.doc);
-        let action = local_command(base, "surface.generate");
+        let mut action = local_command(base, "surface.generate");
+        // At an instrument root /generate addresses the public stack interface.
+        if base.stack().is_some_and(|stack| {
+            stack.root.id == base.selection
+                && schema_rs::parameters::stack_catalogue(&base.fixture, base.layer, stack)
+                    .iter()
+                    .any(|d| d.writable && typed::numeric(d))
+        }) {
+            action.as_object_mut().unwrap().remove("node");
+        }
+        self.preview_controls(action)
+    }
+
+    fn preview_controls(&mut self, action: Value) -> Result<(), String> {
+        let base = self.stagehand.draft.as_ref().map_or(&self.doc, |d| &d.doc);
         let (doc, title) = run_command(base, &action)?;
-        self.stagehand_control_draft(doc, title)?;
+        if doc.source != base.source || doc.project != base.project {
+            self.stagehand_control_draft(doc, title)?;
+        }
+        self.stagehand.parameters_open = true;
         self.stagehand.control_command = Some(action);
         Ok(())
     }
@@ -274,6 +323,77 @@ mod tests {
         let mut doc = Doc::new(schema_rs::model::Project::demo());
         doc.switch("fixture-1".into(), 0);
         doc
+    }
+
+    #[test]
+    fn explicit_generation_uses_the_requested_node_and_reuses_each_tab() {
+        let mut doc = demo();
+        let stack = schema_rs::scenic::parse(
+            "name: Two dims
+stack:
+  Modify.Color.Dim:
+    Value: 0.6
+    in:
+      - Modify.Color.Dim:
+          Value: 0.4
+          in:
+            - Create.Color: {Color: '#00ff00'}
+",
+        )
+        .unwrap();
+        let ids = [stack.root.id, stack.root.children[0].id];
+        doc.project.content.get_mut(&doc.fixture).unwrap()[0] = Some(stack);
+        let request =
+            |id| json!({"command":"surface.generate","id":"fixture-1","layer":1,"node":id});
+        for id in ids {
+            doc = run_command(&doc, &request(id)).unwrap().0;
+        }
+        let tabs = surface_tabs::load(doc.source.as_deref()).unwrap();
+        assert_eq!(tabs.len(), 2);
+        let controls = catalogue(&doc.project);
+        for (id, tab) in ids.into_iter().zip(&tabs) {
+            let target = controls
+                .iter()
+                .find(|d| d.node == Some(id) && d.key == "Value")
+                .unwrap();
+            assert_eq!(tab.root.children.len(), 1);
+            assert_eq!(
+                tab.root.children[0].properties["Target"],
+                json!(target.reference)
+            );
+        }
+        let again = run_command(&doc, &request(ids[0])).unwrap().0;
+        assert_eq!(again.project, doc.project);
+        assert_eq!(again.source, doc.source);
+        let mut expose = request(ids[0]);
+        expose["command"] = json!("parameter.expose");
+        expose["property"] = json!("Value");
+        assert_eq!(run_command(&again, &expose).unwrap().0.project, doc.project);
+    }
+
+    #[test]
+    fn color_elsewhere_does_not_block_numeric_generation() {
+        let mut doc = demo();
+        let root = &doc.stack().unwrap().root;
+        let color = root.children[0].id;
+        let lfo = root.drivers["Value"].children[0].children[0].id;
+        doc.navigate(color);
+        let (mut exposed, _) = expose_selected(&doc, false).unwrap();
+        exposed.navigate(lfo);
+        let (generated, _) = generate(&exposed).unwrap();
+        let controls = catalogue(&generated.project);
+        assert!(
+            controls
+                .iter()
+                .any(|d| d.node == Some(color) && d.kind == "color")
+        );
+        assert!(
+            controls
+                .iter()
+                .any(|d| d.node == Some(lfo) && d.key == "Period")
+        );
+        exposed.navigate(color);
+        assert!(generate(&exposed).is_err());
     }
 
     #[test]
@@ -322,7 +442,9 @@ mod tests {
                 .iter()
                 .any(|d| d.kind == "color" && d.node == Some(color))
         );
-        assert!(expose_selected(&draft, false).is_err());
+        let (again, count) = expose_selected(&draft, false).unwrap();
+        assert_eq!(count, 0);
+        assert_eq!(again.project, draft.project);
         assert!(catalogue(&base.project).is_empty());
         base.selection = u64::MAX;
         assert!(expose_selected(&base, false).is_err());
@@ -395,7 +517,7 @@ mod tests {
         let (again, _) = append_controls(&draft).unwrap();
         let more = surface_tabs::load(again.source.as_deref()).unwrap();
         assert_eq!(&more[..pages.len()], pages.as_slice());
-        assert_ne!(more.last().unwrap().name, pages.last().unwrap().name);
+        assert_eq!(more, pages);
     }
 
     #[test]
