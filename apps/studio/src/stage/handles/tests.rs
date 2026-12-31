@@ -127,6 +127,35 @@ fn draft_beam_gesture_is_scoped_and_discardable() {
 }
 
 #[test]
+fn tempo_followup_keeps_the_edited_radius_endpoint() {
+    let mut s = Studio::new();
+    s.stagehand_submit("Create an expanding cyan sphere")
+        .unwrap();
+    let version = s.stagehand_draft_version().unwrap();
+    let source = s
+        .stagehand_preview_doc()
+        .unwrap()
+        .project
+        .content
+        .keys()
+        .find(|k| !s.doc.project.content.contains_key(*k))
+        .unwrap()
+        .clone();
+    s.stagehand_edit_draft(version, "Set emitter radius", |d| {
+        Change::Radius(7.).apply(d, &source, 0)
+    })
+    .unwrap();
+    s.stagehand_submit("Make it slower").unwrap();
+    let next = &s.stagehand_preview_doc().unwrap().project.content[&source][0]
+        .as_ref()
+        .unwrap()
+        .root;
+    assert_eq!(next.driver_ranges["Range"], [0.1, 7.]);
+    assert!(next.children[0].properties["Duration"].as_f64().unwrap() > 6.);
+    assert!(!s.doc.project.content.contains_key(&source));
+}
+
+#[test]
 fn draft_radius_drag_changes_only_the_proposed_endpoint_before_apply() {
     let mut s = Studio::new();
     s.load_temple(true).unwrap();

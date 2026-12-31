@@ -446,7 +446,10 @@ pub(super) fn plan(
             }
             let c = &path["curve"];
             let e = &path["emitter"];
-            json!({"op":"spatial","name":path["name"],"source":path["id"],"ids":path["ids"],"color":e["Color"],"radius":e["Range"],"radiusFrom":path["range"][0],"intensity":e["Intensity"],"falloff":e["Falloff"],"duration":(c["Duration"].as_f64().unwrap_or(6.)*speed).clamp(0.5,600.),"ping":c["Ping Pong"],"points":[c["P0"],c["P1"],c["P2"],c["P3"]]})
+            // A mapped endpoint is editable independently of the constant
+            // fallback. A tempo refinement must keep the current endpoint.
+            let radius = path["range"].get(1).unwrap_or(&e["Range"]);
+            json!({"op":"spatial","name":path["name"],"source":path["id"],"ids":path["ids"],"color":e["Color"],"radius":radius,"radiusFrom":path["range"][0],"intensity":e["Intensity"],"falloff":e["Falloff"],"duration":(c["Duration"].as_f64().unwrap_or(6.)*speed).clamp(0.5,600.),"ping":c["Ping Pong"],"points":[c["P0"],c["P1"],c["P2"],c["P3"]]})
         } else {
             return Err(
                 "Add an animated effect first or use AI to edit existing driver blocks.".into(),
