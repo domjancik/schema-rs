@@ -17,6 +17,36 @@ function provider(...plans) {
   }}}
 }
 const requestData=call=>JSON.parse(call.input.slice(call.input.indexOf('{')))
+test('Studio discovery tracks selected owners and separates review from writable scope',async()=>{
+ const context={studioCommands:1,fixtures:[{id:'p'},{id:'v',virtual:true}],
+  permissions:{lighting:true,emitters:true,selected_only:true,fixtures:['v']},stackTargets:['p','v']}
+ const answer={reply:'Inspect',actions:[]}
+ const describe={workflow:'commands',kind:'describe',op:'parameter.show'}
+ const inspect=async c=>{
+  const {calls,options}=provider({inspect:[describe]},answer)
+  await plan({...input,context:c},options)
+  return requestData(calls[1]).inspection[0]
+ }
+ assert.equal((await inspect(context)).category,'emitters')
+ assert.deepEqual((await inspect({...context,permissions:{...context.permissions,selected_only:false}})).categories,['lighting','emitters'])
+ for(const stackTargets of [[],['v']]){
+  const {calls,options}=provider(answer)
+  await plan({...input,context:{...context,stackTargets}},options)
+  assert.doesNotMatch(calls[0].instructions,/control\.group|dimming\.master/)
+  if(!stackTargets.length)assert.doesNotMatch(calls[0].instructions,/parameter\.show/)
+ }
+ const c={...context,allowOnce:true,reviewTargets:['p','v'],permissions:{...context.permissions,lighting:false,emitters:false}}
+ const show={op:'studio',command:'parameter.show',id:'v',layer:1,node:1}
+ const {calls,options}=provider({...answer,actions:[show]})
+ await plan({...input,context:c},options)
+ assert.deepEqual(requestData(calls[0]).context.stackTargets,[])
+ assert.deepEqual(requestData(calls[0]).context.reviewTargets,['v'])
+ assert.match((await inspect(c)).summary,/approval/)
+ await assert.rejects(plan({...input,context:c},provider({...answer,actions:[{...show,id:'p'}]}).options),/Unsupported/)
+ const master={...answer,actions:[{op:'studio',command:'dimming.master',value:.4}]}
+ await plan({...input,context:{...c,permissions:{lighting:false}}},provider(master).options)
+ await assert.rejects(plan({...input,context:c},provider(master).options),/Unsupported/)
+})
 test('Studio discovery and proposals share scoped command descriptors',async()=>{
  const fixtures=Array.from({length:18},(_,i)=>({id:'L'+(i+1)}))
  const context={studioCommands:1,master:1,permissions:{lighting:true,selected_only:false},fixtures}

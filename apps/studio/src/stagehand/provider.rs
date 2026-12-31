@@ -172,6 +172,18 @@ pub(super) fn context(
         .collect();
     request["context"]["localCommands"] = Value::Array(commands);
     request["context"]["studioCommands"] = json!(1);
+    // Review targets can be proposed, but never count as writable targets.
+    if !scope.lighting || !scope.emitters {
+        let review = scope.approved(&["Lighting", "Emitters"].into_iter().collect());
+        let targets: Vec<_> = d
+            .project
+            .fixtures
+            .iter()
+            .filter(|f| review.stack_access(d, &f.id).is_ok() && !stacks.contains(&&f.id))
+            .map(|f| &f.id)
+            .collect();
+        request["context"]["reviewTargets"] = json!(targets);
+    }
     request["context"]["master"] = json!(d.project.dimming.master);
     privacy::mask(&mut request);
     request
