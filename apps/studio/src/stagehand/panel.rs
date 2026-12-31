@@ -383,9 +383,13 @@ impl Studio {
             && !st.parameters_open
             && !st.prompt.trim_start().starts_with('/')
         {
-            if st.transcript.is_empty() && body.h >= 136. && st.error.is_empty() {
+            if st.transcript.is_empty()
+                && body.h >= 152.
+                && st.error.is_empty()
+                && (!dock.mobile || !st.ai && !st.composing)
+            {
                 let (target, _) = scope_readout(self);
-                let title = rows.button(28.);
+                let title = rows.row(28.);
                 crew::draw(
                     c,
                     title.at() + p(0., 3.),
@@ -445,6 +449,11 @@ impl Studio {
                 MINT,
             );
         }
+        if st.draft.as_ref().is_some_and(|d| !d.visible && !d.awaiting) && st.pending.is_none() {
+            // Keep the decisions anchored while comparing with the original.
+            let slot = rows.button(28.);
+            c.label(slot, "Preview to compare changes", 12., DIM);
+        }
         if let Some(v) = &st.capture
             && v.current(self)
             && st.pending.is_none()
@@ -469,7 +478,7 @@ impl Studio {
         {
             let cols = if rows.r.w >= 420. { 3 } else { 2 };
             for (row, chunk) in st.cards.chunks(cols).enumerate() {
-                let mut line = rows.row(34.);
+                let mut line = rows.button(34.);
                 line.w = line.w.min(500.);
                 for (col, card) in chunk.iter().enumerate() {
                     let label = match card["command"].as_str() {
@@ -524,17 +533,18 @@ impl Studio {
                         .drag
                         .as_ref()
                         .is_some_and(|d| d.key == slider && d.moved);
-                let mut card = rows.row(if group.is_some() { 90. } else { 72. });
+                let pad = if rows.mobile { 22. } else { 0. };
+                let mut card = rows.row(pad + if group.is_some() { 90. } else { 72. });
                 card.w = card.w.min(500.);
                 c.fill(card, 8., BASE);
                 c.label(
-                    card.part(12., 5., (card.w - 110.).max(1.), 24.),
+                    card.part(12., 5., (card.w - 124.).max(1.), 24.),
                     label,
                     13.,
                     WHITE,
                 );
                 c.label(
-                    card.part(card.w - 96., 5., 60., 24.),
+                    card.part(card.w - 108., 5., 60., 24.),
                     &if mixed {
                         "Mixed".into()
                     } else {
@@ -544,13 +554,22 @@ impl Studio {
                     MINT,
                 );
                 c.action(
-                    card.part(card.w - 32., 2., 30., 26.),
+                    if rows.mobile {
+                        card.part(card.w - 44., 0., 44., 44.)
+                    } else {
+                        card.part(card.w - 32., 2., 30., 26.)
+                    },
                     "stagehand:close-parameters",
                     "x",
                     "Close parameters",
                     DIM,
                 );
-                let track = card.part(16., 29., (card.w - 32.).max(1.), 38.);
+                let track = card.part(
+                    16.,
+                    if rows.mobile { 44. } else { 29. },
+                    (card.w - 32.).max(1.),
+                    if rows.mobile { 44. } else { 38. },
+                );
                 let width = track.w * level as f32;
                 c.fill(track.part(0., 16., track.w, 6.), 3., EDGE);
                 if !mixed {
@@ -561,7 +580,7 @@ impl Studio {
                 }
                 if let Some((n, _)) = group {
                     c.label(
-                        card.part(12., 64., card.w - 24., 20.),
+                        card.part(12., 64. + pad, card.w - 24., 20.),
                         &format!(
                             "Layer 1 · {} {}",
                             n,
@@ -584,7 +603,7 @@ impl Studio {
                 let line = rows.button(30.);
                 c.label(line.part(0., 0., line.w - 34., 30.), label, 13., WHITE);
                 c.action(
-                    line.part(line.w - 30., 0., 30., 30.),
+                    line.part(line.w - line.h, 0., line.h, line.h),
                     "stagehand:close-parameters",
                     "x",
                     "Close parameters",
@@ -615,15 +634,15 @@ impl Studio {
             } else {
                 "Draft"
             };
-            let heading = rows.row(26.);
+            let heading = rows.button(26.);
             c.label(
-                heading.part(0., 0., heading.w - 32., 26.),
+                heading.part(0., 0., heading.w - heading.h - 3., heading.h),
                 source,
                 12.,
                 MINT,
             );
             c.action(
-                heading.part(heading.w - 30., 0., 30., 26.),
+                heading.part(heading.w - heading.h, 0., heading.h, heading.h),
                 "stagehand:close-parameters",
                 "x",
                 "Close parameters",
@@ -688,7 +707,7 @@ impl Studio {
                         && schema_rs::parameters::suggest_definition(node, &key).is_some();
                     if available {
                         exposable = true;
-                        let mut line = rows.row(34.);
+                        let mut line = rows.button(34.);
                         line.w = line.w.min(500.);
                         let label = if value.is_string() {
                             value.as_str().unwrap_or_default().to_string()
@@ -696,12 +715,12 @@ impl Studio {
                             display
                         };
                         c.label(
-                            line.part(0., 0., (line.w - 96.).max(1.), 34.),
+                            line.part(0., 0., (line.w - 96.).max(1.), line.h),
                             &format!("{key}   {label}"),
                             12.,
                             WHITE,
                         );
-                        let button = line.part(line.w - 90., 0., 90., 34.);
+                        let button = line.part(line.w - 90., 0., 90., line.h);
                         let target = json!([doc.fixture, doc.layer, node.id, key, self.serial]);
                         c.btn(
                             button,
@@ -779,14 +798,14 @@ impl Studio {
                         .and_then(|_| controls::slider_value(d, level))
                         .or(d.value)
                         .unwrap();
-                    let mut line = rows.row(66.);
+                    let mut line = rows.row(if rows.mobile { 82. } else { 66. });
                     line.w = line.w.min(500.);
                     c.fill(line, 7., BASE);
-                    let width = (line.w - 88.).max(20.);
+                    let width = (line.w - if rows.mobile { 108. } else { 88. }).max(20.);
                     c.label(line.part(9., 1., width, 21.), &d.label, 12., WHITE);
                     let readout = format!("{} {}", controls::display(value), d.unit);
                     c.label(line.part(9., 20., width, 19.), &readout, 12., MINT);
-                    let track = line.part(14., 35., (width - 10.).max(1.), 31.);
+                    let track = line.part(14., 37., (width - 10.).max(1.), line.h - 37.);
                     let length = track.w * level as f32;
                     c.fill(track.part(0., 13., track.w, 5.), 2.5, EDGE);
                     if length > 0. {
@@ -803,9 +822,13 @@ impl Studio {
                                 .enumerate()
                         {
                             let key = json!([&d.reference, dir, self.serial]);
-                            let r = line.part(line.w - 74. + i as f32 * 36., 8., 33., 34.);
+                            let r = if rows.mobile {
+                                line.part(line.w - 96. + 47. * i as f32, 19., 44., 44.)
+                            } else {
+                                line.part(line.w - 74. + i as f32 * 36., 8., 33., 34.)
+                            };
                             c.fill(r, 6., if r.has(c.at) { HOVER } else { BG });
-                            c.icon(r.at() + p(8., 8.), icon, 17., WHITE);
+                            c.icon(r.center() - P::splat(8.5), icon, 17., WHITE);
                             c.hit(
                                 r,
                                 format!("stagehand:adjust:{key}"),
@@ -956,21 +979,7 @@ impl Studio {
             );
             rows.note(c, &st.error, DANGER, usize::MAX);
             if st.ai && st.pending.is_none() {
-                let line = rows.button(32.);
-                c.action(
-                    cell(line, 0, 2),
-                    "stagehand:controls",
-                    "sliders-horizontal",
-                    "Settings",
-                    WHITE,
-                );
-                c.action(
-                    cell(line, 1, 2),
-                    "stagehand:local",
-                    "workflow",
-                    "Use Local",
-                    MINT,
-                );
+                rows.note(c, "Check access in Settings or switch to Local.", DIM, 2);
             }
         }
         let end = rows.y + 6.;
@@ -1049,7 +1058,7 @@ impl Rows {
         } else {
             ("Original shown", "eye-off")
         };
-        let line = self.row(28.);
+        let line = self.button(28.);
         c.icon(line.at() + p(0., 5.), icon, 18., tone);
         c.bold(line.at() + p(25., 6.), title, 13., tone);
         if line.w > 215. {
@@ -1065,7 +1074,13 @@ impl Rows {
             c.icon(row.at() + p(1., 3.), icon, 15., LILAC);
             c.caption(row.part(23., 0., row.w - 23., row.h), label, 13., WHITE);
         }
-        let max = if available < 220. { 0 } else { 3 };
+        let max = if available < 220. {
+            0
+        } else if self.mobile {
+            1
+        } else {
+            2
+        };
         if draft.impact.len() > max {
             let label = if draft.expanded {
                 "Hide changes".to_string()
@@ -1532,7 +1547,7 @@ impl Dock {
 impl Rows {
     fn capture(&mut self, c: &mut Canvas, v: &capture::Capture) {
         let sample = &v.samples[v.index];
-        let heading = self.row(28.);
+        let heading = self.button(28.);
         let source = if v.draft { "Draft" } else { "Original" };
         c.label(
             heading.part(0., 0., heading.w - 34., 26.),
@@ -1541,7 +1556,7 @@ impl Rows {
             MINT,
         );
         c.action(
-            heading.part(heading.w - 30., 0., 30., 26.),
+            heading.part(heading.w - heading.h, 0., heading.h, heading.h),
             "stagehand:sample:close",
             "x",
             "Close samples",
@@ -1557,10 +1572,10 @@ impl Rows {
             WHITE,
             2,
         );
-        let line = self.row(30.);
+        let line = self.button(30.);
         let w = line.w / v.samples.len() as f32;
         for (i, s) in v.samples.iter().enumerate() {
-            let r = line.part(w * i as f32, 0., w, 26.);
+            let r = line.part(w * i as f32, 0., w, line.h);
             let color = if i == v.index {
                 MINT
             } else if r.has(c.at) {
@@ -1568,7 +1583,11 @@ impl Rows {
             } else {
                 EDGE
             };
-            c.fill(r.part(0., 1., (w - 1.).max(1.), 24.), 2., color);
+            c.fill(
+                r.part(0., (line.h - 24.) * 0.5, (w - 1.).max(1.), 24.),
+                2.,
+                color,
+            );
             c.hit(
                 r,
                 format!("stagehand:sample:{i}"),
@@ -1645,7 +1664,7 @@ impl Rows {
 impl Rows {
     fn comparison(&mut self, c: &mut Canvas, v: &compare::Card) {
         use compare::View::*;
-        let head = self.row(28.);
+        let head = self.button(28.);
         c.label(
             head.part(0., 0., head.w - 32., 26.),
             &format!("Scene comparison · {:.3} s", v.seconds),
@@ -1653,13 +1672,13 @@ impl Rows {
             MINT,
         );
         c.action(
-            head.part(head.w - 30., 0., 30., 26.),
+            head.part(head.w - head.h, 0., head.h, head.h),
             "stagehand:compare:close",
             "x",
             "Close comparison",
             DIM,
         );
-        let buttons = self.row(30.);
+        let buttons = self.button(30.);
         for (i, (key, label, mode)) in [
             ("camera", "Camera", Camera),
             ("top", "Top", Top),
@@ -1687,7 +1706,7 @@ impl Rows {
         ]
         .chunks(if self.r.w < 340. { 2 } else { 4 })
         {
-            let line = self.row(28.);
+            let line = self.button(28.);
             for (i, (key, label, on)) in group.iter().enumerate() {
                 c.btn(
                     cell(line, i, group.len()),
@@ -1724,7 +1743,7 @@ impl Rows {
                 match d.kind.as_str() {
                     "bool" => {
                         let on = current.as_bool().unwrap_or_default();
-                        let line = self.row(30.);
+                        let line = self.button(30.);
                         for (i, name) in ["Off", "On"].iter().enumerate() {
                             c.btn(cell(line, i, 2), key(name), name, on == (i == 1));
                         }
@@ -1732,7 +1751,7 @@ impl Rows {
                     "enum" => {
                         let cols = if self.r.w >= 320. { 3 } else { 2 };
                         for group in d.options.chunks(cols) {
-                            let mut line = self.row(30.);
+                            let mut line = self.button(30.);
                             line.w = line.w.min(500.);
                             for (i, name) in group.iter().enumerate() {
                                 c.btn(
@@ -1745,8 +1764,6 @@ impl Rows {
                         }
                     }
                     "color" => {
-                        let mut line = self.row(34.);
-                        line.w = line.w.min(500.);
                         let colors = [
                             0xffffffu32,
                             0xffbc6e,
@@ -1757,18 +1774,27 @@ impl Rows {
                             0x72dec2,
                             0x43d163,
                         ];
-                        for (i, rgb) in colors.iter().enumerate() {
-                            let r = cell(line, i, colors.len());
-                            let text = format!("#{rgb:06X}");
-                            c.outline(r, 6., *rgb, if r.has(c.at) { WHITE } else { EDGE });
-                            c.hit(r, key(&text), format!("{} · {text}", d.label));
+                        let cols = if self.mobile {
+                            ((self.r.w + 5.) / 49.).floor().clamp(1., 4.) as usize
+                        } else {
+                            8
+                        };
+                        for group in colors.chunks(cols) {
+                            let mut line = self.button(34.);
+                            line.w = line.w.min(500.);
+                            for (i, rgb) in group.iter().enumerate() {
+                                let r = cell(line, i, group.len());
+                                let text = format!("#{rgb:06X}");
+                                c.outline(r, 6., *rgb, if r.has(c.at) { WHITE } else { EDGE });
+                                c.hit(r, key(&text), format!("{} · {text}", d.label));
+                            }
                         }
                     }
                     _ => {}
                 }
             }
         }
-        let mut line = self.row(26.);
+        let mut line = self.button(26.);
         line.w = line.w.min(500.);
         let pin = if pinned { "Unpin" } else { "Pin to chat" };
         c.btn(
@@ -1793,7 +1819,7 @@ impl Rows {
         use compare::View::*;
         let Some(image) = &v.image else {
             c.action(
-                self.row(30.),
+                self.button(30.),
                 "stagehand:render:camera",
                 "eye",
                 "Render fixture and layer",
@@ -1801,7 +1827,7 @@ impl Rows {
             );
             return;
         };
-        let r = self.row(28.);
+        let r = self.button(28.);
         for (i, (key, title, view)) in [
             ("camera", "Camera", Camera),
             ("top", "Top", Top),
@@ -1840,7 +1866,7 @@ impl Rows {
                 2,
             );
         }
-        let row = self.row(27.);
+        let row = self.button(27.);
         for (i, w) in [96, 224, 320].iter().enumerate() {
             c.btn(
                 cell(row, i, 4),

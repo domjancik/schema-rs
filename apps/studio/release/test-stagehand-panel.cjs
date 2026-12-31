@@ -38,7 +38,7 @@ async function exercise(browser, base, mobile) {
       await page.screenshot({path:join(folder,(mobile?'phone-':'desk-')+name+'.png'),clip})
       console.log(name,{x,y,w,h})
     }
-    if(mobile) {await tap('widgets');await tap('menu:open:Stagehand')}
+    if(mobile) await tap('phoneassistant')
     await capture('start')
     const initialPrompt=await hit('stagehand:prompt')
     assert(initialPrompt.h>=40,'Empty composer clips send')
@@ -63,6 +63,15 @@ async function exercise(browser, base, mobile) {
     const beforeSwitch=(await read()).commands
     await tap('stagehand:ai')
     await capture('ai')
+    if(mobile){
+      const chip=await hit('stagehand:context:selection')
+      assert(chip.h>=44 && chip.w>=44)
+      await tap('stagehand:context:selection')
+      assert(!(await read()).hits.some(h=>h.key==='stagehand:context:selection'))
+      await tap('stagehand:context:reset')
+      await hit('stagehand:context:selection')
+      assert.equal((await read()).commands,beforeSwitch)
+    }
     assert.deepEqual(await hit('stagehand:local'),mode)
     await tap('stagehand:local')
     assert.equal((await read()).commands,beforeSwitch)
@@ -157,6 +166,35 @@ async function exercise(browser, base, mobile) {
       await capture('access')
       await tap('stagehand:once')
       await tap('stagehand:cancel')
+      assert.equal((await read()).commands,initial+1)
+    }
+    if(mobile){
+      // Exercise the deployed pre-send gate with only a simulated endpoint.
+      let requests=0
+      await page.route('**/api/stagehand',async route=>{
+        requests++
+        assert(route.request().headers()['x-stagehand-recording'])
+        await route.fulfill({json:{actions:[],reply:'Reviewed'}})
+      })
+      await page.evaluate(()=>{
+        document.querySelector('script[src="./sharing.js"]').dataset.recording='30'
+        sessionStorage.setItem('temple.invite','test'.repeat(8))
+      })
+      await tap('stagehand:ai')
+      await tap('stagehand:prompt')
+      await page.locator('textarea#typing').fill('Review the current selection')
+      await settle()
+      await tap('stagehand:send')
+      const dialog=page.getByRole('dialog',{name:'Hosted Stagehand records chats'})
+      await dialog.waitFor({timeout:10000})
+      assert.equal(requests,0)
+      await dialog.getByRole('button',{name:'Cancel'}).click()
+      await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='stagehand:send'))
+      assert.equal(requests,0)
+      await tap('stagehand:send')
+      await dialog.getByRole('button',{name:'Continue and send'}).click()
+      await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='stagehand:prompt'))
+      assert.equal(requests,1)
       assert.equal((await read()).commands,initial+1)
     }
     assert.deepEqual(errors,[])
