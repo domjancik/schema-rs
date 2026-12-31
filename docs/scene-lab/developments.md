@@ -1,5 +1,11 @@
 # Implementation developments for scene lab
 
+## Reusable Studio stacks · local candidate 466a766
+
+Studio UI commit 466a766 on adapter 28cb9ad is available for local integration. This checkout has not been deployed. Use the bookmark in Stack or Block Library to save a layer or branch. A copy is independent. A link receives shared updates and keeps its explicit local overrides. Publishing affects all linked destinations listed for review, even when the current selection is smaller. Make unique detaches a single use.
+
+Retest Repeat/Bezier in a disposable capture-only project. Save a driver branch, place a copy, then link two compatible fixture layers. Override one period, publish a source change, reset that period, detach one link and publish again. Check the destination list, undo boundaries and project reopen. Personal and recent entries stay on the device.
+
 ## Preview invite administration · release candidate
 
 An old hostname check blocked the administrator form on the shared testing site after the host was configured. Let the server enforce access for every Preview hostname. Verify that the public testing site exposes both creation and revocation after release. Preview AI still requires an invite, and a project edit link alone never grants AI access. No transport or production changes.
