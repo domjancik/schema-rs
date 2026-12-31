@@ -756,8 +756,16 @@ pub(super) fn audit(a: &Project, b: &Project, scope: &Scope) -> Result<Vec<Chang
         let f = new.or(old).unwrap();
         let emitter = f.pixel_positions.is_empty();
         let layers = a.content.get(id) != b.content.get(id);
-        let angle = crate::builder::angle(a, id) != crate::builder::angle(b, id);
-        if old == new && !layers && !angle {
+        // Local scale need not change the fixture pose. Compare raw angle
+        // metadata as well (explicit defaults and sub-f32 changes matter).
+        let linked = |p: &Project| {
+            p.scene.fixture_node(id).map(|key| {
+                let n = &p.scene.nodes[key];
+                (n.local, n.data.get("angle").cloned())
+            })
+        };
+        let pose = linked(a) != linked(b);
+        if old == new && !layers && !pose {
             continue;
         }
         let action = if old.is_none() {
@@ -768,7 +776,7 @@ pub(super) fn audit(a: &Project, b: &Project, scope: &Scope) -> Result<Vec<Chang
             "Edit"
         };
         scope.selected(id)?;
-        if old != new || angle {
+        if old != new || pose {
             scope.allow(if emitter { "Emitters" } else { "Lights" })?
         }
         if layers && old.is_some() && new.is_some() {

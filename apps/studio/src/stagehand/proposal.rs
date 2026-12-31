@@ -200,12 +200,41 @@ impl Studio {
             a.position = b.position;
             a.rotation = b.rotation;
         }
+        for (key, n) in &mut next.project.scene.nodes {
+            let candidate = edited
+                .project
+                .scene
+                .nodes
+                .get(key)
+                .ok_or("Cannot delete scene nodes here.")?;
+            n.local = candidate.local.clone();
+            if let Some(fixture) = &n.fixture
+                && n.data != candidate.data
+            {
+                if !next
+                    .project
+                    .fixtures
+                    .iter()
+                    .any(|f| &f.id == fixture && !f.pixel_positions.is_empty())
+                    || !(n.data.is_null() || n.data.is_object())
+                {
+                    return Err("Select a linked light.".into());
+                }
+                let angle = &candidate.data["angle"];
+                if !angle.as_f64().is_some_and(|v| (1.0..=179.).contains(&v)) {
+                    return Err("Choose a beam angle from 1 to 179 degrees.".into());
+                }
+                n.data["angle"] = angle.clone();
+            }
+        }
         if next.project != edited.project
             || base.source != edited.source
             || base.show != edited.show
             || base.extras != edited.extras
         {
-            return Err("Only fixture poses and layer stacks can be changed here.".into());
+            return Err(
+                "Only local transforms, beam angles and layer stacks can be changed here.".into(),
+            );
         }
         if next.project == base.project {
             return Ok(());
@@ -256,6 +285,29 @@ impl Studio {
                         format!("/{id}/lanes"),
                         Some(&json!(old.lanes)),
                         Some(&json!(t.lanes)),
+                    );
+                }
+            }
+        }
+        row.area = "scene".into();
+        for (key, n) in &b.scene.nodes {
+            if let Some(old) = a.scene.nodes.get(key) {
+                row.fixture = n.fixture.clone();
+                let path = key.replace('~', "~0").replace('/', "~1");
+                if old.local != n.local {
+                    row.compare(
+                        &mut out,
+                        format!("/{path}/local"),
+                        Some(&json!(old.local)),
+                        Some(&json!(n.local)),
+                    );
+                }
+                if n.fixture.is_some() {
+                    row.compare(
+                        &mut out,
+                        format!("/{path}/angle"),
+                        old.data.get("angle"),
+                        n.data.get("angle"),
                     );
                 }
             }
@@ -450,6 +502,59 @@ mod tests {
         s.stagehand_action("undo").unwrap();
         assert_eq!(s.doc.source, original.source);
         assert_eq!(s.doc.project.content, original.project.content);
+    }
+    #[test]
+    fn handles_preserve_links_and_reject_metadata() {
+        let mut s = Studio::new();
+        s.stagehand.lights = true;
+        let id = s.doc.fixture.clone();
+        let key = s.doc.project.ensure_fixture_node(&id).unwrap();
+        let original = s.doc.project.clone();
+        s.stagehand_finish(
+            "Master".into(),
+            Scope::from_studio(&s),
+            Plan {
+                actions: vec![json!({"op":"studio","command":"dimming.master","value":0.2})],
+                reply: "Review".into(),
+            },
+        )
+        .unwrap();
+        s.stagehand_edit_draft(s.serial, "Aim", |doc| {
+            let n = doc.project.scene.nodes.get_mut(&key).unwrap();
+            n.local.position[0] += 1.;
+            n.data["angle"] = json!(52.);
+            Ok(())
+        })
+        .unwrap();
+        let rev = s.serial;
+        for i in 0..4 {
+            assert!(
+                s.stagehand_edit_draft(rev, "Invalid", |doc| {
+                    let n = doc.project.scene.nodes.get_mut(&key).unwrap();
+                    match i {
+                        0 => n.data["angle"] = json!(180.),
+                        1 => n.data["other"] = json!(12),
+                        2 => n.parent = Some(key.clone()),
+                        _ => {
+                            doc.project.scene.nodes.remove(&key);
+                        }
+                    }
+                    Ok(())
+                })
+                .is_err()
+            );
+        }
+        assert_eq!(rev, s.serial);
+        assert!(
+            s.stagehand_diff()
+                .iter()
+                .any(|r| r.field.ends_with("/angle"))
+        );
+        assert_eq!(s.doc.project, original);
+        s.stagehand_action("apply").unwrap();
+        assert_eq!(crate::builder::angle(&s.doc.project, &id), 52.);
+        s.stagehand_action("undo").unwrap();
+        assert_eq!(s.doc.project.scene.nodes, original.scene.nodes);
     }
     #[test]
     fn reject_output_and_discard() {
