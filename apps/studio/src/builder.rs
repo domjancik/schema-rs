@@ -168,7 +168,7 @@ pub(crate) fn light_at_top(
         .rotation = pose.rotation;
     Ok(fixture)
 }
-fn set_angle(doc: &mut Doc, target: &Target, value: f64) -> Result<(), String> {
+pub(crate) fn set_angle(doc: &mut Doc, target: &Target, value: f64) -> Result<(), String> {
     if !matches!(target, Target::Light(_)) || !(1.0..=179.).contains(&value) {
         return Err("Choose a spotlight angle from 1 to 179 degrees".into());
     }

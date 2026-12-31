@@ -2287,7 +2287,9 @@ impl Studio {
         let key = if right && matches!(key.as_str(), "map" | "mapsweep") {
             "map_pan".into()
         } else if right
-            && (matches!(key.as_str(), "orbit" | "stagesweep") || key.starts_with("builder:drag:"))
+            && (matches!(key.as_str(), "orbit" | "stagesweep")
+                || key.starts_with("builder:drag:")
+                || key.starts_with("spatial:"))
         {
             "camera_pan".into()
         } else if !right
@@ -2682,6 +2684,14 @@ impl Studio {
         self.stop_color_drag();
         self.text_drag = None;
         let Some(d) = self.drag.take() else { return };
+        if d.key.starts_with("spatial:") {
+            if d.moved
+                && let Err(e) = self.release_spatial(&d, q)
+            {
+                self.say(e);
+            }
+            return;
+        }
         if d.key.starts_with("builder:") {
             if !self.extension_enabled("schema.builder") {
                 return;

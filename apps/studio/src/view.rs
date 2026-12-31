@@ -817,9 +817,11 @@ impl Studio {
         if self.desk.spatial && self.stage_layers.helpers() && self.stage_layers.guides() {
             self.spatial_overlay(c, r)
         }
-        if !self.scenery.hide_handles {
-            self.light_guides(c, r, m);
-        }
+        let rim = if self.scenery.hide_handles {
+            None
+        } else {
+            self.light_guides(c, r, m)
+        };
         self.builder_overlay(c, r);
         self.hierarchy_overlay(c, r);
         if !self.scenery.hide_handles {
@@ -833,6 +835,9 @@ impl Studio {
             && !self.builder_object_selected()
         {
             self.draw_gizmo(c, r)
+        }
+        if !self.scenery.hide_handles {
+            self.paint_spatial_handles(c, r, m, rim);
         }
         self.stage_area_overlay(c, r);
         if self.layout.chat_sheet(self.size) {

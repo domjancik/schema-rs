@@ -2,6 +2,7 @@
 use crate::scenery::{LIMIT, Model};
 use crate::*;
 mod cube;
+mod handles;
 pub(crate) mod layers;
 mod markers;
 mod toolbar;

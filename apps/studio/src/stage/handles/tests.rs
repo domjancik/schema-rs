@@ -1,0 +1,89 @@
+use super::*;
+
+fn path() -> Node {
+    serde_json::from_value(json!({
+        "id":1,"behavior":"Light.Emitter","properties":{"Range":3.,"Intensity":0.33},
+        "children":[{"id":2,"behavior":"Create.Position.Bezier","properties":{
+            "P0":[0.,0.,0.],"P1":[1.,0.,1.],"P2":[1.,2.,1.],"P3":[3.,2.,4.],"Duration":8.
+        }}]
+    }))
+    .unwrap()
+}
+
+#[test]
+fn moving_one_tangent_preserves_the_other_points_and_receiver_routing() {
+    let mut emitter = path();
+    let before = emitter.clone();
+    let mut points = Path::read(&emitter).unwrap();
+    points.translate("p1", V::Y).unwrap();
+    points.write(&mut emitter).unwrap();
+    let mut expected = before;
+    expected.children[0]
+        .properties
+        .insert("P1".into(), json!([1., 1., 1.]));
+    assert_eq!(emitter, expected);
+}
+
+#[test]
+fn range_endpoint_keeps_the_original_driver_and_rejects_implicit_mappings() {
+    let mut emitter = path();
+    let driver: Node = serde_json::from_value(
+        json!({"id":3,"behavior":"Create.Value.Bezier","properties":{"Control1":0.2}}),
+    )
+    .unwrap();
+    emitter.drivers.insert("Range".into(), driver.clone());
+    assert_eq!(radius(&emitter), None);
+    emitter.driver_ranges.insert("Range".into(), [0.1, 4.]);
+    set_radius(&mut emitter, 6.).unwrap();
+    assert_eq!(emitter.driver_ranges["Range"], [0.1, 6.]);
+    assert_eq!(emitter.drivers["Range"], driver);
+    assert_eq!(emitter.properties["Range"], 3.);
+}
+
+#[test]
+fn projection_drag_preserves_capture_depth_in_both_camera_modes() {
+    for ortho in [false, true] {
+        let cam = Camera {
+            ortho,
+            ..Default::default()
+        };
+        let r = rect(0., 0., 900., 500.);
+        let m = cam.frame(r.size()).1;
+        let a = v(2., 3., -1.);
+        let moved = a + offset(cam, r, a, p(40., -20.)).unwrap();
+        let delta = project(m, moved, r.size()).unwrap() - project(m, a, r.size()).unwrap();
+        assert!(delta.distance(p(40., -20.)) < 0.01);
+    }
+}
+
+#[test]
+fn beam_handle_drags_with_one_undo_and_never_writes_in_clean_view() {
+    let mut s = Studio::new();
+    s.build_layout();
+    let size = p(1600., 960.);
+    s.frame(size);
+    s.action("builder:add:fixture");
+    s.frame(size);
+    let id = s.doc.fixture.clone();
+    let count = s.undo.len();
+    let previous = crate::builder::angle(&s.doc.project, &id);
+    let knob = s
+        .canvas
+        .hits
+        .iter()
+        .find(|h| h.key.starts_with("spatial:angle:"))
+        .expect("beam handle");
+    let start = knob.r.center();
+    assert_eq!(s.canvas.find(start).unwrap().key, knob.key);
+    s.down(start, false);
+    let end = start + p(30., 0.);
+    s.motion(end);
+    assert_eq!(previous, crate::builder::angle(&s.doc.project, &id));
+    s.up(end);
+    assert!(crate::builder::angle(&s.doc.project, &id) > previous);
+    assert_eq!(s.undo.len(), count + 1);
+    s.history_step(false);
+    assert_eq!(crate::builder::angle(&s.doc.project, &id), previous);
+    s.stage_layers.clean = true;
+    assert!(!s.spatial_enabled());
+}
