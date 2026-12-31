@@ -189,6 +189,18 @@ impl Studio {
             c.hit(r.part(4., 1., 80., 36.), "open:Layers", "Open Layers");
             start = 88.;
         }
+        // Leave room for both page arrows and a readable layer tab.
+        let room = end - start - 66. - 52.;
+        if room >= 38. {
+            let width = if room >= 102. {
+                94.
+            } else {
+                (room - 5.).min(44.)
+            };
+            end -= width;
+            self.reuse_button(c, r.part(end, 1., width, 36.));
+            end -= 5.;
+        }
         let min = if r.w >= 505. { 72. } else { 46. };
         let overflow = (end - start) < min * n as f32;
         if overflow {

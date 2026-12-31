@@ -388,11 +388,11 @@ impl Studio {
         c.section(
             next!(30.),
             "layers",
-            "Saved stacks",
+            "Stack copies",
             &self.library.len().to_string(),
         );
         let [a, b] = halves(next!(36.));
-        c.action(a, "savecontent", "bookmark", "Save stack", WHITE);
+        c.action(a, "savecontent", "copy", "Quick copy", WHITE);
         c.action(b, "open:Layers", "layers", "Layers", WHITE);
         for (i, t) in self.library.iter().enumerate() {
             let q = next!(34.);

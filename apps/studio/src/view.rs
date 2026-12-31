@@ -1106,6 +1106,13 @@ impl Studio {
             }
         }
         if let Some(m) = &self.popup {
+            if m.rows
+                .first()
+                .is_some_and(|(key, _)| key.starts_with("reuse:"))
+            {
+                self.paint_reuse(c, m);
+                return;
+            }
             if let Some(topic) = m.help {
                 self.paint_help(c, m, topic);
                 return;

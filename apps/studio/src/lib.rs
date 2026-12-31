@@ -95,6 +95,7 @@ mod references;
 mod repatch;
 mod rig_panels;
 mod saved;
+mod saved_ui;
 mod scenery;
 mod scenery_gpu;
 mod schedule;

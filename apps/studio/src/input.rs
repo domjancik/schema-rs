@@ -260,6 +260,9 @@ impl Studio {
         });
     }
     pub fn read(&self, k: &str) -> Value {
+        if k == "reuse-value" {
+            return self.reuse.initial.clone();
+        }
         if let Some(data) = k.strip_prefix("reviewvalue:") {
             return self.read_review_value(data);
         }
@@ -373,6 +376,9 @@ impl Studio {
         }
     }
     pub fn write(&mut self, k: &str, v: Value) -> Result<(), String> {
+        if k == "reuse-value" {
+            return self.reuse_submit(v);
+        }
         if let Some(data) = k.strip_prefix("reviewvalue:") {
             return self.write_review_value(data, v);
         }
@@ -686,6 +692,7 @@ impl Studio {
         let id = self.doc.selection;
         match op {
             "vectormap" => return self.edit_vector(x, None),
+            "reuse" => return self.reuse_action(x),
             "basecolors" => return self.open_base_colors(),
             "extensions" => return self.manage_extensions(x),
             "native" => return self.extension_command(op, x),
