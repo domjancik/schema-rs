@@ -409,6 +409,9 @@ impl Studio {
         if kind == "Control" {
             return self.pinned(c, id, r, offset);
         }
+        if let Some(bottom) = self.review_inspector(c, r, offset) {
+            return bottom;
+        }
         let w = r.w - 24.;
         let mut y = 10. - offset;
         let mut next = |h| {

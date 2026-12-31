@@ -223,6 +223,7 @@ impl Studio {
             let first = c.hits.len();
             c.clip(area);
             let mut tree = Tree {
+                review: None,
                 grid: &grid,
                 carried: None,
                 folded: &empty,
