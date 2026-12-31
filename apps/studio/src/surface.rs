@@ -33,6 +33,14 @@ pub(crate) struct Panel {
     pointer: play::Pointer,
     pub stroke: Option<(Command, f32, u64)>,
     pub pending: Option<Command>,
+    gains: std::cell::RefCell<Option<(u64, Vec<schema_rs::parameters::Descriptor>)>>,
+}
+
+fn has_gain(n: &Node) -> bool {
+    n.properties
+        .get("Target")
+        .is_some_and(|t| t["instance"] == "@gain")
+        || n.children.iter().any(has_gain)
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -378,6 +386,9 @@ impl Studio {
         format!("{} · {}", self.parameter_context(d), d.label)
     }
     pub(crate) fn parameter_context(&self, d: &schema_rs::parameters::Descriptor) -> String {
+        if surface::gains::is_gain(&d.reference) {
+            return "Brightness".into();
+        }
         let fixture = self
             .doc
             .project
@@ -464,6 +475,21 @@ impl Studio {
                 c.caption(row(24.), &e, 12., GOLD)
             }
         } else if let Some(s) = &stack {
+            let exposed = items.len();
+            if has_gain(&s.root) {
+                // Packing a Show clones the project. Resolve it once per document revision.
+                let mut cache = self.tools.surface.gains.borrow_mut();
+                if cache.as_ref().is_none_or(|(rev, _)| *rev != self.serial) {
+                    *cache = self
+                        .doc
+                        .authored()
+                        .ok()
+                        .map(|p| (self.serial, surface::gains::catalogue(&p)));
+                }
+                if let Some((_, gains)) = cache.as_ref() {
+                    items.extend(gains.iter().cloned());
+                }
+            }
             view::paint_widgets(
                 self.drag.as_ref().map(|d| d.key.as_str()),
                 |d| self.parameter_context(d),
@@ -476,8 +502,15 @@ impl Studio {
                 s,
                 &items,
             );
+            items.truncate(exposed);
         } else {
             c.section(row(26.), "sliders-horizontal", "New surface", "Local");
+            c.btn(
+                row(36.),
+                "event:surface:tab:brightness",
+                "Master and group brightness",
+                true,
+            );
             if items.iter().any(|d| typed::numeric(d) && d.writable) {
                 c.btn(
                     row(36.),

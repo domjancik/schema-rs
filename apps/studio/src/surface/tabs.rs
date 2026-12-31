@@ -74,6 +74,25 @@ impl Studio {
     }
     pub(super) fn tab_action(&mut self, op: &str) -> Result<(), String> {
         let mut pages = surface_tabs::load(self.doc.source.as_deref())?;
+        if op == "brightness" {
+            self.check_controller_edit()?;
+            let gains = surface::gains::catalogue(&self.doc.authored()?);
+            let mut tab = surface::parse(surface::EXAMPLE)?;
+            let template = tab.root.find(4).ok_or("Missing slider")?.clone();
+            tab.root.children.clear();
+            tab.name = name(&pages, "Brightness");
+            for gain in gains {
+                let mut slider = template.clone();
+                bind(&mut slider, "Target", json!(gain.reference));
+                tab.root.children.push(slider);
+            }
+            tab.root.reidentify(&mut self.next_surface_id(&tab)?);
+            let id = tab.root.id;
+            pages.push(tab);
+            self.store_tabs(pages)?;
+            self.switch_tab(id);
+            return Ok(());
+        }
         let i = self.tab_index(&pages);
         let current = pages.get(i).ok_or("Create a surface first")?;
         let (action, arg) = op.split_once(':').unwrap_or((op, ""));
@@ -123,6 +142,7 @@ impl Studio {
                 return Ok(());
             }
             "new" => {
+                rows.push((key("brightness"), "Master and group brightness".into()));
                 rows.push((key("duplicate"), format!("Duplicate {}", current.name)));
                 for d in catalogue(&self.doc.project).iter().filter(|d| d.writable) {
                     let kind = if typed::numeric(d) { "Slider" } else { "Reset" };

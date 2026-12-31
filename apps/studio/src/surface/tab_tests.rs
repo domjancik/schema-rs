@@ -4,6 +4,32 @@ use schema_rs::{
     surface_tabs,
 };
 
+#[test]
+fn brightness_tab_keeps_other_tabs_and_commits_a_single_master_change() {
+    let mut s = setup();
+    let before = surface_tabs::load(s.doc.source.as_deref()).unwrap();
+    s.surface_action("tab:brightness").unwrap();
+    let pages = surface_tabs::load(s.doc.source.as_deref()).unwrap();
+    assert_eq!(&pages[..before.len()], before.as_slice());
+    let tab = s.surface_stack().unwrap().unwrap();
+    let reference = surface::gains::master();
+    assert!(
+        tab.root
+            .children
+            .iter()
+            .any(|n| n.properties.get("Target") == Some(&json!(reference)))
+    );
+    let prior = s.doc.project.dimming.master;
+    let count = s.undo.len();
+    s.commit_gain(&reference, 0.235).unwrap();
+    assert_eq!(s.doc.project.dimming.master, 0.235);
+    assert_eq!(s.undo.len(), count + 1);
+    s.history_step(false);
+    assert_eq!(s.doc.project.dimming.master, prior);
+    s.preview = true;
+    assert!(s.commit_gain(&reference, 0.4).is_err());
+}
+
 fn setup() -> Studio {
     let mut s = Studio::new();
     s.write(

@@ -99,6 +99,10 @@ impl Studio {
                 .root
                 .find(id.parse().map_err(|_| "Invalid widget")?)
                 .ok_or("Missing widget")?;
+            if gain_ref(node).is_some() {
+                self.check_controller_edit()?;
+                return Ok(());
+            }
             if node.behavior == "Button" {
                 self.check_controller_edit()?;
                 self.tools.surface.pointer.widget_button = Some(node.id);
@@ -221,6 +225,9 @@ impl Studio {
                 .ok_or("Missing widget")?;
             if node.behavior == "Button" {
                 return Ok(());
+            }
+            if let Some(reference) = gain_ref(node) {
+                return self.commit_gain(&reference, position(d.r, q)[0]);
             }
             let command = surface::edit(node, position(d.r, q), &items)?;
 
@@ -348,6 +355,30 @@ impl Studio {
             self.replica_packet("end", 0.);
         }
         Ok(())
+    }
+}
+
+fn gain_ref(node: &Node) -> Option<ParameterRef> {
+    if node.behavior != "Slider" {
+        return None;
+    }
+    let target: ParameterRef =
+        serde_json::from_value(node.properties.get("Target")?.clone()).ok()?;
+    surface::gains::is_gain(&target).then_some(target)
+}
+
+impl Studio {
+    pub(super) fn commit_gain(
+        &mut self,
+        reference: &ParameterRef,
+        value: f64,
+    ) -> Result<(), String> {
+        self.check_controller_edit()?;
+        if self.desk.play_requested || self.rig.performance["show"]["active"] == true {
+            return Err("Release playback before editing brightness.".into());
+        }
+        let command = surface::gains::command(&self.doc.authored()?, reference, value)?;
+        self.command_edit(self.doc.clone(), "Brightness", command)
     }
 }
 

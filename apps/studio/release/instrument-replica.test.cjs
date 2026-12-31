@@ -155,6 +155,23 @@ test('touch switches banks without moving a pinned assignment', {timeout:90000},
   assert.deepEqual(errors,[])
 })
 
+test('Surface brightness tab commits one master change on release',async t=>{
+  const {page,state,find,tap,errors}=await session(t,false)
+  await tap('event:surface:page:0')
+  await tap('event:surface:generate')
+  await tap('event:surface:tab:new')
+  await tap('menu:event:surface:tab:brightness')
+  const {r}=await find('instrument:widget:','Project master')
+  const before=(await state()).commands
+  await page.mouse.move(r.x+r.w*.7,r.y+r.h/2)
+  await page.mouse.down()
+  await page.mouse.move(r.x+r.w*.31,r.y+r.h/2,{steps:5})
+  assert.equal((await state()).commands,before)
+  await page.mouse.up()
+  await page.waitForFunction(n=>JSON.parse(document.querySelector('#studio').dataset.state).commands===n+1,before)
+  assert.deepEqual(errors,[])
+})
+
 for(const touch of [false,true])test('surface tabs switch independently on '+(touch?'touch':'desktop'),{timeout:90000},async t=>{
   const {page,state,find,tap,errors}=await session(t,touch)
   const tab='event:surface:tab:', widget='instrument:widget:'
