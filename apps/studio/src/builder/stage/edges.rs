@@ -43,7 +43,11 @@ impl Studio {
             return None;
         }
         let a = Footprint::new(pose, extent)?;
-        let scene = &self.doc.project.scene;
+        let scene = &self
+            .stagehand_preview_doc()
+            .unwrap_or(&self.doc)
+            .project
+            .scene;
         let mut best = 0.20_f32.powi(2);
         let mut contact = None;
         for (id, node) in &scene.nodes {

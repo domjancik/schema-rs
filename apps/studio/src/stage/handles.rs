@@ -269,6 +269,7 @@ impl Studio {
             });
             if let Some(source) = sources.next()
                 && sources.next().is_none()
+                && self.stagehand_draft_can_move(&Target::Light(source.id.clone()))
             {
                 return Some(Subject {
                     id: &source.id,
@@ -276,6 +277,9 @@ impl Studio {
                     ..target
                 });
             }
+        }
+        if version.is_some() && !self.stagehand_draft_can_move(&Target::Light(target.id.into())) {
+            return None;
         }
         Some(target)
     }

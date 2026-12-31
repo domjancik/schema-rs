@@ -161,6 +161,39 @@ impl Studio {
         next.source = Some(tl::store(next.source.as_deref(), lib)?.into());
         self.stagehand_control_update(next, "Edit automation".into())
     }
+    // Filter Stage handles cheaply for each candidate. The version and full
+    // impact audit still run at release, including changes to descendants.
+    pub(crate) fn stagehand_draft_can_move(&self, target: &crate::hierarchy::Target) -> bool {
+        use crate::hierarchy::Target;
+        let Some(d) = self.stagehand.draft.as_ref() else {
+            return false;
+        };
+        let allowed = |area| d.once.contains(area) || d.scope.allow(area).is_ok();
+        match target {
+            Target::Object(id) => {
+                d.scope.builder
+                    && allowed("Scene")
+                    && d.scope.selected_object(id).is_ok()
+                    && d.doc.project.scene.nodes.contains_key(id)
+            }
+            Target::Light(id) => {
+                d.scope.selected(id).is_ok()
+                    && d.doc
+                        .project
+                        .fixtures
+                        .iter()
+                        .find(|f| f.id == *id)
+                        .is_some_and(|f| {
+                            allowed(if f.pixel_positions.is_empty() {
+                                "Emitters"
+                            } else {
+                                "Lights"
+                            })
+                        })
+            }
+        }
+    }
+
     pub(crate) fn stagehand_draft_version(&self) -> Option<u64> {
         self.stagehand_preview_doc()?;
         self.stagehand_check().ok()?;

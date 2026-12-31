@@ -194,9 +194,9 @@ impl Studio {
             if let Some(path) = path {
                 display.path(path)
             }
-        } else if let Some((point, angle)) = rim.filter(|_| {
-            self.stage_layers.lamps() && subject.id == self.doc.fixture && subject.version.is_none()
-        }) {
+        } else if let Some((point, angle)) =
+            rim.filter(|_| self.stage_layers.lamps() && subject.id == self.doc.fixture)
+        {
             display.knob(point, "angle", &format!("↔ {angle:.1}°"), MINT);
         }
         c.pop();

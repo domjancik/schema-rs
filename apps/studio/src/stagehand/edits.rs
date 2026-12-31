@@ -71,7 +71,7 @@ impl Scope {
             Err(format!("Enable {category} to make this change."))
         }
     }
-    fn selected(&self, id: &str) -> Result<(), String> {
+    pub(super) fn selected(&self, id: &str) -> Result<(), String> {
         if self.selected_only && !self.fixtures.contains(id) {
             Err(format!(
                 "{id} is outside the selection. Choose Entire scene or select it first."
@@ -80,7 +80,7 @@ impl Scope {
             Ok(())
         }
     }
-    fn selected_object(&self, id: &str) -> Result<(), String> {
+    pub(super) fn selected_object(&self, id: &str) -> Result<(), String> {
         if self.selected_only && self.object.as_deref() != Some(id) {
             return Err(format!("{id} is outside the selection."));
         }

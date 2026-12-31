@@ -366,6 +366,15 @@ impl Studio {
         self.building()
     }
     pub(crate) fn builder_fixture_key(&self, id: &str) -> String {
+        if self.building()
+            && let Some(version) = self.stagehand_draft_version()
+            && self.stagehand_draft_can_move(&Target::Light(id.into()))
+            && self
+                .stagehand_preview_doc()
+                .is_some_and(|d| d.project.scene.fixture_node(id).is_some())
+        {
+            return format!("builder:drag:draft:{version}:light:{id}");
+        }
         if self.building() {
             format!("builder:drag:light:{id}")
         } else {
