@@ -1,6 +1,7 @@
 //! Present one proposed layer at a time. Never substitute the draft for Studio's
 //! committed Doc, route a gesture through the original graph or reuse its slots.
 use super::*;
+mod values;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Change {
@@ -185,6 +186,9 @@ impl Studio {
         Some(Layer::new(old, new, self.doc.selection, manual))
     }
     pub(crate) fn select_review_node(&mut self, key: &str) -> Result<(), String> {
+        if let Some(data) = key.strip_prefix("edit:") {
+            return self.begin_review_value(data);
+        }
         let mut fields = key.splitn(4, ':');
         let serial = fields.next().and_then(|s| s.parse::<u64>().ok());
         let layer = fields.next().and_then(|s| s.parse::<usize>().ok());
@@ -367,13 +371,15 @@ impl Studio {
         let half = (w - 8.) / 2.;
         c.caption(header.part(0., 0., half, 24.), "Before", 12., DIM);
         c.caption(header.part(half + 8., 0., half, 24.), "Preview", 12., MINT);
+        let editable = self.stagehand_draft_version().is_some() && view.after.contains_key(&id);
         for key in keys {
             let a = old.get(key);
             let b = new.get(key);
-            if a == b && change != Change::Same {
+            let control = editable && values::supported(node, key);
+            if a == b && change != Change::Same && !control {
                 continue;
             }
-            let q = row(48.);
+            let q = row(if control { 68. } else { 48. });
             if !r.intersects(q) {
                 continue;
             }
@@ -386,12 +392,35 @@ impl Studio {
                 13.,
                 if b.is_some() { WHITE } else { ROSE },
             );
-            c.caption(
-                q.part(half + 8., 20., half, 23.),
-                &after,
-                13.,
-                if a == b { WHITE } else { MINT },
-            );
+            if control {
+                let target = q.part(half + 8., 20., half, 44.);
+                let data = values::token(self, id, key);
+                c.outline(
+                    target.inset(1.),
+                    6.,
+                    BG,
+                    if target.has(c.at) { MINT } else { EDGE },
+                );
+                c.caption(
+                    target.part(7., 0., half - 28., 44.),
+                    &after,
+                    13.,
+                    if a == b { WHITE } else { MINT },
+                );
+                c.icon(target.at() + p(half - 20., 15.), "pencil", 14., DIM);
+                c.hit(
+                    target,
+                    format!("reviewnode:edit:{data}"),
+                    format!("Edit draft {key} · {after}"),
+                );
+            } else {
+                c.caption(
+                    q.part(half + 8., 20., half, 23.),
+                    &after,
+                    13.,
+                    if a == b { WHITE } else { MINT },
+                );
+            }
             if q.has(c.at) {
                 c.port_hint = Some(format!("{key} · {before} → {after}"));
             }
