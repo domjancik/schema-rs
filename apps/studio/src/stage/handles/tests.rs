@@ -87,3 +87,49 @@ fn beam_handle_drags_with_one_undo_and_never_writes_in_clean_view() {
     s.stage_layers.clean = true;
     assert!(!s.spatial_enabled());
 }
+
+#[test]
+fn draft_radius_drag_changes_only_the_proposed_endpoint_before_apply() {
+    let mut s = Studio::new();
+    s.load_temple(true).unwrap();
+    s.build_layout();
+    let size = p(1600., 960.);
+    s.frame(size);
+    let previous = s.doc.project.clone();
+    let count = s.undo.len();
+    s.stagehand_submit("Create an expanding cyan sphere")
+        .unwrap();
+    s.frame(size);
+    let subject = s.spatial_subject().expect("editable draft");
+    let source = subject.id.to_string();
+    let version = subject.version.unwrap();
+    let mut expected = subject.doc.project.clone();
+    expected.content.get_mut(&source).unwrap()[0]
+        .as_mut()
+        .unwrap()
+        .root
+        .driver_ranges
+        .get_mut("Range")
+        .unwrap()[1] = 12.;
+    let knob = s
+        .canvas
+        .hits
+        .iter()
+        .find(|h| h.key.starts_with("spatial:range:"))
+        .expect("range handle");
+    let start = knob.r.center();
+    assert_eq!(s.canvas.find(start).unwrap().key, knob.key);
+    s.down(start, false);
+    let end = start + p(20., 0.);
+    s.motion(end);
+    s.up(end);
+    assert_eq!(s.doc.project, previous);
+    assert_eq!(s.undo.len(), count);
+    assert_ne!(s.stagehand_draft_version(), Some(version));
+    assert_eq!(s.stagehand_preview_doc().unwrap().project, expected);
+    s.stagehand_action("apply").unwrap();
+    assert_eq!(s.undo.len(), count + 1);
+    assert_eq!(s.doc.project, expected);
+    s.stagehand_action("undo").unwrap();
+    assert_eq!(s.doc.project, previous);
+}
