@@ -105,6 +105,7 @@ pub(crate) struct Stagehand {
     recipes: BTreeMap<String, recipes::Recipe>,
     pins: Vec<schema_rs::parameters::ParameterRef>,
     parameters_open: bool,
+    cards: Vec<Value>,
     control_command: Option<Value>,
     pub prompt: String,
     pub composing: bool,
@@ -138,6 +139,7 @@ impl Default for Stagehand {
             recipes: BTreeMap::new(),
             pins: vec![],
             parameters_open: false,
+            cards: Vec::new(),
             control_command: None,
             prompt: String::new(),
             composing: false,
@@ -374,9 +376,7 @@ impl Studio {
     }
     fn stagehand_cancel(&mut self) {
         self.stagehand.pending = None;
-        if self.stagehand.control_command.take().is_some() {
-            self.stagehand.parameters_open = false;
-        }
+        self.stagehand.close_cards();
         if self.stagehand_preview_doc().is_some() {
             self.stagehand_render(false)
         }
@@ -439,7 +439,7 @@ impl Studio {
                     },
                 )?;
             self.guard_extension_links(&mut doc)?;
-            let card = studio_commands::card(&plan.actions, &doc);
+            let cards = studio_commands::cards(&plan.actions, &doc);
             if delta.is_empty() && studio_commands::can_present(&plan.actions) {
                 if let Some(missing) = review
                     .review
@@ -492,10 +492,7 @@ impl Studio {
                     self.stagehand_render(true)
                 }
             }
-            if card.is_some() {
-                self.stagehand.control_command = card;
-                self.stagehand.parameters_open = true;
-            }
+            self.stagehand.present_cards(cards);
         }
         self.stagehand.expanded_edit = None;
         self.stagehand.transcript.push(Turn {
@@ -693,9 +690,14 @@ impl Studio {
         if key == "copy-transcript" {
             return self.copy_conversation();
         }
+        if let Some(index) = key.strip_prefix("card:") {
+            return self.select_control_card(index.parse().map_err(|_| "Invalid control.")?);
+        }
+        if let Some(data) = key.strip_prefix("expose-property:") {
+            return self.expose_inline(data);
+        }
         if key == "close-parameters" {
-            self.stagehand.parameters_open = false;
-            self.stagehand.control_command = None;
+            self.stagehand.close_cards();
             return Ok(());
         }
         if let Some(name) = key.strip_prefix("slash:") {
@@ -797,7 +799,9 @@ impl Studio {
         }
         if key == "undo" || key == "redo" {
             self.stagehand_check()?;
-            self.stagehand_cancel();
+            if self.stagehand_busy() {
+                self.stagehand_cancel();
+            }
             self.history_step(key == "redo");
             return Ok(());
         }

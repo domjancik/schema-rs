@@ -451,6 +451,40 @@ impl Studio {
                 );
             }
         }
+        // Keep every validated control reachable without replaying its command.
+        if st.parameters_open
+            && st.pending.is_none()
+            && st.cards.len() > 1
+            && st.draft.as_ref().is_none_or(|d| d.visible && !d.awaiting)
+        {
+            let cols = if rows.r.w >= 420. { 3 } else { 2 };
+            for (row, chunk) in st.cards.chunks(cols).enumerate() {
+                let mut line = rows.row(34.);
+                line.w = line.w.min(500.);
+                for (col, card) in chunk.iter().enumerate() {
+                    let label = match card["command"].as_str() {
+                        Some("dimming.master") => "Master".to_string(),
+                        Some("control.group") => {
+                            card["name"].as_str().unwrap_or("Group").to_string()
+                        }
+                        _ => format!(
+                            "{} · L{} · #{}",
+                            card["id"].as_str().unwrap_or("Stack"),
+                            card["layer"],
+                            card["node"]
+                        ),
+                    };
+                    c.btn(
+                        cell(line, col, chunk.len()),
+                        format!("stagehand:card:{}", row * cols + col),
+                        &label,
+                        st.control_command
+                            .as_ref()
+                            .is_some_and(|a| studio_commands::same_card(a, card)),
+                    );
+                }
+            }
+        }
         let level_card = st
             .control_command
             .as_ref()
@@ -470,7 +504,17 @@ impl Studio {
                     .as_ref()
                     .filter(|d| d.key == slider && d.moved)
                     .map_or(value, |d| d.change);
-                let mut card = rows.row(72.);
+                let group = st
+                    .control_command
+                    .as_ref()
+                    .and_then(|a| a["macroId"].as_u64())
+                    .and_then(|id| self.group_details(id));
+                let mixed = group.is_some_and(|(_, mixed)| mixed)
+                    && !self
+                        .drag
+                        .as_ref()
+                        .is_some_and(|d| d.key == slider && d.moved);
+                let mut card = rows.row(if group.is_some() { 90. } else { 72. });
                 card.w = card.w.min(500.);
                 c.fill(card, 8., BASE);
                 c.label(
@@ -481,7 +525,11 @@ impl Studio {
                 );
                 c.label(
                     card.part(card.w - 96., 5., 60., 24.),
-                    &format!("{:.1}%", level * 100.),
+                    &if mixed {
+                        "Mixed".into()
+                    } else {
+                        format!("{:.1}%", level * 100.)
+                    },
                     13.,
                     MINT,
                 );
@@ -495,11 +543,55 @@ impl Studio {
                 let track = card.part(16., 29., (card.w - 32.).max(1.), 38.);
                 let width = track.w * level as f32;
                 c.fill(track.part(0., 16., track.w, 6.), 3., EDGE);
-                if width > 0. {
-                    c.fill(track.part(0., 16., width, 6.), 3., MINT);
+                if !mixed {
+                    if width > 0. {
+                        c.fill(track.part(0., 16., width, 6.), 3., MINT);
+                    }
+                    c.fill(track.part(width - 7., 9., 14., 20.), 7., WHITE);
                 }
-                c.fill(track.part(width - 7., 9., 14., 20.), 7., WHITE);
-                c.hit(track, slider, format!("{label} · {:.1}%", level * 100.));
+                if let Some((n, _)) = group {
+                    c.label(
+                        card.part(12., 64., card.w - 24., 20.),
+                        &format!(
+                            "Layer 1 · {} {}",
+                            n,
+                            if n == 1 { "fixture" } else { "fixtures" }
+                        ),
+                        12.,
+                        DIM,
+                    );
+                }
+                c.hit(
+                    track,
+                    slider,
+                    if mixed {
+                        format!("{label} · Mixed")
+                    } else {
+                        format!("{label} · {:.1}%", level * 100.)
+                    },
+                );
+            } else if st.pending.is_none() && st.draft.as_ref().is_none_or(|d| !d.awaiting) {
+                let line = rows.row(30.);
+                c.label(line.part(0., 0., line.w - 34., 30.), label, 13., WHITE);
+                c.action(
+                    line.part(line.w - 30., 0., 30., 30.),
+                    "stagehand:close-parameters",
+                    "x",
+                    "Close parameters",
+                    DIM,
+                );
+                let reason = if st.draft.as_ref().is_some_and(|d| !d.visible) {
+                    "Show Preview to adjust."
+                } else if self.check_show_access().is_err() {
+                    "Unlock and release playback to adjust."
+                } else if !st.lighting {
+                    "Enable Lighting to adjust."
+                } else if st.selected_only {
+                    "Check the selection or choose Entire scene."
+                } else {
+                    "Control unavailable. Reopen it from the project."
+                };
+                rows.note(c, reason, DIM, 2);
             }
         } else if st.parameters_open && st.pending.is_none() {
             let doc = st
@@ -531,6 +623,16 @@ impl Studio {
                 .stack()
                 .map(|stack| schema_rs::parameters::stack_catalogue(&doc.fixture, doc.layer, stack))
                 .unwrap_or_default();
+            let can_edit = self.stagehand_check().is_ok()
+                && self.check_show_access().is_ok()
+                && Scope::from_studio(self)
+                    .stack_access(doc, &doc.fixture)
+                    .is_ok()
+                && st
+                    .draft
+                    .as_ref()
+                    .is_none_or(|d| d.visible && !d.awaiting && d.revision == self.serial);
+            let mut exposable = false;
             if let Some(node) = doc.node() {
                 rows.note(
                     c,
@@ -567,7 +669,39 @@ impl Studio {
                     } else {
                         value.to_string()
                     };
-                    rows.note(c, &format!("{key}   {display}"), WHITE, 2);
+                    let available = can_edit
+                        && !node.drivers.contains_key(&key)
+                        && !node
+                            .drivers
+                            .keys()
+                            .any(|k| k.starts_with(&format!("{key}.")))
+                        && schema_rs::parameters::suggest_definition(node, &key).is_some();
+                    if available {
+                        exposable = true;
+                        let mut line = rows.row(34.);
+                        line.w = line.w.min(500.);
+                        let label = if value.is_string() {
+                            value.as_str().unwrap_or_default().to_string()
+                        } else {
+                            display
+                        };
+                        c.label(
+                            line.part(0., 0., (line.w - 96.).max(1.), 34.),
+                            &format!("{key}   {label}"),
+                            12.,
+                            WHITE,
+                        );
+                        let button = line.part(line.w - 90., 0., 90., 34.);
+                        let target = json!([doc.fixture, doc.layer, node.id, key, self.serial]);
+                        c.btn(
+                            button,
+                            format!("stagehand:expose-property:{target}"),
+                            "Expose",
+                            false,
+                        );
+                    } else {
+                        rows.note(c, &format!("{key}   {display}"), WHITE, 2);
+                    }
                     count += 1;
                     if count == 8 {
                         break;
@@ -582,13 +716,13 @@ impl Studio {
 
             let mut linked = false;
             let tab = control_preview::new_surface(self, doc);
-            let can_edit = Scope::from_studio(self)
-                .stack_access(doc, &doc.fixture)
-                .is_ok()
-                && st
-                    .draft
-                    .as_ref()
-                    .is_none_or(|d| d.visible && !d.awaiting && d.revision == self.serial);
+            let tab = tab.filter(|page| {
+                page.root.children.iter().any(|w| {
+                    descriptors
+                        .iter()
+                        .any(|d| w.properties.get("Target") == Some(&json!(d.reference)))
+                })
+            });
             let numeric = |d: &schema_rs::parameters::Descriptor| {
                 d.writable && matches!(d.kind.as_str(), "float" | "integer") && d.value.is_some()
             };
@@ -620,23 +754,37 @@ impl Studio {
                     continue;
                 }
                 if numeric(d) {
-                    let v = d.value.unwrap();
-                    let mut line = rows.row(51.);
+                    let slider = format!(
+                        "slider:stagehand:param:{}",
+                        json!([d.reference, self.serial])
+                    );
+                    let drag = self
+                        .drag
+                        .as_ref()
+                        .filter(|drag| drag.key == slider && drag.moved);
+                    let level = drag
+                        .map(|drag| drag.change)
+                        .unwrap_or_else(|| schema_rs::surface::level(d).unwrap_or(0.));
+                    let value = drag
+                        .and_then(|_| controls::slider_value(d, level))
+                        .or(d.value)
+                        .unwrap();
+                    let mut line = rows.row(66.);
                     line.w = line.w.min(500.);
                     c.fill(line, 7., BASE);
                     let width = (line.w - 88.).max(20.);
                     c.label(line.part(9., 1., width, 21.), &d.label, 12., WHITE);
-                    let value = controls::display(v);
-                    c.label(
-                        line.part(9., 20., width, 19.),
-                        &format!("{value} {}", d.unit),
-                        12.,
-                        MINT,
-                    );
-                    let fraction = controls::fraction(d, v);
-                    c.fill(line.part(9., 42., width, 3.), 1., EDGE);
-                    if fraction > 0. {
-                        c.fill(line.part(9., 42., width * fraction, 3.), 1., MINT);
+                    let readout = format!("{} {}", controls::display(value), d.unit);
+                    c.label(line.part(9., 20., width, 19.), &readout, 12., MINT);
+                    let track = line.part(14., 35., (width - 10.).max(1.), 31.);
+                    let length = track.w * level as f32;
+                    c.fill(track.part(0., 13., track.w, 5.), 2.5, EDGE);
+                    if length > 0. {
+                        c.fill(track.part(0., 13., length, 5.), 2.5, MINT);
+                    }
+                    if can_edit {
+                        c.fill(track.part(length - 6., 6., 12., 19.), 6., WHITE);
+                        c.hit(track, slider, format!("Adjust {} · {readout}", d.label));
                     }
                     if can_edit {
                         for (i, (dir, icon, verb)) in
@@ -698,14 +846,14 @@ impl Studio {
                     }
                 }
             }
-            if tab.is_none() && can_edit && doc.node().is_some() {
+            if tab.is_none() && can_edit && exposable {
                 let mut r = rows.row(30.);
                 r.w = r.w.min(500.);
                 c.action(
                     r,
                     "stagehand:slash:expose",
                     "plus",
-                    "Expose selected block controls",
+                    "Expose all available properties",
                     WHITE,
                 );
             }

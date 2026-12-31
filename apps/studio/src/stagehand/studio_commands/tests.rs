@@ -129,3 +129,119 @@ fn invalid_last_command_rejects_entire_plan_and_master_show_only_needs_no_apply(
     assert_eq!(s.doc.project, before.project);
     assert_eq!(s.doc.show, before.show);
 }
+
+#[test]
+fn mixed_cards_keep_order_and_undo_redo_with_a_single_edit() {
+    let mut s = Studio::new();
+    let before = s.doc.clone();
+    let history = s.undo.len();
+    let id = before.fixture.clone();
+    let master = json!({"op":"studio","command":"dimming.master","value":0.25});
+    let group =
+        json!({"op":"studio","command":"control.group","ids":[id],"name":"Front","value":0.5});
+    let block = surfaces::local_command(&before, "parameter.show");
+    propose(
+        &mut s,
+        "Offer both levels and the block",
+        vec![master.clone(), group, block, master],
+    )
+    .unwrap();
+    assert_eq!(s.stagehand.cards.len(), 3);
+    assert_eq!(s.stagehand.cards[0]["command"], "dimming.master");
+    assert_eq!(s.stagehand.cards[1]["name"], "Front");
+    assert_eq!(s.stagehand.cards[2]["node"], before.selection);
+    s.stagehand_action("card:1").unwrap();
+    s.write("stagehand:group", json!(0.33)).unwrap();
+    s.stagehand_action("card:0").unwrap();
+    s.write("stagehand:master", json!(0.1)).unwrap();
+    s.stagehand_action("card:2").unwrap();
+    assert_eq!(s.doc.project, before.project);
+    assert_eq!(s.undo.len(), history);
+    s.stagehand_action("apply").unwrap();
+    assert_eq!(s.undo.len(), history + 1);
+    let after = s.doc.project.clone();
+    s.stagehand_action("undo").unwrap();
+    assert_eq!(s.doc.project, before.project);
+    s.stagehand_action("redo").unwrap();
+    assert_eq!(s.doc.project, after);
+    assert!(s.stagehand.parameters_open);
+    s.stagehand_action("card:1").unwrap();
+    assert!((s.stagehand_level("stagehand:group").unwrap() - 0.33).abs() < 1e-6);
+    s.stagehand_action("card:0").unwrap();
+    assert_eq!(s.read("stagehand:master"), json!(0.1));
+    s.stagehand_action("selected").unwrap();
+    assert!(s.stagehand_level("stagehand:master").is_none());
+    assert!(s.write("stagehand:master", json!(0.9)).is_err());
+}
+
+#[test]
+fn several_unchanged_cards_are_presentable_without_an_edit() {
+    let mut s = Studio::new();
+    let history = s.undo.len();
+    let mut a = surfaces::local_command(&s.doc, "parameter.show");
+    let m = json!({"op":"studio","command":"dimming.master","value":s.doc.project.dimming.master});
+    propose(&mut s, "Show available controls", vec![m, a.clone()]).unwrap();
+    assert_eq!(s.stagehand.cards.len(), 2);
+    assert!(s.stagehand.draft.is_none());
+    assert_eq!(s.undo.len(), history);
+    for cmd in ["parameter.expose", "surface.generate"] {
+        a["command"] = json!(cmd);
+        assert!(can_present(&[a.clone()]));
+    }
+    assert!(!can_present(&[]));
+    assert!(!can_present(&[
+        a,
+        json!({"op":"studio","command":"look.capture"})
+    ]));
+    s.stagehand_action("close-parameters").unwrap();
+    assert!(s.stagehand.cards.is_empty());
+}
+
+#[test]
+fn inline_expose_and_drag_are_bound_to_one_property_and_one_undo() {
+    let mut s = Studio::new();
+    s.doc = Doc::new(Project::demo());
+    s.doc.switch("fixture-1".into(), 0);
+    let node = s.doc.stack().unwrap().root.drivers["Value"].children[0].children[0].id;
+    s.doc.navigate(node);
+    let original = s.doc.project.clone();
+    let history = s.undo.len();
+    s.stagehand_submit("/parameters").unwrap();
+    let hit = |s: &Studio, prefix: &str| {
+        let mut c = Canvas::default();
+        s.stagehand_panel(&mut c, rect(0., 0., 310., 1400.), 0.);
+        c.hits
+            .into_iter()
+            .find(|h| {
+                h.key.starts_with(prefix)
+                    && (!prefix.contains("expose-property") || h.key.contains("Period"))
+            })
+            .unwrap()
+            .key
+    };
+    let expose = hit(&s, "stagehand:expose-property:");
+    s.stagehand_action(expose.strip_prefix("stagehand:").unwrap())
+        .unwrap();
+    assert!(
+        s.stagehand_action(expose.strip_prefix("stagehand:").unwrap())
+            .is_err()
+    );
+    let exposed = schema_rs::parameters::catalogue(&s.stagehand_preview_doc().unwrap().project);
+    assert_eq!(exposed.len(), 1);
+    assert_eq!(exposed[0].key, "Period");
+    let slider = hit(&s, "slider:stagehand:param:");
+    let key = slider.strip_prefix("slider:").unwrap();
+    s.write(key, json!(0.63)).unwrap();
+    assert!(s.write(key, json!(0.2)).is_err());
+    let edited = schema_rs::parameters::catalogue(&s.stagehand_preview_doc().unwrap().project);
+    assert!((schema_rs::surface::level(&edited[0]).unwrap() - 0.63).abs() < 1e-5);
+    assert_eq!(s.doc.project, original);
+    assert_eq!(s.undo.len(), history);
+    s.stagehand_action("apply").unwrap();
+    assert_eq!(s.undo.len(), history + 1);
+    s.stagehand_action("undo").unwrap();
+    assert_eq!(s.doc.project, original);
+    s.stagehand_action("redo").unwrap();
+    assert!(s.stagehand.parameters_open);
+    hit(&s, "slider:stagehand:param:");
+}

@@ -608,6 +608,30 @@ test('Stagehand opens an exposed driver through its typed parameter link', {time
   assert.deepEqual(errors,[])
 })
 
+test('Stagehand inline slider edits a Surface target only in the draft', {timeout:120000},async t=>{
+  const {page,state,tap,find,errors}=await session(t,false,false,true)
+  const count=(await state()).commands
+  await tap('stagehand:prompt')
+  await selectSlash(page,tap,'parameters')
+  const slider=()=>find('slider:stagehand:param:', 'Breathing speed')
+  const before=await slider()
+  const {x,y,w,h}=before.r
+  await page.mouse.move(x+w*.3,y+h*.5)
+  await page.mouse.down()
+  await page.mouse.move(x+w*.8,y+h*.5,{steps:6})
+  assert.equal((await state()).commands,count)
+  assert(!(await state()).hits.some(a=>a.key==='stagehand:apply'))
+  await page.mouse.up()
+  await find('stagehand:apply')
+  assert.notEqual((await slider()).label,before.label)
+  await tap('stagehand:cancel')
+  assert.equal((await state()).commands,count)
+  await tap('stagehand:prompt')
+  await selectSlash(page,tap,'parameters')
+  assert.equal((await slider()).label,before.label)
+  assert.deepEqual(errors,[])
+})
+
 test('Stagehand combines an inline edit and surface in one reversible proposal',{timeout:150000},async t=>{
   const {page,state,find,tap,errors}=await session(t,false,false,true)
   const count=(await state()).commands

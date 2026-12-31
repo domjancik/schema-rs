@@ -1,10 +1,11 @@
 //! Numeric controls on the active stack. The displayed value and bounds are
 //! always re-resolved on the current proposal before applying a step.
-use super::{Doc, Studio};
+use super::{Doc, Scope, Studio, surfaces};
 use schema_rs::{
     parameters::{self, Curve, Descriptor, ParameterEdit, ParameterRef},
     runtime::EngineSession,
 };
+use serde_json::json;
 
 pub(super) fn display(v: f64) -> String {
     if v != 0. && v.abs() < 0.0001 {
@@ -16,16 +17,14 @@ pub(super) fn display(v: f64) -> String {
         .to_owned()
 }
 
-pub(super) fn fraction(d: &Descriptor, value: f64) -> f32 {
-    if d.max <= d.min {
-        return 0.;
+pub(super) fn slider_value(d: &Descriptor, t: f64) -> Option<f64> {
+    let v = schema_rs::bindings::Response {
+        range: [d.min, d.max],
+        log: d.curve == Curve::Log,
     }
-    let fraction = if d.curve == Curve::Log && d.min > 0. && value > 0. {
-        (value.ln() - d.min.ln()) / (d.max.ln() - d.min.ln())
-    } else {
-        (value - d.min) / (d.max - d.min)
-    };
-    fraction.clamp(0., 1.) as f32
+    .map(t)
+    .ok()?;
+    Some(if d.kind == "integer" { v.round() } else { v })
 }
 
 fn next_value(d: &Descriptor, direction: i8) -> Result<f64, String> {
@@ -99,6 +98,63 @@ impl Studio {
 }
 
 impl Studio {
+    pub(super) fn expose_inline(&mut self, payload: &str) -> Result<(), String> {
+        self.stagehand_check()?;
+        self.check_show_access()?;
+        self.stagehand_validate_context()?;
+        let (fixture, layer, node, property, serial): (String, usize, u64, String, u64) =
+            serde_json::from_str(payload).map_err(|_| "Invalid property.")?;
+        let base = self.stagehand_preview_doc().unwrap_or(&self.doc);
+        if !self.stagehand.parameters_open
+            || self.stagehand.pending.is_some()
+            || self.stagehand.draft.is_some() && self.stagehand_preview_doc().is_none()
+            || serial != self.serial
+            || (fixture.as_str(), layer, node)
+                != (base.fixture.as_str(), base.layer, base.selection)
+        {
+            return Err("Reopen the block and review its controls.".into());
+        }
+        Scope::from_studio(self).stack_access(base, &fixture)?;
+        let mut action = surfaces::local_command(base, "parameter.expose");
+        action["property"] = json!(property);
+        let (doc, title) = surfaces::run_command(base, &action)?;
+        if doc.project != base.project {
+            self.stagehand_control_draft(doc, title)?;
+        }
+        self.stagehand.present_cards(vec![action]);
+        Ok(())
+    }
+
+    fn inline_slider(&self, payload: &str) -> Option<Descriptor> {
+        let (reference, serial): (ParameterRef, u64) = serde_json::from_str(payload).ok()?;
+        let doc = self.stagehand_preview_doc().unwrap_or(&self.doc);
+        if self.serial != serial
+            || self.stagehand.draft.is_some() && self.stagehand_preview_doc().is_none()
+        {
+            return None;
+        }
+        Scope::from_studio(self)
+            .stack_access(doc, &doc.fixture)
+            .ok()?;
+        parameters::stack_catalogue(&doc.fixture, doc.layer, doc.stack()?)
+            .into_iter()
+            .find(|d| {
+                d.reference == reference && d.writable && crate::instruments::typed::numeric(d)
+            })
+    }
+    pub(super) fn group_details(&self, id: u64) -> Option<(usize, bool)> {
+        let doc = self.stagehand_preview_doc().unwrap_or(&self.doc);
+        let group = doc.show.controls.iter().find(|g| g.id == id)?;
+        let first = doc.read_group_brightness(id)?;
+        Some((
+            group.links.len(),
+            group
+                .links
+                .iter()
+                .any(|l| l.value(doc).and_then(|v| v.as_f64()) != Some(first)),
+        ))
+    }
+
     /// The slider only addresses the reference returned with the current card.
     /// Input events cannot nominate an arbitrary macro or operator control.
     pub(crate) fn stagehand_level(&self, key: &str) -> Option<f64> {
@@ -106,16 +162,39 @@ impl Studio {
         if !st.parameters_open || st.pending.is_some() {
             return None;
         }
+        self.stagehand_check().ok()?;
+        self.check_show_access().ok()?;
+        if let Some(payload) = key.strip_prefix("stagehand:param:") {
+            return schema_rs::surface::level(&self.inline_slider(payload)?);
+        }
         let action = st.control_command.as_ref()?;
+        let scope = Scope::from_studio(self);
+        let scope = st
+            .draft
+            .as_ref()
+            .map(|d| scope.approved(&d.once))
+            .unwrap_or(scope);
+        scope.allow("Lighting").ok()?;
         let doc = match &st.draft {
             Some(d) if d.visible && !d.awaiting && d.revision == self.serial => &d.doc,
             Some(_) => return None,
             None => &self.doc,
         };
         match (key, action["command"].as_str()?) {
-            ("stagehand:master", "dimming.master") => Some(doc.project.dimming.master),
+            ("stagehand:master", "dimming.master") if !scope.selected_only => {
+                Some(doc.project.dimming.master)
+            }
             ("stagehand:group", "control.group") => {
-                doc.read_group_brightness(action["macroId"].as_u64()?)
+                let id = action["macroId"].as_u64()?;
+                let group = doc
+                    .show
+                    .controls
+                    .iter()
+                    .find(|g| g.id == id && Some(g.name.as_str()) == action["name"].as_str())?;
+                for link in &group.links {
+                    scope.stack_access(doc, &link.fixture).ok()?;
+                }
+                doc.read_group_brightness(id)
             }
             _ => None,
         }
@@ -131,7 +210,28 @@ impl Studio {
         if !(0.0..=1.0).contains(&value) {
             return Err("Brightness must be between 0% and 100%.".into());
         }
-        if old == value {
+        if let Some(payload) = key.strip_prefix("stagehand:param:") {
+            let d = self
+                .inline_slider(payload)
+                .ok_or("Refresh this parameter.")?;
+            let next = slider_value(&d, value).ok_or("Parameter out of range.")?;
+            if Some(next) == d.value {
+                return Ok(());
+            }
+            return self.set_control(
+                &json!([d.reference, next.to_string(), self.serial]).to_string(),
+                true,
+            );
+        }
+        let mixed = key == "stagehand:group"
+            && self
+                .stagehand
+                .control_command
+                .as_ref()
+                .and_then(|a| a["macroId"].as_u64())
+                .and_then(|id| self.group_details(id))
+                .is_some_and(|(_, mixed)| mixed);
+        if old == value && !mixed {
             return Ok(());
         }
         let mut doc = self
@@ -193,7 +293,10 @@ mod tests {
         let (second, _) = stepped(&first, d.reference.clone(), 1).unwrap();
         let after = parameters::catalogue(&second.project).remove(0);
         assert!(
-            (fraction(&after, after.value.unwrap()) - fraction(&d, d.value.unwrap()) - 0.1).abs()
+            (schema_rs::surface::level(&after).unwrap()
+                - schema_rs::surface::level(&d).unwrap()
+                - 0.1)
+                .abs()
                 < 1e-5
         );
         assert_eq!(display(0.3258303301407659), "0.3258");

@@ -151,7 +151,8 @@ impl Studio {
         }
     }
     pub fn range(&self, k: &str, x: f64) -> [f64; 2] {
-        if matches!(k, "stagehand:master" | "stagehand:group") {
+        if matches!(k, "stagehand:master" | "stagehand:group") || k.starts_with("stagehand:param:")
+        {
             return [0., 1.];
         }
         if let Some((op, key)) = k.split_once(':') {
@@ -259,7 +260,8 @@ impl Studio {
         });
     }
     pub fn read(&self, k: &str) -> Value {
-        if matches!(k, "stagehand:master" | "stagehand:group") {
+        if matches!(k, "stagehand:master" | "stagehand:group") || k.starts_with("stagehand:param:")
+        {
             return json!(self.stagehand_level(k));
         }
         if let Some(x) = k.strip_prefix("hierarchy:") {
@@ -368,7 +370,8 @@ impl Studio {
         }
     }
     pub fn write(&mut self, k: &str, v: Value) -> Result<(), String> {
-        if matches!(k, "stagehand:master" | "stagehand:group") {
+        if matches!(k, "stagehand:master" | "stagehand:group") || k.starts_with("stagehand:param:")
+        {
             return self.stagehand_set_level(k, v.as_f64().ok_or("Enter a brightness level")?);
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -2522,7 +2525,9 @@ impl Studio {
             "slider" => {
                 let [lo, hi] = d.bounds;
                 let range = hi - lo;
-                d.change = if matches!(x, "seq:seek" | "stagehand:master" | "stagehand:group") {
+                d.change = if matches!(x, "seq:seek" | "stagehand:master" | "stagehand:group")
+                    || x.starts_with("stagehand:param:")
+                {
                     lo + ((q.x - d.r.x) / d.r.w.max(1.)).clamp(0., 1.) as f64 * range
                 } else if let Some(encoder) = &mut d.encoder {
                     encoder.update(handheld::relative(d.r, q))

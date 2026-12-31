@@ -70,22 +70,118 @@ pub(super) fn execute(d: &mut Doc, a: &Value, scope: &Scope, new: &[String]) -> 
 }
 
 pub(super) fn can_present(actions: &[Value]) -> bool {
-    matches!(actions, [a] if a["op"] == "studio"
-        && matches!(a["command"].as_str(),Some("parameter.show" | "dimming.master" | "control.group")))
+    !actions.is_empty()
+        && actions.iter().all(|a| {
+            a["op"] == "studio"
+                && matches!(
+                    a["command"].as_str(),
+                    Some(
+                        "parameter.show"
+                            | "parameter.expose"
+                            | "surface.generate"
+                            | "dimming.master"
+                            | "control.group"
+                    )
+                )
+        })
 }
 
-pub(super) fn card(actions: &[Value], doc: &Doc) -> Option<Value> {
-    let a = actions
+// Bind only targets from the checked document. Provider-supplied IDs must
+// never select a macro. Retain the last presentation of each distinct target.
+pub(super) fn cards(actions: &[Value], doc: &Doc) -> Vec<Value> {
+    actions
         .iter()
-        .rev()
-        .find(|a| a["op"] == "studio" && a["command"] != "look.capture")?;
-    let mut card = a.clone();
-    if a["command"] == "control.group" {
-        // Only the ID allocated by Studio can bind the card.
-        let name = a["name"].as_str()?.trim();
-        card["macroId"] = json!(doc.show.controls.iter().find(|c| c.name == name)?.id);
+        .filter_map(|a| {
+            if a["op"] != "studio" {
+                return None;
+            }
+            Some(match a["command"].as_str()? {
+                "dimming.master" => json!({"command":"dimming.master"}),
+                "control.group" => {
+                    let name = a["name"].as_str()?.trim();
+                    let c = doc.show.controls.iter().find(|c| c.name == name)?;
+                    json!({"command":"control.group","macroId":c.id,"name":c.name})
+                }
+                cmd @ ("parameter.show" | "parameter.expose" | "surface.generate") => {
+                    let fixture = a["id"].as_str()?;
+                    let layer = usize::try_from(a["layer"].as_u64()?.checked_sub(1)?).ok()?;
+                    let stack = doc.project.content.get(fixture)?.get(layer)?.as_ref()?;
+                    let node = a["node"].as_u64().unwrap_or(stack.root.id);
+                    stack.root.find(node)?;
+                    json!({"command":cmd,"id":fixture,"layer":layer+1,"node":node})
+                }
+                _ => return None,
+            })
+        })
+        .collect()
+}
+
+pub(super) fn same_card(a: &Value, b: &Value) -> bool {
+    match a["command"].as_str() {
+        Some("control.group") => a["macroId"] == b["macroId"],
+        Some("dimming.master") => a["command"] == b["command"],
+        _ => a["id"] == b["id"] && a["layer"] == b["layer"] && a["node"] == b["node"],
     }
-    Some(card)
+}
+
+impl Stagehand {
+    pub(super) fn present_cards(&mut self, requested: Vec<Value>) {
+        for card in requested {
+            if let Some(prev) = self.cards.iter_mut().find(|prev| same_card(prev, &card)) {
+                *prev = card.clone();
+            } else {
+                self.cards.push(card.clone());
+            }
+            self.control_command = Some(card);
+            self.parameters_open = true;
+        }
+    }
+    pub(super) fn close_cards(&mut self) {
+        self.control_command = None;
+        self.cards.clear();
+        self.parameters_open = false;
+    }
+}
+
+impl Studio {
+    pub(super) fn select_control_card(&mut self, index: usize) -> Result<(), String> {
+        self.stagehand_validate_context()?;
+        if self.stagehand.pending.is_some()
+            || self
+                .stagehand
+                .draft
+                .as_ref()
+                .is_some_and(|d| d.awaiting || !d.visible)
+        {
+            return Err("Show the approved preview first.".into());
+        }
+        let card = self
+            .stagehand
+            .cards
+            .get(index)
+            .ok_or("Control unavailable.")?
+            .clone();
+        if let Some(id) = card["id"].as_str() {
+            let base = self.stagehand_preview_doc().unwrap_or(&self.doc);
+            Scope::from_studio(self).stack_access(base, id)?;
+            // Switching cards only navigates. Never replay the original command.
+            let mut nav = card.clone();
+            nav["command"] = json!("parameter.show");
+            let (resolved, _) = surfaces::run_command(base, &nav)?;
+            let target = self
+                .stagehand
+                .draft
+                .as_mut()
+                .map_or(&mut self.doc, |d| &mut d.doc);
+            target.fixture = resolved.fixture;
+            target.layer = resolved.layer;
+            target.selection = resolved.selection;
+            target.route = resolved.route;
+        }
+        self.stagehand.control_command = Some(card);
+        self.stagehand_reveal();
+        Ok(())
+    }
 }
 
 /// Check the actual resulting state again at approval and Apply. A Look
