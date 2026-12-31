@@ -1,0 +1,41 @@
+[
+  {
+    "command": "look.capture",
+    "scope": "project",
+    "fields": ["name"],
+    "description": "Save the current animation and controls as a named Look before subsequent changes. Project master remains independent on recall. Use a descriptive name of 1–60 characters."
+  },
+  {
+    "command": "dimming.master",
+    "scope": "project",
+    "fields": ["value"],
+    "description": "Set global brightness and show its shared inline slider. Absolute value 0–1. Use context.master to show at current level or calculate relative changes. No stack edits."
+  },
+  {
+    "command": "control.group",
+    "scope": "physical",
+    "fields": ["name", "ids", "value"],
+    "description": "Shared layer-one brightness for a group of physical lights. Other layers remain untouched. Use exact fixture ids as an array and a 0–1 value. Reuse the same name and group to adjust."
+  },
+  {
+    "command": "parameter.show",
+    "slash": "/parameters",
+    "scope": "stack",
+    "fields": ["id", "layer", "node"],
+    "description": "Show inline parameters of an inspected block. Use fixture id, layer 1–3 and numeric node."
+  },
+  {
+    "command": "parameter.expose",
+    "slash": "/expose",
+    "scope": "stack",
+    "fields": ["id", "layer", "node", "property?"],
+    "description": "Expose eligible undriven parameters on an inspected block for inline control. Use fixture id, layer 1–3 and numeric node. Include exact property for a single parameter."
+  },
+  {
+    "command": "surface.generate",
+    "slash": "/generate",
+    "scope": "stack",
+    "fields": ["id", "layer", "node?"],
+    "description": "Generate a Surface tab for exposed numeric parameters of a fixture layer. Include the inspected node for automatic exposure when needed."
+  }
+]

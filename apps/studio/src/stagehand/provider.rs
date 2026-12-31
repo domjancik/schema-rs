@@ -171,6 +171,8 @@ pub(super) fn context(
         .map(|(_, id, description)| json!({"name":format!("/{id}"),"description":description}))
         .collect();
     request["context"]["localCommands"] = Value::Array(commands);
+    request["context"]["studioCommands"] = json!(1);
+    request["context"]["master"] = json!(d.project.dimming.master);
     privacy::mask(&mut request);
     request
 }

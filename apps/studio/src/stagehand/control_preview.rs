@@ -15,6 +15,7 @@ pub(super) fn impact(
     scope: &Scope,
 ) -> Result<Vec<history::Change>, String> {
     let mut changes = edits::audit(&original.project, &next.project, scope)?;
+    studio_commands::audit(original, next, scope, &mut changes)?;
     if original.source != next.source {
         let old = surface_tabs::load(original.source.as_deref())?;
         let tabs = surface_tabs::load(next.source.as_deref())?;
@@ -91,13 +92,21 @@ impl Studio {
 
     pub(super) fn stagehand_control_draft(
         &mut self,
+        doc: Doc,
+        title: String,
+    ) -> Result<(), String> {
+        Scope::from_studio(self).stack_access(&doc, &doc.fixture)?;
+        self.stagehand_control_update(doc, title)
+    }
+
+    pub(super) fn stagehand_control_update(
+        &mut self,
         mut doc: Doc,
         title: String,
     ) -> Result<(), String> {
         self.stagehand_check()?;
         self.stagehand_validate_context()?;
         let scope = Scope::from_studio(self);
-        scope.stack_access(&doc, &doc.fixture)?;
         if self.stagehand.pending.is_some()
             || self.stagehand.draft.as_ref().is_some_and(|d| d.awaiting)
         {
@@ -169,6 +178,50 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn inline_master_is_bound_to_a_single_preview_and_rechecks_scope() {
+        let mut s = Studio::new();
+        let before = s.doc.project.clone();
+        let history = s.undo.len();
+        s.stagehand_finish(
+            "Way darker, expose a global parameter for me to tweak the brightness".into(),
+            Scope::from_studio(&s),
+            Plan {
+                actions: vec![json!({"op":"studio", "command":"dimming.master", "value":0.12})],
+                reply: "Adjust the master here.".into(),
+            },
+        )
+        .unwrap();
+        let key = "stagehand:master";
+        assert_eq!(s.read(key), json!(0.12));
+        let mut canvas = Canvas::default();
+        s.stagehand_panel(&mut canvas, rect(0., 0., 360., 1040.), 0.);
+        assert!(
+            canvas
+                .hits
+                .iter()
+                .any(|h| h.key == "slider:stagehand:master")
+        );
+        assert!(s.write("stagehand:group", json!(0.9)).is_err());
+        assert!(s.write(key, json!(1.01)).is_err());
+        for level in [0.25, 0.42] {
+            s.write(key, json!(level)).unwrap();
+            assert_eq!(s.read(key), json!(level));
+            assert_eq!(s.doc.project, before);
+            assert_eq!(
+                s.stagehand_preview_doc().unwrap().project.content,
+                before.content
+            );
+        }
+        s.stagehand_action("apply").unwrap();
+        assert_eq!(s.doc.project.dimming.master, 0.42);
+        assert_eq!(s.undo.len(), history + 1);
+        s.stagehand_action("selected").unwrap();
+        assert!(s.write(key, json!(0.3)).is_err());
+        s.stagehand_action("undo").unwrap();
+        assert_eq!(s.doc.project.dimming, before.dimming);
+    }
+
     #[test]
     fn surface_only_cancel_and_history_are_atomic() {
         let mut s = Studio::new();

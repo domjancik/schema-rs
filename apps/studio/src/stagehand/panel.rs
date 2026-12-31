@@ -13,6 +13,14 @@ pub(super) fn step_tools(actions: &[Value]) -> Vec<(&'static str, &'static str)>
     let mut tools = vec![];
     for action in actions {
         let tool = match action["op"].as_str().unwrap_or_default() {
+            "studio" => match action["command"].as_str().unwrap_or_default() {
+                "look.capture" => ("layers", "Capture Look"),
+                "dimming.master" => ("sun", "Master brightness"),
+                "control.group" => ("sliders-horizontal", "Group brightness"),
+                "surface.generate" => ("sliders-horizontal", "Create control surface"),
+                "parameter.expose" => ("sliders-horizontal", "Expose parameters"),
+                _ => ("sliders-horizontal", "Show parameters"),
+            },
             "block" => match action["action"].as_str().unwrap_or_default() {
                 "connect" => ("workflow", "Connect driver"),
                 "disconnect" | "detach" => ("workflow", "Detach driver"),
@@ -443,7 +451,57 @@ impl Studio {
                 );
             }
         }
-        if st.parameters_open && st.pending.is_none() {
+        let level_card = st
+            .control_command
+            .as_ref()
+            .and_then(|a| match a["command"].as_str()? {
+                "dimming.master" => Some(("stagehand:master", "Master brightness")),
+                "control.group" => Some((
+                    "stagehand:group",
+                    a["name"].as_str().unwrap_or("Group brightness"),
+                )),
+                _ => None,
+            });
+        if let Some((key, label)) = level_card {
+            if let Some(value) = self.stagehand_level(key) {
+                let slider = format!("slider:{key}");
+                let level = self
+                    .drag
+                    .as_ref()
+                    .filter(|d| d.key == slider && d.moved)
+                    .map_or(value, |d| d.change);
+                let mut card = rows.row(72.);
+                card.w = card.w.min(500.);
+                c.fill(card, 8., BASE);
+                c.label(
+                    card.part(12., 5., (card.w - 110.).max(1.), 24.),
+                    label,
+                    13.,
+                    WHITE,
+                );
+                c.label(
+                    card.part(card.w - 96., 5., 60., 24.),
+                    &format!("{:.1}%", level * 100.),
+                    13.,
+                    MINT,
+                );
+                c.action(
+                    card.part(card.w - 32., 2., 30., 26.),
+                    "stagehand:close-parameters",
+                    "x",
+                    "Close parameters",
+                    DIM,
+                );
+                let track = card.part(16., 29., (card.w - 32.).max(1.), 38.);
+                let width = track.w * level as f32;
+                c.fill(track.part(0., 16., track.w, 6.), 3., EDGE);
+                if width > 0. {
+                    c.fill(track.part(0., 16., width, 6.), 3., MINT);
+                }
+                c.fill(track.part(width - 7., 9., 14., 20.), 7., WHITE);
+                c.hit(track, slider, format!("{label} · {:.1}%", level * 100.));
+            }
+        } else if st.parameters_open && st.pending.is_none() {
             let doc = st
                 .draft
                 .as_ref()

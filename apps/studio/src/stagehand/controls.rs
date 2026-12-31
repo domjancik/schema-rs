@@ -98,9 +98,69 @@ impl Studio {
     }
 }
 
+impl Studio {
+    /// The slider only addresses the reference returned with the current card.
+    /// Input events cannot nominate an arbitrary macro or operator control.
+    pub(crate) fn stagehand_level(&self, key: &str) -> Option<f64> {
+        let st = &self.stagehand;
+        if !st.parameters_open || st.pending.is_some() {
+            return None;
+        }
+        let action = st.control_command.as_ref()?;
+        let doc = match &st.draft {
+            Some(d) if d.visible && !d.awaiting && d.revision == self.serial => &d.doc,
+            Some(_) => return None,
+            None => &self.doc,
+        };
+        match (key, action["command"].as_str()?) {
+            ("stagehand:master", "dimming.master") => Some(doc.project.dimming.master),
+            ("stagehand:group", "control.group") => {
+                doc.read_group_brightness(action["macroId"].as_u64()?)
+            }
+            _ => None,
+        }
+    }
+
+    pub(crate) fn stagehand_set_level(&mut self, key: &str, value: f64) -> Result<(), String> {
+        self.stagehand_check()?;
+        self.check_show_access()?;
+        self.stagehand_validate_context()?;
+        let old = self
+            .stagehand_level(key)
+            .ok_or("Reopen this brightness control.")?;
+        if !(0.0..=1.0).contains(&value) {
+            return Err("Brightness must be between 0% and 100%.".into());
+        }
+        if old == value {
+            return Ok(());
+        }
+        let mut doc = self
+            .stagehand
+            .draft
+            .as_ref()
+            .map_or(&self.doc, |d| &d.doc)
+            .clone();
+        let title = if key == "stagehand:master" {
+            doc.set_master(value)?;
+            "Master brightness"
+        } else {
+            let id = self
+                .stagehand
+                .control_command
+                .as_ref()
+                .and_then(|a| a["macroId"].as_u64())
+                .ok_or("Missing group control")?;
+            doc.set_group_brightness(id, value)?;
+            "Group brightness"
+        };
+        self.stagehand_control_update(doc, format!("{title} · {:.1}%", value * 100.))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
     use schema_rs::{model::Project, parameters::Definition};
 
     fn example() -> (Doc, Descriptor) {

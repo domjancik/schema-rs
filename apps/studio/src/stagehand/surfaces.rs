@@ -59,7 +59,16 @@ fn append_controls(base: &Doc) -> Result<(Doc, String), String> {
     Ok((doc, title))
 }
 
+#[cfg(test)]
 fn expose_selected(base: &Doc, numeric_only: bool) -> Result<(Doc, usize), String> {
+    expose_properties(base, numeric_only, None)
+}
+
+fn expose_properties(
+    base: &Doc,
+    numeric_only: bool,
+    property: Option<&str>,
+) -> Result<(Doc, usize), String> {
     use schema_rs::{
         parameters::{ParameterEdit, ParameterRef, stack_catalogue, suggest_definition},
         runtime::EngineSession,
@@ -85,7 +94,8 @@ fn expose_selected(base: &Doc, numeric_only: bool) -> Result<(Doc, usize), Strin
     let mut edits = Vec::new();
     let mut revision = 0;
     for (key, _) in crate::select_block::parameters(node) {
-        if !crate::select_block::active(node, &key)
+        if property.is_some_and(|p| p != key)
+            || !crate::select_block::active(node, &key)
             || node.drivers.contains_key(&key)
             || node
                 .drivers
@@ -158,9 +168,69 @@ fn generate(base: &Doc) -> Result<(Doc, String), String> {
     if !schema_rs::parameters::stack_catalogue(&base.fixture, base.layer, stack).is_empty() {
         return append_controls(base);
     }
-    let (exposed, count) = expose_selected(base, true)?;
+    let (exposed, count) = expose_properties(base, true, None)?;
     let (doc, title) = append_controls(&exposed)?;
     Ok((doc, format!("Expose {count} · {title}")))
+}
+
+/// Resolve an explicit command target in the disposable document. Never fall
+/// back to whatever happens to be selected if a requested target is missing.
+pub(super) fn run_command(base: &Doc, action: &Value) -> Result<(Doc, String), String> {
+    let mut doc = base.clone();
+    let cmd = action["command"].as_str().ok_or("Missing command")?;
+    doc.fixture = action["id"]
+        .as_str()
+        .filter(|id| *id != crate::DIR)
+        .ok_or("Choose a fixture")?
+        .to_owned();
+    doc.layer = action["layer"]
+        .as_u64()
+        .and_then(|v| v.checked_sub(1))
+        .and_then(|v| usize::try_from(v).ok())
+        .ok_or("Choose a layer starting at 1")?;
+    let stack = doc.stack().ok_or("No such stack")?;
+    let implicit = cmd == "surface.generate" && action.get("node").is_none();
+    let target = if implicit {
+        stack.root.id
+    } else {
+        action["node"].as_u64().ok_or("Choose a block")?
+    };
+    if stack.root.find(target).is_none() {
+        return Err("No such block in this stack".into());
+    }
+    doc.navigate(target);
+    let node = doc.node().ok_or("No such block in this stack")?;
+    let property = action
+        .get("property")
+        .map(|v| v.as_str().ok_or("Choose a property"))
+        .transpose()?;
+    if let Some(key) = property
+        && !crate::select_block::parameters(node)
+            .into_iter()
+            .any(|(k, _)| k == key)
+    {
+        return Err("Unknown block property".into());
+    }
+    match cmd {
+        "parameter.show" => Ok((doc, "Show block parameters".into())),
+        "parameter.expose" => {
+            let (doc, count) = expose_properties(&doc, false, property)?;
+            Ok((
+                doc,
+                format!(
+                    "Expose {} on the selected block",
+                    control_preview::count(count)
+                ),
+            ))
+        }
+        "surface.generate" if implicit => append_controls(&doc),
+        "surface.generate" => generate(&doc),
+        _ => Err("Unknown control command".into()),
+    }
+}
+
+pub(super) fn local_command(base: &Doc, command: &str) -> Value {
+    json!({"op":"studio","command":command,"id":base.fixture,"layer":base.layer + 1,"node":base.selection})
 }
 
 impl Studio {
@@ -179,15 +249,20 @@ impl Studio {
         {
             return Err("Review the active preview and stack access first.".into());
         }
-        let (doc, count) = expose_selected(base, false)?;
-        let unit = if count == 1 { "control" } else { "controls" };
-        self.stagehand_control_draft(doc, format!("Expose {count} {unit} on the selected block"))
+        let action = local_command(base, "parameter.expose");
+        let (doc, title) = run_command(base, &action)?;
+        self.stagehand_control_draft(doc, title)?;
+        self.stagehand.control_command = Some(action);
+        Ok(())
     }
 
     pub(super) fn generate_controls(&mut self) -> Result<(), String> {
         let base = self.stagehand.draft.as_ref().map_or(&self.doc, |d| &d.doc);
-        let (doc, title) = generate(base)?;
-        self.stagehand_control_draft(doc, title)
+        let action = local_command(base, "surface.generate");
+        let (doc, title) = run_command(base, &action)?;
+        self.stagehand_control_draft(doc, title)?;
+        self.stagehand.control_command = Some(action);
+        Ok(())
     }
 }
 
@@ -199,6 +274,34 @@ mod tests {
         let mut doc = Doc::new(schema_rs::model::Project::demo());
         doc.switch("fixture-1".into(), 0);
         doc
+    }
+
+    #[test]
+    fn planner_and_local_controls_target_the_same_nested_block() {
+        let base = demo();
+        let id = base.stack().unwrap().root.drivers["Value"].children[0].children[0].id;
+        let mut action =
+            json!({"id":base.fixture, "layer":1, "node":id, "command":"parameter.show"});
+        let (selected, _) = run_command(&base, &action).unwrap();
+        assert_eq!(selected.node().unwrap().id, id);
+        assert!(!selected.route.is_empty());
+        assert_eq!(selected.project, base.project);
+        let local = local_command(&selected, "parameter.expose");
+        action["command"] = json!("parameter.expose");
+        let (a, _) = run_command(&base, &action).unwrap();
+        let (b, _) = run_command(&selected, &local).unwrap();
+        let keys = |d: &Doc| {
+            catalogue(&d.project)
+                .into_iter()
+                .map(|d| (d.node, d.key))
+                .collect::<Vec<_>>()
+        };
+        assert!(!keys(&a).is_empty());
+        assert_eq!(keys(&a), keys(&b));
+        action["node"] = json!(u64::MAX);
+        assert!(run_command(&selected, &action).is_err());
+        action["layer"] = json!(0);
+        assert!(run_command(&selected, &action).is_err());
     }
 
     #[test]

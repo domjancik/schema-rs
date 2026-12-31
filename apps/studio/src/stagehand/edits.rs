@@ -55,7 +55,7 @@ impl Scope {
             ..self.clone()
         }
     }
-    fn allow(&self, category: &'static str) -> Result<(), String> {
+    pub(super) fn allow(&self, category: &'static str) -> Result<(), String> {
         if match category {
             "Lighting" => self.lighting,
             "Emitters" => self.emitters,
@@ -141,7 +141,12 @@ fn stack_permission(virtual_fixture: bool) -> &'static str {
         "Lighting"
     }
 }
-fn ids(a: &Value, scope: &Scope, d: &Doc, new: &[String]) -> Result<Vec<String>, String> {
+pub(super) fn ids(
+    a: &Value,
+    scope: &Scope,
+    d: &Doc,
+    new: &[String],
+) -> Result<Vec<String>, String> {
     let ids = match a["ids"].as_str() {
         Some("all") => scope.targets(d),
         Some("selected") => scope.fixtures.iter().cloned().collect(),
@@ -624,6 +629,11 @@ pub(super) fn candidate_checked(
             field = None;
             let before = d.project.clone();
             match op {
+                "studio" => {
+                    field = Some("command");
+                    studio_commands::execute(&mut d, a, scope, &new)?;
+                    field = None;
+                }
                 "place" | "object" | "parent" | "removeObject" | "duplicateObject"
                 | "mirrorObject" | "removeBranch" => {
                     let id = scene_edit(&mut d, a, scope, host)?;
@@ -688,8 +698,8 @@ pub(super) fn candidate_checked(
         code = "project";
         d.reconcile_pose(original)?;
         d.validate()?;
-        let impact = audit(&original.project, &d.project, scope)?;
-        if impact.is_empty() {
+        let impact = control_preview::impact(original, &d, scope)?;
+        if impact.is_empty() && !studio_commands::can_present(actions) {
             code = "unchanged";
             return Err("This proposal leaves the project unchanged.".into());
         }
@@ -733,6 +743,7 @@ pub(super) fn audit(a: &Project, b: &Project, scope: &Scope) -> Result<Vec<Chang
         return Err("Output and Director edits are protected.".into());
     }
     let mut changes = vec![];
+    studio_commands::audit_master(a, b, scope, &mut changes)?;
     for id in a
         .fixtures
         .iter()

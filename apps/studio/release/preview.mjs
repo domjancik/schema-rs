@@ -59,6 +59,7 @@ if (link) {
   mkdirSync(join(host,'.vercel'),{recursive:true})
   mkdirSync(join(host,'api'))
   mkdirSync(join(host,'cloud'))
+  copyFileSync(join(studio,'release/cloud/commands.json'),join(host,'cloud/commands.json'))
   mkdirSync(join(host,'public'))
   const config=json(join(site,'vercel.json'))
   for (const name of (await import('node:fs')).readdirSync(site)){

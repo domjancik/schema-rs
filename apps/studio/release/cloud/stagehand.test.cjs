@@ -17,6 +17,31 @@ function provider(...plans) {
   }}}
 }
 const requestData=call=>JSON.parse(call.input.slice(call.input.indexOf('{')))
+test('Studio discovery and proposals share scoped command descriptors',async()=>{
+ const fixtures=Array.from({length:18},(_,i)=>({id:'L'+(i+1)}))
+ const context={studioCommands:1,master:1,permissions:{lighting:true,selected_only:false},fixtures}
+ const scenario={context,history:[],prompt:'way darker, expose a global parameter for me to tweak the brightness'}
+ const action={op:'studio',command:'dimming.master',value:0.12}
+ const answer={reply:'Adjust master brightness',actions:[action]}
+ const describe=op=>({workflow:'commands',kind:'describe',op})
+ const {calls,options}=provider({inspect:[describe('dimming.master'),describe('look.capture')]},answer)
+ assert.deepEqual(await plan(scenario,options),answer)
+ const data=requestData(calls[1])
+ assert.equal(data.inspection[0].args.command,action.command)
+ assert.equal(data.inspection[1].args.command,'look.capture')
+ assert.equal(data.context.master,1)
+ assert.match(calls[0].instructions,/never independent Dim/)
+ for(const patch of [{studioCommands:undefined},{permissions:{lighting:false}},{permissions:{lighting:true,selected_only:true,fixtures:['L1']}}]){
+   await assert.rejects(plan({...scenario,context:{...context,...patch}},provider(answer).options),/Unsupported/)
+ }
+ for(const patch of [{value:1.1},{command:'shell'},{id:'L2'}]){
+   await assert.rejects(plan(scenario,provider({...answer,actions:[{...action,...patch}]}).options),/Unsupported/)
+ }
+ const actions=[{op:'studio',command:'look.capture',name:'Before'},
+  {op:'studio',command:'control.group',ids:['L1','L2'],name:'Side',value:0.5},
+  ...['parameter.show','parameter.expose','surface.generate'].map(command=>({op:'studio',command,id:'L1',layer:1,node:2}))]
+ assert.deepEqual((await plan(scenario,provider({...answer,actions}).options)).actions,actions)
+})
 test('virtual stacks share block discovery without expanding all lights or selection',async()=>{
  const id='motion-1'
  const context={...input.context,stackTargets:[id],fixtures:[...input.context.fixtures,{id,virtual:true}],
