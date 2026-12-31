@@ -17,6 +17,7 @@ pub(super) fn impact(
     let mut changes = edits::audit(&original.project, &next.project, scope)?;
     studio_commands::audit(original, next, scope, &mut changes)?;
     if original.source != next.source {
+        proposal::audit_lanes(original, next, scope, &mut changes)?;
         let old = surface_tabs::load(original.source.as_deref())?;
         let tabs = surface_tabs::load(next.source.as_deref())?;
         if tabs != old {

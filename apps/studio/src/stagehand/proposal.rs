@@ -1,4 +1,70 @@
 use super::*;
+use schema_rs::{parameters, timeline as tl};
+
+// Check both sides of a lane edit, including removal and retargeting. This
+// runs again on refinement and Apply, with the current approved scope.
+pub(super) fn audit_lanes(
+    a: &Doc,
+    b: &Doc,
+    scope: &Scope,
+    changes: &mut Vec<history::Change>,
+) -> Result<(), String> {
+    let old = tl::load(a.source.as_deref())?;
+    let new = tl::load(b.source.as_deref())?;
+    if old == new {
+        return Ok(());
+    }
+    if old.assets != new.assets || old.timelines.keys().ne(new.timelines.keys()) {
+        return Err("Only automation lanes may change.".into());
+    }
+    new.validate()?;
+    let params = parameters::catalogue(&b.project);
+    for (id, t) in &new.timelines {
+        let mut prior = old.timelines[id].clone();
+        if &prior == t {
+            continue;
+        }
+        let previous = std::mem::replace(&mut prior.lanes, t.lanes.clone());
+        if &prior != t {
+            return Err("Clip, tempo and duration changes are protected.".into());
+        }
+        let mut targets = BTreeSet::new();
+        for lane in &t.lanes {
+            if !targets.insert((&lane.target.instance, &lane.target.parameter)) {
+                return Err("Parameter already has a lane.".into());
+            }
+        }
+        for (from, to) in [(&previous, &t.lanes), (&t.lanes, &previous)] {
+            for (i, l) in from.iter().enumerate() {
+                if to.get(i) == Some(l) {
+                    continue;
+                }
+                let d = params
+                    .iter()
+                    .find(|d| d.reference == l.target && parameters::remote_writable(&b.project, d))
+                    .ok_or("Missing or protected automation target.")?;
+                scope.stack_access(b, &d.fixture)?;
+                if d.kind != "float"
+                    || l.keys.iter().any(|k| {
+                        !k.value
+                            .as_f64()
+                            .is_some_and(|v| (d.min..=d.max).contains(&v))
+                    })
+                {
+                    return Err(
+                        "Use continuous controls and keys inside their public range.".into(),
+                    );
+                }
+            }
+        }
+        changes.push(history::Change {
+            kind: history::Kind::Object,
+            id: format!("timeline:{id}"),
+            label: format!("Edit automation · {}", t.name),
+        });
+    }
+    Ok(())
+}
 
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct DraftChange {
@@ -47,6 +113,54 @@ impl DraftChange {
 }
 
 impl Studio {
+    pub(crate) fn stagehand_edit_node(
+        &mut self,
+        version: u64,
+        fixture: &str,
+        layer: usize,
+        node: u64,
+        edit: impl FnOnce(&mut Node) -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.stagehand_edit_draft(version, "Edit block", |doc| {
+            let n = doc
+                .project
+                .content
+                .get_mut(fixture)
+                .and_then(|v| v.get_mut(layer))
+                .and_then(Option::as_mut)
+                .and_then(|s| s.root.find_mut(node))
+                .ok_or("Block no longer available.")?;
+            edit(n)
+        })
+    }
+
+    pub(crate) fn stagehand_edit_lanes(
+        &mut self,
+        version: u64,
+        timeline: &str,
+        edit: impl FnOnce(&mut Vec<tl::Lane>) -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.stagehand_check()?;
+        self.check_show_access()?;
+        self.stagehand_validate_context()?;
+        if self.stagehand_draft_version() != Some(version) {
+            return Err("Reopen the current preview before editing.".into());
+        }
+        let mut next = self.stagehand_preview_doc().unwrap().clone();
+        let mut lib = tl::load(next.source.as_deref())?;
+        let lanes = &mut lib
+            .timelines
+            .get_mut(timeline)
+            .ok_or("Missing timeline.")?
+            .lanes;
+        let previous = lanes.clone();
+        edit(lanes)?;
+        if *lanes == previous {
+            return Ok(());
+        }
+        next.source = Some(tl::store(next.source.as_deref(), lib)?.into());
+        self.stagehand_control_update(next, "Edit automation".into())
+    }
     pub(crate) fn stagehand_draft_version(&self) -> Option<u64> {
         self.stagehand_preview_doc()?;
         self.stagehand_check().ok()?;
@@ -126,6 +240,26 @@ impl Studio {
             Some(&json!(a.dimming.master)),
             Some(&json!(b.dimming.master)),
         );
+        if self.doc.source != d.doc.source
+            && let (Ok(x), Ok(y)) = (
+                tl::load(self.doc.source.as_deref()),
+                tl::load(d.doc.source.as_deref()),
+            )
+        {
+            row.area = "timeline".into();
+            for (id, t) in &y.timelines {
+                if let Some(old) = x.timelines.get(id)
+                    && old.lanes != t.lanes
+                {
+                    row.compare(
+                        &mut out,
+                        format!("/{id}/lanes"),
+                        Some(&json!(old.lanes)),
+                        Some(&json!(t.lanes)),
+                    );
+                }
+            }
+        }
         let old: BTreeMap<_, _> = a.fixtures.iter().map(|f| (&f.id, f)).collect();
         let new: BTreeMap<_, _> = b.fixtures.iter().map(|f| (&f.id, f)).collect();
         for id in old
@@ -233,6 +367,89 @@ mod tests {
         assert_eq!(s.undo.len(), count + 1);
         s.stagehand_action("undo").unwrap();
         assert_eq!(s.doc.project.content, original.content);
+    }
+    #[test]
+    fn lanes_and_graph_share_one_transaction() {
+        let mut s = Studio::new();
+        s.write(
+            "bundle",
+            json!(schema_rs::instrument_package::breathing_demo().unwrap()),
+        )
+        .unwrap();
+        let d = parameters::catalogue(&s.doc.project)
+            .into_iter()
+            .find(|d| d.kind == "float" && parameters::remote_writable(&s.doc.project, d))
+            .unwrap();
+        let mut lib = tl::load(s.doc.source.as_deref()).unwrap();
+        lib.timelines.insert(
+            "main".into(),
+            tl::Timeline {
+                name: "Main".into(),
+                duration: 10.,
+                tempo: vec![tl::Tempo { at: 0., bpm: 120. }],
+                lanes: vec![],
+                clips: vec![],
+            },
+        );
+        s.doc.source = Some(tl::store(s.doc.source.as_deref(), lib).unwrap().into());
+        let original = s.doc.clone();
+        s.stagehand_finish(
+            "Master".into(),
+            Scope::from_studio(&s),
+            Plan {
+                actions: vec![json!({"op":"studio","command":"dimming.master","value":0.2})],
+                reply: "Review".into(),
+            },
+        )
+        .unwrap();
+        let root = s.doc.project.content[&d.fixture][d.layer]
+            .as_ref()
+            .unwrap()
+            .root
+            .id;
+        s.stagehand_edit_node(s.serial, &d.fixture, d.layer, root, |n| {
+            n.bypassed = !n.bypassed;
+            Ok(())
+        })
+        .unwrap();
+        let lane = tl::Lane {
+            id: "level".into(),
+            target: d.reference,
+            keys: vec![tl::Key {
+                at: 0.,
+                value: json!(d.min),
+                linear: true,
+                ease: None,
+            }],
+            stack: None,
+            muted: false,
+        };
+        s.stagehand_edit_lanes(s.serial, "main", |v| {
+            v.push(lane);
+            Ok(())
+        })
+        .unwrap();
+        let rev = s.serial;
+        assert!(
+            s.stagehand_edit_lanes(rev, "main", |v| {
+                v[0].keys[0].value = json!(d.max + 1.);
+                Ok(())
+            })
+            .is_err()
+        );
+        assert_eq!(s.serial, rev);
+        assert!(s.stagehand_diff().iter().any(|r| r.area == "timeline"));
+        assert!(s.stagehand_diff().iter().any(|r| r.node == Some(root)));
+        s.stagehand_action("apply").unwrap();
+        assert_eq!(
+            tl::load(s.doc.source.as_deref()).unwrap().timelines["main"]
+                .lanes
+                .len(),
+            1
+        );
+        s.stagehand_action("undo").unwrap();
+        assert_eq!(s.doc.source, original.source);
+        assert_eq!(s.doc.project.content, original.project.content);
     }
     #[test]
     fn reject_output_and_discard() {
