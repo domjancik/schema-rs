@@ -371,6 +371,13 @@ impl Studio {
         if let Some(pending) = &st.pending {
             rows.bubble(c, &pending.prompt, travel);
         }
+        if (st.ai || st.composing)
+            && st.draft.is_none()
+            && !st.parameters_open
+            && st.error.is_empty()
+        {
+            rows.y += self.stagehand_context_strip(c, rows.r, rows.y);
+        }
         if st.draft.is_none()
             && st.pending.is_none()
             && !st.parameters_open
@@ -401,7 +408,7 @@ impl Studio {
                     );
                 }
             }
-            if !st.ai && st.error.is_empty() {
+            if !st.ai {
                 self.stagehand_examples_view(c, &mut rows, st.transcript.is_empty(), body.h)
             }
         }
@@ -1001,10 +1008,11 @@ impl Studio {
         if empty && height > 155. && !rows.mobile {
             c.section(rows.row(23.), "", "Try a recipe", "");
         }
-        let mut line = rows.button(32.);
+        let button_height = if rows.mobile { 44. } else { 32. };
+        let mut line = rows.button(button_height);
         for (index, (label, _)) in self.stagehand_examples().enumerate() {
             if index > 0 && index % columns == 0 {
-                line = rows.button(32.);
+                line = rows.button(button_height);
             }
             let q = cell(line, index % columns, columns);
             c.action(

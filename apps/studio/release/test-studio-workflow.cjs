@@ -83,7 +83,7 @@ module.exports=async function studioWorkflow(page,base){
  assert(await cancelled)
  assert.equal(requests,0)
  await tap('stagehand:ai')
- assert((await state()).hits.some(h=>h.key==='cloud:invite'),'AI mode did not open')
+ assert(!(await state()).hits.some(h=>h.key==='cloud:invite'),'Invite controls leaked into conversation')
  await tap('stagehand:prompt')
  assert.equal((await state()).focus,'stagehand:prompt')
  await page.keyboard.type(prompt)

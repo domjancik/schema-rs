@@ -46,7 +46,7 @@ module.exports=async function stalledBackup(page,base){
   await tap(page,'stagehand:apply')
   await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).commands===1)
   await tap(page,'stagehand:ai')
-  await wait(page,'cloud:invite')
+  await wait(page,'stagehand:controls')
   await tap(page,'stagehand:prompt')
   await page.keyboard.type('Explain this #edit='+pasted)
   const response=page.waitForResponse('**/api/stagehand')

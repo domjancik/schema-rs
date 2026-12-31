@@ -48,6 +48,8 @@ fn sheet_top(height: f32, ratio: f32) -> f32 {
 #[derive(Default, Clone, Debug)]
 #[cfg_attr(feature = "dev-reload", derive(Serialize, Deserialize))]
 pub struct Phone {
+    #[cfg_attr(feature = "dev-reload", serde(skip))]
+    composing_chat: bool,
     #[cfg_attr(feature = "dev-reload", serde(default))]
     pub stage_widget: Option<String>,
     #[cfg_attr(feature = "dev-reload", serde(default))]
@@ -210,6 +212,14 @@ impl Layout {
     }
 }
 impl Studio {
+    pub(crate) fn resize_chat_for_editor(&mut self) {
+        let focused = self.stagehand.composing && self.layout.chat_sheet(self.size);
+        let phone = &mut self.layout.phone;
+        if focused && !phone.composing_chat {
+            phone.ratio = Some(EXPANDED);
+        }
+        phone.composing_chat = focused;
+    }
     pub(crate) fn phone_assistant(&mut self) {
         if !self.panel_available(CHAT) {
             return;

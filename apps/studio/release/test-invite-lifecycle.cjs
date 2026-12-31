@@ -18,7 +18,8 @@ module.exports=async function inviteLifecycle(page,base){
   await page.goto(base+'?workspace=build&inspect=motion')
   const form=page.locator('#aiInvite')
   await tap('stagehand:ai')
-  await tap('cloud:invite')
+  await tap('stagehand:controls')
+  await tap('menu:cloud:invite')
   await form.waitFor()
   await form.locator('[name=code]').fill('disposable-test')
   const code=await form.locator('[name=code]').elementHandle()
@@ -27,7 +28,8 @@ module.exports=async function inviteLifecycle(page,base){
   assert(await code.evaluate(el=>el.value===''))
   assert(!(await state()).hits.some(h=>h.key==='cloud:invite'))
   await toggle('sharing')
-  await tap('cloud:invite')
+  await tap('stagehand:controls')
+  await tap('menu:cloud:invite')
   assert.equal(await form.locator('[name=code]').inputValue(),'')
   // Keep the response pending until after the form closes. A server can
   // finish an already accepted request even when the client aborts it.

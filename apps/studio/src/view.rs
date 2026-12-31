@@ -39,6 +39,7 @@ impl Studio {
             self.focus.clear();
         }
         self.size = size;
+        self.resize_chat_for_editor();
         #[cfg(target_arch = "wasm32")]
         self.receive_pairing_link();
         self.sync_dial();
@@ -834,6 +835,9 @@ impl Studio {
             self.draw_gizmo(c, r)
         }
         self.stage_area_overlay(c, r);
+        if self.layout.chat_sheet(self.size) {
+            return;
+        }
         self.scene_toolbar(c, r);
         if !self.desk.open {
             self.stage_tool_strip(c, r);

@@ -770,6 +770,7 @@ impl Studio {
             }
             "repatch" => self.resolve_patch(x)?,
             "phoneassistant" => self.phone_assistant(),
+            "reviewnode" => self.select_review_node(x)?,
             "phonefull" => self.layout.phone.full = !self.layout.phone.full,
             "phonestack" => self.toggle_panel(Some(self.layout.phone_id("Stack")))?,
             "stagekit" => self.open_stage_widget(x)?,

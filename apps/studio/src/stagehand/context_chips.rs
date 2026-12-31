@@ -164,7 +164,11 @@ impl Studio {
             chips.push(("suggest", suggestion(&hints).0.into()))
         }
         let cols = ((r.w / 118.) as usize).clamp(1, 6);
-        let h = if r.w < 360. { 40. } else { 34. };
+        let h = if crate::phone::compact(self.size) {
+            47.
+        } else {
+            34.
+        };
         for (i, (key, label)) in chips.iter().enumerate() {
             let width = r.w / cols.min(chips.len()) as f32;
             let (icon, help) = match *key {
