@@ -113,6 +113,7 @@ exercise('Stagehand edits a virtual stack with Lighting off and undoes exactly',
 exercise('Stagehand inspects and edits a late branch of a large mix',
   (page,base)=>require('./test-driver-replacement.cjs')(page,base,{deep:true}))
 exercise('Stagehand drafts stay private until Apply',require('./test-preview-isolation.cjs'))
+exercise('Stagehand phone sheet preserves the workspace and separates access from chat',require('./test-stagehand-sheet.cjs'),{viewport:{width:390,height:844},hasTouch:true,isMobile:true})
 exercise('Stagehand shared commands capture a Look and drag a master in one undoable draft',require('./test-shared-commands.cjs'))
 exercise('Stagehand change lists are included only with an opted-in conversation',async(page,base)=>{
   await temple(page,base)
