@@ -1,6 +1,6 @@
 # Saved Stacks
 
-Baseline b3faf9e. Previous public build 00e9968. Work in progress, 2027-01-01.
+Released 2027-01-01. Baseline b3faf9e. Previous public build 00e9968.
 
 ## Shared design for R1–R4
 
@@ -21,4 +21,16 @@ The Studio adapter supplies the same catalog and edits to Library and Stagehand.
 | R5 portability | Temple, Studio | Keep project definitions in the bundle. Recover recently applied stacks locally, explicitly keep a personal copy, export and reimport a definition without chat or project metadata. |
 | R6 consolidation | Rework, Studio, Interaction | Combine matching graphs including compatible differences, preserve original appearance and reject incompatible structures atomically. |
 
-Temple integrates and releases. Record test evidence and public SHAs here. Use capture-only projects and simulated provider responses.
+## Using the release
+
+Open the bookmark in Stack or Block Library. Save layer or Save branch captures an independent definition. Choose a definition to place a copy or a link. Review the destination before replacing the graph. Saving the original alone does not link it. Edit a linked graph and review the shared update to publish it. Use local overrides for intentional differences. A separately modified destination blocks publication until resolved. Make unique keeps its current graph.
+
+Select several fixtures and consolidate their corresponding layers, or use Link matching layers when Studio finds compatible unlinked layers of the same fixture model at the current index. Review the list, then name the new shared stack. Existing differences become local overrides. The engine rechecks compatibility at commit.
+
+The Personal, recent and import menu restores a snapshot into this project. Recent contains up to 16 successfully captured applied Stagehand layer results in this session. Personal is explicit device and browser storage. Export transfers a definition without external files, the rest of the project or chat. Check asset and fixture dependencies in a destination project. Stagehand sees project definitions only. Planner layers are one-based and converted at the Studio boundary. The current Stagehand workflow supports layers 1–3.
+
+## Release evidence
+
+Both [Preview](https://schema-temple-builder-studio-preview.vercel.app/) and [production](https://schema-temple-builder.vercel.app/) served 83672124d299a43283922cb40f869e42b41e978b, artifact 4cb4f88f8e6e. Engine f4b114a and a1a9353, Studio adapter 28cb9ad, planner 2d1bfe7, UI b17035d, matching a5fe8f7 and 8367212. Main 845797e included.
+
+Verified 686 Studio tests with six ignored, 85 engine library tests, seven fixture reference tests, 89 cloud checks and 26 packaged Chrome checks. Public aliases each passed isolated transfer, Stagehand reuse and phone sheet journeys. Additional Chrome touch exercise linked nine independent copies on a 390 × 844 viewport in one history step. Twenty-fixture native tests covered per-instance differences, selected-owner scope denial, update and undo. Provider replies were synthetic. No physical handset, private data replay or hardware output. Studio formatting and web script syntax passed. Workspace Clippy with warnings denied stops on the existing schema-audio type complexity diagnostic.
