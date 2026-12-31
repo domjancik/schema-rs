@@ -44,7 +44,6 @@ pub(super) fn scalar(n: &Node, key: &str) -> bool {
     n.properties.get(key).is_some_and(Value::is_number)
         && crate::drivers::eligible(n, key, &n.properties[key])
         && crate::select_block::active(n, key)
-        && !n.behavior.starts_with("Light.")
         && !n.behavior.starts_with("Script.")
 }
 
@@ -161,14 +160,8 @@ pub(super) fn apply(d: &mut Doc, v: &Value, ids: &[String]) -> Result<(), String
     let action = v["action"].as_str().ok_or("Missing block action")?;
     let saved = (d.fixture.clone(), d.layer, d.route.clone(), d.selection);
     for (index, key) in ids.iter().enumerate() {
-        if ids[..index].contains(key)
-            || !d
-                .project
-                .fixtures
-                .iter()
-                .any(|f| f.id == *key && !f.pixel_positions.is_empty())
-        {
-            return Err("Invalid lamp target".into());
+        if ids[..index].contains(key) || !d.project.fixtures.iter().any(|f| f.id == *key) {
+            return Err("Invalid stack target".into());
         }
         d.switch(key.clone(), layer);
         if d.layer != layer {

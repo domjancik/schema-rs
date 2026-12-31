@@ -19,9 +19,7 @@ pub(super) fn impact(
         let old = surface_tabs::load(original.source.as_deref())?;
         let tabs = surface_tabs::load(next.source.as_deref())?;
         if tabs != old {
-            if !scope.lighting || (scope.selected_only && !scope.fixtures.contains(&next.fixture)) {
-                return Err("Enable Lighting and select this stack first.".into());
-            }
+            scope.stack_access(next, &next.fixture)?;
             if tabs.len() != old.len() + 1 || !tabs.starts_with(&old) {
                 return Err("The generated tab would replace existing controls.".into());
             }
@@ -80,9 +78,7 @@ impl Studio {
         }
         let scope = Scope::from_studio(self);
         let doc = self.stagehand.draft.as_ref().map_or(&self.doc, |d| &d.doc);
-        if !scope.lighting || (scope.selected_only && !scope.fixtures.contains(&doc.fixture)) {
-            return Err("Enable Lighting and select this stack first.".into());
-        }
+        scope.stack_access(doc, &doc.fixture)?;
         if let Some(encoded) = key {
             self.adjust(encoded)
         } else {
@@ -101,8 +97,8 @@ impl Studio {
         self.stagehand_check()?;
         self.stagehand_validate_context()?;
         let scope = Scope::from_studio(self);
-        if !scope.lighting
-            || self.stagehand.pending.is_some()
+        scope.stack_access(&doc, &doc.fixture)?;
+        if self.stagehand.pending.is_some()
             || self.stagehand.draft.as_ref().is_some_and(|d| d.awaiting)
         {
             return Err("Review access before editing controls.".into());

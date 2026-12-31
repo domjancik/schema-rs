@@ -84,9 +84,7 @@ impl Studio {
         }
         let base = self.stagehand_preview_doc().unwrap_or(&self.doc);
         let scope = Scope::from_studio(self);
-        if !scope.lighting || (scope.selected_only && !scope.fixtures.contains(&base.fixture)) {
-            return Err("Enable Lighting and select this stack first.".into());
-        }
+        scope.stack_access(base, &base.fixture)?;
         let generated = control_preview::new_surface(self, base);
         let controls = self.current_controls()?;
         let mut visible = controls.iter().filter(|d| {

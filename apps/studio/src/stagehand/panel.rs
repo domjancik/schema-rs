@@ -524,7 +524,9 @@ impl Studio {
 
             let mut linked = false;
             let tab = control_preview::new_surface(self, doc);
-            let can_edit = st.lighting
+            let can_edit = Scope::from_studio(self)
+                .stack_access(doc, &doc.fixture)
+                .is_ok()
                 && st
                     .draft
                     .as_ref()
@@ -888,12 +890,39 @@ fn scope_readout(s: &Studio) -> (String, String) {
         .iter()
         .filter(|f| !f.pixel_positions.is_empty())
         .count();
+    let helpers = s
+        .doc
+        .project
+        .fixtures
+        .iter()
+        .filter(|f| {
+            f.pixel_positions.is_empty() && (!scope.selected_only || scope.fixtures.contains(&f.id))
+        })
+        .count();
+    if scope.selected_only && helpers > 0 {
+        let lights = scope.targets(&s.doc).len();
+        let label = if lights == 0 && helpers == 1 {
+            "Virtual".to_owned()
+        } else {
+            format!("{} picked", lights + helpers)
+        };
+        return (
+            format!("Selected · {lights} lights · {helpers} virtual"),
+            label,
+        );
+    }
     let unit = if total == 1 { "light" } else { "lights" };
     let short = if scope.selected_only {
         format!("{} of {total}", scope.targets(&s.doc).len())
     } else {
         format!("All {total}")
     };
+    if helpers > 0 {
+        return (
+            format!("All {total} {unit} · {helpers} virtual"),
+            "All".into(),
+        );
+    }
     (format!("{short} {unit}"), short)
 }
 
@@ -916,7 +945,7 @@ fn toggles(st: &Stagehand) -> [Toggle; 4] {
             "axis-3d",
             "Emitters",
             st.emitters,
-            "Spatial effects",
+            "Emitters and other virtual stacks",
         ),
         (
             "lights",

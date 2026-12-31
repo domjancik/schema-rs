@@ -72,6 +72,17 @@ Commands starting with / run in Studio in either mode. No slash command grants a
 | Trace | /trace 1 17 shows evaluated inputs, outputs and driver samples for one second. Use Show driver to navigate to an evaluated source. Missing measurements remain gaps. |
 | Render | /sample 4 17 then Render fixture and layer shows the selected fixture’s combined output alongside its isolated layer at the chosen time. Scrub the samples, select a camera and choose 96, 224 or 320 pixel width. The scene mesh is static. Preview supports up to 32 fixture pixels and 550,000 scene triangles with a raster work limit. This is an approximate offline render with depth and beam haze, excluding shadows, live input and hardware calibration. |
 
-Editing requires Lighting access, an in-scope fixture and an approved visible draft or no pending draft. All adjustments stay in the proposal until Apply. Discard leaves the original intact. The engine and Studio validate the full candidate before publication.
+Editing requires access to the selected stack and an approved visible draft or no pending draft. All adjustments stay in the proposal until Apply. Discard leaves the original intact. The engine and Studio validate the full candidate before publication.
 
 For model-side discovery, inspection accepts workflow commands and a kind of search, describe, query or inspect. Supply text, op or category as appropriate, plus an offset and page limit of 1–8. Specific block inspection needs a fixture ID, one-based layer and node. Discovery returns scoped reference information. A typed proposal still passes the same validation, preview, diff and approval path.
+
+## Stack access
+
+Choose **Selected** to limit edits to selected fixtures or an object. **All** removes the selection limit and keeps your permissions. Selecting a lamp does not select its upstream helpers.
+
+* **Lighting** edits physical light stacks, including receiver blocks.
+* **Emitters** edits virtual fixture stacks, including helpers and their drivers. Changing a shared source affects its receivers without editing their stacks.
+* **Lights** controls physical fixture setup and placement.
+* **Scene** controls objects and parenting.
+
+Select a virtual fixture and enable Emitters to change a source parameter. Leave Lighting off to protect receiver stacks. Changes that also rewire physical receivers need both permissions. “All lights” always refers to physical lights.

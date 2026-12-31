@@ -175,10 +175,9 @@ impl Studio {
                 .draft
                 .as_ref()
                 .is_some_and(|d| d.awaiting || !d.visible)
-            || !scope.lighting
-            || (scope.selected_only && !scope.fixtures.contains(&base.fixture))
+            || scope.stack_access(base, &base.fixture).is_err()
         {
-            return Err("Review the active preview and Lighting access first.".into());
+            return Err("Review the active preview and stack access first.".into());
         }
         let (doc, count) = expose_selected(base, false)?;
         let unit = if count == 1 { "control" } else { "controls" };

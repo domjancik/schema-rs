@@ -108,6 +108,8 @@ exercise('Stagehand repairs one invalid tint and masks copied transcript credent
 exercise('Stagehand aims four ground lights at a raised box in one edit and keeps undo after invite revocation',
   require('./test-world-aim.cjs'),{expectRevokedInvite:true})
 exercise('Stagehand driver replacement preserves mapping and undoes exactly',require('./test-driver-replacement.cjs'))
+exercise('Stagehand edits a virtual stack with Lighting off and undoes exactly',
+ (page,base)=>require('./test-driver-replacement.cjs')(page,base,{virtual:true}))
 exercise('Stagehand inspects and edits a late branch of a large mix',
   (page,base)=>require('./test-driver-replacement.cjs')(page,base,{deep:true}))
 exercise('Stagehand drafts stay private until Apply',require('./test-preview-isolation.cjs'))

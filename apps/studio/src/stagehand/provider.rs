@@ -72,7 +72,7 @@ pub(super) fn context(
                     blocks(
                         &stack.root,
                         None,
-                        scope.lighting && !f.pixel_positions.is_empty(),
+                        scope.stack_access(d, &f.id).is_ok(),
                         true,
                         &mut nodes,
                     );
@@ -142,13 +142,21 @@ pub(super) fn context(
         .map(|t| json!({"prompt":t.prompt,"reply":t.reply,"status":t.status}))
         .collect::<Vec<_>>();
     recent.reverse();
+    let stacks: Vec<_> = d
+        .project
+        .fixtures
+        .iter()
+        .filter(|f| scope.stack_access(d, &f.id).is_ok())
+        .map(|f| &f.id)
+        .collect();
     let mut request = json!({"prompt":prompt,"history":recent,
    "context":{"hierarchy":true,"draftRefs":true,"actionBatches":true,"batchRepair":true,"topSides":scope.builder,"allowOnce":true,"permissions":scope,"pending":pending,"fixtures":fixtures,"objects":scene,"effects":managed::cues(d),
    "selection":{"fixtures":scope.fixtures,"object":scope.object},
    "lightingTargets":if scope.lighting {scope.targets(d)} else {vec![]},
+   "stackTargets":stacks,
    "sources":spatial::inspect_sources(d,scope),"active":{"fixture":d.fixture,"layer":d.layer+1,"node":d.selection}},
    "editorCommands":crate::commands::catalog().iter()
-       .filter(|e|scope.lighting && matches!(e.id.as_str(),"keyinsert"|"keywrap"|"keymove"|"duplicate"|"bypass"|"remove:one"|"blockmenu"|"drivers"|"keystack"))
+       .filter(|e|!stacks.is_empty() && matches!(e.id.as_str(),"keyinsert"|"keywrap"|"keymove"|"duplicate"|"bypass"|"remove:one"|"blockmenu"|"drivers"|"keystack"))
        .map(|e|(&e.id,&e.name)).collect::<BTreeMap<_,_>>(),
    "blockCatalog":blocks::catalog(),"trees":trees});
     // The separate authentication field is added only after this step.

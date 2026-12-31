@@ -385,6 +385,132 @@ mod tests {
     }
 
     #[test]
+    fn virtual_stack_edits_preserve_custom_driver_and_all_receivers() {
+        let mut project = seed();
+        let lamp = project
+            .fixtures
+            .iter()
+            .find(|f| !f.pixel_positions.is_empty())
+            .unwrap()
+            .clone();
+        let mut i = 0;
+        while project
+            .fixtures
+            .iter()
+            .filter(|f| !f.pixel_positions.is_empty())
+            .count()
+            < 18
+        {
+            i += 1;
+            let mut extra = lamp.clone();
+            extra.id = format!("regression-{i}");
+            extra.name = format!("Extra {i}");
+            extra.universe = 100 + i;
+            project.fixtures.push(extra);
+        }
+        let mut scope = scope();
+        let (mut base, _) =
+            edits::candidate(&Doc::new(project), &[bloom("new", 1.)], &scope).unwrap();
+        let source = "motion-1";
+        let root = &mut base.project.content.get_mut(source).unwrap()[0]
+            .as_mut()
+            .unwrap()
+            .root;
+        root.drivers
+            .get_mut("Range")
+            .unwrap()
+            .properties
+            .insert("Control1".into(), json!(0.2));
+        assert!(check_path(&base, source).is_err());
+        assert_eq!(paths(&base)[0]["ids"].as_array().unwrap().len(), 18);
+        scope.lighting = false;
+        scope.emitters = true;
+        scope.selected_only = true;
+        scope.fixtures = BTreeSet::from([source.into()]);
+        let data = provider::context(&base, "Dim", &scope, &[], false);
+        let tree = data["trees"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["id"] == source)
+            .unwrap();
+        let owner = &tree["nodes"][0];
+        assert!(
+            owner["edits"]["set"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("Intensity"))
+        );
+        assert!(
+            !owner["edits"]["set"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("Range"))
+        );
+        let mut action = json!({"op":"block","ids":[source],"layer":1,"node":1,
+          "behavior":"Light.Emitter","action":"set","property":"Intensity","value":0.25});
+        let (edited, changes) = edits::candidate(&base, &[action.clone()], &scope).unwrap();
+        assert_eq!(changes.len(), 1);
+        let mut expected = base.project.content.clone();
+        expected.get_mut(source).unwrap()[0]
+            .as_mut()
+            .unwrap()
+            .root
+            .properties
+            .insert("Intensity".into(), json!(0.25));
+        assert_eq!(edited.project.content, expected);
+        let mut studio = Studio::new();
+        studio.doc = base.clone();
+        studio.doc.switch(source.into(), 0);
+        studio.stagehand.lighting = false;
+        studio.stagehand.emitters = true;
+        studio.stagehand.selected_only = true;
+        studio
+            .stagehand_finish(
+                "Dim the source".into(),
+                Scope::from_studio(&studio),
+                Plan {
+                    actions: vec![action.clone()],
+                    reply: "Adjust intensity".into(),
+                },
+            )
+            .unwrap();
+        assert_eq!(studio.doc.project, base.project);
+        assert_eq!(
+            studio.stagehand_preview_doc().unwrap().project.content,
+            expected
+        );
+        studio.stagehand_action("apply").unwrap();
+        assert_eq!(studio.doc.project.content, expected);
+        studio.stagehand_action("undo").unwrap();
+        assert_eq!(studio.doc.project, base.project);
+        assert_eq!(data["context"]["stackTargets"], json!([source]));
+        assert_eq!(data["context"]["lightingTargets"], json!([]));
+        assert!(data["editorCommands"]["keyinsert"].is_string());
+        let mut driver = action.clone();
+        driver["node"] = json!(3);
+        driver["behavior"] = json!("Create.Value.Bezier");
+        driver["property"] = json!("Duration");
+        driver["value"] = json!(4.0);
+        assert!(edits::candidate(&base, &[driver], &scope).is_ok());
+        action["property"] = json!("Range");
+        assert!(edits::candidate(&base, &[action.clone()], &scope).is_err());
+        action["property"] = json!("Falloff");
+        action["ids"] = json!("selected");
+        assert!(edits::candidate(&base, &[action.clone()], &scope).is_ok());
+        scope.emitters = false;
+        scope.lighting = true;
+        let denied = provider::context(&base, "Dim", &scope, &[], false);
+        assert_eq!(denied["context"]["stackTargets"], json!([]));
+        assert!(denied["trees"][0]["nodes"][0]["edits"].is_null());
+        assert!(edits::candidate(&base, &[action.clone()], &scope).is_err());
+        scope.emitters = true;
+        scope.fixtures = BTreeSet::from([lamp.id]);
+        action["ids"] = json!([source]);
+        assert!(edits::candidate(&base, &[action], &scope).is_err());
+    }
+
+    #[test]
     fn remove_five_muted_helpers_retarget_mute_and_restore_the_same_bloom() {
         let original = Doc::new(seed());
         let permissions = scope();

@@ -16,11 +16,8 @@ impl Studio {
         let st = &self.stagehand;
         let base = self.stagehand_preview_doc().unwrap_or(&self.doc);
         let scope = Scope::from_studio(self);
-        if !scope.lighting
-            || (scope.selected_only && !scope.fixtures.contains(&base.fixture))
-            || st.pending.is_some()
-            || (st.draft.is_some() && self.stagehand_preview_doc().is_none())
-        {
+        scope.stack_access(base, &base.fixture)?;
+        if st.pending.is_some() || (st.draft.is_some() && self.stagehand_preview_doc().is_none()) {
             return Err("Select an authorized stack and show the active preview.".into());
         }
         let descriptors = parameters::stack_catalogue(

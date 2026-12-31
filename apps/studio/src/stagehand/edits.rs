@@ -86,6 +86,18 @@ impl Scope {
         }
         Ok(())
     }
+    // Scope follows the owner of the stack, including driver trees. Receivers
+    // affected by evaluation are not themselves edits.
+    pub(super) fn stack_access(&self, d: &Doc, id: &str) -> Result<(), String> {
+        self.selected(id)?;
+        let f = d
+            .project
+            .fixtures
+            .iter()
+            .find(|f| f.id == id)
+            .ok_or("Unknown stack target")?;
+        self.allow(stack_permission(f.pixel_positions.is_empty()))
+    }
     pub fn targets(&self, d: &Doc) -> Vec<String> {
         d.project
             .fixtures
@@ -122,6 +134,13 @@ fn vector(a: &Value, key: &str, default: [f64; 3]) -> Result<[f64; 3], String> {
         Err("Position or rotation outside the supported range.".into())
     }
 }
+fn stack_permission(virtual_fixture: bool) -> &'static str {
+    if virtual_fixture {
+        "Emitters"
+    } else {
+        "Lighting"
+    }
+}
 fn ids(a: &Value, scope: &Scope, d: &Doc, new: &[String]) -> Result<Vec<String>, String> {
     let ids = match a["ids"].as_str() {
         Some("all") => scope.targets(d),
@@ -134,6 +153,13 @@ fn ids(a: &Value, scope: &Scope, d: &Doc, new: &[String]) -> Result<Vec<String>,
     }
     let mut seen = BTreeSet::new();
     for id in &ids {
+        if a["op"] == "block" {
+            scope.stack_access(d, id)?;
+            if !seen.insert(id) {
+                return Err(format!("Duplicate stack target {id}."));
+            }
+            continue;
+        }
         scope.selected(id)?;
         if !seen.insert(id)
             || !d
@@ -621,7 +647,9 @@ pub(super) fn candidate_checked(
                 }
                 "tint" | "color" | "block" | "cue" | "copyStack" | "spatial" | "updateCue"
                 | "removeCue" => {
-                    scope.allow("Lighting")?;
+                    if op != "block" {
+                        scope.allow("Lighting")?;
+                    }
                     let targets = ids(a, scope, &d, &new)?;
                     if a["op"] == "tint" {
                         tint(&mut d, a, &targets)?
@@ -733,7 +761,7 @@ pub(super) fn audit(a: &Project, b: &Project, scope: &Scope) -> Result<Vec<Chang
             scope.allow(if emitter { "Emitters" } else { "Lights" })?
         }
         if layers && old.is_some() && new.is_some() {
-            scope.allow(if emitter { "Emitters" } else { "Lighting" })?
+            scope.allow(stack_permission(emitter))?
         }
         changes.push(Change {
             kind: if emitter { Kind::Emitter } else { Kind::Light },

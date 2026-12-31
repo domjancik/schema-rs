@@ -17,6 +17,26 @@ function provider(...plans) {
   }}}
 }
 const requestData=call=>JSON.parse(call.input.slice(call.input.indexOf('{')))
+test('virtual stacks share block discovery without expanding all lights or selection',async()=>{
+ const id='motion-1'
+ const context={...input.context,stackTargets:[id],fixtures:[...input.context.fixtures,{id,virtual:true}],
+  permissions:{...input.context.permissions,lighting:false,fixtures:[id]}}
+ const node={id:1,behavior:'Light.Emitter',edits:{set:['Intensity','Falloff']}}
+ const ref={workflow:'commands',kind:'inspect',op:'block',id,layer:1,node:1}
+ const action={op:'block',action:'set',ids:[id],layer:1,node:1,behavior:node.behavior,property:'Intensity',value:0.25}
+ const request={...input,context,trees:[{id,layer:1,nodes:[node]}]}
+ const {calls,options}=provider({inspect:[ref]},{actions:[action],reply:'Dim'})
+ assert.deepEqual((await plan(request,options)).actions,[action])
+ const data=requestData(calls[1])
+ assert.deepEqual(data.context.lightingTargets,[])
+ assert.deepEqual(data.context.stackTargets,[id])
+ assert.deepEqual(data.inspection[0].edits,node.edits)
+ assert.equal(data.inspection[0].category,'emitters')
+ for(const deny of [{emitters:false},{fixtures:['wash-1']}]){
+  await assert.rejects(plan({...request,context:{...context,permissions:{...context.permissions,...deny}}},
+    provider({inspect:[ref]}).options),/scope|unavailable/)
+ }
+})
 test('Entire scene separates focus from edit scope and discovers live graph tools',async()=>{
  const context={...input.context,permissions:{...input.context.permissions,selected_only:false}}
  const blockCatalog={'Create.Value.Trigger':{defaults:{Interval:2}}}

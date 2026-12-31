@@ -157,8 +157,8 @@ fn scope_readout_tracks_the_rig_independently_of_edit_permissions() {
             .iter()
             .any(|op| matches!(op, Shape::Text(_, t, ..) if t == text))
     };
-    assert!(shown(&s, 800., "All 9"));
-    assert!(shown(&s, 270., "All 9"));
+    assert!(shown(&s, 800., "All"));
+    assert!(shown(&s, 270., "All"));
     s.stagehand_action("selected").unwrap();
     assert!(shown(&s, 800., "2 of 9"));
     assert!(shown(&s, 270., "2 of 9"));
@@ -170,7 +170,19 @@ fn scope_readout_tracks_the_rig_independently_of_edit_permissions() {
     ));
     s.stagehand_action("all").unwrap();
     assert!(!s.stagehand.lighting);
-    assert!(shown(&s, 800., "All 9"));
+    assert!(shown(&s, 800., "All"));
+    s.group = s
+        .doc
+        .project
+        .fixtures
+        .iter()
+        .filter(|f| f.pixel_positions.is_empty())
+        .take(1)
+        .map(|f| f.id.clone())
+        .collect();
+    s.stagehand_action("selected").unwrap();
+    assert!(shown(&s, 800., "Virtual"));
+    s.stagehand_action("all").unwrap();
     s.hierarchy.selected = Some("door".into());
     s.stagehand_action("selected").unwrap();
     assert!(shown(&s, 800., "Object"));

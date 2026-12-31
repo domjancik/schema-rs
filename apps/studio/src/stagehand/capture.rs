@@ -105,9 +105,7 @@ impl Studio {
 }
 
 pub(super) fn allowed(doc: &Doc, scope: &Scope) -> bool {
-    scope.lighting
-        && (!scope.selected_only || scope.fixtures.contains(&doc.fixture))
-        && doc.node().is_some()
+    scope.stack_access(doc, &doc.fixture).is_ok() && doc.node().is_some()
 }
 pub(super) fn measure(doc: &Doc, scope: &Scope, op: &Value) -> Result<Value, String> {
     let bad = "Invalid animation window.";
