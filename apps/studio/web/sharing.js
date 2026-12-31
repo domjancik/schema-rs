@@ -1,5 +1,20 @@
 // Browser transport only. The Rust project and panel own all authored state.
 (() => {
+  let recordingSession
+  window.stagehandRecordingSession=async()=>{
+    if(!document.querySelector('script[data-recording="30"]'))return null
+    if(!recordingSession){
+      const ok=await window.stagehandConsent({
+        title:'Hosted Stagehand records chats',
+        note:'For 30 days, Temple admins can review your messages, recent chat history, replies, scene and stack context, proposed edits and errors to diagnose and replay problems.',
+        text:'Keep sensitive details out of prompts and project labels. Cancel to stay local. Local recipes are never recorded.',
+        confirm:'Continue and send'
+      })
+      if(!ok)throw Error('Cancelled')
+      recordingSession=crypto.randomUUID()
+    }
+    return recordingSession
+  }
   const fragment = new URLSearchParams(location.hash.slice(1))
   window.addEventListener('hashchange',()=>{
     const next=new URLSearchParams(location.hash.slice(1))

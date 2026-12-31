@@ -353,6 +353,12 @@ fn send(url: &str, body: String) -> Result<Plan, String> {
     parse(&text, status)
 }
 #[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(catch, js_name = stagehandRecordingSession)]
+    async fn recording_session() -> Result<wasm_bindgen::JsValue, wasm_bindgen::JsValue>;
+}
+#[cfg(target_arch = "wasm32")]
 async fn send(body: String) -> Result<Plan, String> {
     use wasm_bindgen::{JsCast, JsValue};
     use wasm_bindgen_futures::JsFuture;
@@ -361,6 +367,14 @@ async fn send(body: String) -> Result<Plan, String> {
     opts.set_body(&JsValue::from_str(&body));
     let req = web_sys::Request::new_with_str_and_init("/api/stagehand", &opts)
         .map_err(|_| "Could not prepare Stagehand.")?;
+    let session = recording_session()
+        .await
+        .map_err(|_| "Stagehand request cancelled. No message sent.")?;
+    if let Some(id) = session.as_string() {
+        req.headers()
+            .set("X-Stagehand-Recording", &id)
+            .map_err(|_| "Invalid recording session")?;
+    }
     req.headers()
         .set("Content-Type", "application/json")
         .map_err(|_| "Invalid Stagehand headers")?;

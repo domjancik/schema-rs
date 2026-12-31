@@ -64,11 +64,17 @@ if (link) {
   for (const name of (await import('node:fs')).readdirSync(site)){
     if(name!=='vercel.json') copyFileSync(join(site,name),join(host,'public',name))
   }
-  for (const name of ['access','providers','stagehand','reports','projects','invites']) {
+  for (const name of ['access','providers','stagehand','reports','projects','invites','diagnostics']) {
     copyFileSync(join(studio,'release/cloud',name+'.cjs'),join(host,'cloud',name+'.cjs'))
   }
   for (const [route,handler] of [['projects','projects'],['reports','reports'],['stagehand','access'],['invites','invites']]) {
     writeFileSync(join(host,'api',route+'.js'),"module.exports=require('../cloud/"+handler+".cjs')\n")
+  }
+  if(env.SCHEMA_TEMPLE_DEFAULT==='1'){
+    copyFileSync(join(studio,'release/diagnostics.html'),join(host,'public/diagnostics.html'))
+    writeFileSync(join(host,'api/stagehand.js'),"const {createHandler}=require('../cloud/access.cjs')\nmodule.exports=createHandler(require('@vercel/blob'),{...process.env,STAGEHAND_RECORDING:'30'})\n")
+    writeFileSync(join(host,'api/expire.js'),"module.exports=require('../cloud/diagnostics.cjs').cleanup\n")
+    config.crons=[{path:'/api/expire',schedule:'13 3 * * *'}]
   }
   writeFileSync(join(host,'package.json'),JSON.stringify({private:true,dependencies:{'@vercel/blob':'3.0.1'}}))
   writeFileSync(join(host,'vercel.json'),JSON.stringify({...config,outputDirectory:'public',

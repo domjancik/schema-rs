@@ -171,7 +171,7 @@ function fixtureCount(actions,state){
  return targets.size
 }
 
-async function runPlan(payload,{apiKey,model,fetchImpl=globalThis.fetch},metrics) {
+async function runPlan(payload,{apiKey,model,fetchImpl=globalThis.fetch,onResponse},metrics) {
  if(!apiKey||!model) throw Error('AI is unavailable. Choose Local recipes.')
  const {prompt,context,history=[],trees=[]}=payload||{}
  if(typeof prompt!=='string'||!prompt.trim()||prompt.length>4000||!context?.permissions||
@@ -279,7 +279,10 @@ For block animations inspect the exact owner first. Only use keys listed in nume
     headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
     body
    })
-   if(!response.ok) throw Error('AI service unavailable ('+response.status+'). Try Local recipes.')
+   if(!response.ok){
+    onResponse?.({status:response.status})
+    throw Error('AI service unavailable ('+response.status+'). Try Local recipes.')
+   }
    const result=await response.json()
    if(metrics){
     const usage=result?.usage
@@ -290,6 +293,7 @@ For block animations inspect the exact owner first. Only use keys listed in nume
     }
    }
    const text=result.output?.find(x=>x.type==='message')?.content?.find(x=>x.type==='output_text')?.text
+   onResponse?.({status:200,completed:result.status==='completed',text})
    if(result.status!=='completed'||!text)throw Error('Incomplete AI draft. Try a more focused request.')
    let answer
    try{answer=JSON.parse(text)}catch{

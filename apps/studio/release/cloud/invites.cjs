@@ -15,6 +15,11 @@ function createHandler(blob,env=process.env){
     const {code,action,limit=50,invite}=body||{}
     if(typeof code!=='string'||code.length>512||!timingSafeEqual(digest(code),digest(admin)))
       fail(403,'Invalid administrator code.')
+    if(action==='diagnostics'||action==='trace'){
+      const result=await require('./diagnostics.cjs').read(blob,body)
+      if(!result)fail(404,'Recording unavailable.')
+      return result
+    }
     if(action==='revoke'){
       if(typeof invite!=='string'||!/^[-_a-zA-Z0-9]{32}$/.test(invite))fail(400,'Enter a valid AI invite.')
       // Both readers reject an expired row. A concurrent quota update cannot

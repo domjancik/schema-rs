@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Stagehand · Diagnostics</title>
+<style>
+[hidden]{display:none}*{box-sizing:border-box}body{background:#0b111a;color:#dce7f6;font:15px/1.5 system-ui;margin:auto;padding:4vw;max-width:1400px}h1{margin:0;font-size:26px}img{width:38px;vertical-align:middle;margin-right:12px}strong,h2{color:#72dec2}small,p{color:#9fb2cd}input,button{font:inherit;color:inherit;padding:9px 13px;border:1px solid #30435b;border-radius:8px;background:#142236;max-width:100%}button{cursor:pointer}button:hover,button:focus,button.active{border-color:#72dec2}form,header{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0;align-items:center}main{display:grid;grid-template-columns:minmax(310px,36%) 1fr;gap:24px}nav{max-height:70vh;overflow:auto}nav button{width:100%;display:block;text-align:left;margin-bottom:6px}article{overflow-wrap:anywhere;min-width:0}pre{white-space:pre-wrap;overflow:auto;max-height:50vh;background:#121e2e;padding:14px;border-radius:8px}.error{color:#ffa892}label{padding:8px} @media(max-width:720px){main{display:block}nav{max-height:35vh}}
+</style>
+<h1><img src="./icon-192.png" alt="">Stagehand diagnostics</h1>
+<p>Private · Hosted requests from the last 30 days. Downloads may contain project details.</p>
+<form><input aria-label="Administrator code" type="password" autocomplete="off" placeholder="Administrator code" required><button>Load recent</button><button type="button" id="lock">Lock</button></form>
+<header hidden id="tools"><label><input id="errors" type="checkbox"> Errors only</label><input id="filter" placeholder="Session or trace prefix" aria-label="Session or trace prefix"><button id="more">Load older</button></header>
+<p role="status"></p><main><nav></nav><article></article></main>
+<script>
+const $=s=>document.querySelector(s),code=$('form input'),statusLine=$('[role=status]'),nav=$('nav'),detail=$('article')
+let rows=[],cursor,epoch=0,selected=0,timer,auth
+function make(parent,tag,text){
+ const child=document.createElement(tag)
+ child.textContent=text
+ parent.append(child)
+ return child
+}
+function lock(){
+ epoch++;auth=null;rows=[];cursor=null;code.value='';nav.replaceChildren();detail.replaceChildren();statusLine.textContent='';$('#tools').hidden=true;clearTimeout(timer)
+}
+$('#lock').onclick=lock
+window.addEventListener('pagehide',lock)
+async function request(data){
+ const r=await fetch('/api/invites',{method:'POST',cache:'no-store',redirect:'error',headers:{'content-type':'application/json'},body:JSON.stringify({...data,code:auth})})
+ if(!r.ok)throw Error('Request failed ('+r.status+').')
+ return r.json()
+}
+function show(){
+ const visible=rows.filter(r=>(!$('#errors').checked||r.status>=400)&&[r.session,r.trace].some(s=>s.startsWith($('#filter').value.trim())))
+ const times=visible.map(r=>r.ms).sort((a,b)=>a-b)
+ statusLine.textContent=visible.length+' requests · '+visible.filter(r=>r.status>=400).length+' errors · '+new Set(visible.map(r=>r.session)).size+' sessions · p95 '+(times[Math.ceil(times.length*.95)-1]||0)+' ms'
+ nav.replaceChildren()
+ for(const r of visible){
+  const btn=make(nav,'button',new Date(r.at).toLocaleString()+' · '+r.outcome+' · '+r.status)
+  if(r.status>=400)btn.className='error'
+  make(btn,'br','')
+  make(btn,'small',r.session.slice(0,8)+' · '+r.ms+' ms · '+r.calls+' model calls')
+  btn.onclick=async()=>{
+   const turn=++selected,current=epoch
+   detail.textContent='Loading…'
+   try{
+    const d=await request({action:'trace',key:r.key})
+    if(current!==epoch||turn!==selected)return
+    detail.replaceChildren()
+    make(detail,'strong','Session '+d.session+' · '+d.stage)
+    make(detail,'p',d.model+' · '+d.trace)
+    make(detail,'button','Show session').onclick=()=>{$('#filter').value=d.session;$('#errors').checked=false;show()}
+    make(detail,'button','Download replay').onclick=()=>{
+      const a=document.createElement('a')
+      a.href=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'}))
+      a.download='stagehand-'+d.trace+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+    }
+    make(detail,'h2','You');make(detail,'pre',d.payload?.prompt||'No text recorded')
+    make(detail,'h2','Stagehand');make(detail,'pre',d.result?.reply||d.reason||d.stage)
+    make(detail,'pre',JSON.stringify({metrics:d.metrics,actions:d.result?.actions},null,2))
+    const extra=make(detail,'details','');make(extra,'summary','Inspect context and planner responses')
+    make(extra,'pre',JSON.stringify({payload:d.payload,responses:d.responses},null,2))
+   }catch(e){if(current===epoch&&turn===selected)detail.textContent=e.message}
+  }
+ }
+}
+async function load(){
+ const current=epoch
+ $('#more').disabled=true
+ try{
+  const data=await request({action:'diagnostics',cursor})
+  if(current!==epoch)return
+  rows.push(...data.rows);cursor=data.cursor;$('#tools').hidden=false;$('#more').disabled=!cursor;show()
+ }catch(e){if(current===epoch){lock();statusLine.textContent=e.message}}
+}
+$('form').onsubmit=e=>{e.preventDefault();const value=code.value;lock();auth=value;timer=setTimeout(lock,900000);load()}
+$('#filter').oninput=$('#errors').onchange=show
+$('#more').onclick=load
+</script></html>
