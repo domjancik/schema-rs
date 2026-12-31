@@ -179,16 +179,18 @@ fn all_ids(n: &Node) -> Vec<u64> {
     ids
 }
 fn instances(n: &Node) -> Vec<String> {
-    let mut names = BTreeSet::new();
+    let mut names = Vec::new();
     let _ = walk(&mut n.clone(), "", &mut |node, _| {
         if let Some(i) = &node.instrument {
             for e in &i.parameters {
-                names.insert(e.reference.instance.clone());
+                if !names.contains(&e.reference.instance) {
+                    names.push(e.reference.instance.clone());
+                }
             }
         }
         Ok(())
     });
-    names.into_iter().collect()
+    names
 }
 fn rebind(n: &mut Node, names: &[String]) -> Result<()> {
     let old = instances(n);
@@ -198,7 +200,20 @@ fn rebind(n: &mut Node, names: &[String]) -> Result<()> {
     if old.len() != names.len() {
         return Err("Instrument layout changed".into());
     }
-    let mut names = names.iter();
+    // Match owners in traversal order even when the numeric namespace
+    // crosses 9 -> 10. remap_copy requests replacements in lexical order.
+    if names.iter().any(|v| old.contains(v)) {
+        let mut index = 0;
+        crate::parameters::remap_copy(n, || loop {
+            index += 1;
+            let k = format!("transfer-{index}");
+            if !old.contains(&k) && !names.contains(&k) {
+                return Ok(k);
+            }
+        })?;
+    }
+    let mapping: BTreeMap<_, _> = instances(n).into_iter().zip(names).collect();
+    let mut names = mapping.into_values();
     crate::parameters::remap_copy(n, || {
         names
             .next()
@@ -324,10 +339,44 @@ fn instantiate(p: &Project, t: &Target, s: &Stack, counter: &mut u64) -> Result<
         ids.push(id);
         Ok(())
     })?;
-    let names = instances(&s.root)
-        .iter()
-        .map(|_| mint(counter, "saved-owner"))
-        .collect::<Result<_>>()?;
+    let mut names = old.map(instances).unwrap_or_default();
+    if !names.is_empty() {
+        let mut incoming = s.root.clone();
+        rebind(&mut incoming, &names)?;
+        let mut anchors = BTreeMap::new();
+        walk(&mut incoming, "", &mut |n, path| {
+            if let Some(i) = &n.instrument {
+                anchors.insert(path.to_string(), (n.behavior.clone(), i.clone()));
+            }
+            Ok(())
+        })?;
+        walk(&mut old.unwrap().clone(), "", &mut |n, path| {
+            if let Some(i) = &n.instrument {
+                if anchors.remove(path) != Some((n.behavior.clone(), i.clone())) {
+                    return Err("Replacement would change an exposed parameter binding".into());
+                }
+            }
+            Ok(())
+        })?;
+        if !anchors.is_empty() {
+            return Err("Incompatible exposed controls".into());
+        }
+    } else if !instances(&s.root).is_empty() {
+        let used: BTreeSet<_> = crate::parameters::catalogue(p)
+            .into_iter()
+            .map(|d| d.reference.instance)
+            .chain(instances(&s.root))
+            .collect();
+        for _ in instances(&s.root) {
+            loop {
+                let name = mint(counter, "saved-owner")?;
+                if !used.contains(&name) {
+                    names.push(name);
+                    break;
+                }
+            }
+        }
+    }
     Ok(Link {
         target: t.clone(),
         ids,
@@ -365,6 +414,32 @@ fn publish(p: &mut Project, item: &mut Item, t: &Target, counter: &mut u64) -> R
     s.enabled = item.stack.enabled;
     for u in &item.uses {
         if u.matches(t) {
+            // A local exception must never become every fixture's default
+            // simply because its owner was chosen as the publishing source.
+            let mut defaults = BTreeMap::new();
+            walk(&mut item.stack.root.clone(), "", &mut |n, path| {
+                if u.local.contains_key(path) {
+                    defaults.insert(path.to_owned(), n.properties.clone());
+                }
+                Ok(())
+            })?;
+            walk(&mut s.root, "", &mut |n, path| {
+                if let Some(props) = u.local.get(path) {
+                    for (key, value) in props {
+                        if n.properties.get(key) != Some(value) {
+                            return Err(
+                                "Resolve the changed local override before publishing".into()
+                            );
+                        }
+                        if let Some(original) = defaults.get(path).and_then(|v| v.get(key)) {
+                            n.properties.insert(key.clone(), original.clone());
+                        } else {
+                            n.properties.remove(key);
+                        }
+                    }
+                }
+                Ok(())
+            })?;
             rebind(&mut s.root, &instances(&item.stack.root))?;
         } else {
             u.verify(p, &item.stack)?;
@@ -570,7 +645,28 @@ mod tests {
         let ids = all_ids(root(&mut p, 3));
         let mut p: Project = decode(&json!(p)).unwrap();
         set(&mut p, 1, 7.);
+        let authored = p.clone();
         edit(&mut p, &request("update", vec![target(1)])).unwrap();
+        // Studio can submit all layer edits and metadata as one transaction.
+        use crate::{engine::Command, runtime::EngineSession};
+        let mut host = EngineSession::new(authored.clone()).unwrap();
+        let mut commands = vec![Command::SetAuthoring {
+            authoring: p.authoring.clone(),
+        }];
+        for (fixture, layers) in &p.content {
+            if layers != &authored.content[fixture] {
+                commands.push(Command::ReplaceLayer {
+                    fixture: fixture.clone(),
+                    layer: 0,
+                    stack: layers[0].clone(),
+                });
+            }
+        }
+        let rev = host.command(Command::Batch { commands }, Some(0)).unwrap();
+        assert_eq!(host.engine.project(), &p);
+        host.command(Command::Undo, Some(rev)).unwrap();
+        assert_eq!(host.engine.project(), &authored);
+        edit(&mut p, &request("update", vec![target(2)])).unwrap();
         assert_eq!(period(&mut p, 2), json!(3.));
         for i in 3..=21 {
             assert_eq!(period(&mut p, i), json!(7.));
@@ -586,6 +682,32 @@ mod tests {
         edit(&mut p, &request("unique", vec![target(21)])).unwrap();
         edit(&mut p, &request("update", vec![target(1)])).unwrap();
         assert_eq!(period(&mut p, 21), json!(9.));
+    }
+    #[test]
+    fn binding_identity_and_subtree() {
+        let mut p = crate::instrument_package::breathing_demo().unwrap().project;
+        let refs = |p: &Project| {
+            crate::parameters::catalogue(p)
+                .into_iter()
+                .map(|d| d.reference)
+                .collect::<Vec<_>>()
+        };
+        let before = refs(&p);
+        assert!(!before.is_empty());
+        edit(&mut p, &request("save", vec![target(1)])).unwrap();
+        edit(&mut p, &request("link", vec![target(2)])).unwrap();
+        edit(&mut p, &request("update", vec![target(1)])).unwrap();
+        assert_eq!(refs(&p), before);
+        let mut p = Project::demo();
+        let mut a = target(1);
+        let mut b = target(2);
+        a["node"] = json!(root(&mut p, 1).drivers["Value"].children[0].children[0].id);
+        b["node"] = json!(root(&mut p, 2).drivers["Value"].children[0].children[0].id);
+        edit(&mut p, &request("save", vec![a.clone()])).unwrap();
+        edit(&mut p, &request("link", vec![b])).unwrap();
+        set(&mut p, 1, 8.);
+        edit(&mut p, &request("update", vec![a])).unwrap();
+        assert_eq!(period(&mut p, 2), json!(8.));
     }
     #[test]
     fn portable_and_independent() {
