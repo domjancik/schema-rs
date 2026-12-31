@@ -120,6 +120,7 @@ async function exercise(browser, base, mobile) {
     const initial=(await read()).commands
     await tap('stagehand:example:1')
     await capture('review')
+    assert(await page.locator('#typing').isHidden(),'Closing the keyboard must clear the editor overlay')
     await below(['local','ai','all','selected'])
     const reviewPrompt=await hit('stagehand:prompt')
     const summary=await hit('stagehand:details')
@@ -174,7 +175,12 @@ async function exercise(browser, base, mobile) {
       await page.route('**/api/stagehand',async route=>{
         requests++
         assert(route.request().headers()['x-stagehand-recording'])
-        await route.fulfill({json:{actions:[],reply:'Reviewed'}})
+        const body=route.request().postDataJSON()
+        const actions=[
+          {op:'studio',command:'dimming.master',value:.7},
+          {op:'studio',command:'control.group',ids:body.context.lightingTargets.slice(0,2),name:'Front',value:.6}
+        ]
+        await route.fulfill({json:{actions,reply:'Review brightness'}})
       })
       await page.evaluate(()=>{
         document.querySelector('script[src="./sharing.js"]').dataset.recording='30'
@@ -182,7 +188,7 @@ async function exercise(browser, base, mobile) {
       })
       await tap('stagehand:ai')
       await tap('stagehand:prompt')
-      await page.locator('textarea#typing').fill('Review the current selection')
+      await page.locator('textarea#typing').fill('Set master brightness and give the first two lights a group control')
       await settle()
       await tap('stagehand:send')
       const dialog=page.getByRole('dialog',{name:'Hosted Stagehand records chats'})
@@ -195,6 +201,15 @@ async function exercise(browser, base, mobile) {
       await dialog.getByRole('button',{name:'Continue and send'}).click()
       await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='stagehand:prompt'))
       assert.equal(requests,1)
+      await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='stagehand:card:1'))
+      await capture('deck')
+      for(const h of (await read()).hits.filter(h=>/^stagehand:(card|deck):/.test(h.key))){
+        assert(h.r.w>=44 && h.r.h>=44,h.key+' needs a full touch target')
+      }
+      await hit('slider:stagehand:group')
+      await tap('stagehand:card:0')
+      await hit('slider:stagehand:master')
+      await tap('stagehand:cancel')
       assert.equal((await read()).commands,initial+1)
     }
     assert.deepEqual(errors,[])

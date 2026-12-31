@@ -284,7 +284,7 @@ impl Studio {
             rows.push((
                 format!("stagehand:{key}"),
                 if on && matches!(key, "all" | "selected") {
-                    format!("✓ {label} · {scope}")
+                    format!("{label} · {scope}")
                 } else if on {
                     format!("{label} · Active")
                 } else {
@@ -304,206 +304,8 @@ impl Studio {
         self.menu(rows);
     }
 
-    pub(crate) fn stagehand_panel(&self, c: &mut Canvas, r: Box2, offset: f32) -> f32 {
-        if r.w < 100. || r.h < 96. {
-            return 0.;
-        }
+    fn stagehand_active_card(&self, c: &mut Canvas, rows: &mut Rows) {
         let st = &self.stagehand;
-        let dock = Dock::layout(st, r, phone::compact(self.size));
-        let feed = dock.feed(r);
-        let body = self.stagehand_feed(r);
-        let inset = if r.w >= 260. { 12. } else { 7. };
-        if !dock.mobile && st.transcript.iter().any(Turn::publishable) {
-            c.action(
-                feed.part(inset, 2., feed.w - inset * 2., 28.),
-                "stagehand:copy-transcript",
-                "copy",
-                &format!(
-                    "Copy transcript · {}{}",
-                    st.transcript.iter().filter(|t| t.publishable()).count(),
-                    if st.truncated {
-                        if r.w < 300. {
-                            " · Partial"
-                        } else {
-                            " · Earlier turns omitted"
-                        }
-                    } else {
-                        ""
-                    }
-                ),
-                WHITE,
-            );
-        }
-        let mut rows = Rows {
-            r: body.part(inset, 0., body.w - inset * 2., body.h),
-            y: 10. - offset,
-            mobile: dock.mobile,
-        };
-        let travel = st.sent_at.filter(|_| !self.reduced).map_or(1., |start| {
-            let t = ((self.time - start) / 0.24).clamp(0., 1.);
-            1. - (1. - t).powi(3)
-        });
-        c.clip(body);
-        let start = st.transcript.len().saturating_sub(st.history_count + 1);
-        if start > 0 {
-            c.action(
-                rows.button(30.),
-                "stagehand:earlier",
-                "rotate-ccw",
-                "Earlier messages",
-                DIM,
-            );
-        }
-        for (index, turn) in st.transcript.iter().enumerate().skip(start) {
-            rows.message(
-                c,
-                index,
-                turn,
-                st.pending.is_none() && !dock.access,
-                st.expanded_edit == Some(index),
-                if st.pending.is_none() && index + 1 == st.transcript.len() {
-                    travel
-                } else {
-                    1.
-                },
-            );
-        }
-        if let Some(pending) = &st.pending {
-            rows.bubble(c, &pending.prompt, travel);
-        }
-        if (st.ai || st.composing)
-            && st.draft.is_none()
-            && !st.parameters_open
-            && st.error.is_empty()
-        {
-            rows.y += self.stagehand_context_strip(c, rows.r, rows.y);
-        }
-        if st.draft.is_none()
-            && st.pending.is_none()
-            && !st.parameters_open
-            && !st.prompt.trim_start().starts_with('/')
-        {
-            if st.transcript.is_empty()
-                && body.h >= 152.
-                && st.error.is_empty()
-                && (!dock.mobile || !st.ai && !st.composing)
-            {
-                let (target, _) = scope_readout(self);
-                let title = rows.row(28.);
-                crew::draw(
-                    c,
-                    title.at() + p(0., 3.),
-                    22.,
-                    self.time,
-                    crew::State::Idle,
-                    self.reduced,
-                );
-                c.label(title.part(30., 0., title.w - 30., 28.), &target, 14., WHITE);
-                if !dock.mobile || st.ai {
-                    rows.note(
-                        c,
-                        if st.ai {
-                            "Describe a change to preview on Stage."
-                        } else {
-                            "Choose a recipe or type / for commands."
-                        },
-                        DIM,
-                        2,
-                    );
-                }
-            }
-            if !st.ai {
-                self.stagehand_examples_view(c, &mut rows, st.transcript.is_empty(), body.h)
-            }
-        }
-        if let Some(draft) = &st.draft {
-            let status = rows.row(20.);
-            crew::draw(
-                c,
-                status.at(),
-                18.,
-                self.time,
-                crew::State::Review,
-                self.reduced,
-            );
-            c.label(
-                status.part(23., 0., status.w - 23., 20.),
-                "Review proposal",
-                12.,
-                MINT,
-            );
-            rows.proposal(c, draft, body.h);
-        }
-        if let Some(v) = &st.comparison
-            && v.revision == self.serial
-            && self.stagehand_preview_doc().is_some()
-            && st.pending.is_none()
-        {
-            rows.comparison(c, v);
-        } else if self.stagehand_preview_doc().is_some() && st.pending.is_none() {
-            c.action(
-                rows.button(28.),
-                "stagehand:slash:compare",
-                "layers",
-                "Compare original and preview",
-                MINT,
-            );
-        }
-        if st.draft.as_ref().is_some_and(|d| !d.visible && !d.awaiting) && st.pending.is_none() {
-            // Keep the decisions anchored while comparing with the original.
-            let slot = rows.button(28.);
-            c.label(slot, "Preview to compare changes", 12., DIM);
-        }
-        if let Some(v) = &st.capture
-            && v.current(self)
-            && st.pending.is_none()
-        {
-            rows.capture(c, v);
-            for (id, label) in self.trace_targets() {
-                let key = json!([id, self.serial]);
-                c.action(
-                    rows.button(28.),
-                    format!("stagehand:trace-target:{key}"),
-                    "arrow-up-right",
-                    &label,
-                    MINT,
-                );
-            }
-        }
-        // Keep every validated control reachable without replaying its command.
-        if st.parameters_open
-            && st.pending.is_none()
-            && st.cards.len() > 1
-            && st.draft.as_ref().is_none_or(|d| d.visible && !d.awaiting)
-        {
-            let cols = if rows.r.w >= 420. { 3 } else { 2 };
-            for (row, chunk) in st.cards.chunks(cols).enumerate() {
-                let mut line = rows.button(34.);
-                line.w = line.w.min(500.);
-                for (col, card) in chunk.iter().enumerate() {
-                    let label = match card["command"].as_str() {
-                        Some("dimming.master") => "Master".to_string(),
-                        Some("control.group") => {
-                            card["name"].as_str().unwrap_or("Group").to_string()
-                        }
-                        _ => format!(
-                            "{} · L{} · #{}",
-                            card["id"].as_str().unwrap_or("Stack"),
-                            card["layer"],
-                            card["node"]
-                        ),
-                    };
-                    c.btn(
-                        cell(line, col, chunk.len()),
-                        format!("stagehand:card:{}", row * cols + col),
-                        &label,
-                        st.control_command
-                            .as_ref()
-                            .is_some_and(|a| studio_commands::same_card(a, card)),
-                    );
-                }
-            }
-        }
         let level_card = st
             .control_command
             .as_ref()
@@ -925,6 +727,178 @@ impl Studio {
                     );
                 }
             }
+        }
+    }
+
+    pub(crate) fn stagehand_panel(&self, c: &mut Canvas, r: Box2, offset: f32) -> f32 {
+        if r.w < 100. || r.h < 96. {
+            return 0.;
+        }
+        let st = &self.stagehand;
+        let dock = Dock::layout(st, r, phone::compact(self.size));
+        let feed = dock.feed(r);
+        let body = self.stagehand_feed(r);
+        let inset = if r.w >= 260. { 12. } else { 7. };
+        if !dock.mobile && st.transcript.iter().any(Turn::publishable) {
+            c.action(
+                feed.part(inset, 2., feed.w - inset * 2., 28.),
+                "stagehand:copy-transcript",
+                "copy",
+                &format!(
+                    "Copy transcript · {}{}",
+                    st.transcript.iter().filter(|t| t.publishable()).count(),
+                    if st.truncated {
+                        if r.w < 300. {
+                            " · Partial"
+                        } else {
+                            " · Earlier turns omitted"
+                        }
+                    } else {
+                        ""
+                    }
+                ),
+                WHITE,
+            );
+        }
+        let mut rows = Rows {
+            r: body.part(inset, 0., body.w - inset * 2., body.h),
+            y: 10. - offset,
+            mobile: dock.mobile,
+        };
+        let travel = st.sent_at.filter(|_| !self.reduced).map_or(1., |start| {
+            let t = ((self.time - start) / 0.24).clamp(0., 1.);
+            1. - (1. - t).powi(3)
+        });
+        c.clip(body);
+        let start = st.transcript.len().saturating_sub(st.history_count + 1);
+        if start > 0 {
+            c.action(
+                rows.button(30.),
+                "stagehand:earlier",
+                "rotate-ccw",
+                "Earlier messages",
+                DIM,
+            );
+        }
+        for (index, turn) in st.transcript.iter().enumerate().skip(start) {
+            rows.message(
+                c,
+                index,
+                turn,
+                st.pending.is_none() && !dock.access,
+                st.expanded_edit == Some(index),
+                if st.pending.is_none() && index + 1 == st.transcript.len() {
+                    travel
+                } else {
+                    1.
+                },
+            );
+        }
+        if let Some(pending) = &st.pending {
+            rows.bubble(c, &pending.prompt, travel);
+        }
+        if (st.ai || st.composing)
+            && st.draft.is_none()
+            && !st.parameters_open
+            && st.error.is_empty()
+        {
+            rows.y += self.stagehand_context_strip(c, rows.r, rows.y);
+        }
+        if st.draft.is_none()
+            && st.pending.is_none()
+            && !st.parameters_open
+            && !st.prompt.trim_start().starts_with('/')
+        {
+            if st.transcript.is_empty()
+                && body.h >= 152.
+                && st.error.is_empty()
+                && (!dock.mobile || !st.ai && !st.composing)
+            {
+                let (target, _) = scope_readout(self);
+                let title = rows.row(28.);
+                crew::draw(
+                    c,
+                    title.at() + p(0., 3.),
+                    22.,
+                    self.time,
+                    crew::State::Idle,
+                    self.reduced,
+                );
+                c.label(title.part(30., 0., title.w - 30., 28.), &target, 14., WHITE);
+                if !dock.mobile || st.ai {
+                    rows.note(
+                        c,
+                        if st.ai {
+                            "Describe a change to preview on Stage."
+                        } else {
+                            "Choose a recipe or type / for commands."
+                        },
+                        DIM,
+                        2,
+                    );
+                }
+            }
+            if !st.ai {
+                self.stagehand_examples_view(c, &mut rows, st.transcript.is_empty(), body.h)
+            }
+        }
+        if let Some(draft) = &st.draft {
+            let status = rows.row(20.);
+            crew::draw(
+                c,
+                status.at(),
+                18.,
+                self.time,
+                crew::State::Review,
+                self.reduced,
+            );
+            c.label(
+                status.part(23., 0., status.w - 23., 20.),
+                "Review proposal",
+                12.,
+                MINT,
+            );
+            rows.proposal(c, draft, body.h);
+        }
+        if let Some(v) = &st.comparison
+            && v.revision == self.serial
+            && self.stagehand_preview_doc().is_some()
+            && st.pending.is_none()
+        {
+            rows.comparison(c, v);
+        } else if self.stagehand_preview_doc().is_some() && st.pending.is_none() {
+            c.action(
+                rows.button(28.),
+                "stagehand:slash:compare",
+                "layers",
+                "Compare original and preview",
+                MINT,
+            );
+        }
+        if st.draft.as_ref().is_some_and(|d| !d.visible && !d.awaiting) && st.pending.is_none() {
+            // Keep the decisions anchored while comparing with the original.
+            let slot = rows.button(28.);
+            c.label(slot, "Preview to compare changes", 12., DIM);
+        }
+        if let Some(v) = &st.capture
+            && v.current(self)
+            && st.pending.is_none()
+        {
+            rows.capture(c, v);
+            for (id, label) in self.trace_targets() {
+                let key = json!([id, self.serial]);
+                c.action(
+                    rows.button(28.),
+                    format!("stagehand:trace-target:{key}"),
+                    "arrow-up-right",
+                    &label,
+                    MINT,
+                );
+            }
+        }
+        rows.y += self.stagehand_card_strip(c, rows.r, rows.y);
+        if self.stagehand_card_expanded() {
+            self.stagehand_active_card(c, &mut rows);
         }
         if let Some(query) = st.prompt.trim_start().strip_prefix('/')
             && st.pending.is_none()

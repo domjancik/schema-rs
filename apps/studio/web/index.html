@@ -214,7 +214,8 @@ function fitScreen(){
  const top=window.visualViewport?.offsetTop||0
  document.documentElement.style.setProperty('--visible-height',h+'px')
  document.documentElement.style.setProperty('--visible-top',top+'px')
- lastField=''
+ // The empty string is a real close command. Do not skip it on keyboard resize.
+ lastField=null
 }
 fitScreen()
 window.visualViewport?.addEventListener('resize',fitScreen)
@@ -274,7 +275,7 @@ globalThis.phoneField=data=>{
    if(key==='stagehand:prompt'){
      next.style.lineHeight='1.5'
      next.style.overflowWrap='anywhere'
-     next.style.background='#0c1420'
+     next.dataset.chat=''
      next.style.scrollbarWidth='thin'
      next.style.touchAction='pan-y'
    }

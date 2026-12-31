@@ -168,7 +168,11 @@ impl Studio {
         }
         let w = r.w.min(540.);
         let cols = ((w / 115.) as usize).clamp(1, 3).min(st.cards.len());
-        let h = if w < 360. { 42. } else { 34. };
+        let h = if w < 360. || crate::phone::compact(self.size) {
+            47.
+        } else {
+            34.
+        };
         let mut active = None;
         for (i, card) in st.cards.iter().enumerate() {
             let selected = st
@@ -285,11 +289,10 @@ mod tests {
         let r = rect(0., 0., 242., 460.);
         let h = s.stagehand_card_strip(&mut c, r, 0.);
         assert!(h > 0. && h < r.h);
-        assert!(
-            c.hits
-                .iter()
-                .all(|hit| hit.r.x >= 0. && hit.r.x + hit.r.w <= 242.)
-        );
+        assert!(c.hits.iter().all(|hit| hit.r.x >= 0.
+            && hit.r.x + hit.r.w <= 242.
+            && hit.r.w >= 44.
+            && hit.r.h >= 44.));
         let stale = c
             .hits
             .iter()
