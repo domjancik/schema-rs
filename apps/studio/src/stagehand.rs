@@ -43,6 +43,7 @@ mod registry;
 mod rendered;
 mod repair;
 mod sampling;
+mod saved_stacks;
 mod slash;
 mod spatial;
 mod studio_commands;

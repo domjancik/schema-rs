@@ -14,6 +14,15 @@ pub(super) fn step_tools(actions: &[Value]) -> Vec<(&'static str, &'static str)>
     for action in actions {
         let tool = match action["op"].as_str().unwrap_or_default() {
             "studio" => match action["command"].as_str().unwrap_or_default() {
+                "saved.save" => ("layers", "Save stack"),
+                "saved.copy" => ("layers", "Copy saved stack"),
+                "saved.link" => ("layers", "Link saved stack"),
+                "saved.unique" => ("layers", "Detach stack"),
+                "saved.update" => ("layers", "Publish linked update"),
+                "saved.override" => ("layers", "Override linked field"),
+                "saved.reset" => ("layers", "Reset linked field"),
+                "saved.consolidate" => ("layers", "Consolidate stacks"),
+                "saved.delete" => ("layers", "Delete saved definition"),
                 "look.capture" => ("layers", "Capture Look"),
                 "dimming.master" => ("sun", "Master brightness"),
                 "control.group" => ("sliders-horizontal", "Group brightness"),

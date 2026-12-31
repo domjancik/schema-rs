@@ -37,5 +37,14 @@
     "scope": "stack",
     "fields": ["id", "layer", "node?"],
     "description": "Generate a Surface tab for exposed numeric parameters of a fixture layer. Include the inspected node for automatic exposure when needed."
-  }
+  },
+  {"command":"saved.save","scope":"saved","fields":["name","targets"],"description":"Save one existing layer or subtree as a named definition."},
+  {"command":"saved.copy","scope":"saved","fields":["id","targets"],"description":"Reuse a definition as independent copies, replacing target layers or subtrees."},
+  {"command":"saved.link","scope":"saved","fields":["id","targets"],"description":"Replace targets with linked uses of a saved definition."},
+  {"command":"saved.unique","scope":"saved","fields":["id","targets"],"description":"Detach linked targets and retain their current appearance as independent stacks."},
+  {"command":"saved.update","scope":"saved","fields":["id","targets"],"description":"Publish one source into the definition for ALL linked uses, retaining local overrides."},
+  {"command":"saved.override","scope":"saved","fields":["id","targets","path","property","value"],"description":"Override one field locally at linked targets."},
+  {"command":"saved.reset","scope":"saved","fields":["id","targets","path","property"],"description":"Reset one local override to the definition value."},
+  {"command":"saved.consolidate","scope":"saved","fields":["name","targets"],"description":"Consolidate at least two similar stacks into a linked definition retaining differences."},
+  {"command":"saved.delete","scope":"saved","fields":["id"],"description":"Delete an explicitly requested definition. Check all uses first."}
 ]

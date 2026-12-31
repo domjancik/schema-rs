@@ -21,6 +21,9 @@ pub(super) fn execute(d: &mut Doc, a: &Value, scope: &Scope, new: &[String]) -> 
         .as_str()
         .filter(|c| registry::supports(c))
         .ok_or("Choose a registered Studio command.")?;
+    if command.starts_with("saved.") {
+        return saved_stacks::execute(d, a, scope);
+    }
     let name = || {
         a["name"]
             .as_str()

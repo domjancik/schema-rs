@@ -580,3 +580,53 @@ test('editor hints remain data and never authorize a new stack',async()=>{
  assert.match(calls[0].instructions,/focusHints/)
  assert.ok(!calls[0].instructions.includes('wash-2'))
 })
+
+function savedRig(selected=false){
+ const fixtures=Array.from({length:20},(_,i)=>({id:'lamp-'+i}))
+ const uses=fixtures.map(f=>({fixture:f.id,layer:1,node:1}))
+ const context={studioCommands:1,savedStacks:1,fixtures,permissions:{lighting:true,selected_only:selected,fixtures:fixtures.slice(0,4).map(f=>f.id)}}
+ const item={id:'wash',name:'Warm',behavior:'Modify.Color.Dim',uses,fields:[{path:'',property:'Value',value:0.3}]}
+ return {...input,context,savedCatalog:{items:[item]}}
+}
+test('inspect saved definitions and field pages without sending the entire shelf to the model',async()=>{
+ const req=savedRig(true), ref={workflow:'commands',kind:'saved'}
+ const {calls,options}=provider({inspect:[ref]},{inspect:[{...ref,id:'wash',limit:2}]},{actions:[],reply:'Review'})
+ await plan(req,options)
+ assert.ok(!calls[0].input.includes('Warm'))
+ const summary=requestData(calls[1]).inspection[0].items[0]
+ assert.equal(summary.visibleUses,4)
+ assert.equal(summary.restricted,true)
+ const page=requestData(calls[2]).inspection[0]
+ assert.equal(page.uses.next,2)
+ assert.equal(page.fields.items[0].property,'Value')
+ assert.ok(!JSON.stringify(page).includes('lamp-5'))
+})
+test('review shared edits against every implicit use, with local override and detach scoped to one',async()=>{
+ const targets=[{fixture:'lamp-0',layer:1}]
+ const update={op:'studio',command:'saved.update',id:'wash',targets}
+ const run=(data,action)=>plan(data,provider({actions:[action],reply:'Preview'}).options)
+ await assert.rejects(run(savedRig(true),update))
+ await run(savedRig(),update)
+ const patch={...update,command:'saved.override',path:'',property:'Value',value:0.1}
+ await run(savedRig(true),patch)
+ await run(savedRig(true),{...update,command:'saved.unique'})
+ await run(savedRig(true),{op:'studio',command:'saved.consolidate',name:'Pair',targets:[...targets,{fixture:'lamp-1',layer:1}]})
+ for(const bad of [{...patch,path:'/private'},{...patch,extra:true},{...update,command:'saved.export'},{...update,targets:[{fixture:'lamp-0',layer:0}]},{...update,command:'saved.link',targets:[...targets,...targets]}])await assert.rejects(run(savedRig(),bad))
+ const old=savedRig();delete old.context.savedStacks
+ await assert.rejects(run(old,update))
+})
+
+test('saved catalogue passes the hosted payload filter, stays version gated, and supports discovery',async()=>{
+ const {draftPayload}=require('./access.cjs')
+ const rig=savedRig()
+ assert.throws(()=>draftPayload({...rig,savedCatalog:{items:[null]}}))
+ const input=draftPayload({...rig,personal:[{id:'not-in-project'}]})
+ assert.equal(input.personal,undefined)
+ assert.equal(input.savedCatalog.items[0].id,'wash')
+ const inspect=[{workflow:'commands',kind:'describe',op:'saved.update'}]
+ const {calls,options}=provider({inspect},{reply:'Review the source',actions:[]})
+ await plan(input,options)
+ assert.equal(requestData(calls[1]).inspection[0].args.command,'saved.update')
+ const off={...input,context:{...input.context,savedStacks:undefined}}
+ await assert.rejects(plan(off,provider({inspect}).options))
+})

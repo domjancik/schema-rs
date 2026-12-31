@@ -9,12 +9,15 @@ const object=v=>v!==null && typeof v==='object' && !Array.isArray(v)
 const conflict='Another draft used this invite. Try again.'
 const {route}=require('./providers.cjs')
 function draftPayload(body){
-  const {prompt,history=[],context,trees=[],editorCommands={},blockCatalog}=body
+  const {prompt,history=[],context,trees=[],editorCommands={},blockCatalog,savedCatalog}=body
   if(body.action!==undefined || typeof prompt!=='string'||!prompt.trim()||prompt.length>4000||
      !object(context)||!object(context.permissions)||!Array.isArray(history)||history.length>8||
+     (savedCatalog!==undefined&&(!object(savedCatalog)||!Array.isArray(savedCatalog.items)||Buffer.byteLength(JSON.stringify(savedCatalog))>150000||
+       savedCatalog.items.some(i=>!object(i)||typeof i.id!=='string'||!Array.isArray(i.uses)||!Array.isArray(i.fields)||
+        i.uses.some(t=>!object(t)||typeof t.fixture!=='string')||i.fields.some(f=>!object(f)))))||
      (!object(blockCatalog)&&blockCatalog!==undefined)||!object(editorCommands)||!Array.isArray(trees)||Buffer.byteLength(JSON.stringify(body))>1800000||
      JSON.stringify({prompt,history,context}).length>155000)fail(400,'Invalid or oversized Stagehand draft.')
-  return {prompt,history,context,trees,editorCommands,blockCatalog}
+  return {prompt,history,context,trees,editorCommands,blockCatalog,...(savedCatalog===undefined?{}:{savedCatalog})}
 }
 function createHandler(blob,env=process.env,planner=plan){
  async function run({method,headers,body},state){

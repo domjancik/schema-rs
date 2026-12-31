@@ -16,6 +16,7 @@ pub(super) fn impact(
 ) -> Result<Vec<history::Change>, String> {
     let mut changes = edits::audit(&original.project, &next.project, scope)?;
     studio_commands::audit(original, next, scope, &mut changes)?;
+    saved_stacks::audit(original, next, scope, &mut changes)?;
     if original.source != next.source {
         proposal::audit_lanes(original, next, scope, &mut changes)?;
         let old = surface_tabs::load(original.source.as_deref())?;

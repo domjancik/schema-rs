@@ -697,6 +697,7 @@ pub(super) fn candidate_checked(
         action_index = None;
         code = "project";
         d.reconcile_pose(original)?;
+        crate::saved::maintain(original, &mut d)?;
         d.validate()?;
         let impact = control_preview::impact(original, &d, scope)?;
         if impact.is_empty() && !studio_commands::can_present(actions) {
