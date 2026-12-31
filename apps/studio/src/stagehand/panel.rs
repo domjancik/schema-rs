@@ -55,6 +55,7 @@ pub(super) fn step_tools(actions: &[Value]) -> Vec<(&'static str, &'static str)>
 struct Rows {
     r: Box2,
     y: f32,
+    mobile: bool,
 }
 impl Rows {
     fn bubble(&mut self, c: &mut Canvas, prompt: &str, travel: f32) {
@@ -123,7 +124,7 @@ impl Rows {
         expanded: bool,
         travel: f32,
     ) {
-        let label = self.row(24.);
+        let label = self.button(24.);
         c.right(label, "You", 11., DIM);
         if can_reuse {
             c.action(
@@ -155,7 +156,7 @@ impl Rows {
                 format!("View {count} changes")
             };
             c.action(
-                self.row(25.),
+                self.button(25.),
                 format!("stagehand:changes:{index}"),
                 "layers",
                 &label,
@@ -175,6 +176,9 @@ impl Rows {
         let q = self.r.part(0., self.y, self.r.w, h);
         self.y += h + 5.;
         q
+    }
+    fn button(&mut self, h: f32) -> Box2 {
+        self.row(if self.mobile { 44. } else { h })
     }
     fn note(&mut self, c: &mut Canvas, text: &str, tone: u32, n: usize) {
         let lines = crate::ui_core::interaction::wrap(text, (self.r.w - 10.).max(24.), |s| {
@@ -203,9 +207,9 @@ impl Studio {
         EXAMPLES.iter().chain(kit)
     }
     pub(crate) fn stagehand_feed(&self, r: Box2) -> Box2 {
-        let dock = Dock::layout(&self.stagehand, r);
+        let dock = Dock::layout(&self.stagehand, r, phone::compact(self.size));
         let feed = dock.feed(r);
-        let header = if self.stagehand.transcript.iter().any(Turn::publishable) {
+        let header = if !dock.mobile && self.stagehand.transcript.iter().any(Turn::publishable) {
             32_f32.min(feed.h)
         } else {
             0.
@@ -234,10 +238,37 @@ impl Studio {
         (offset, !self.scroll.contains_key(&id) || at_end)
     }
 
+    pub(crate) fn stagehand_access_button(&self, c: &mut Canvas, h: Box2, end: f32) {
+        let w = if end >= 235. { 92. } else { 44. };
+        if end < w + 36. {
+            return;
+        }
+        let b = h.part(end - w, 0., w, h.h);
+        c.named_action(
+            b,
+            "stagehand:controls",
+            "sliders-horizontal",
+            if w > 44. { "Settings" } else { "" },
+            "Stagehand access and permissions",
+            if b.has(c.at) { MINT } else { WHITE },
+        );
+    }
+
     pub(crate) fn stagehand_controls_menu(&mut self) {
         let st = &self.stagehand;
         let (scope, _) = scope_readout(self);
         let mut rows = Vec::new();
+        if cfg!(target_arch = "wasm32") && self.extension_enabled("schema.sharing") {
+            rows.push((
+                "cloud:invite".into(),
+                if provider::available() {
+                    "Manage AI invites"
+                } else {
+                    "AI access and invites"
+                }
+                .into(),
+            ));
+        }
         if st.transcript.iter().any(Turn::publishable) {
             rows.push((
                 "stagehand:copy-transcript".to_string(),
@@ -278,11 +309,11 @@ impl Studio {
             return 0.;
         }
         let st = &self.stagehand;
-        let dock = Dock::layout(st, r);
+        let dock = Dock::layout(st, r, phone::compact(self.size));
         let feed = dock.feed(r);
         let body = self.stagehand_feed(r);
         let inset = if r.w >= 260. { 12. } else { 7. };
-        if st.transcript.iter().any(Turn::publishable) {
+        if !dock.mobile && st.transcript.iter().any(Turn::publishable) {
             c.action(
                 feed.part(inset, 2., feed.w - inset * 2., 28.),
                 "stagehand:copy-transcript",
@@ -306,6 +337,7 @@ impl Studio {
         let mut rows = Rows {
             r: body.part(inset, 0., body.w - inset * 2., body.h),
             y: 10. - offset,
+            mobile: dock.mobile,
         };
         let travel = st.sent_at.filter(|_| !self.reduced).map_or(1., |start| {
             let t = ((self.time - start) / 0.24).clamp(0., 1.);
@@ -315,7 +347,7 @@ impl Studio {
         let start = st.transcript.len().saturating_sub(st.history_count + 1);
         if start > 0 {
             c.action(
-                rows.row(30.),
+                rows.button(30.),
                 "stagehand:earlier",
                 "rotate-ccw",
                 "Earlier messages",
@@ -344,9 +376,9 @@ impl Studio {
             && !st.parameters_open
             && !st.prompt.trim_start().starts_with('/')
         {
-            if st.transcript.is_empty() && body.h >= 198. {
-                rows.y += 8.;
-                let title = rows.row(30.);
+            if st.transcript.is_empty() && body.h >= 136. && st.error.is_empty() {
+                let (target, _) = scope_readout(self);
+                let title = rows.button(28.);
                 crew::draw(
                     c,
                     title.at() + p(0., 3.),
@@ -355,52 +387,23 @@ impl Studio {
                     crew::State::Idle,
                     self.reduced,
                 );
-                c.heading(title.at() + p(30., 4.), "What should change?", 15., WHITE);
-                rows.note(
-                    c,
-                    "Preview a change on Stage. Refine it here or apply it as one undoable edit.",
-                    DIM,
-                    usize::MAX,
-                );
-                rows.y += 8.;
+                c.label(title.part(30., 0., title.w - 30., 28.), &target, 14., WHITE);
+                if !dock.mobile || st.ai {
+                    rows.note(
+                        c,
+                        if st.ai {
+                            "Describe a change to preview on Stage."
+                        } else {
+                            "Choose a recipe or type / for commands."
+                        },
+                        DIM,
+                        2,
+                    );
+                }
             }
-            if !st.ai {
+            if !st.ai && st.error.is_empty() {
                 self.stagehand_examples_view(c, &mut rows, st.transcript.is_empty(), body.h)
             }
-        }
-        if st.ai {
-            let allowed = provider::available();
-            let line = rows.row(29.);
-            let invite = cfg!(target_arch = "wasm32") && self.extension_enabled("schema.sharing");
-            if invite {
-                c.action(
-                    line.part(line.w - 78., 0., 78., 29.),
-                    "cloud:invite",
-                    "plus",
-                    "Invite",
-                    WHITE,
-                )
-            }
-            c.label(
-                line.part(0., 0., line.w - if invite { 84. } else { 0. }, 29.),
-                if allowed {
-                    "Invite loaded"
-                } else {
-                    "Invite required"
-                },
-                12.,
-                if allowed { MINT } else { GOLD },
-            );
-            rows.note(
-                c,
-                if allowed {
-                    "AI receives scene, stack and recent chat. Animation checks can use two extra drafts. Each repair uses another."
-                } else {
-                    "Open an invite link or choose Local recipes."
-                },
-                DIM,
-                usize::MAX,
-            );
         }
         if let Some(draft) = &st.draft {
             let status = rows.row(20.);
@@ -428,7 +431,7 @@ impl Studio {
             rows.comparison(c, v);
         } else if self.stagehand_preview_doc().is_some() && st.pending.is_none() {
             c.action(
-                rows.row(28.),
+                rows.button(28.),
                 "stagehand:slash:compare",
                 "layers",
                 "Compare original and preview",
@@ -443,7 +446,7 @@ impl Studio {
             for (id, label) in self.trace_targets() {
                 let key = json!([id, self.serial]);
                 c.action(
-                    rows.row(28.),
+                    rows.button(28.),
                     format!("stagehand:trace-target:{key}"),
                     "arrow-up-right",
                     &label,
@@ -571,7 +574,7 @@ impl Studio {
                     },
                 );
             } else if st.pending.is_none() && st.draft.as_ref().is_none_or(|d| !d.awaiting) {
-                let line = rows.row(30.);
+                let line = rows.button(30.);
                 c.label(line.part(0., 0., line.w - 34., 30.), label, 13., WHITE);
                 c.action(
                     line.part(line.w - 30., 0., 30., 30.),
@@ -832,7 +835,7 @@ impl Studio {
                     self.parameter_destinations(d, &mut destinations);
                     linked |= !destinations.is_empty();
                     for group in destinations.chunks(if rows.r.w >= 320. { 2 } else { 1 }) {
-                        let mut line = rows.row(28.);
+                        let mut line = rows.button(28.);
                         line.w = line.w.min(500.);
                         for (i, (key, label)) in group.iter().enumerate() {
                             c.action(
@@ -847,7 +850,7 @@ impl Studio {
                 }
             }
             if tab.is_none() && can_edit && exposable {
-                let mut r = rows.row(30.);
+                let mut r = rows.button(30.);
                 r.w = r.w.min(500.);
                 c.action(
                     r,
@@ -862,7 +865,7 @@ impl Studio {
                 && (descriptors.iter().any(numeric)
                     || descriptors.is_empty() && doc.node().is_some())
             {
-                let mut r = rows.row(32.);
+                let mut r = rows.button(32.);
                 r.w = r.w.min(500.);
                 c.action(
                     r,
@@ -873,7 +876,7 @@ impl Studio {
                 );
             }
             if !linked && !self.stagehand_busy() {
-                let mut line = rows.row(28.);
+                let mut line = rows.button(28.);
                 line.w = line.w.min(500.);
                 for (i, (key, label)) in [
                     ("stack", "Stack"),
@@ -906,7 +909,7 @@ impl Studio {
                 {
                     found = true;
                     c.action(
-                        rows.row(28.),
+                        rows.button(28.),
                         format!("stagehand:slash:recall {name}"),
                         "rotate-ccw",
                         &format!("Recall {name}"),
@@ -923,7 +926,7 @@ impl Studio {
                 }
                 found = true;
                 c.action(
-                    rows.row(28.),
+                    rows.button(28.),
                     format!("stagehand:slash:{id}"),
                     "chevron-right",
                     &format!("/{id}   {label}"),
@@ -944,13 +947,35 @@ impl Studio {
                 crew::State::Error,
                 self.reduced,
             );
-            rows.note(c, &st.error, DANGER, usize::MAX)
+            rows.note(c, &st.error, DANGER, usize::MAX);
+            if st.ai && st.pending.is_none() {
+                let line = rows.button(32.);
+                c.action(
+                    cell(line, 0, 2),
+                    "stagehand:controls",
+                    "sliders-horizontal",
+                    "Settings",
+                    WHITE,
+                );
+                c.action(
+                    cell(line, 1, 2),
+                    "stagehand:local",
+                    "workflow",
+                    "Use Local",
+                    MINT,
+                );
+            }
         }
         let end = rows.y + 6.;
         c.pop();
         // Keep the actions directly beneath a short proposal. When the
         // list overflows, reserve the last visible row for those actions.
-        let review = rows.r.part(0., end.clamp(0., body.h), rows.r.w, 31.);
+        let review = rows.r.part(
+            0.,
+            end.clamp(0., body.h),
+            rows.r.w,
+            if dock.mobile { 44. } else { 31. },
+        );
         dock.paint(self, c, r, review, end - body.h > 36.);
         end + r.h - body.h - 8.
     }
@@ -964,20 +989,22 @@ impl Studio {
             "lamp-ceiling",
             "box",
         ];
-        let columns = if !empty && rows.r.w >= 230. {
+        let columns = if rows.mobile {
+            if rows.r.w >= 288. { 3 } else { 2 }
+        } else if !empty && rows.r.w >= 230. {
             6
         } else if height < 170. && rows.r.w >= 292. {
             3
         } else {
             2
         };
-        if empty && height > 155. {
+        if empty && height > 155. && !rows.mobile {
             c.section(rows.row(23.), "", "Try a recipe", "");
         }
-        let mut line = rows.row(32.);
+        let mut line = rows.button(32.);
         for (index, (label, _)) in self.stagehand_examples().enumerate() {
             if index > 0 && index % columns == 0 {
-                line = rows.row(32.);
+                line = rows.button(32.);
             }
             let q = cell(line, index % columns, columns);
             c.action(
@@ -1040,7 +1067,7 @@ impl Rows {
                 format!("Review all {}", change_count(draft.impact.len()))
             };
             c.action(
-                self.row(32.),
+                self.button(32.),
                 "stagehand:details",
                 if draft.expanded {
                     "chevron-down"
@@ -1165,6 +1192,7 @@ fn toggles(st: &Stagehand) -> [Toggle; 4] {
 }
 
 struct Dock {
+    mobile: bool,
     top: f32,
     review_height: f32,
     editor: Option<Box2>,
@@ -1172,8 +1200,46 @@ struct Dock {
     toolbar: usize,
 }
 impl Dock {
-    fn layout(st: &Stagehand, r: Box2) -> Self {
+    fn layout(st: &Stagehand, r: Box2, mobile: bool) -> Self {
         let access = st.draft.as_ref().is_some_and(|d| d.awaiting);
+        if mobile {
+            let review_height = if st.pending.is_some() || st.draft.is_some() {
+                49.
+            } else {
+                0.
+            };
+            let show_editor = st.pending.is_none() && !access;
+            // Peek fits the composer and scope, or review and composer. Reserve
+            // a complete row for each so shrinking the keyboard never overlaps.
+            let toolbar =
+                usize::from(r.h >= 56. + review_height + if show_editor { 49. } else { 0. });
+            let remaining = r.h - 7. - 49. * toolbar as f32 - review_height;
+            let height = if show_editor {
+                let lines =
+                    crate::text_edit::Editor::wrapped_lines(&st.prompt, (r.w - 84.).max(24.), 16.);
+                let max = if remaining < 108. {
+                    44.
+                } else {
+                    (remaining - 64.).clamp(44., 140.)
+                };
+                (20. + 24. * lines as f32).min(max)
+            } else {
+                0.
+            };
+            let top = (r.end().y
+                - 7.
+                - 49. * toolbar as f32
+                - if show_editor { height + 5. } else { 0. })
+            .max(r.y + review_height);
+            return Self {
+                mobile,
+                top,
+                review_height,
+                editor: show_editor.then(|| rect(r.x + 7., top + 5., r.w - 14., height)),
+                access,
+                toolbar,
+            };
+        }
         let editor_height = if st.pending.is_some() || access {
             None
         } else {
@@ -1202,6 +1268,7 @@ impl Dock {
         // expands up into the conversation, keeping the controls in place.
         let top = r.y + space - 36. * toolbar as f32;
         Self {
+            mobile,
             top,
             review_height,
             editor: editor_height.map(|h| rect(r.x + 7., top + 5., r.w - 14., h)),
@@ -1253,11 +1320,11 @@ impl Dock {
             };
             let mut x = (w - total) * 0.5;
             if show_icon {
-                c.icon(b.at() + p(x, 8.), icon, 15., tone);
+                c.icon(b.at() + p(x, (b.h - 15.) * 0.5), icon, 15., tone);
                 x += 20.;
             }
             if show_label {
-                c.text(b.at() + p(x, 8.), label, 12.5, tone);
+                c.text(b.at() + p(x, (b.h - 15.) * 0.5), label, 12.5, tone);
             }
             c.hit(b, key, name);
             if hot {
@@ -1268,7 +1335,12 @@ impl Dock {
     fn paint(&self, s: &Studio, c: &mut Canvas, r: Box2, review: Box2, away_from_end: bool) {
         let st = &s.stagehand;
         let controls_y = self.editor.map_or(self.top, |editor| editor.end().y) + 5.;
-        let mut line = rect(r.x + 7., controls_y, r.w - 14., 31.);
+        let mut line = rect(
+            r.x + 7.,
+            controls_y,
+            r.w - 14.,
+            if self.mobile { 44. } else { 31. },
+        );
         c.line(p(r.x, self.top), p(r.end().x, self.top), 1., EDGE);
         let attached = self.toolbar == 3 && self.editor.is_some();
         if let Some(editor) = self.editor {
@@ -1278,7 +1350,9 @@ impl Dock {
         }
         if self.toolbar > 0 {
             let compact = self.toolbar == 1;
-            let mode_width = if compact {
+            let mode_width = if self.mobile {
+                ((line.w - 10.) * 0.45).round().max(88.).min(line.w * 0.5)
+            } else if compact {
                 ((line.w - 51.) * 0.46).round()
             } else {
                 line.w
@@ -1287,7 +1361,9 @@ impl Dock {
             let mode = line.part(pad, 0., mode_width - 2. * pad, line.h);
             self.mode_switch(c, mode, st.ai);
             let (target, short) = scope_readout(s);
-            let pair = if compact {
+            let pair = if self.mobile {
+                line.part(mode_width + 10., 0., line.w - mode_width - 10., line.h)
+            } else if compact {
                 c.action(
                     line.part(line.w - 36., 0., 36., 31.),
                     "stagehand:controls",
@@ -1440,7 +1516,7 @@ impl Dock {
         // Register the composer last so Shift+Tab still reaches review
         // actions immediately and Tab still reaches Send.
         if let Some(editor) = self.editor {
-            st.composer(c, editor, away_from_end);
+            st.composer(c, editor, away_from_end, self.mobile);
         }
     }
 }

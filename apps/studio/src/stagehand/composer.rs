@@ -6,11 +6,16 @@ impl Stagehand {
         self.editor = Editor::new(&text, false);
         self.prompt = text;
     }
-    pub(super) fn composer(&self, c: &mut Canvas, r: Box2, away_from_end: bool) {
-        let send = r.part(r.w - 53., r.h - 34., 48., 30.);
+    pub(super) fn composer(&self, c: &mut Canvas, r: Box2, away_from_end: bool, mobile: bool) {
+        let send = if mobile {
+            r.part(r.w - 50., r.h - 44., 48., 44.)
+        } else {
+            r.part(r.w - 53., r.h - 34., 48., 30.)
+        };
+        let font = if mobile { 16. } else { 13. };
         let input = r.part(
             10.,
-            (r.h.min(40.) - 20.) * 0.5,
+            if mobile { 9. } else { 10. },
             r.w - 70.,
             (r.h - 18.).max(20.),
         );
@@ -23,12 +28,12 @@ impl Stagehand {
         };
         if self.composing {
             self.editor
-                .draw_wrapped(c, input, &self.prompt, 13., placeholder);
+                .draw_wrapped(c, input, &self.prompt, font, placeholder);
         } else if self.prompt.is_empty() {
-            Editor::preview(c, input, "", 13., placeholder);
+            Editor::preview(c, input, "", font, placeholder);
         } else {
             for (i, line) in crate::ui_core::interaction::wrap(&self.prompt, input.w - 4., |s| {
-                panel_kit::width(s, 13.)
+                panel_kit::width(s, font)
             })
             .iter()
             .take((input.h / 20.) as usize)
@@ -37,7 +42,7 @@ impl Stagehand {
                 c.caption(
                     input.part(2., i as f32 * 20., input.w - 2., 20.),
                     line,
-                    13.,
+                    font,
                     WHITE,
                 );
             }
@@ -67,7 +72,12 @@ impl Stagehand {
             );
             return;
         }
-        c.fill(send, 7., if ready { MINT } else { 0x202d3e });
+        let face = if mobile {
+            send.part(4., 4., 40., 36.)
+        } else {
+            send
+        };
+        c.fill(face, 7., if ready { MINT } else { 0x202d3e });
         let color = if ready { BG } else { MUTED };
         let a = send.center();
         c.line(a + p(0., 7.), a - p(0., 7.), 2., color);
@@ -130,6 +140,12 @@ impl Studio {
             }
         }
     }
+    pub(crate) fn stagehand_text_changed(&mut self) {
+        self.stagehand.error.clear();
+        if self.stagehand.prompt.trim_start().starts_with('/') {
+            self.stagehand_reveal();
+        }
+    }
     pub(crate) fn stagehand_key(&mut self, k: &str, ctrl: bool, shift: bool) {
         match k {
             "escape" => {
@@ -154,10 +170,7 @@ impl Studio {
             _ => {
                 let st = &mut self.stagehand;
                 if st.editor.key(&mut st.prompt, k, ctrl, shift, 2000, true) {
-                    st.error.clear();
-                    if st.prompt.trim_start().starts_with('/') {
-                        self.stagehand_reveal();
-                    }
+                    self.stagehand_text_changed();
                 }
             }
         }

@@ -1137,3 +1137,65 @@ fn review_only_exports_visible_finished_text() {
         ]
     );
 }
+
+#[test]
+fn phone_composer_grows_inside_each_sheet_and_leaves_tappable_review() {
+    let mut s = Studio::new();
+    s.size = p(360., 740.);
+    let paint = |s: &Studio, h: f32| {
+        let mut c = Canvas::default();
+        let pane = rect(0., 0., 335., h);
+        c.clip(pane);
+        s.stagehand_panel(&mut c, pane, 0.);
+        c.pop();
+        c
+    };
+    let hit = |c: &Canvas, key: &str| {
+        c.hits
+            .iter()
+            .find(|x| x.key == format!("stagehand:{key}"))
+            .unwrap()
+            .r
+    };
+    for height in [110., 325., 560.] {
+        let c = paint(&s, height);
+        let input = hit(&c, "prompt");
+        assert!(input.h >= 44.);
+        for key in ["local", "ai", "selected", "all"] {
+            let b = hit(&c, key);
+            assert!(b.y >= input.end().y && b.h >= 44. && b.w >= 44. && b.end().y <= height);
+        }
+        assert!(
+            !c.hits
+                .iter()
+                .any(|h| h.key == "stagehand:lighting" || h.key == "cloud:invite")
+        );
+    }
+    s.stagehand.ai = true;
+    let c = paint(&s, 560.);
+    assert!(
+        !c.ops
+            .iter()
+            .any(|op| matches!(op,Shape::Text(_,t,..) if t.contains("Invite")))
+    );
+    s.stagehand.ai = false;
+    s.stagehand
+        .set_prompt("First line\nSecond line\nThird line\n".repeat(8));
+    for height in [110., 192., 325., 560.] {
+        let c = paint(&s, height);
+        let input = hit(&c, "prompt");
+        let send = hit(&c, "send");
+        assert!(input.h >= 44. && send.h >= 44. && send.w >= 44. && send.x >= input.end().x);
+        if height >= 325. {
+            assert!(input.h >= 90. && s.stagehand_feed(rect(0., 0., 335., height)).h >= 90.);
+        }
+    }
+    s.stagehand_submit("Wash the lights in blue").unwrap();
+    for height in [110., 190., 325., 560.] {
+        let c = paint(&s, height);
+        for key in ["apply", "original", "cancel"] {
+            let b = hit(&c, key);
+            assert!(b.h >= 44. && b.y >= 0. && b.end().y <= hit(&c, "prompt").y);
+        }
+    }
+}

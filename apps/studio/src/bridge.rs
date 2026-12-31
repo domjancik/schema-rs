@@ -243,6 +243,7 @@ impl Studio {
             if self.stagehand.composing {
                 self.stagehand
                     .set_prompt(value.chars().take(2000).collect());
+                self.stagehand_text_changed();
             }
         } else if let Some(dir) = message.strip_prefix("text-key:") {
             let (flags, k) = dir.split_once(':').unwrap_or_default();

@@ -490,6 +490,9 @@ impl Wrapped {
     }
 }
 impl Editor {
+    pub(crate) fn wrapped_lines(text: &str, width: f32, size: f32) -> usize {
+        Wrapped::new(text, width, size).text.split('\n').count()
+    }
     pub(crate) fn draw_wrapped(&self, c: &mut Canvas, r: Box2, s: &str, size: f32, hint: &str) {
         let wrap = Wrapped::new(s, r.w, size);
         let view = Editor {

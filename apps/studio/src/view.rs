@@ -394,8 +394,22 @@ impl Studio {
             }
             if mobile {
                 self.phone_header(&mut c, h, &k);
+                // A dedicated sheet header can supply its own settings button.
+                if k == crate::extensions::STAGEHAND
+                    && h.w >= 218.
+                    && !c
+                        .hits
+                        .iter()
+                        .any(|hit| hit.pane == i && hit.key == "stagehand:controls")
+                {
+                    let end = if h.w >= 292. { h.w - 122. } else { h.w - 44. };
+                    self.stagehand_access_button(&mut c, h, end);
+                }
                 c.pop();
                 continue;
+            }
+            if k == crate::extensions::STAGEHAND {
+                self.stagehand_access_button(&mut c, h, h.w - 36.);
             }
             if can_expand {
                 self.panel_button(
