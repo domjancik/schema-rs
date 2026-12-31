@@ -16,3 +16,18 @@ Baseline ea68064. The deployed fallback at kickoff is 67fd19a. This plan extends
 Use isolated commits and a single Temple release owner. Verify main before each integration and release. Run Rust, cloud and capture-only browser tests. Verify the exact version on Preview before production. Test real provider selection separately from scripted proposals. Never include credentials or private conversations in receipts. Track limitations per milestone.
 
 The mobile sheet belongs to transient Phone layout. Its position never changes project history or desktop docking. Resize by dragging the separator or tapping to cycle. Keep a reachable composer when the viewport shrinks. The Stagehand navigation item returns to the originating workspace.
+
+## Release record · 2026-12-31
+
+First Preview 0eca970 was checked on the public alias. Integrated release 00e99682fe4d (artifact 3d6cfde4bb50) then passed public checks on [Preview](https://schema-temple-builder-studio-preview.vercel.app/) and [production](https://schema-temple-builder.vercel.app/). Both use the same Temple package with main 845797e included.
+
+| Milestone | Shipped behavior and test coverage |
+| --- | --- |
+| M1 | Stagehand in phone navigation, resizable sheet and composer, invite access in Settings. Tap cycling, viewport resize, access and return without history changes tested. |
+| M2 | Close the desktop dock to reveal panel header shortcuts. Open the floating composer from Stage, Stack, Inspector or Event input. Removable context hints preserve edit permissions. |
+| M3 | Shared draft with original/preview comparison and Apply or Discard. Gesture revisions reject stale edits. Overlay comparison and discard preserve history. Applied group controls and edits undo in one step. |
+| M4 | Control cards support pinning, reordering, collapsing, dismissal and explicit Surface promotion. Public scripted journeys covered Look capture, slider refinement, promotion and undo. |
+| M5 | Stage markers, beam and range gestures, path handles, draft stack and Inspector changes and continuous Timeline lanes. Unsupported dynamic position drivers remain read-only. Graph reconnection is limited to compatible branches in the same layer. Local tempo follow-ups retain the edited mapped radius. |
+| M6 | 664 native tests passed, six ignored. 86 cloud tests, 21 Stagehand workspace cases, panel captures and an additional desktop overlay case passed. Chrome touch emulation covered 320, 390 and 768 pixel widths, reduced viewport height and reduced motion. Overlay sample recorded 94 frames in 1.2 seconds on the local desktop GPU. This measures continued rendering only. |
+
+Public checks used fresh browser contexts and synthetic replies. No private replay, live model evaluation, physical handset, assistive technology certification or hardware output was involved. Repeat with real handset keyboards and mobile GPUs for device-specific performance data. The overlay regression was added against the packaged release after publication, with no runtime changes.
