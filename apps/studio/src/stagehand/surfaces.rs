@@ -8,19 +8,41 @@ fn append_controls(base: &Doc) -> Result<(Doc, String), String> {
 }
 
 fn append_for(base: &Doc, node: Option<u64>) -> Result<(Doc, String), String> {
+    let refs = catalogue(&base.project)
+        .into_iter()
+        .filter(|d| {
+            d.fixture == base.fixture
+                && d.layer == base.layer
+                && d.writable
+                && typed::numeric(d)
+                && (node.is_none() || d.node == node)
+        })
+        .map(|d| d.reference);
+    append_sliders(base, refs, format!("Stack {} controls", base.layer + 1))
+}
+pub(super) fn append_gain(
+    base: &Doc,
+    reference: schema_rs::parameters::ParameterRef,
+    label: &str,
+) -> Result<(Doc, String), String> {
+    append_sliders(
+        base,
+        std::iter::once(reference),
+        label.chars().take(60).collect(),
+    )
+}
+fn append_sliders(
+    base: &Doc,
+    refs: impl Iterator<Item = schema_rs::parameters::ParameterRef>,
+    name: String,
+) -> Result<(Doc, String), String> {
     let mut pages = surface_tabs::load(base.source.as_deref())?;
     let mut page = surface::parse(surface::EXAMPLE)?;
     let template = page.root.find(4).ok_or("Missing slider")?.clone();
     page.root.children.clear();
-    for d in catalogue(&base.project).iter().filter(|d| {
-        d.fixture == base.fixture
-            && d.layer == base.layer
-            && d.writable
-            && typed::numeric(d)
-            && (node.is_none() || d.node == node)
-    }) {
+    for reference in refs {
         let mut slider = template.clone();
-        let target = json!(d.reference);
+        let target = json!(reference);
         let read = slider
             .drivers
             .get_mut("Level")
@@ -56,7 +78,7 @@ fn append_for(base: &Doc, node: Option<u64>) -> Result<(Doc, String), String> {
         let mut next = 1;
         page.root.reidentify(&mut next);
     }
-    let name = format!("Stack {} controls", base.layer + 1);
+
     page.name = name.clone();
     let mut suffix = 2;
     while pages
@@ -310,7 +332,9 @@ impl Studio {
             self.stagehand_control_draft(doc, title)?;
         }
         self.stagehand.parameters_open = true;
-        self.stagehand.control_command = Some(action);
+        let base = self.stagehand_preview_doc().unwrap_or(&self.doc);
+        let cards = studio_commands::cards(&[action], base);
+        self.stagehand.present_cards(cards);
         Ok(())
     }
 }

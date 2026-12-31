@@ -20,6 +20,7 @@ mod controls;
 mod coverage_tests;
 pub(crate) mod crew;
 mod cue;
+mod deck;
 mod edits;
 mod history;
 mod inline;
@@ -109,6 +110,7 @@ pub(crate) struct Stagehand {
     pins: Vec<schema_rs::parameters::ParameterRef>,
     parameters_open: bool,
     hints: context_chips::Hints,
+    next_card: u64,
     cards: Vec<Value>,
     control_command: Option<Value>,
     pub prompt: String,
@@ -144,6 +146,7 @@ impl Default for Stagehand {
             pins: vec![],
             parameters_open: false,
             hints: Default::default(),
+            next_card: 1,
             cards: Vec::new(),
             control_command: None,
             prompt: String::new(),
@@ -657,6 +660,9 @@ impl Studio {
         result
     }
     fn stagehand_do(&mut self, key: &str) -> Result<(), String> {
+        if let Some(arg) = key.strip_prefix("deck:") {
+            return self.deck_action(arg);
+        }
         if let Some(arg) = key.strip_prefix("context:") {
             return self.context_action(arg);
         }
@@ -706,7 +712,9 @@ impl Studio {
             return self.expose_inline(data);
         }
         if key == "close-parameters" {
-            self.stagehand.close_cards();
+            self.stagehand.cards.retain(|c| c["pin"] == true);
+            self.stagehand.control_command = None;
+            self.stagehand.parameters_open = !self.stagehand.cards.is_empty();
             return Ok(());
         }
         if let Some(name) = key.strip_prefix("slash:") {
@@ -835,7 +843,8 @@ impl Studio {
                 return Ok(());
             }
             let effective = draft.scope.approved(&draft.once);
-            if self.doc.show != draft.doc.show
+            if self.doc.source != draft.doc.source
+                || self.doc.show != draft.doc.show
                 || self.doc.project.dimming != draft.doc.project.dimming
             {
                 self.check_show_access()?;

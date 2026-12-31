@@ -121,7 +121,11 @@ impl Studio {
         if doc.project != base.project {
             self.stagehand_control_draft(doc, title)?;
         }
-        self.stagehand.present_cards(vec![action]);
+        let cards = super::studio_commands::cards(
+            &[action],
+            self.stagehand_preview_doc().unwrap_or(&self.doc),
+        );
+        self.stagehand.present_cards(cards);
         Ok(())
     }
 
@@ -180,6 +184,7 @@ impl Studio {
             Some(_) => return None,
             None => &self.doc,
         };
+        super::deck::binding(doc, action).ok()?;
         match (key, action["command"].as_str()?) {
             ("stagehand:master", "dimming.master") if !scope.selected_only => {
                 Some(doc.project.dimming.master)

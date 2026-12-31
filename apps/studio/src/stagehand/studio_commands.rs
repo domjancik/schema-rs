@@ -100,15 +100,15 @@ pub(super) fn cards(actions: &[Value], doc: &Doc) -> Vec<Value> {
                 "control.group" => {
                     let name = a["name"].as_str()?.trim();
                     let c = doc.show.controls.iter().find(|c| c.name == name)?;
-                    json!({"command":"control.group","macroId":c.id,"name":c.name})
+                    json!({"command":"control.group","macroId":c.id,"name":c.name,"members":c.links.iter().map(|l|&l.fixture).collect::<Vec<_>>()})
                 }
                 cmd @ ("parameter.show" | "parameter.expose" | "surface.generate") => {
                     let fixture = a["id"].as_str()?;
                     let layer = usize::try_from(a["layer"].as_u64()?.checked_sub(1)?).ok()?;
                     let stack = doc.project.content.get(fixture)?.get(layer)?.as_ref()?;
                     let node = a["node"].as_u64().unwrap_or(stack.root.id);
-                    stack.root.find(node)?;
-                    json!({"command":cmd,"id":fixture,"layer":layer+1,"node":node})
+                    let behavior=&stack.root.find(node)?.behavior;
+                    json!({"command":cmd,"id":fixture,"layer":layer+1,"node":node,"behavior":behavior,"stackWide":a.get("node").is_none()})
                 }
                 _ => return None,
             })
@@ -126,8 +126,12 @@ pub(super) fn same_card(a: &Value, b: &Value) -> bool {
 
 impl Stagehand {
     pub(super) fn present_cards(&mut self, requested: Vec<Value>) {
-        for card in requested {
+        for mut card in requested {
+            card["handle"] = json!(self.next_card);
+            self.next_card += 1;
             if let Some(prev) = self.cards.iter_mut().find(|prev| same_card(prev, &card)) {
+                card["pin"] = json!(prev["pin"] == true);
+                card["collapse"] = json!(prev["collapse"] == true);
                 *prev = card.clone();
             } else {
                 self.cards.push(card.clone());
@@ -161,6 +165,7 @@ impl Studio {
             .get(index)
             .ok_or("Control unavailable.")?
             .clone();
+        deck::binding(self.stagehand_preview_doc().unwrap_or(&self.doc), &card)?;
         if let Some(id) = card["id"].as_str() {
             let base = self.stagehand_preview_doc().unwrap_or(&self.doc);
             Scope::from_studio(self).stack_access(base, id)?;

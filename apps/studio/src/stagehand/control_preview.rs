@@ -26,6 +26,47 @@ pub(super) fn impact(
             }
             let active = schema_rs::parameters::catalogue(&next.project);
             for tab in &tabs[old.len()..] {
+                if let [widget] = tab.root.children.as_slice()
+                    && let Some(target) = widget.properties.get("Target")
+                {
+                    let reference = schema_rs::surface::target(target)?;
+                    if schema_rs::surface::gains::is_gain(&reference) {
+                        use schema_rs::surface::gains;
+                        if widget
+                            .drivers
+                            .get("Level")
+                            .and_then(|r| r.properties.get("Target"))
+                            != Some(target)
+                            || !gains::catalogue(&next.authored()?)
+                                .iter()
+                                .any(|d| d.reference == reference)
+                        {
+                            return Err("Invalid brightness binding.".into());
+                        }
+                        scope.allow("Lighting")?;
+                        if reference == gains::master() {
+                            if scope.selected_only {
+                                return Err("Master requires Entire scene.".into());
+                            }
+                        } else {
+                            let group = next
+                                .show
+                                .controls
+                                .iter()
+                                .find(|g| gains::group(g.id) == reference)
+                                .ok_or("Missing group")?;
+                            for link in &group.links {
+                                scope.stack_access(next, &link.fixture)?;
+                            }
+                        }
+                        changes.push(history::Change {
+                            kind: history::Kind::Object,
+                            id: format!("surface:{}", tab.root.id),
+                            label: format!("Add brightness surface · {}", tab.name),
+                        });
+                        continue;
+                    }
+                }
                 let mut owner = None;
                 for widget in &tab.root.children {
                     let target = widget
@@ -154,7 +195,9 @@ impl Studio {
             self.say("Original values restored");
             return Ok(());
         }
-        let generated = new_surface(self, &doc).is_some();
+        let generated = doc.source != self.doc.source
+            && surface_tabs::load(doc.source.as_deref())?.len()
+                > surface_tabs::load(self.doc.source.as_deref())?.len();
         let label = if generated {
             "Create control surface"
         } else {

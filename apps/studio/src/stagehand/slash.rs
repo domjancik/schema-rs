@@ -134,7 +134,8 @@ impl Studio {
                     if base.node().is_some() && base.fixture != crate::DIR {
                         super::surfaces::run_command(base, &action)?;
                     }
-                    self.stagehand.control_command = Some(action);
+                    let cards = super::studio_commands::cards(&[action], base);
+                    self.stagehand.present_cards(cards);
                     self.stagehand.capture = None;
                     self.stagehand.parameters_open = true
                 }
