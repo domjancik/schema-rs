@@ -4,6 +4,7 @@ use crate::*;
 #[cfg(test)]
 mod acceptance;
 mod blocks;
+pub(crate) use blocks::graph as draft_graph;
 mod capture;
 mod classic;
 #[cfg(test)]

@@ -1,6 +1,6 @@
 use super::*;
 use crate::edit::Slot;
-mod graph;
+pub(crate) mod graph;
 #[cfg(test)]
 mod graph_tests;
 pub(super) fn catalog() -> Value {

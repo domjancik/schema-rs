@@ -1,6 +1,7 @@
 //! Present one proposed layer at a time. Never substitute the draft for Studio's
 //! committed Doc, route a gesture through the original graph or reuse its slots.
 use super::*;
+mod graph;
 mod values;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -186,6 +187,9 @@ impl Studio {
         Some(Layer::new(old, new, self.doc.selection, manual))
     }
     pub(crate) fn select_review_node(&mut self, key: &str) -> Result<(), String> {
+        if let Some(data) = key.strip_prefix("graph:") {
+            return self.review_graph(data);
+        }
         if let Some(data) = key.strip_prefix("edit:") {
             return self.begin_review_value(data);
         }
@@ -225,7 +229,11 @@ impl Studio {
         c.clip(r);
         c.fill(r, 0., BG);
         c.hit(r, "pan", "Pan proposed stack");
-        let summary = r.part(8., 1., r.w - 16., 34.);
+        let graph = graph::button(self, &view).filter(|_| r.w >= 255.);
+        let summary = r.part(8., 1., r.w - if graph.is_some() { 99. } else { 16. }, 34.);
+        if let Some(key) = graph {
+            c.action(r.part(r.w - 87., 1., 80., 33.), key, "plus", "Edit", LILAC);
+        }
         let removed = view
             .changes
             .iter()
@@ -364,6 +372,9 @@ impl Studio {
             12.,
             change.tone(),
         );
+        if let Some(key) = graph::button(self, &view) {
+            c.action(row(46.).inset(1.), key, "plus", "Blocks and drivers", LILAC);
+        }
         let old = view.before.get(&id).map(|n| fields(n)).unwrap_or_default();
         let new = view.after.get(&id).map(|n| fields(n)).unwrap_or_default();
         let keys = old.keys().chain(new.keys()).collect::<BTreeSet<_>>();

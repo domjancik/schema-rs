@@ -3,7 +3,7 @@
 use super::*;
 use crate::ports::{Channel, Ports};
 
-pub(super) fn allowed(key: &str) -> bool {
+pub(crate) fn allowed(key: &str) -> bool {
     // Scene actions, scripts, file access, output routes and shared-state
     // emitters are outside the Lighting permission.
     [
@@ -30,7 +30,7 @@ pub(super) fn allowed(key: &str) -> bool {
         && scenic::catalog().iter().any(|b| b.key == key)
 }
 
-fn target(owner: &Node, key: &str) -> Option<Channel> {
+pub(crate) fn target(owner: &Node, key: &str) -> Option<Channel> {
     let val = owner.properties.get(key)?;
     if !crate::drivers::eligible(owner, key, val) || !crate::select_block::active(owner, key) {
         return None;
@@ -100,7 +100,7 @@ struct Tree {
     drivers: BTreeMap<String, Tree>,
 }
 
-fn check_link(owner: &Node, key: &str, driver: &Node) -> Result<(), String> {
+pub(crate) fn check_link(owner: &Node, key: &str, driver: &Node) -> Result<(), String> {
     let channel = target(owner, key).ok_or_else(|| format!("Unavailable driver target {key}"))?;
     let output = Ports::for_node(driver).output;
     if output != channel && output != Channel::Bank {
@@ -109,7 +109,7 @@ fn check_link(owner: &Node, key: &str, driver: &Node) -> Result<(), String> {
     Ok(())
 }
 
-fn check_input(owner: &Node, child: &Node) -> Result<(), String> {
+pub(crate) fn check_input(owner: &Node, child: &Node) -> Result<(), String> {
     let ports = Ports::for_node(owner);
     if ports.input.is_none() || !ports.accepts(Ports::for_node(child).output) {
         return Err(format!(
@@ -190,7 +190,7 @@ fn insert(d: &mut Doc, parent: &Value, v: &Value, node: Node) -> Result<(), Stri
     )
 }
 
-fn transferable(n: &Node) -> bool {
+pub(crate) fn transferable(n: &Node) -> bool {
     allowed(&n.behavior)
         && n.effect_presets.is_empty()
         && n.instrument.is_none()
@@ -247,7 +247,7 @@ fn layer(v: &Value) -> Result<usize, String> {
         - 1)
 }
 
-fn compatible_parent(root: &Node, id: u64, new: &Node) -> Result<(), String> {
+pub(crate) fn compatible_parent(root: &Node, id: u64, new: &Node) -> Result<(), String> {
     for c in &root.children {
         if c.id == id {
             return check_input(root, new);
@@ -263,7 +263,7 @@ fn compatible_parent(root: &Node, id: u64, new: &Node) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn apply(d: &mut Doc, v: &Value, action: &str) -> Result<(), String> {
+pub(crate) fn apply(d: &mut Doc, v: &Value, action: &str) -> Result<(), String> {
     if action == "createTree" {
         if d.root().is_some() {
             return Err("Choose an empty layer or wrap the existing branch".into());
