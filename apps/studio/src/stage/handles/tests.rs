@@ -89,6 +89,44 @@ fn beam_handle_drags_with_one_undo_and_never_writes_in_clean_view() {
 }
 
 #[test]
+fn draft_beam_gesture_is_scoped_and_discardable() {
+    let mut s = Studio::new();
+    s.build_layout();
+    let size = p(1600., 960.);
+    s.frame(size);
+    s.action("builder:add:fixture");
+    let id = s.doc.fixture.clone();
+    let before = s.doc.project.clone();
+    let count = s.undo.len();
+    let old = crate::builder::angle(&before, &id);
+    for allowed in [false, true] {
+        if allowed {
+            s.stagehand_action("lights").unwrap();
+        }
+        s.stagehand_submit("Make all lights pulse amber").unwrap();
+        s.frame(size);
+        let knob = s
+            .canvas
+            .hits
+            .iter()
+            .find(|h| h.key.starts_with("spatial:angle:"));
+        assert_eq!(knob.is_some(), allowed);
+        if let Some(handle) = knob {
+            let start = handle.r.center();
+            s.down(start, false);
+            s.up(start + p(22., 0.));
+            assert_eq!(
+                crate::builder::angle(&s.stagehand_preview_doc().unwrap().project, &id),
+                old + 11.
+            );
+        }
+        s.stagehand_action("cancel").unwrap();
+        assert_eq!(s.doc.project.scene.nodes, before.scene.nodes);
+        assert_eq!(s.undo.len(), count);
+    }
+}
+
+#[test]
 fn draft_radius_drag_changes_only_the_proposed_endpoint_before_apply() {
     let mut s = Studio::new();
     s.load_temple(true).unwrap();

@@ -176,22 +176,23 @@ impl Studio {
                     && d.scope.selected_object(id).is_ok()
                     && d.doc.project.scene.nodes.contains_key(id)
             }
-            Target::Light(id) => {
-                d.scope.selected(id).is_ok()
-                    && d.doc
-                        .project
-                        .fixtures
-                        .iter()
-                        .find(|f| f.id == *id)
-                        .is_some_and(|f| {
-                            allowed(if f.pixel_positions.is_empty() {
-                                "Emitters"
-                            } else {
-                                "Lights"
-                            })
-                        })
-            }
+            Target::Light(id) => d
+                .doc
+                .project
+                .fixtures
+                .iter()
+                .find(|f| f.id == *id)
+                .is_some_and(|f| {
+                    self.stagehand_draft_fixture_allowed(id, f.pixel_positions.is_empty())
+                }),
         }
+    }
+
+    pub(crate) fn stagehand_draft_fixture_allowed(&self, id: &str, virtual_source: bool) -> bool {
+        self.stagehand.draft.as_ref().is_some_and(|d| {
+            let area = if virtual_source { "Emitters" } else { "Lights" };
+            (d.once.contains(area) || d.scope.allow(area).is_ok()) && d.scope.selected(id).is_ok()
+        })
     }
 
     pub(crate) fn stagehand_draft_version(&self) -> Option<u64> {

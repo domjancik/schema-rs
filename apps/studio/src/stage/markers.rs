@@ -115,16 +115,55 @@ impl Studio {
         let labels = self.stage_layers.labels();
         let guides = self.stage_layers.guides();
         c.clip(r);
+        let draft = self.stagehand_preview_doc();
+        let version = draft
+            .filter(|_| self.builder_object_selected())
+            .and_then(|_| self.stagehand_draft_version());
+        // Resolve by stable ID. Insertion and deletion can change every
+        // following capture index. Compute permission scope once per pane.
+        let linked: BTreeSet<_> = draft
+            .into_iter()
+            .flat_map(|d| d.project.scene.nodes.values())
+            .filter_map(|n| n.fixture.as_deref())
+            .collect();
+        let mut proposed: BTreeMap<_, _> = draft
+            .into_iter()
+            .flat_map(|d| d.project.fixtures.iter())
+            .map(|f| (f.id.as_str(), f))
+            .collect();
+        let draft_hit = |c: &mut Canvas, a: P, id: &str, name: &str, helper: bool| {
+            if let Some(v) = version
+                && linked.contains(id)
+                && self.stagehand_draft_fixture_allowed(id, helper)
+            {
+                c.hit(
+                    square(a, if self.touch_input { 22. } else { 13. }),
+                    format!("builder:drag:draft:{v}:light:{id}"),
+                    name,
+                );
+            }
+        };
         for j in 0..self.visible_count() {
             let f = &self.doc.project.fixtures[j];
+            let edited = proposed.remove(f.id.as_str());
             let helper = f.pixel_positions.is_empty();
             if (helper && !helpers) || (!helper && !lamps) {
                 continue;
             }
-            let setup = self.position(j);
+            let setup = edited.map_or_else(
+                || self.position(j),
+                |e| V::from_array(e.position.map(|x| x as f32)),
+            );
             let Some(a) = screen(setup).filter(|a| r.inset(14.).has(*a)) else {
                 continue;
             };
+            if draft.is_some() && edited.is_none() {
+                if guides {
+                    c.line(a - p(8., 8.), a + p(8., 8.), 2., ROSE);
+                    c.line(a - p(-8., 8.), a + p(-8., 8.), 2., ROSE);
+                }
+                continue;
+            }
             let picked = self.selection_ui.area.stage_preview(r).map_or_else(
                 || !object && (f.id == self.doc.fixture || self.group.contains(&f.id)),
                 |group| group.contains(&f.id),
@@ -200,7 +239,11 @@ impl Studio {
                     ink,
                 );
             }
-            c.hit(square(a, 13.), self.builder_fixture_key(&f.id), &f.name);
+            if draft.is_some() {
+                draft_hit(c, a, &f.id, &f.name, helper);
+            } else {
+                c.hit(square(a, 13.), self.builder_fixture_key(&f.id), &f.name);
+            }
             if hovered {
                 let state = if self.black {
                     "Blackout".to_owned()
@@ -215,6 +258,20 @@ impl Studio {
                 };
                 tip = Some((a, &f.name, state, tone));
             }
+        }
+        for f in proposed.into_values() {
+            if !lamps || f.pixel_positions.is_empty() {
+                continue;
+            }
+            let Some(a) = screen(V::from_array(f.position.map(|x| x as f32)))
+                .filter(|a| r.inset(14.).has(*a))
+            else {
+                continue;
+            };
+            c.outline(square(a, 11.), 11., BASE, GOLD);
+            c.line(a - p(5., 0.), a + p(5., 0.), 2., GOLD);
+            c.line(a - p(0., 5.), a + p(0., 5.), 2., GOLD);
+            draft_hit(c, a, &f.id, &f.name, false);
         }
         if let Some((a, name, state, tone)) =
             tip.filter(|_| r.w > 140. && r.h > 100. && self.drag.is_none())
