@@ -30,6 +30,7 @@ mod local;
 mod managed;
 mod panel;
 mod proposal;
+mod workspace;
 pub(crate) use proposal::DraftChange;
 mod surfaces;
 #[cfg(not(target_arch = "wasm32"))]

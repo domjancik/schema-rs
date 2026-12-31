@@ -99,6 +99,10 @@ impl Studio {
             return;
         }
         let tiles = self.layout.tiles(self.size);
+        let chat_visible = tiles
+            .panes
+            .iter()
+            .any(|(i, _)| self.layout.kind(*i) == Some(crate::extensions::STAGEHAND));
         if !tiles
             .panes
             .iter()
@@ -412,6 +416,20 @@ impl Studio {
             if k == crate::extensions::STAGEHAND {
                 self.stagehand_access_button(&mut c, h, h.w - 36.);
             }
+            if !chat_visible
+                && !temporary
+                && self.panel_available(crate::extensions::STAGEHAND)
+                && matches!(k.as_str(), "Stage" | "Stack" | "Inspector" | "Event input")
+                && header.w >= 240.
+            {
+                c.action(
+                    header.part(header.w - 102., 3., 32., 32.),
+                    format!("askpanel:{i}"),
+                    "crew-cap",
+                    "",
+                    MINT,
+                );
+            }
             if can_expand {
                 self.panel_button(
                     &mut c,
@@ -463,6 +481,50 @@ impl Studio {
         c.pane = 0;
         c.scope = self.active;
         self.toolbar(&mut c);
+        if !chat_visible && self.panel_available(crate::extensions::STAGEHAND) {
+            if !crate::phone::compact(size)
+                && let Some((_, pane)) = tiles
+                    .panes
+                    .iter()
+                    .find(|(i, _)| Some(*i) == self.assistant_anchor)
+            {
+                let w = pane.w.clamp(360., 490.);
+                let h = if self.stagehand_busy() { 490. } else { 336. };
+                let q = rect(
+                    (pane.center().x - w / 2.).clamp(8., size.x - w - 8.),
+                    (pane.end().y - h - 8.).clamp(54., size.y - h - 34.),
+                    w,
+                    h,
+                );
+                let id = self.layout.phone_id(crate::extensions::STAGEHAND);
+                c.pane = id;
+                c.clip(q);
+                c.outline(q, 12., BASE, EDGE);
+                c.hit(q, "body", "Stagehand");
+                c.label(q.part(14., 0., 148., 40.), "Stagehand", 14., WHITE);
+                self.stagehand_access_button(&mut c, q.part(0., 0., w, 40.), w - 88.);
+                c.action(
+                    q.part(w - 84., 2., 40., 36.),
+                    "open:Stagehand",
+                    "panels-top-left",
+                    "",
+                    WHITE,
+                );
+                c.action(q.part(w - 42., 2., 40., 36.), "askpanel:0", "x", "", WHITE);
+                self.panel(
+                    &mut c,
+                    id,
+                    q.part(1., 40., w - 2., h - 41.),
+                    crate::extensions::STAGEHAND,
+                );
+                c.pop();
+                c.pane = 0;
+            } else {
+                self.workspace_review(&mut c);
+            }
+        } else {
+            self.assistant_anchor = None;
+        }
         if !self.quick.enabled
             && self.field.is_none()
             && self.drag.is_none()

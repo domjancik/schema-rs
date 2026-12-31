@@ -776,6 +776,12 @@ impl Studio {
             }
             "repatch" => self.resolve_patch(x)?,
             "phoneassistant" => self.phone_assistant(),
+            "askpanel" => {
+                self.assistant_anchor = (i != 0
+                    && self.panel_available(crate::extensions::STAGEHAND))
+                .then_some(i as u32);
+                self.stagehand.composing = false;
+            }
             "reviewnode" => self.select_review_node(x)?,
             "phonefull" => self.layout.phone.full = !self.layout.phone.full,
             "phonestack" => self.toggle_panel(Some(self.layout.phone_id("Stack")))?,
