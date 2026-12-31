@@ -322,6 +322,15 @@ impl Studio {
                 format!("Consolidate {} selected layers…", self.group.len()),
                 "selection",
             ));
+        } else {
+            let matches = d.saved_matches(&catalog);
+            if matches.len() > 1 {
+                rows.push(row(
+                    "matches",
+                    format!("Link {} matching layers…", matches.len()),
+                    json!(matches),
+                ));
+            }
         }
         rows.push(row("storage", "Personal, recent and import…", ""));
         for def in defs {
@@ -643,6 +652,45 @@ impl Studio {
             "import" => self.saved_storage_action("import")?,
             "personal" | "recent" | "keep" | "export" => {
                 self.saved_storage_action(&format!("{op}:{id}"))?
+            }
+            "matches" => {
+                let targets = data.as_array().ok_or("No matching layers")?;
+                let mut rows = vec![
+                    row("back", "Back to saved stacks", ""),
+                    row(
+                        "name-matches",
+                        format!("Name and link {} layers…", targets.len()),
+                        data.clone(),
+                    ),
+                ];
+                for t in targets {
+                    rows.push(row(
+                        "matches-info",
+                        format!(
+                            "{} · L{}",
+                            self.reuse_fixture(&label(t, "fixture")),
+                            self.doc.layer + 1
+                        ),
+                        t.clone(),
+                    ));
+                }
+                self.reuse_menu(
+                    "Matching layers",
+                    "Keep existing differences as local overrides",
+                    rows,
+                );
+            }
+            "matches-info" => {
+                self.doc.switch(label(&data, "fixture"), self.doc.layer);
+                self.say("Viewing matching layer");
+            }
+            "name-matches" => {
+                let initial = self.doc.stack().map(|s| s.name.clone()).unwrap_or_default();
+                self.reuse_begin(
+                    "Name shared stack",
+                    json!({"action":"consolidate","targets":data}),
+                    json!(initial),
+                );
             }
             "save-layer" | "save-branch" | "consolidate" => {
                 let targets = self.reuse_targets(id)?;
