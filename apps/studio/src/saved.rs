@@ -4,6 +4,7 @@ use crate::*;
 use schema_rs::saved;
 use std::cell::OnceCell;
 mod maintenance;
+mod matches;
 pub(crate) use maintenance::{maintain, remove_slot};
 
 #[cfg(test)]
