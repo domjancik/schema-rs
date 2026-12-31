@@ -4,7 +4,7 @@ module.exports = function serve(port, dir = path.join(__dirname, 'web'), planner
   return http.createServer((req, res) => {
     if(planner && req.url==='/api/stagehand')return planner(req,res)
     const requested = new URL(req.url, 'http://127.0.0.1').pathname.slice(1)
-    const file = !requested || requested==='classic.html' ? 'index.html' : requested
+    const file = requested || 'index.html'
     res.setHeader('Cache-Control', 'no-cache')
     if (file === 'sw.js') {
       res.setHeader('Content-Type', 'text/javascript')

@@ -53,7 +53,7 @@ Chrome 159.0.8154.113 on NVIDIA Lovelace tested the packaged `65b103e` site at 1
 | 21 | 256 | 10.05 | 10.00 | 10.40 | 2.19% |
 | 57 | 256 | 10.00 | 10.05 | 18.80 | 2.41% |
 
-The Temple Builder site has two entry points in the integrated deployment. The root serves the Rust Studio using WASM and WebGPU. The classic editor at `/classic.html` and its original `/api/cloud` remain available to readers of older projects and for issuing invites. When the new store cannot find a project, the production client forwards its fragment to the classic editor on the same origin. Do not treat that fallback as a format converter. Preview URLs use the new store only.
+Temple Builder serves Studio at the root. Project links use the Studio project store exclusively. A missing record must return an error without redirecting the browser.
 
 ## Preview b90c82ef18fa
 
