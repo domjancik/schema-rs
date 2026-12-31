@@ -27,6 +27,8 @@ mod lifecycle_tests;
 mod local;
 mod managed;
 mod panel;
+mod proposal;
+pub(crate) use proposal::DraftChange;
 mod surfaces;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use privacy::mask_text;
