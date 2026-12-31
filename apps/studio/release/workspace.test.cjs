@@ -113,6 +113,8 @@ exercise('Stagehand edits a virtual stack with Lighting off and undoes exactly',
 exercise('Stagehand inspects and edits a late branch of a large mix',
   (page,base)=>require('./test-driver-replacement.cjs')(page,base,{deep:true}))
 exercise('Stagehand drafts stay private until Apply',require('./test-preview-isolation.cjs'))
+exercise('Stagehand saves, links four lights and undoes the shared edit',require('./test-saved-stagehand.cjs'))
+exercise('Saved stacks export, undo, restore from device, import, link and detach',require('./test-saved-transfer.cjs'))
 exercise('Stagehand workspace overlay compares and discards a draft without docking',async(page,base)=>{
   await temple(page,base)
   await require('./test-stagehand-overlay.cjs')(page)
