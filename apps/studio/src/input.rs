@@ -769,6 +769,7 @@ impl Studio {
                 self.show_from("DMX models", source);
             }
             "repatch" => self.resolve_patch(x)?,
+            "phoneassistant" => self.phone_assistant(),
             "phonefull" => self.layout.phone.full = !self.layout.phone.full,
             "phonestack" => self.toggle_panel(Some(self.layout.phone_id("Stack")))?,
             "stagekit" => self.open_stage_widget(x)?,
@@ -2695,6 +2696,10 @@ impl Studio {
         }
         let (op, x) = d.key.split_once(':').unwrap_or((&d.key, ""));
         let id = num(x);
+        if op == "bar" && id == 0 && self.layout.chat_sheet(self.size) {
+            self.layout.snap_chat(self.size, d.moved);
+            return;
+        }
         if op == "mapsweep" {
             self.finish_sweep(q, !d.moved);
             return;
