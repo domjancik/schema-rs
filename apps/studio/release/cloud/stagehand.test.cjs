@@ -569,3 +569,14 @@ test('discovery respects selected-only, Builder, scene and lighting restrictions
  await plan({...input,context},options)
  assert.deepEqual(requestData(calls[1]).inspection[0].items.map(e=>e.op),['removeSources','light','removeLight'])
 })
+
+test('editor hints remain data and never authorize a new stack',async()=>{
+ const focusHints={panel:'Inspector',block:{fixture:'wash-2',layer:1,node:3,behavior:'Create.Color'},property:{key:'Color'}}
+ const {calls,options}=provider({reply:'Select the fixture first',actions:[]})
+ await plan({...input,context:{...input.context,focusHints}},options)
+ const {context}=requestData(calls[0])
+ assert.deepEqual(context.focusHints,focusHints)
+ assert.deepEqual(context.stackTargets,['wash-1'])
+ assert.match(calls[0].instructions,/focusHints/)
+ assert.ok(!calls[0].instructions.includes('wash-2'))
+})

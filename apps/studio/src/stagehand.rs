@@ -13,6 +13,7 @@ mod spatial_gates;
 pub(crate) use classic::import_classic;
 mod compare;
 mod composer;
+mod context_chips;
 mod control_preview;
 mod controls;
 #[cfg(test)]
@@ -107,6 +108,7 @@ pub(crate) struct Stagehand {
     recipes: BTreeMap<String, recipes::Recipe>,
     pins: Vec<schema_rs::parameters::ParameterRef>,
     parameters_open: bool,
+    hints: context_chips::Hints,
     cards: Vec<Value>,
     control_command: Option<Value>,
     pub prompt: String,
@@ -141,6 +143,7 @@ impl Default for Stagehand {
             recipes: BTreeMap::new(),
             pins: vec![],
             parameters_open: false,
+            hints: Default::default(),
             cards: Vec::new(),
             control_command: None,
             prompt: String::new(),
@@ -582,6 +585,7 @@ impl Studio {
             .map(|d| &d.doc)
             .unwrap_or(&self.doc);
         if self.stagehand.ai && !local_only {
+            self.stagehand.hints.sent = self.focus_hints(base, &scope);
             self.stagehand.repair_hints.clear();
             self.stagehand.validation = None;
             self.stagehand.windows.clear();
@@ -653,6 +657,9 @@ impl Studio {
         result
     }
     fn stagehand_do(&mut self, key: &str) -> Result<(), String> {
+        if let Some(arg) = key.strip_prefix("context:") {
+            return self.context_action(arg);
+        }
         if let Some(value) = key.strip_prefix("typed:") {
             return self.set_control(value, true);
         }

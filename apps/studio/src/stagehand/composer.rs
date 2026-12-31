@@ -97,6 +97,7 @@ impl Studio {
     // Comparing a draft replaces the button under the keyboard cursor.
     // Follow the same control within this pane, never default to Apply.
     pub(crate) fn stagehand_review_focus(&mut self, c: &Canvas) {
+        self.observe_editor();
         let fallback = match self.focus.as_str() {
             "stagehand:original" => "stagehand:preview",
             "stagehand:preview" => "stagehand:original",

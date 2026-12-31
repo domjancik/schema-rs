@@ -5,6 +5,7 @@ use super::{Studio, phone, transcript};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Command {
+    Context,
     Help,
     Set,
     Compare,
@@ -24,6 +25,11 @@ pub(super) enum Command {
 }
 use self::Command::*;
 pub(super) const COMMANDS: &[(Command, &str, &str)] = &[
+    (
+        Context,
+        "context",
+        "Focus hints · clear, reset or property <name>",
+    ),
     (Set, "set", "Set a control · Label = value"),
     (Compare, "compare", "Compare draft camera views"),
     (Remember, "remember", "Save pinned values · name"),
@@ -74,7 +80,7 @@ fn parse(input: &str) -> Result<(Command, &str), String> {
     if !args.is_empty()
         && !matches!(
             command,
-            Range | Animate | Sample | Trace | Compare | Set | Remember | Recall
+            Context | Range | Animate | Sample | Trace | Compare | Set | Remember | Recall
         )
     {
         return Err("This command takes no arguments.".into());
@@ -93,6 +99,7 @@ impl Studio {
                 return Err("Wait for Stagehand or cancel the current request.".into());
             }
             match command {
+                Context => self.context_action(args)?,
                 Stack | Inspector | Surface => {
                     let panel = match command {
                         Stack => "Stack",

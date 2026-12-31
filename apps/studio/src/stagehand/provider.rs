@@ -278,6 +278,15 @@ pub(super) fn start(
     pending: bool,
 ) -> Result<Response, String> {
     let mut data = context(d, prompt, scope, history, pending);
+    let hints = &studio.stagehand.hints.sent;
+    data["context"]["focusHints"] = hints.clone();
+    privacy::mask(&mut data["context"]["focusHints"]);
+    if hints.get("block").is_none() {
+        data["context"].as_object_mut().unwrap().remove("active");
+    }
+    if hints.get("selection").is_none() {
+        data["context"].as_object_mut().unwrap().remove("selection");
+    }
     data["context"]["revision"] = json!(studio.serial);
     if let Some(draft) = &studio.stagehand.draft {
         data["context"]["draftSummary"] = json!({"revision":draft.revision,"changeCount":draft.impact.len(),"toolCount":draft.tools.len()});
@@ -286,7 +295,8 @@ pub(super) fn start(
         data["context"]["validation"] = issue.clone();
         privacy::mask(&mut data["context"]["validation"]);
     }
-    if capture::allowed(d, scope)
+    if hints.get("block").is_some()
+        && capture::allowed(d, scope)
         && studio.stagehand.window_target == Some((d.fixture.clone(), d.layer, d.selection))
     {
         data["context"]["animation"] = json!({"fixture":d.fixture,"layer":d.layer+1,"block":d.selection,"remaining":2usize.saturating_sub(studio.stagehand.windows.len()),"measurements":studio.stagehand.windows});
