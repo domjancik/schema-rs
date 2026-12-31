@@ -129,7 +129,12 @@ fn draft_radius_drag_changes_only_the_proposed_endpoint_before_apply() {
     assert_eq!(s.stagehand_preview_doc().unwrap().project, expected);
     s.stagehand_action("apply").unwrap();
     assert_eq!(s.undo.len(), count + 1);
-    assert_eq!(s.doc.project, expected);
+    // Apply also saves the conversation under the Stagehand extension.
+    assert_eq!(s.doc.project.content, expected.content);
+    assert_eq!(s.doc.project.fixtures, expected.fixtures);
+    assert_eq!(s.doc.project.scene.nodes, expected.scene.nodes);
     s.stagehand_action("undo").unwrap();
-    assert_eq!(s.doc.project, previous);
+    assert_eq!(s.doc.project.content, previous.content);
+    assert_eq!(s.doc.project.fixtures, previous.fixtures);
+    assert_eq!(s.doc.project.scene.nodes, previous.scene.nodes);
 }

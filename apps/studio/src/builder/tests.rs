@@ -746,7 +746,9 @@ fn draft_module_can_be_repositioned_and_stale_hits_cannot_write_after_apply() {
     assert_eq!(s.doc.project.scene.nodes[&id].local, pose);
     assert_eq!(s.undo.len(), count + 1);
     s.stagehand_action("undo").unwrap();
-    assert_eq!(s.doc.project, before);
+    assert_eq!(s.doc.project.content, before.content);
+    assert_eq!(s.doc.project.fixtures, before.fixtures);
+    assert_eq!(s.doc.project.scene.nodes, before.scene.nodes);
 }
 
 #[test]
