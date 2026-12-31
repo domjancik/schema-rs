@@ -260,6 +260,9 @@ impl Studio {
         });
     }
     pub fn read(&self, k: &str) -> Value {
+        if let Some(data) = k.strip_prefix("reviewvalue:") {
+            return self.read_review_value(data);
+        }
         if matches!(k, "stagehand:master" | "stagehand:group") || k.starts_with("stagehand:param:")
         {
             return json!(self.stagehand_level(k));
@@ -370,6 +373,9 @@ impl Studio {
         }
     }
     pub fn write(&mut self, k: &str, v: Value) -> Result<(), String> {
+        if let Some(data) = k.strip_prefix("reviewvalue:") {
+            return self.write_review_value(data, v);
+        }
         if matches!(k, "stagehand:master" | "stagehand:group") || k.starts_with("stagehand:param:")
         {
             return self.stagehand_set_level(k, v.as_f64().ok_or("Enter a brightness level")?);
