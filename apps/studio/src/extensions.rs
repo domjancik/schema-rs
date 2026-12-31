@@ -394,6 +394,7 @@ impl Studio {
         }
     }
     pub(crate) fn extensions_reset(&mut self) {
+        self.saved_shelf.clear_recent();
         self.clear_assembly();
         if self.doc.temple_pack.is_some() || !self.construction.imports.is_empty() {
             self.release_builder_geometry();

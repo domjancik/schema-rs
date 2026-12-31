@@ -761,6 +761,22 @@ fn share_keeps_pending_proposals_private() {
 }
 
 #[test]
+fn saved_definition_remains_dirty_when_an_earlier_upload_finishes() {
+    let mut s = Studio::new();
+    s.cloud.uploading = Some(s.revision_codes().1);
+    let mut d = s.doc.clone();
+    d.saved_edit(
+        &json!({"action":"save","name":"Reusable","targets":[{"fixture":"fixture-1","layer":0}]}),
+    )
+    .unwrap();
+    s.commit(d, "Save stack").unwrap();
+    s.finish_cloud_save(true);
+    assert!(s.unshared_changes());
+    s.action("undo");
+    assert!(!s.unshared_changes());
+}
+
+#[test]
 fn shared_save_point_follows_uploaded_content_across_edits_and_undo() {
     let mut s = Studio::new();
     let start = s.revision_codes().1;

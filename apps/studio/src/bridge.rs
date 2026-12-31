@@ -284,8 +284,8 @@ extern "C" {
     fn phoneField(data: &str);
     pub fn editingPhone() -> bool;
     fn editorInput() -> String;
-    fn downloadText(name: &str, text: &str);
-    fn chooseProject(serial: &str);
+    pub(crate) fn downloadText(name: &str, text: &str);
+    pub(crate) fn chooseProject(serial: &str);
     fn takeProject() -> Option<String>;
 }
 pub fn bundled(mut project: Project, extra: Option<&str>) -> Result<EngineSession, String> {
@@ -468,6 +468,9 @@ impl Studio {
         if let Some(payload) = takeProject() {
             let result = match payload.split_once('\n') {
                 Some((s, raw)) if s == self.serial.to_string() => self.open_portable(raw),
+                Some((s, raw)) if s == format!("saved:{}", self.serial) => {
+                    self.import_saved_stack(raw)
+                }
                 Some((s, raw)) if s == format!("assembly:{}", self.serial) => {
                     self.load_assembly(raw)
                 }

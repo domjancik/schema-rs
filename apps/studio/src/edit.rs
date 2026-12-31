@@ -336,6 +336,7 @@ pub struct Studio {
     pub group: BTreeSet<String>,
     pub clipboard: Option<Node>,
     pub library: Vec<Stack>,
+    pub(crate) saved_shelf: crate::saved::Shelf,
     pub slots: Vec<Target>,
     pub zoom: f32,
     pub inline: bool,
@@ -466,6 +467,7 @@ impl Studio {
             group: Default::default(),
             clipboard: None,
             library: vec![],
+            saved_shelf: Default::default(),
             slots: vec![],
             zoom: 1.,
             inline: true,
@@ -641,6 +643,7 @@ impl Studio {
         } else {
             next.reconcile_pose(&self.doc)?;
             self.guard_extension_links(&mut next)?;
+            crate::saved::maintain(&self.doc, &mut next)?;
         }
         if let Err(e) = next.validate() {
             if !self.preview && what == "Updated DMX footprint" {
@@ -701,6 +704,9 @@ impl Studio {
             return Ok(());
         }
         self.record_edit(&next, what)?;
+        if what.starts_with("Stagehand · ") {
+            self.saved_shelf.remember(&self.doc, &next);
+        }
         if replace_identity || self.doc.extras != next.extras {
             self.invalidate_audio();
         }
