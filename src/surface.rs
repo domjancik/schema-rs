@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 
+pub mod gains;
 #[cfg(test)]
 #[path = "surface/tests.rs"]
 mod tests;
