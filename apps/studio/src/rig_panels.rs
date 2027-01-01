@@ -535,9 +535,9 @@ impl Studio {
                 if self.doc.stack().is_some() {
                     c.action(
                         save.part(0., 0., w, 30.),
-                        "savecontent",
-                        "save",
-                        "Save stack",
+                        "reuse",
+                        "bookmark",
+                        "Saved stacks",
                         MINT,
                     );
                 } else {

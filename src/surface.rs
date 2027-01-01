@@ -5,6 +5,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 
+pub mod gains;
+mod shared;
+pub use shared::{Shared, State as SwitchState};
 #[cfg(test)]
 #[path = "surface/tests.rs"]
 mod tests;
@@ -114,6 +117,18 @@ fn reference(v: &Value) -> bool {
 /// Apply a package owner's explicit remap, preserving external targets.
 pub fn remap_instance(stack: &mut Stack, from: &str, to: &str) -> Result<()> {
     fn visit(node: &mut Node, from: &str, to: &str) {
+        if let Some(targets) = node
+            .properties
+            .get_mut("Shared")
+            .and_then(|s| s.get_mut("targets"))
+            .and_then(Value::as_array_mut)
+        {
+            for v in targets {
+                if v["instance"] == from {
+                    v["instance"] = json!(to)
+                }
+            }
+        }
         for key in ["Target", "X", "Y"] {
             if let Some(v) = node.properties.get_mut(key) {
                 if v["instance"] == from {
@@ -158,6 +173,9 @@ pub fn validate(stack: &Stack) -> Result<()> {
         let valid = match kind {
             "Surface" | "Row" | "Column" => {
                 props.is_empty() && !n.children.is_empty() && n.drivers.is_empty()
+            }
+            "Slider" if props.contains_key("Shared") => {
+                props.len() == 2 && Shared::from_node(n).is_ok()
             }
             "Slider" | "Read" => props.len() == 1 && props.get("Target").is_some_and(reference),
             "Button" => {
@@ -319,6 +337,9 @@ pub fn edit(node: &Node, [x, y]: [f64; 2], items: &[Descriptor]) -> Result<Comma
         })
     };
     match node.behavior.as_str() {
+        "Slider" if node.properties.contains_key("Shared") => {
+            Shared::from_node(node)?.edit(x, items)
+        }
         "Slider" => set("Target", Some(x)),
         "Button" => {
             let b = button(node)?;

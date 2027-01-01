@@ -5,6 +5,7 @@ use super::{Studio, phone, transcript};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Command {
+    Context,
     Help,
     Set,
     Compare,
@@ -24,6 +25,11 @@ pub(super) enum Command {
 }
 use self::Command::*;
 pub(super) const COMMANDS: &[(Command, &str, &str)] = &[
+    (
+        Context,
+        "context",
+        "Focus hints · clear, reset or property <name>",
+    ),
     (Set, "set", "Set a control · Label = value"),
     (Compare, "compare", "Compare draft camera views"),
     (Remember, "remember", "Save pinned values · name"),
@@ -50,15 +56,31 @@ fn parse(input: &str) -> Result<(Command, &str), String> {
     if name.is_empty() {
         return Ok((Help, ""));
     }
-    let command = COMMANDS
-        .iter()
-        .find(|(_, id, _)| name.eq_ignore_ascii_case(id))
-        .map(|entry| entry.0)
+    let shared = [
+        ("parameter.show", Parameters),
+        ("parameter.expose", Expose),
+        ("surface.generate", Generate),
+    ]
+    .into_iter()
+    .find_map(|(id, cmd)| {
+        super::registry::slash(id)
+            .is_some_and(|slash| slash.trim_start_matches('/').eq_ignore_ascii_case(name))
+            .then_some(cmd)
+    });
+    let command = shared
+        .or_else(|| {
+            COMMANDS
+                .iter()
+                .find(|(cmd, id, _)| {
+                    !matches!(cmd, Parameters | Expose | Generate) && name.eq_ignore_ascii_case(id)
+                })
+                .map(|entry| entry.0)
+        })
         .ok_or("Unknown command. Type / for local commands.")?;
     if !args.is_empty()
         && !matches!(
             command,
-            Range | Animate | Sample | Trace | Compare | Set | Remember | Recall
+            Context | Range | Animate | Sample | Trace | Compare | Set | Remember | Recall
         )
     {
         return Err("This command takes no arguments.".into());
@@ -77,6 +99,7 @@ impl Studio {
                 return Err("Wait for Stagehand or cancel the current request.".into());
             }
             match command {
+                Context => self.context_action(args)?,
                 Stack | Inspector | Surface => {
                     let panel = match command {
                         Stack => "Stack",
@@ -106,6 +129,13 @@ impl Studio {
                 Compare => self.compare_request(args)?,
                 Sample | Trace => self.capture_window(args, command == Trace)?,
                 Parameters => {
+                    let base = self.stagehand.draft.as_ref().map_or(&self.doc, |d| &d.doc);
+                    let action = super::surfaces::local_command(base, "parameter.show");
+                    if base.node().is_some() && base.fixture != crate::DIR {
+                        super::surfaces::run_command(base, &action)?;
+                    }
+                    let cards = super::studio_commands::cards(&[action], base);
+                    self.stagehand.present_cards(cards);
                     self.stagehand.capture = None;
                     self.stagehand.parameters_open = true
                 }

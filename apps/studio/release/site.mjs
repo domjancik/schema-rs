@@ -14,6 +14,8 @@ const release = pkg.match(/^version\s*=\s*"([^"]+)"/m)[1]
 const label = release + (channel==='preview' ? '-preview' : '') + '+' + commit.slice(0,12)
 const title = 'Schéma Studio · ' + label
 const html = (await readFile('web/index.html','utf8'))
+  .replace('<script src="./sharing.js"',process.env.SCHEMA_TEMPLE_DEFAULT==='1'
+    ? '<script data-recording="30" src="./sharing.js"' : '<script src="./sharing.js"')
   .replace('<title>Schéma Studio</title>','<title>'+title+'</title>')
   .replace('data-wasm-bytes="0"', 'data-wasm-bytes="'+wasm.byteLength+'"')
 if(!html.includes('data-wasm-bytes="'+wasm.byteLength+'"'))throw Error('Missing Studio binary size')

@@ -37,9 +37,19 @@ pub fn body(size: P, pane: Box2, name: &str, handheld: bool) -> Box2 {
 }
 pub const TOP: f32 = 56.;
 const VIRTUAL: u32 = 0xf0000000;
+const CHAT: &str = crate::extensions::STAGEHAND;
+const PEEK: f32 = 1.;
+const SPLIT: f32 = 0.48;
+const EXPANDED: f32 = 0.16;
+
+fn sheet_top(height: f32, ratio: f32) -> f32 {
+    (height * ratio).round().clamp(102., height - 156.)
+}
 #[derive(Default, Clone, Debug)]
 #[cfg_attr(feature = "dev-reload", derive(Serialize, Deserialize))]
 pub struct Phone {
+    #[cfg_attr(feature = "dev-reload", serde(skip))]
+    composing_chat: bool,
     #[cfg_attr(feature = "dev-reload", serde(default))]
     pub stage_widget: Option<String>,
     #[cfg_attr(feature = "dev-reload", serde(default))]
@@ -57,6 +67,39 @@ pub struct Phone {
     additional: Vec<String>,
 }
 impl Layout {
+    pub(crate) fn chat_sheet(&self, size: P) -> bool {
+        compact(size)
+            && !side_by_side(size)
+            && !self.phone.handheld
+            && self.phone.maximized.is_none()
+            && self
+                .phone
+                .pair
+                .is_some_and(|(_, b)| self.kind(b) == Some(CHAT))
+    }
+
+    pub(crate) fn snap_chat(&mut self, size: P, moved: bool) {
+        let height = size.y - TOP - nav(size) - 7.;
+        if !self.chat_sheet(size) || height < 374. {
+            return;
+        }
+        let current = self.phone.ratio.unwrap_or(SPLIT);
+        self.phone.ratio = Some(if moved {
+            [PEEK, SPLIT, EXPANDED]
+                .into_iter()
+                .min_by(|a, b| {
+                    let distance = |v| (sheet_top(height, v) - sheet_top(height, current)).abs();
+                    distance(*a).total_cmp(&distance(*b))
+                })
+                .unwrap_or(SPLIT)
+        } else if current == PEEK {
+            SPLIT
+        } else if current == SPLIT {
+            EXPANDED
+        } else {
+            PEEK
+        });
+    }
     pub fn kind(&self, id: u32) -> Option<&str> {
         if id >= VIRTUAL {
             let i = (id - VIRTUAL) as usize;
@@ -112,6 +155,10 @@ impl Layout {
         let home = matches!(name, "" | "Stack");
         let stage = home && size.y >= 710. && size.x < size.y;
         let side = side_by_side(size);
+        if self.chat_sheet(size) && q.h < 440. {
+            t.panes.push((self.phone_id(CHAT), q));
+            return t;
+        }
         let split = !self.phone.full
             && (stage || matches!(name, "Block library" | "Inspector") && (side || q.h >= 452.));
         let tool = self.phone_id(if stage {
@@ -139,6 +186,13 @@ impl Layout {
                 q.part(w - 6., 0., 12., q.h),
                 q.part(w + 6., 0., q.w - w - 6., q.h),
             )
+        } else if self.chat_sheet(size) {
+            let h = sheet_top(q.h, self.phone.ratio.unwrap_or(SPLIT));
+            (
+                q.part(0., 0., q.w, h - 6.),
+                q.part(0., h - 6., q.w, 12.),
+                q.part(0., h + 6., q.w, q.h - h - 6.),
+            )
         } else {
             let h = (q.h * ratio)
                 .clamp(
@@ -158,6 +212,42 @@ impl Layout {
     }
 }
 impl Studio {
+    pub(crate) fn resize_chat_for_editor(&mut self) {
+        let focused = self.stagehand.composing && self.layout.chat_sheet(self.size);
+        let phone = &mut self.layout.phone;
+        if focused && !phone.composing_chat {
+            phone.ratio = Some(EXPANDED);
+        }
+        phone.composing_chat = focused;
+    }
+    pub(crate) fn phone_assistant(&mut self) {
+        if !self.panel_available(CHAT) {
+            return;
+        }
+        let companion = if self.layout.phone.panel == CHAT {
+            self.layout
+                .phone
+                .pair
+                .and_then(|(a, _)| self.layout.kind(a))
+                .unwrap_or("Stage")
+        } else {
+            match self.layout.phone.panel.as_str() {
+                "Inspector" => "Inspector",
+                "Event input" => "Event input",
+                "" | "Stack" => "Stack",
+                _ => "Stage",
+            }
+        }
+        .to_owned();
+        if self.layout.phone.panel == CHAT {
+            self.phone_open(&companion);
+            return;
+        }
+        self.phone_open(CHAT);
+        self.layout.phone.pair =
+            Some((self.layout.phone_id(&companion), self.layout.phone_id(CHAT)));
+        self.layout.phone.ratio = Some(SPLIT);
+    }
     pub fn phone_open(&mut self, k: &str) {
         if !self.panel_available(k) {
             self.say(format!("Enable {k} in Manage extensions first"));
@@ -266,21 +356,29 @@ impl Studio {
         let bar = rect(0., h - height, w, height);
         c.fill(bar, 0., 0x101722);
         c.line(bar.at(), bar.at() + p(w, 0.), 1., EDGE);
-        let tab = w / 5.;
+        let assistant = self.panel_available(CHAT) && !self.layout.phone.handheld;
+        let tab = w / if assistant { 6. } else { 5. };
         for (j, (k, name, title)) in [
             ("open:Stack", "Stack", "Stack"),
             ("open:Block library", "Block library", "Library"),
             ("open:Inspector", "Inspector", "Inspect"),
             ("open:Stage", "Stage", "Stage"),
+            (
+                "phoneassistant",
+                CHAT,
+                if tab >= 65. { "Stagehand" } else { "Chat" },
+            ),
             ("widgets", "Widgets", "Widgets"),
         ]
         .into_iter()
+        .filter(|(_, name, _)| *name != CHAT || assistant)
         .enumerate()
         {
             let icon = crate::menu::widget(name);
             let on = active == name
                 || (j == 0 && active.is_empty())
-                || (j == 4
+                || (name == "Widgets"
+                    && active != CHAT
                     && !matches!(
                         active,
                         "" | "Stack" | "Block library" | "Inspector" | "Stage"
@@ -310,6 +408,9 @@ impl Studio {
                     _ => name,
                 },
             );
+            if name == CHAT && self.stagehand_preview_doc().is_some() {
+                c.dot(b.at() + p(b.w - 10., 10.), 3.5, MINT);
+            }
         }
     }
     pub fn phone_header(&self, c: &mut Canvas, h: Box2, name: &str) {
@@ -401,6 +502,31 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sheet_snaps_keep_the_origin_and_the_dock() {
+        let mut layout = Layout::default();
+        let saved = serde_json::to_string(&layout).unwrap();
+        let origin = layout.phone_id("Inspector");
+        let chat = layout.phone_id(CHAT);
+        layout.phone.panel = CHAT.into();
+        layout.phone.pair = Some((origin, chat));
+        let size = p(390., 844.);
+        let height = |l: &Layout| l.phone_tiles(size).panes[1].1.h;
+        let split = height(&layout);
+        layout.snap_chat(size, false);
+        assert!(height(&layout) > split);
+        layout.snap_chat(size, false);
+        assert!(height(&layout) < split && height(&layout) >= 150.);
+        layout.phone.ratio = Some(0.44);
+        layout.snap_chat(size, true);
+        assert_eq!(height(&layout), split);
+        let keyboard = layout.phone_tiles(p(390., 510.));
+        assert_eq!(keyboard.panes.len(), 1);
+        assert_eq!(keyboard.panes[0].0, chat);
+        assert_eq!(layout.phone_tiles(size).panes[0].0, origin);
+        assert_eq!(serde_json::to_string(&layout).unwrap(), saved);
+    }
 
     #[test]
     fn responsive_panes_stay_in_bounds_and_do_not_rewrite_the_dock() {

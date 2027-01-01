@@ -20,7 +20,21 @@ impl Studio {
                 if hot { 3. } else { 2. },
                 if hot { MINT } else { 0x344356 },
             );
-            c.hit(r, format!("bar:{id}"), "Resize split");
+            if id == 0 && self.layout.chat_sheet(self.size) {
+                c.line(
+                    m - dir * 25.,
+                    m + dir * 25.,
+                    4.,
+                    if hot { MINT } else { DIM },
+                );
+                c.hit(
+                    rect(m.x - 47., m.y - 22., 94., 44.),
+                    "bar:0",
+                    "Tap or drag to resize Stagehand",
+                );
+            } else {
+                c.hit(r, format!("bar:{id}"), "Resize split");
+            }
         }
     }
     pub fn pane_menu(&mut self, id: u32, side: u8) -> Result<(), String> {

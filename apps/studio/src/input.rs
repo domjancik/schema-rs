@@ -151,6 +151,13 @@ impl Studio {
         }
     }
     pub fn range(&self, k: &str, x: f64) -> [f64; 2] {
+        if matches!(
+            k,
+            "stagehand:master" | "stagehand:group" | "stagehand:shared"
+        ) || k.starts_with("stagehand:param:")
+        {
+            return [0., 1.];
+        }
         if let Some((op, key)) = k.split_once(':') {
             match op {
                 "public" => {
@@ -256,6 +263,19 @@ impl Studio {
         });
     }
     pub fn read(&self, k: &str) -> Value {
+        if k == "reuse-value" {
+            return self.reuse.initial.clone();
+        }
+        if let Some(data) = k.strip_prefix("reviewvalue:") {
+            return self.read_review_value(data);
+        }
+        if matches!(
+            k,
+            "stagehand:master" | "stagehand:group" | "stagehand:shared"
+        ) || k.starts_with("stagehand:param:")
+        {
+            return json!(self.stagehand_level(k));
+        }
         if let Some(x) = k.strip_prefix("hierarchy:") {
             return self.hierarchy_read(x);
         }
@@ -362,8 +382,21 @@ impl Studio {
         }
     }
     pub fn write(&mut self, k: &str, v: Value) -> Result<(), String> {
+        if k == "reuse-value" {
+            return self.reuse_submit(v);
+        }
+        if let Some(data) = k.strip_prefix("reviewvalue:") {
+            return self.write_review_value(data, v);
+        }
+        if matches!(
+            k,
+            "stagehand:master" | "stagehand:group" | "stagehand:shared"
+        ) || k.starts_with("stagehand:param:")
+        {
+            return self.stagehand_set_level(k, v.as_f64().ok_or("Enter a brightness level")?);
+        }
         #[cfg(not(target_arch = "wasm32"))]
-        if matches!(k, "portable_path" | "assembly_path") {
+        if matches!(k, "portable_path" | "assembly_path" | "saved_path") {
             use std::io::Read;
             let file = std::fs::File::open(v.as_str().unwrap_or_default().trim().trim_matches('"'))
                 .map_err(|e| e.to_string())?;
@@ -374,7 +407,9 @@ impl Studio {
             file.take(schema_rs::project_folder::archive::MAX_ARCHIVE as u64 + 1)
                 .read_to_string(&mut raw)
                 .map_err(|e| e.to_string())?;
-            return if k == "assembly_path" {
+            return if k == "saved_path" {
+                self.import_saved_stack(&raw)
+            } else if k == "assembly_path" {
                 self.load_assembly(&raw)
             } else {
                 self.open_portable(&raw)
@@ -394,6 +429,21 @@ impl Studio {
         }
         let (op, x) = k.split_once(':').unwrap_or((k, ""));
         match op {
+            "publiccolor" if x.starts_with("stage-param:") || x.starts_with("stage-shared:") => {
+                let (kind, data) = x.split_once(':').ok_or("Missing color target")?;
+                let mut payload: Value =
+                    serde_json::from_str(data).map_err(|_| "Invalid color target")?;
+                let shared = kind == "stage-shared";
+                let slot = if shared { 3 } else { 1 };
+                if payload[slot] != "@picker" {
+                    return Err("Refresh the color control".into());
+                }
+                payload[slot] = v;
+                return self.stagehand_action(&format!(
+                    "{}:{payload}",
+                    if shared { "shared-typed" } else { "typed" }
+                ));
+            }
             "publiccolor" | "publictext" | "publicjson" | "publicaxis" => {
                 return self.write_typed(op, x, v.as_str().ok_or("Expected parameter text")?);
             }
@@ -601,9 +651,7 @@ impl Studio {
                     d.project.fixtures[i] = serde_json::from_value(f).map_err(|e| e.to_string())?
                 }
                 "name" => d.project.name = v.as_str().unwrap_or("").into(),
-                "master" => {
-                    d.project.dimming.master = v.as_f64().ok_or("Enter a number")?.clamp(0., 1.)
-                }
+                "master" => d.set_master(v.as_f64().ok_or("Enter a number")?.clamp(0., 1.))?,
                 "schedule" => {
                     d.project.dimming = serde_json::from_value(v).map_err(|e| e.to_string())?
                 }
@@ -668,6 +716,7 @@ impl Studio {
         let id = self.doc.selection;
         match op {
             "vectormap" => return self.edit_vector(x, None),
+            "reuse" => return self.reuse_action(x),
             "basecolors" => return self.open_base_colors(),
             "extensions" => return self.manage_extensions(x),
             "native" => return self.extension_command(op, x),
@@ -759,6 +808,14 @@ impl Studio {
                 self.show_from("DMX models", source);
             }
             "repatch" => self.resolve_patch(x)?,
+            "phoneassistant" => self.phone_assistant(),
+            "askpanel" => {
+                self.assistant_anchor = (i != 0
+                    && self.panel_available(crate::extensions::STAGEHAND))
+                .then_some(i as u32);
+                self.stagehand.composing = false;
+            }
+            "reviewnode" => self.select_review_node(x)?,
             "phonefull" => self.layout.phone.full = !self.layout.phone.full,
             "phonestack" => self.toggle_panel(Some(self.layout.phone_id("Stack")))?,
             "stagekit" => self.open_stage_widget(x)?,
@@ -1238,19 +1295,10 @@ impl Studio {
                 Ok(())
             })?,
             "deletefixture" => self.edit("Fixture removed", |d| {
-                let i = d.fixture_index().ok_or("Select a fixture")?;
-                d.project.fixtures.remove(i);
-                d.project.content.remove(&d.fixture);
-                d.show.original.remove(&d.fixture);
-                d.show.keep.remove(&d.fixture);
-                d.show.managed.remove(&d.fixture);
-                d.show.manual.remove(&d.fixture);
-                d.show.gains.remove(&d.fixture);
-                operator::controls::Control::without(&mut d.show.controls, &d.fixture);
-                for cue in &mut d.show.cues {
-                    operator::controls::Control::without(&mut cue.controls, &d.fixture);
-                    cue.items.remove(&d.fixture);
-                }
+                d.fixture_index().ok_or("Select a fixture")?;
+                let id = d.fixture.clone();
+                crate::references::check_branch_removal(d, &BTreeSet::from([id.clone()]))?;
+                crate::hierarchy::branches::forget_fixture(d, &id);
                 Ok(())
             })?,
             "align" => {
@@ -1754,7 +1802,8 @@ impl Studio {
                     self.release_audition();
                 } else if let Some(key) = d.key.strip_prefix("slider:sample:") {
                     let _ = self.nav.guide.host.write(key, json!(d.value));
-                } else if !(d.key.starts_with("slider:public:")
+                } else if !(d.key.starts_with("slider:stagehand:")
+                    || d.key.starts_with("slider:public:") && self.definition_edit.is_none()
                     || d.key.starts_with("slider:pad:")
                     || self.live_mode()
                         && (d.key.starts_with("slider:op:")
@@ -2274,7 +2323,9 @@ impl Studio {
         let key = if right && matches!(key.as_str(), "map" | "mapsweep") {
             "map_pan".into()
         } else if right
-            && (matches!(key.as_str(), "orbit" | "stagesweep") || key.starts_with("builder:drag:"))
+            && (matches!(key.as_str(), "orbit" | "stagesweep")
+                || key.starts_with("builder:drag:")
+                || key.starts_with("spatial:"))
         {
             "camera_pan".into()
         } else if !right
@@ -2514,7 +2565,11 @@ impl Studio {
             "slider" => {
                 let [lo, hi] = d.bounds;
                 let range = hi - lo;
-                d.change = if x == "seq:seek" {
+                d.change = if matches!(
+                    x,
+                    "seq:seek" | "stagehand:master" | "stagehand:group" | "stagehand:shared"
+                ) || x.starts_with("stagehand:param:")
+                {
                     lo + ((q.x - d.r.x) / d.r.w.max(1.)).clamp(0., 1.) as f64 * range
                 } else if let Some(encoder) = &mut d.encoder {
                     encoder.update(handheld::relative(d.r, q))
@@ -2549,11 +2604,17 @@ impl Studio {
                 {
                     d.change = block::snap_number(d.change).clamp(lo, hi);
                 }
+                // The heartbeat samples only the latest pointer position per frame.
+                if x.starts_with("stagehand:") {
+                    return;
+                }
                 if self.time - self.stream >= 0.032 {
                     let key = x.to_owned();
                     let val = d.change;
                     self.stream = self.time;
-                    if let Some(id) = key.strip_prefix("public:") {
+                    if self.definition_edit.is_none()
+                        && let Some(id) = key.strip_prefix("public:")
+                    {
                         if let Err(e) = self.play_public(id, val as f64, false) {
                             self.say(e)
                         }
@@ -2565,7 +2626,8 @@ impl Studio {
                         return;
                     } else if let Some(local) = key.strip_prefix("sample:") {
                         let _ = self.nav.guide.host.write(local, json!(val));
-                    } else if !self.node.previewing()
+                    } else if self.definition_edit.is_none()
+                        && !self.node.previewing()
                         && let Some(b) = self.binding(&key)
                     {
                         self.serial += 1;
@@ -2662,6 +2724,15 @@ impl Studio {
         self.stop_color_drag();
         self.text_drag = None;
         let Some(d) = self.drag.take() else { return };
+        self.restore_control_sample();
+        if d.key.starts_with("spatial:") {
+            if d.moved
+                && let Err(e) = self.release_spatial(&d, q)
+            {
+                self.say(e);
+            }
+            return;
+        }
         if d.key.starts_with("builder:") {
             if !self.extension_enabled("schema.builder") {
                 return;
@@ -2677,6 +2748,10 @@ impl Studio {
         }
         let (op, x) = d.key.split_once(':').unwrap_or((&d.key, ""));
         let id = num(x);
+        if op == "bar" && id == 0 && self.layout.chat_sheet(self.size) {
+            self.layout.snap_chat(self.size, d.moved);
+            return;
+        }
         if op == "mapsweep" {
             self.finish_sweep(q, !d.moved);
             return;
@@ -2707,6 +2782,13 @@ impl Studio {
             }
         }
         if !d.moved {
+            if d.key.starts_with("slider:stagehand:") {
+                let level = ((q.x - d.r.x) / d.r.w.max(1.)).clamp(0., 1.) as f64;
+                if let Err(e) = self.stagehand_set_level(x, level) {
+                    self.say(e)
+                }
+                return;
+            }
             if d.key == "slider:seq:seek" {
                 let seconds = ((q.x - d.r.x) / d.r.w.max(1.)).clamp(0., 1.) as f64 * d.bounds[1];
                 if let Err(e) = self.sequence_write("seek", json!(seconds)) {
@@ -2807,7 +2889,9 @@ impl Studio {
                     .place(id as u32, t, rect(pos.x, pos.y, wh.x, wh.y))
             }
             "slider" => {
-                if let Some(id) = x.strip_prefix("public:") {
+                if self.definition_edit.is_none()
+                    && let Some(id) = x.strip_prefix("public:")
+                {
                     if let Err(e) = self.play_public(id, d.change as f64, true) {
                         self.say(e)
                     }

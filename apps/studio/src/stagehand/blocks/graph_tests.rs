@@ -1,6 +1,26 @@
 use super::*;
 
 #[test]
+fn color_with_boolean_dimmer_accepts_the_scalar_it_consumes() {
+    let mut d = Studio::new().doc;
+    let f = d.fixture.clone();
+    d.switch(f.clone(), 0);
+    d.set_root(None).unwrap();
+    apply(
+        &mut d,
+        &json!({"layer":1,"action":"createTree","tree":{
+            "behavior":"Create.Color","properties":{"Dim by incoming value":true},
+            "inputs":[{"behavior":"Create.Value","properties":{"Value":0.1}}]
+        }}),
+        &[f],
+    )
+    .unwrap();
+    let root = d.root().unwrap();
+    assert_eq!(root.properties["Dim by incoming value"], true);
+    assert_eq!(root.children[0].properties["Value"], 0.1);
+}
+
+#[test]
 fn temple_trigger_recipe_uses_one_real_envelope_per_target() {
     let mut s = Studio::new();
     s.load_temple(true).unwrap();

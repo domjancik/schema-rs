@@ -409,6 +409,9 @@ impl Studio {
         if kind == "Control" {
             return self.pinned(c, id, r, offset);
         }
+        if let Some(bottom) = self.review_inspector(c, r, offset) {
+            return bottom;
+        }
         let w = r.w - 24.;
         let mut y = 10. - offset;
         let mut next = |h| {
@@ -436,6 +439,41 @@ impl Studio {
             );
             return y;
         };
+        if let Some(link) = self.doc.stack_reference(n.id) {
+            let editing = self.definition_edit.as_deref() == Some(link.id);
+            let color = if editing { GOLD } else { LILAC };
+            let h = if phone::compact(self.size) { 44. } else { 31. };
+            let q = next(h + 5.).part(0., 0., w, h);
+            c.action(
+                q,
+                self.stack_reference_key("reference"),
+                "link",
+                &format!("{} · {} linked", link.name, link.count),
+                color,
+            );
+            if q.has(c.at) {
+                c.port_hint = Some("Stack Reference · Local overrides or Make unique".into());
+            }
+            let q = next(h + 8.).part(0., 0., w, h);
+            let caption = if editing {
+                format!("Done · Editing all {}", link.count)
+            } else {
+                "Edit definition".to_string()
+            };
+            c.action(
+                q,
+                self.stack_reference_key("definition"),
+                if editing { "check" } else { "workflow" },
+                &caption,
+                color,
+            );
+            if q.has(c.at) {
+                c.port_hint = Some(format!(
+                    "Definition edits update {} linked uses",
+                    link.count
+                ));
+            }
+        }
         let top = next(48.);
         if top.has(c.at) {
             c.port_hint = Some(n.behavior.clone())

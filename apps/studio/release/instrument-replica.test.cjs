@@ -155,6 +155,23 @@ test('touch switches banks without moving a pinned assignment', {timeout:90000},
   assert.deepEqual(errors,[])
 })
 
+test('Surface brightness tab commits one master change on release',async t=>{
+  const {page,state,find,tap,errors}=await session(t,false)
+  await tap('event:surface:page:0')
+  await tap('event:surface:generate')
+  await tap('event:surface:tab:new')
+  await tap('menu:event:surface:tab:brightness')
+  const {r}=await find('instrument:widget:','Project master')
+  const before=(await state()).commands
+  await page.mouse.move(r.x+r.w*.7,r.y+r.h/2)
+  await page.mouse.down()
+  await page.mouse.move(r.x+r.w*.31,r.y+r.h/2,{steps:5})
+  assert.equal((await state()).commands,before)
+  await page.mouse.up()
+  await page.waitForFunction(n=>JSON.parse(document.querySelector('#studio').dataset.state).commands===n+1,before)
+  assert.deepEqual(errors,[])
+})
+
 for(const touch of [false,true])test('surface tabs switch independently on '+(touch?'touch':'desktop'),{timeout:90000},async t=>{
   const {page,state,find,tap,errors}=await session(t,touch)
   const tab='event:surface:tab:', widget='instrument:widget:'
@@ -591,6 +608,30 @@ test('Stagehand opens an exposed driver through its typed parameter link', {time
   assert.deepEqual(errors,[])
 })
 
+test('Stagehand inline slider edits a Surface target only in the draft', {timeout:120000},async t=>{
+  const {page,state,tap,find,errors}=await session(t,false,false,true)
+  const count=(await state()).commands
+  await tap('stagehand:prompt')
+  await selectSlash(page,tap,'parameters')
+  const slider=()=>find('slider:stagehand:param:', 'Breathing speed')
+  const before=await slider()
+  const {x,y,w,h}=before.r
+  await page.mouse.move(x+w*.3,y+h*.5)
+  await page.mouse.down()
+  await page.mouse.move(x+w*.8,y+h*.5,{steps:6})
+  assert.equal((await state()).commands,count)
+  assert(!(await state()).hits.some(a=>a.key==='stagehand:apply'))
+  await page.mouse.up()
+  await find('stagehand:apply')
+  assert.notEqual((await slider()).label,before.label)
+  await tap('stagehand:cancel')
+  assert.equal((await state()).commands,count)
+  await tap('stagehand:prompt')
+  await selectSlash(page,tap,'parameters')
+  assert.equal((await slider()).label,before.label)
+  assert.deepEqual(errors,[])
+})
+
 test('Stagehand combines an inline edit and surface in one reversible proposal',{timeout:150000},async t=>{
   const {page,state,find,tap,errors}=await session(t,false,false,true)
   const count=(await state()).commands
@@ -638,6 +679,7 @@ test('Stagehand batches 65 operations as a single preview and undo',{timeout:120
   const {page,state,find,tap,errors}=await session(t,false,false,true,planner)
   await page.evaluate(token=>sessionStorage.setItem('temple.invite',token),env.STAGEHAND_INVITE)
   await tap('stagehand:ai')
+  await require('./accept-test-recording.cjs')(page)
   const count=(await state()).commands
   await tap('stagehand:prompt')
   await page.keyboard.type('Test a long wash')
@@ -686,6 +728,7 @@ test('Stagehand investigates a long interval then zooms in before answering',{ti
   const {page,state,find,tap,errors}=await session(t,false,false,true,planner)
   await page.evaluate(token=>sessionStorage.setItem('temple.invite',token),env.STAGEHAND_INVITE)
   await tap('stagehand:ai')
+  await require('./accept-test-recording.cjs')(page)
   const before=(await state()).commands
   await tap('stagehand:prompt')
   await page.keyboard.type('Where is the fastest transition?')

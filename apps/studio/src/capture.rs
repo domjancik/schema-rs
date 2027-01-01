@@ -231,13 +231,31 @@ impl Studio {
         }
     }
     pub fn pose(&self, j: usize) -> Pose<'_> {
-        let f = &self.doc.project.fixtures[j];
+        self.fixture_pose(j, &self.doc.project.fixtures[j])
+    }
+    // Only the renderer follows draft ordering. Editor indices still address
+    // the authored project until Apply, including when a lamp was removed.
+    pub(crate) fn stage_project(&self) -> &Project {
+        &self.stagehand_preview_doc().unwrap_or(&self.doc).project
+    }
+    pub(crate) fn stage_pose(&self, j: usize) -> Pose<'_> {
+        self.fixture_pose(j, &self.stage_project().fixtures[j])
+    }
+    fn fixture_pose<'a>(&'a self, j: usize, f: &'a schema_rs::model::Fixture) -> Pose<'a> {
         let sample = self
             .rig
             .lights
             .get(j)
-            .filter(|l| l.id == f.id && self.rig.revision >= self.scenery.capture_floor);
-        let origin = sample.map_or_else(|| self.position(j), |l| l.position);
+            .filter(|l| l.id == f.id)
+            .or_else(|| {
+                self.stagehand_preview_doc()
+                    .and_then(|_| self.rig.lights.iter().find(|l| l.id == f.id))
+            })
+            .filter(|_| self.rig.revision >= self.scenery.capture_floor);
+        let origin = sample.map_or_else(
+            || V::from_array(f.position.map(|x| x as f32)),
+            |l| l.position,
+        );
         let turns = sample.map_or_else(|| V::from_array(f.rotation.map(|a| a as f32)), |l| l.turns);
         Pose {
             origin,

@@ -1,5 +1,20 @@
 // Browser transport only. The Rust project and panel own all authored state.
 (() => {
+  let recordingSession
+  window.stagehandRecordingSession=async()=>{
+    if(!document.querySelector('script[data-recording="30"]'))return null
+    if(!recordingSession){
+      const ok=await window.stagehandConsent({
+        title:'Hosted Stagehand records chats',
+        note:'For 30 days, Temple admins can review your messages, recent chat history, replies, scene and stack context, proposed edits and errors to diagnose and replay problems.',
+        text:'Keep sensitive details out of prompts and project labels. Cancel to stay local. Local recipes are never recorded.',
+        confirm:'Continue and send'
+      })
+      if(!ok)throw Error('Cancelled')
+      recordingSession=crypto.randomUUID()
+    }
+    return recordingSession
+  }
   const fragment = new URLSearchParams(location.hash.slice(1))
   window.addEventListener('hashchange',()=>{
     const next=new URLSearchParams(location.hash.slice(1))
@@ -8,11 +23,8 @@
     else history.replaceState(null,'',location.pathname+location.search)
   })
   const opening = fragment.get('project')
-  const snapshot = fragment.get('revision')
-  // Classic used #project too, but pinned versions used "version".
-  // Never reinterpret a Studio snapshot, even if its revision has expired.
-  const classic = fragment.get('classic') ?? (snapshot===null &&
-    (location.pathname==='/classic.html'||fragment.has('version')) ? opening : null)
+  const snapshot = fragment.get('revision') ?? fragment.get('version')
+  const classic = fragment.get('classic')
   const editor = snapshot === null ? fragment.get('edit') : null
   function acceptInvite(){
     if(classic!==null||snapshot!==null||!fragment.has('invite'))return
@@ -244,8 +256,7 @@
       return true
     }
     if(!opening) return false
-    window.studioCloud(JSON.stringify({action:'open',id:opening,token:editor||undefined,revision:snapshot??undefined,
-      classicFallback:snapshot===null?true:undefined}))
+    window.studioCloud(JSON.stringify({action:'open',id:opening,token:editor||undefined,revision:snapshot??undefined}))
     return true
   }
   async function report(source,remove){
@@ -334,7 +345,7 @@
         const params=new URLSearchParams(url?.hash.slice(1))
         const id=params.get('project'), version=params.get('version')
         const valid=v=>typeof v==='string' && /^[A-Za-z0-9_-]{32}$/.test(v)
-        if(url?.origin!=='https://schema-temple-builder.vercel.app'||!['/','/classic.html'].includes(url.pathname)||
+        if(url?.origin!=='https://schema-temple-builder.vercel.app'||url.pathname!=='/'||
           url.username||url.password||params.has('revision')||!valid(id)||(version!==null&&!valid(version)))
           throw Error('Use a Classic Temple project or version link.')
         if(version!==null){
@@ -454,7 +465,7 @@
         }
       }
       let {res,reply}=await commit(request)
-      if(action==='classic'||(action==='open'&&r.classicFallback&&reply.classic)){
+      if(action==='classic'){
         if(base!==epoch)return
         if(!reply.classic)throw Error('Classic reader unavailable')
         emit('Classic copy',{classic:reply.classic},null)

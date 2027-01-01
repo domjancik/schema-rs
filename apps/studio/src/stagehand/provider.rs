@@ -46,7 +46,42 @@ pub(super) fn context(
             out.last_mut().unwrap()["vectorRanges"] = json!(node.vector_ranges);
         }
         if editable {
-            let edits = blocks::describe(node, in_stack, out.len() == 1);
+            let mut edits = blocks::describe(node, in_stack, out.len() == 1);
+            let mut controls = serde_json::Map::new();
+            for (key, _) in crate::select_block::parameters(node) {
+                let Some((kind, options, _)) = schema_rs::parameters::property_info(node, &key)
+                else {
+                    continue;
+                };
+                if !matches!(kind, "bool" | "integer" | "float" | "color" | "enum") {
+                    continue;
+                }
+                let reason = if node.drivers.contains_key(&key)
+                    || node
+                        .drivers
+                        .keys()
+                        .any(|k| k.starts_with(&format!("{key}.")))
+                {
+                    Some("driven")
+                } else if !crate::select_block::active(node, &key) {
+                    Some("inactive")
+                } else if schema_rs::parameters::suggest_definition(node, &key).is_none() {
+                    Some("unavailable")
+                } else {
+                    None
+                };
+                let mut meta = json!({"kind":kind,"writable":reason.is_none()});
+                if let Some(reason) = reason {
+                    meta["reason"] = json!(reason)
+                }
+                if !options.is_empty() {
+                    meta["options"] = json!(options)
+                }
+                controls.insert(key, meta);
+            }
+            if !controls.is_empty() {
+                edits["controls"] = Value::Object(controls);
+            }
             out.last_mut().unwrap()["edits"] = edits;
         }
         for n in &node.children {
@@ -72,7 +107,7 @@ pub(super) fn context(
                     blocks(
                         &stack.root,
                         None,
-                        scope.lighting && !f.pixel_positions.is_empty(),
+                        scope.stack_access(d, &f.id).is_ok(),
                         true,
                         &mut nodes,
                     );
@@ -142,13 +177,21 @@ pub(super) fn context(
         .map(|t| json!({"prompt":t.prompt,"reply":t.reply,"status":t.status}))
         .collect::<Vec<_>>();
     recent.reverse();
+    let stacks: Vec<_> = d
+        .project
+        .fixtures
+        .iter()
+        .filter(|f| scope.stack_access(d, &f.id).is_ok())
+        .map(|f| &f.id)
+        .collect();
     let mut request = json!({"prompt":prompt,"history":recent,
    "context":{"hierarchy":true,"draftRefs":true,"actionBatches":true,"batchRepair":true,"topSides":scope.builder,"allowOnce":true,"permissions":scope,"pending":pending,"fixtures":fixtures,"objects":scene,"effects":managed::cues(d),
    "selection":{"fixtures":scope.fixtures,"object":scope.object},
    "lightingTargets":if scope.lighting {scope.targets(d)} else {vec![]},
+   "stackTargets":stacks,"virtualRemoval":true,"sharedSurface":1,"typedSurface":1,
    "sources":spatial::inspect_sources(d,scope),"active":{"fixture":d.fixture,"layer":d.layer+1,"node":d.selection}},
    "editorCommands":crate::commands::catalog().iter()
-       .filter(|e|scope.lighting && matches!(e.id.as_str(),"keyinsert"|"keywrap"|"keymove"|"duplicate"|"bypass"|"remove:one"|"blockmenu"|"drivers"|"keystack"))
+       .filter(|e|!stacks.is_empty() && matches!(e.id.as_str(),"keyinsert"|"keywrap"|"keymove"|"duplicate"|"bypass"|"remove:one"|"blockmenu"|"drivers"|"keystack"))
        .map(|e|(&e.id,&e.name)).collect::<BTreeMap<_,_>>(),
    "blockCatalog":blocks::catalog(),"trees":trees});
     // The separate authentication field is added only after this step.
@@ -163,6 +206,23 @@ pub(super) fn context(
         .map(|(_, id, description)| json!({"name":format!("/{id}"),"description":description}))
         .collect();
     request["context"]["localCommands"] = Value::Array(commands);
+    request["context"]["studioCommands"] = json!(1);
+    request["context"]["savedStacks"] = json!(1);
+    request["context"]["savedReferences"] = json!(1);
+    request["savedCatalog"] = saved_stacks::context(d, scope);
+    // Review targets can be proposed, but never count as writable targets.
+    if !scope.lighting || !scope.emitters {
+        let review = scope.approved(&["Lighting", "Emitters"].into_iter().collect());
+        let targets: Vec<_> = d
+            .project
+            .fixtures
+            .iter()
+            .filter(|f| review.stack_access(d, &f.id).is_ok() && !stacks.contains(&&f.id))
+            .map(|f| &f.id)
+            .collect();
+        request["context"]["reviewTargets"] = json!(targets);
+    }
+    request["context"]["master"] = json!(d.project.dimming.master);
     privacy::mask(&mut request);
     request
 }
@@ -226,6 +286,10 @@ mod inspection_tests {
             .find(|t| t["id"] == f && t["layer"] == 1)
             .unwrap();
         assert_eq!(tree["nodes"][127]["id"], 128);
+        assert_eq!(data["context"]["typedSurface"], 1);
+        let controls = &tree["nodes"][127]["edits"]["controls"];
+        assert_eq!(controls["Color"]["kind"], "color");
+        assert_eq!(controls["Dim by incoming value"]["kind"], "bool");
         assert_eq!(tree["nodes"].as_array().unwrap().len(), INSPECTION_NODES);
         assert_eq!(tree["truncated"], true);
     }
@@ -256,6 +320,15 @@ pub(super) fn start(
     pending: bool,
 ) -> Result<Response, String> {
     let mut data = context(d, prompt, scope, history, pending);
+    let hints = &studio.stagehand.hints.sent;
+    data["context"]["focusHints"] = hints.clone();
+    privacy::mask(&mut data["context"]["focusHints"]);
+    if hints.get("block").is_none() {
+        data["context"].as_object_mut().unwrap().remove("active");
+    }
+    if hints.get("selection").is_none() {
+        data["context"].as_object_mut().unwrap().remove("selection");
+    }
     data["context"]["revision"] = json!(studio.serial);
     if let Some(draft) = &studio.stagehand.draft {
         data["context"]["draftSummary"] = json!({"revision":draft.revision,"changeCount":draft.impact.len(),"toolCount":draft.tools.len()});
@@ -264,7 +337,8 @@ pub(super) fn start(
         data["context"]["validation"] = issue.clone();
         privacy::mask(&mut data["context"]["validation"]);
     }
-    if capture::allowed(d, scope)
+    if hints.get("block").is_some()
+        && capture::allowed(d, scope)
         && studio.stagehand.window_target == Some((d.fixture.clone(), d.layer, d.selection))
     {
         data["context"]["animation"] = json!({"fixture":d.fixture,"layer":d.layer+1,"block":d.selection,"remaining":2usize.saturating_sub(studio.stagehand.windows.len()),"measurements":studio.stagehand.windows});
@@ -353,6 +427,12 @@ fn send(url: &str, body: String) -> Result<Plan, String> {
     parse(&text, status)
 }
 #[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(catch, js_name = stagehandRecordingSession)]
+    async fn recording_session() -> Result<wasm_bindgen::JsValue, wasm_bindgen::JsValue>;
+}
+#[cfg(target_arch = "wasm32")]
 async fn send(body: String) -> Result<Plan, String> {
     use wasm_bindgen::{JsCast, JsValue};
     use wasm_bindgen_futures::JsFuture;
@@ -361,6 +441,14 @@ async fn send(body: String) -> Result<Plan, String> {
     opts.set_body(&JsValue::from_str(&body));
     let req = web_sys::Request::new_with_str_and_init("/api/stagehand", &opts)
         .map_err(|_| "Could not prepare Stagehand.")?;
+    let session = recording_session()
+        .await
+        .map_err(|_| "Stagehand request cancelled. No message sent.")?;
+    if let Some(id) = session.as_string() {
+        req.headers()
+            .set("X-Stagehand-Recording", &id)
+            .map_err(|_| "Invalid recording session")?;
+    }
     req.headers()
         .set("Content-Type", "application/json")
         .map_err(|_| "Invalid Stagehand headers")?;

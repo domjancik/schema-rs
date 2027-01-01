@@ -291,14 +291,13 @@ pub(crate) fn remove_lamp(d: &mut Doc, id: &str) -> Result<(), String> {
     if f.pixel_positions.is_empty() {
         return Err("Remove virtual sources through their effect".into());
     }
-    let other = d
-        .project
-        .fixtures
-        .iter()
-        .find(|f| f.id != id && !f.pixel_positions.is_empty())
-        .ok_or("Keep at least one spotlight")?
-        .id
-        .clone();
+    forget_fixture(d, id);
+    Ok(())
+}
+
+// Selection has a valid destination even in a project with no fixtures.
+// Callers check scope and dependencies before changing a disposable document.
+pub(crate) fn forget_fixture(d: &mut Doc, id: &str) {
     d.project.fixtures.retain(|f| f.id != id);
     d.project.content.remove(id);
     d.show.original.remove(id);
@@ -313,9 +312,16 @@ pub(crate) fn remove_lamp(d: &mut Doc, id: &str) -> Result<(), String> {
     }
     d.led.remove(id);
     if d.fixture == id {
+        let other = d
+            .project
+            .fixtures
+            .iter()
+            .find(|f| !f.pixel_positions.is_empty())
+            .or_else(|| d.project.fixtures.first())
+            .map(|f| f.id.clone())
+            .unwrap_or_else(|| DIR.into());
         d.switch(other, 0)
     }
-    Ok(())
 }
 
 fn copy_light(

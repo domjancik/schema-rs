@@ -102,7 +102,7 @@ test('Classic view access reads just the selected version as a separate project'
   assert.doesNotMatch(JSON.stringify(data),/removed|192\.168|Latest/)
   assert.equal((await api({action:'classic',id})).data.classic.name,'Latest')
   const link={action:'open',id,token:'e'.repeat(32),classicFallback:true}
-  assert.deepEqual((await api(link)).data,(await api({action:'classic',id})).data)
+  assert.equal((await api(link)).code,404)
   assert.equal((await api({...link,revision:rev})).code,404)
   for(const action of ['save','rotate','history'])
     assert.equal((await api({...link,action})).code,404)

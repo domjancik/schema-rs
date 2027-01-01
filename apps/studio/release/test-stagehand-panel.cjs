@@ -38,7 +38,7 @@ async function exercise(browser, base, mobile) {
       await page.screenshot({path:join(folder,(mobile?'phone-':'desk-')+name+'.png'),clip})
       console.log(name,{x,y,w,h})
     }
-    if(mobile) {await tap('widgets');await tap('menu:open:Stagehand')}
+    if(mobile) await tap('phoneassistant')
     await capture('start')
     const initialPrompt=await hit('stagehand:prompt')
     assert(initialPrompt.h>=40,'Empty composer clips send')
@@ -63,14 +63,50 @@ async function exercise(browser, base, mobile) {
     const beforeSwitch=(await read()).commands
     await tap('stagehand:ai')
     await capture('ai')
+    if(mobile){
+      const chip=await hit('stagehand:context:selection')
+      assert(chip.h>=44 && chip.w>=44)
+      await tap('stagehand:context:selection')
+      assert(!(await read()).hits.some(h=>h.key==='stagehand:context:selection'))
+      await tap('stagehand:context:reset')
+      await hit('stagehand:context:selection')
+      assert.equal((await read()).commands,beforeSwitch)
+    }
     assert.deepEqual(await hit('stagehand:local'),mode)
     await tap('stagehand:local')
     assert.equal((await read()).commands,beforeSwitch)
     if(mobile) {
-      await below(['controls'])
+      const access=await hit('stagehand:controls')
+      assert(access.y+access.h<=initialPrompt.y,'Settings should be in the header')
+      for(const key of ['prompt','ai','local','selected','all']){
+        const r=await hit('stagehand:'+key)
+        assert(r.h>=44 && r.w>=44,key+' has a small phone target')
+      }
+      assert(!(await read()).hits.some(h=>h.key==='cloud:invite'||h.key==='stagehand:lighting'))
       await tap('stagehand:controls')
       await capture('controls')
       await tap('menu:stagehand:local')
+      await tap('stagehand:prompt')
+      const editor=page.locator('textarea#typing')
+      await editor.fill('First line')
+      await editor.press('Enter')
+      await editor.pressSequentially('Second line')
+      await settle()
+      assert.equal(await editor.inputValue(),'First line\nSecond line')
+      assert((await hit('stagehand:prompt')).h>initialPrompt.h)
+      await page.setViewportSize({width:390,height:480})
+      await settle()
+      const send=await hit('stagehand:send')
+      assert(send.h>=44 && send.y+send.h<=480,'Send must remain above the keyboard')
+      const box=await editor.boundingBox()
+      assert(box && box.x+box.width<=send.x+1 && box.y+box.height<=480)
+      assert.equal(await editor.inputValue(),'First line\nSecond line')
+      await capture('keyboard')
+      await editor.fill('')
+      await editor.press('Escape')
+      await page.setViewportSize({width:390,height:844})
+      await settle()
+      assert.equal((await read()).commands,beforeSwitch)
     } else {
       assert.equal(await label('lighting'),'Lighting · On · Color and animation')
       assert.equal(await label('lights'),'Lights · Off · Fixture setup and placement')
@@ -84,6 +120,7 @@ async function exercise(browser, base, mobile) {
     const initial=(await read()).commands
     await tap('stagehand:example:1')
     await capture('review')
+    assert(await page.locator('#typing').isHidden(),'Closing the keyboard must clear the editor overlay')
     await below(['local','ai','all','selected'])
     const reviewPrompt=await hit('stagehand:prompt')
     const summary=await hit('stagehand:details')
@@ -129,6 +166,49 @@ async function exercise(browser, base, mobile) {
       await tap('stagehand:example:4')
       await capture('access')
       await tap('stagehand:once')
+      await tap('stagehand:cancel')
+      assert.equal((await read()).commands,initial+1)
+    }
+    if(mobile){
+      // Exercise the deployed pre-send gate with only a simulated endpoint.
+      let requests=0
+      await page.route('**/api/stagehand',async route=>{
+        requests++
+        assert(route.request().headers()['x-stagehand-recording'])
+        const body=route.request().postDataJSON()
+        const actions=[
+          {op:'studio',command:'dimming.master',value:.7},
+          {op:'studio',command:'control.group',ids:body.context.lightingTargets.slice(0,2),name:'Front',value:.6}
+        ]
+        await route.fulfill({json:{actions,reply:'Review brightness'}})
+      })
+      await page.evaluate(()=>{
+        document.querySelector('script[src="./sharing.js"]').dataset.recording='30'
+        sessionStorage.setItem('temple.invite','test'.repeat(8))
+      })
+      await tap('stagehand:ai')
+      await tap('stagehand:prompt')
+      await page.locator('textarea#typing').fill('Set master brightness and give the first two lights a group control')
+      await settle()
+      await tap('stagehand:send')
+      const dialog=page.getByRole('dialog',{name:'Hosted Stagehand records chats'})
+      await dialog.waitFor({timeout:10000})
+      assert.equal(requests,0)
+      await dialog.getByRole('button',{name:'Cancel'}).click()
+      await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='stagehand:send'))
+      assert.equal(requests,0)
+      await tap('stagehand:send')
+      await dialog.getByRole('button',{name:'Continue and send'}).click()
+      await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='stagehand:prompt'))
+      assert.equal(requests,1)
+      await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='stagehand:card:1'))
+      await capture('deck')
+      for(const h of (await read()).hits.filter(h=>/^stagehand:(card|deck):/.test(h.key))){
+        assert(h.r.w>=44 && h.r.h>=44,h.key+' needs a full touch target')
+      }
+      await hit('slider:stagehand:group')
+      await tap('stagehand:card:0')
+      await hit('slider:stagehand:master')
       await tap('stagehand:cancel')
       assert.equal((await read()).commands,initial+1)
     }

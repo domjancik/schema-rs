@@ -42,9 +42,19 @@ impl Studio {
                 c.icon(clear.at() + p(6., 7.), "x", 15., DIM);
                 c.hit(clear, "clearquery", "Clear Block search");
             }
+            let saved = if w >= 345. {
+                95.
+            } else if w >= 225. {
+                43.
+            } else {
+                0.
+            };
+            if saved > 0. {
+                self.reuse_button(c, r.part(12. + w - saved + 4., 45., saved - 4., 35.));
+            }
             crate::browser::category_button(
                 c,
-                r.part(12., 48., w, 29.),
+                r.part(12., 48., w - saved, 29.),
                 &self.browser.filter,
                 "categories",
             );

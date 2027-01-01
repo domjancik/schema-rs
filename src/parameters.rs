@@ -14,6 +14,7 @@ pub use gestures::Gesture;
 use serde_json::{json, Value};
 #[path = "parameter_buttons.rs"]
 mod buttons;
+pub use buttons::info as property_info;
 pub use buttons::{button_actions, button_value, validate_button, Button, ButtonAction};
 pub(crate) use gestures::Gestures;
 

@@ -4,6 +4,7 @@ use crate::*;
 #[cfg(test)]
 mod acceptance;
 mod blocks;
+pub(crate) use blocks::graph as draft_graph;
 mod capture;
 mod classic;
 #[cfg(test)]
@@ -13,12 +14,14 @@ mod spatial_gates;
 pub(crate) use classic::import_classic;
 mod compare;
 mod composer;
+mod context_chips;
 mod control_preview;
 mod controls;
 #[cfg(test)]
 mod coverage_tests;
 pub(crate) mod crew;
 mod cue;
+mod deck;
 mod edits;
 mod history;
 mod inline;
@@ -27,17 +30,23 @@ mod lifecycle_tests;
 mod local;
 mod managed;
 mod panel;
+mod proposal;
+mod workspace;
+pub(crate) use proposal::DraftChange;
 mod surfaces;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use privacy::mask_text;
 use schema_stagehand::{Turn, privacy};
 mod provider;
 mod recipes;
+mod registry;
 mod rendered;
 mod repair;
 mod sampling;
+mod saved_stacks;
 mod slash;
 mod spatial;
+mod studio_commands;
 #[cfg(test)]
 mod tests;
 mod traces;
@@ -103,6 +112,10 @@ pub(crate) struct Stagehand {
     recipes: BTreeMap<String, recipes::Recipe>,
     pins: Vec<schema_rs::parameters::ParameterRef>,
     parameters_open: bool,
+    hints: context_chips::Hints,
+    next_card: u64,
+    cards: Vec<Value>,
+    control_command: Option<Value>,
     pub prompt: String,
     pub composing: bool,
     sent_at: Option<f32>,
@@ -135,6 +148,10 @@ impl Default for Stagehand {
             recipes: BTreeMap::new(),
             pins: vec![],
             parameters_open: false,
+            hints: Default::default(),
+            next_card: 1,
+            cards: Vec::new(),
+            control_command: None,
             prompt: String::new(),
             composing: false,
             sent_at: None,
@@ -370,6 +387,7 @@ impl Studio {
     }
     fn stagehand_cancel(&mut self) {
         self.stagehand.pending = None;
+        self.stagehand.close_cards();
         if self.stagehand_preview_doc().is_some() {
             self.stagehand_render(false)
         }
@@ -398,8 +416,11 @@ impl Studio {
         if scope != Scope::from_studio(self) {
             return Err("Selection or permissions changed. Review the scope and try again.".into());
         }
-        let editing = !plan.actions.is_empty();
+        let mut editing = !plan.actions.is_empty();
         if editing {
+            if plan.actions.iter().any(|a| a["op"] == "studio") {
+                self.check_show_access()?;
+            }
             self.stagehand.comparison = None;
             self.stagehand.capture = None;
             let base = self
@@ -420,7 +441,7 @@ impl Studio {
                 review: Some(inherited.into()),
                 ..scope.clone()
             };
-            let (mut doc, _) =
+            let (mut doc, delta) =
                 edits::candidate_checked(base, &plan.actions, &review, &self.providers).map_err(
                     |detail| {
                         let message = detail.message.clone();
@@ -429,36 +450,60 @@ impl Studio {
                     },
                 )?;
             self.guard_extension_links(&mut doc)?;
-            let impact = control_preview::impact(&self.doc, &doc, &review)?;
-            if impact.is_empty() {
-                return Err(
+            let cards = studio_commands::cards(&plan.actions, &doc);
+            if delta.is_empty() && studio_commands::can_present(&plan.actions) {
+                if let Some(missing) = review
+                    .review
+                    .as_ref()
+                    .and_then(|r| r.borrow().iter().next().copied())
+                {
+                    return Err(format!("Enable {missing} to show this control."));
+                }
+                // A read-only request should not force a fake Apply or create
+                // an undo step. Only the validated navigation state is copied.
+                let target = self
+                    .stagehand
+                    .draft
+                    .as_mut()
+                    .map_or(&mut self.doc, |d| &mut d.doc);
+                target.fixture = doc.fixture;
+                target.layer = doc.layer;
+                target.selection = doc.selection;
+                target.route = doc.route;
+                editing = false;
+            } else {
+                let impact = control_preview::impact(&self.doc, &doc, &review)?;
+                if impact.is_empty() {
+                    return Err(
                     "This refinement cancels out the draft. Choose Cancel to keep the original."
                         .into(),
                 );
+                }
+                let title = short(&prompt, 70);
+                let effect = history::changed(base, &doc);
+                let once = review.review.unwrap().into_inner();
+                let awaiting = !once.is_empty();
+                if awaiting && self.stagehand_preview_doc().is_some() {
+                    self.stagehand_render(false);
+                }
+                self.stagehand.draft = Some(Draft {
+                    doc,
+                    scope,
+                    once,
+                    awaiting,
+                    revision: self.serial,
+                    impact,
+                    tools: panel::step_tools(&plan.actions),
+                    effect,
+                    title,
+                    visible: false,
+                    expanded: false,
+                });
+                if !awaiting {
+                    self.stagehand_render(true)
+                }
             }
-            let title = short(&prompt, 70);
-            let effect = history::changed(base, &doc);
-            let once = review.review.unwrap().into_inner();
-            let awaiting = !once.is_empty();
-            if awaiting && self.stagehand_preview_doc().is_some() {
-                self.stagehand_render(false);
-            }
-            self.stagehand.draft = Some(Draft {
-                doc,
-                scope,
-                once,
-                awaiting,
-                revision: self.serial,
-                impact,
-                tools: panel::step_tools(&plan.actions),
-                effect,
-                title,
-                visible: false,
-                expanded: false,
-            });
-            if !awaiting {
-                self.stagehand_render(true)
-            }
+            self.stagehand.present_cards(cards);
         }
         self.stagehand.expanded_edit = None;
         self.stagehand.transcript.push(Turn {
@@ -546,6 +591,7 @@ impl Studio {
             .map(|d| &d.doc)
             .unwrap_or(&self.doc);
         if self.stagehand.ai && !local_only {
+            self.stagehand.hints.sent = self.focus_hints(base, &scope);
             self.stagehand.repair_hints.clear();
             self.stagehand.validation = None;
             self.stagehand.windows.clear();
@@ -617,6 +663,15 @@ impl Studio {
         result
     }
     fn stagehand_do(&mut self, key: &str) -> Result<(), String> {
+        if let Some(arg) = key.strip_prefix("deck:") {
+            return self.deck_action(arg);
+        }
+        if let Some(arg) = key.strip_prefix("context:") {
+            return self.context_action(arg);
+        }
+        if let Some(value) = key.strip_prefix("shared-typed:") {
+            return self.stagehand_typed_set(value);
+        }
         if let Some(value) = key.strip_prefix("typed:") {
             return self.set_control(value, true);
         }
@@ -656,8 +711,16 @@ impl Studio {
         if key == "copy-transcript" {
             return self.copy_conversation();
         }
+        if let Some(index) = key.strip_prefix("card:") {
+            return self.select_control_card(index.parse().map_err(|_| "Invalid control.")?);
+        }
+        if let Some(data) = key.strip_prefix("expose-property:") {
+            return self.expose_inline(data);
+        }
         if key == "close-parameters" {
-            self.stagehand.parameters_open = false;
+            self.stagehand.cards.retain(|c| c["pin"] == true);
+            self.stagehand.control_command = None;
+            self.stagehand.parameters_open = !self.stagehand.cards.is_empty();
             return Ok(());
         }
         if let Some(name) = key.strip_prefix("slash:") {
@@ -759,7 +822,9 @@ impl Studio {
         }
         if key == "undo" || key == "redo" {
             self.stagehand_check()?;
-            self.stagehand_cancel();
+            if self.stagehand_busy() {
+                self.stagehand_cancel();
+            }
             self.history_step(key == "redo");
             return Ok(());
         }
@@ -784,6 +849,12 @@ impl Studio {
                 return Ok(());
             }
             let effective = draft.scope.approved(&draft.once);
+            if self.doc.source != draft.doc.source
+                || self.doc.show != draft.doc.show
+                || self.doc.project.dimming != draft.doc.project.dimming
+            {
+                self.check_show_access()?;
+            }
             let impact = control_preview::impact(&self.doc, &draft.doc, &effective)?;
             if impact != draft.impact {
                 return Err("The draft changed. Review it again.".into());

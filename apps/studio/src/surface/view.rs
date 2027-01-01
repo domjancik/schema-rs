@@ -16,6 +16,7 @@ fn readout(d: &Descriptor) -> String {
 }
 
 pub(super) fn paint_widgets(
+    doc: Option<&Doc>,
     active_key: Option<&str>,
     context: impl Fn(&Descriptor) -> String,
     c: &mut Canvas,
@@ -56,6 +57,147 @@ pub(super) fn paint_widgets(
         );
         let inner = q.inset(6.);
         let target = field("Target");
+        if let Some(spec) = values::spec(n, items)
+            && let Some(d) = target
+        {
+            let Some(current) = doc.and_then(|doc| {
+                if spec.definition.is_some() {
+                    return doc.shared_typed_current(&spec).ok();
+                }
+                let rows = spec.resolve(items).ok()?;
+                Some(
+                    if rows.iter().all(|d| d.typed_value == rows[0].typed_value) {
+                        typed::current(rows[0])
+                    } else {
+                        Value::Null
+                    },
+                )
+            }) else {
+                c.caption(inner, "Control unavailable", 12., GOLD);
+                c.pop();
+                continue;
+            };
+            let text = if current.is_null() {
+                "Mixed".to_string()
+            } else {
+                typed::display(d, &current)
+            };
+            let w = if d.kind == "bool" {
+                49.
+            } else {
+                (inner.w * 0.48).clamp(54., 208.)
+            };
+            c.caption(
+                inner.part(3., 0., (inner.w - w - 9.).max(1.), inner.h),
+                &spec.name,
+                13.,
+                WHITE,
+            );
+            let r = inner.part(inner.w - w, (inner.h - 32.) / 2., w, 32.);
+            if d.kind == "bool" {
+                let on = current.as_bool() == Some(true);
+                let rail = r.part(1., 5., 46., 22.);
+                c.fill(rail, 11., if on { MINT } else { EDGE });
+                c.dot(
+                    rail.at()
+                        + p(
+                            if current.is_null() {
+                                23.
+                            } else if on {
+                                35.
+                            } else {
+                                11.
+                            },
+                            11.,
+                        ),
+                    8.,
+                    if on { BG } else { WHITE },
+                );
+            } else {
+                c.outline(r, 5., BASE, if q.has(c.at) { MINT } else { EDGE });
+                let mut x = 6.;
+                if d.kind == "color"
+                    && let Ok(rgb) = color_input::parse(&text)
+                {
+                    c.outline(r.part(6., 7., 18., 18.), 4., rgb, DIM);
+                    x = 29.;
+                }
+                c.caption(
+                    r.part(x, 0., (r.w - x - 23.).max(1.), r.h),
+                    &text,
+                    12.,
+                    MINT,
+                );
+                c.icon(
+                    r.at() + p(r.w - 18., 9.),
+                    if d.kind == "enum" {
+                        "chevron-down"
+                    } else {
+                        "pencil"
+                    },
+                    13.,
+                    DIM,
+                );
+            }
+            c.pop();
+            c.hit(q, key, format!("{} · {text}", spec.name));
+            continue;
+        }
+        if n.properties.contains_key("Shared") {
+            if let Ok(spec) = surface::Shared::from_node(n)
+                && let Ok(rows) = spec.resolve(items)
+            {
+                let mixed = rows.iter().any(|d| d.value != rows[0].value);
+                let value = spec.position(rows[0]).unwrap_or_default();
+                let title = format!("{} · {}", spec.name, rows.len());
+                c.caption(
+                    inner.part(4., 0., (inner.w - 80.).max(1.), 19.),
+                    &title,
+                    13.,
+                    WHITE,
+                );
+                let status = if mixed {
+                    "Mixed".into()
+                } else if let Some(states) = &spec.states {
+                    states[usize::from(value >= 0.5)].label.clone()
+                } else {
+                    format!("{:.2} {}", rows[0].value.unwrap_or_default(), rows[0].unit)
+                };
+                c.caption(
+                    inner.part((inner.w - 76.).max(1.), 0., 76., 19.),
+                    &status,
+                    12.,
+                    MINT,
+                );
+                if let Some(states) = &spec.states {
+                    for (i, state) in states.iter().enumerate() {
+                        let q = inner.part(
+                            i as f32 * inner.w * 0.5,
+                            inner.h * 0.5,
+                            inner.w * 0.5,
+                            inner.h * 0.5,
+                        );
+                        let on = !mixed && value == i as f64;
+                        c.fill(q.inset(1.), 4., if on { 0x20403e } else { EDGE });
+                        c.label(q, &state.label, 12., if on { MINT } else { WHITE });
+                    }
+                } else {
+                    let start = inner.at() + p(0., inner.h * 0.73);
+                    c.line(start, start + p(inner.w, 0.), 4., EDGE);
+                    if !mixed {
+                        let end = start + p(inner.w * value as f32, 0.);
+                        c.line(start, end, 4., BLUE);
+                        c.dot(end, 6., MINT);
+                    }
+                }
+                c.pop();
+                c.hit(q, key, title);
+            } else {
+                c.caption(inner, "Shared target unavailable", 12., GOLD);
+                c.pop();
+            }
+            continue;
+        }
         if inner.h >= 56.
             && n.behavior != "Button"
             && let Some(d) = target

@@ -108,9 +108,22 @@ exercise('Stagehand repairs one invalid tint and masks copied transcript credent
 exercise('Stagehand aims four ground lights at a raised box in one edit and keeps undo after invite revocation',
   require('./test-world-aim.cjs'),{expectRevokedInvite:true})
 exercise('Stagehand driver replacement preserves mapping and undoes exactly',require('./test-driver-replacement.cjs'))
+exercise('Stagehand edits a virtual stack with Lighting off and undoes exactly',
+ (page,base)=>require('./test-driver-replacement.cjs')(page,base,{virtual:true}))
 exercise('Stagehand inspects and edits a late branch of a large mix',
   (page,base)=>require('./test-driver-replacement.cjs')(page,base,{deep:true}))
 exercise('Stagehand drafts stay private until Apply',require('./test-preview-isolation.cjs'))
+exercise('Stagehand renders new lights and a shared fade during drag before Apply',require('./test-live-draft.cjs'))
+exercise('Stagehand switches five linked spots between warm and red in one definition',(page,base)=>require('./test-live-draft.cjs')(page,base,true))
+exercise('Stagehand toggles a native Boolean across five linked lights',(page,base)=>require('./test-live-draft.cjs')(page,base,'bool'))
+exercise('Stagehand saves, links four lights and undoes the shared edit',require('./test-saved-stagehand.cjs'))
+exercise('Saved stacks export, undo, restore from device, import, link and detach',require('./test-saved-transfer.cjs'))
+exercise('Stagehand workspace overlay compares and discards a draft without docking',async(page,base)=>{
+  await temple(page,base)
+  await require('./test-stagehand-overlay.cjs')(page)
+},{viewport:{width:1550,height:960},reducedMotion:'reduce'})
+exercise('Stagehand phone sheet preserves the workspace and separates access from chat',require('./test-stagehand-sheet.cjs'),{viewport:{width:390,height:844},hasTouch:true,isMobile:true})
+exercise('Stagehand shared commands capture a Look and drag a master in one undoable draft',require('./test-shared-commands.cjs'))
 exercise('Stagehand change lists are included only with an opted-in conversation',async(page,base)=>{
   await temple(page,base)
   await require('./test-portable.cjs').conversation(page)

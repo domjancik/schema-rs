@@ -157,8 +157,8 @@ fn scope_readout_tracks_the_rig_independently_of_edit_permissions() {
             .iter()
             .any(|op| matches!(op, Shape::Text(_, t, ..) if t == text))
     };
-    assert!(shown(&s, 800., "All 9"));
-    assert!(shown(&s, 270., "All 9"));
+    assert!(shown(&s, 800., "All"));
+    assert!(shown(&s, 270., "All"));
     s.stagehand_action("selected").unwrap();
     assert!(shown(&s, 800., "2 of 9"));
     assert!(shown(&s, 270., "2 of 9"));
@@ -170,7 +170,19 @@ fn scope_readout_tracks_the_rig_independently_of_edit_permissions() {
     ));
     s.stagehand_action("all").unwrap();
     assert!(!s.stagehand.lighting);
-    assert!(shown(&s, 800., "All 9"));
+    assert!(shown(&s, 800., "All"));
+    s.group = s
+        .doc
+        .project
+        .fixtures
+        .iter()
+        .filter(|f| f.pixel_positions.is_empty())
+        .take(1)
+        .map(|f| f.id.clone())
+        .collect();
+    s.stagehand_action("selected").unwrap();
+    assert!(shown(&s, 800., "Virtual"));
+    s.stagehand_action("all").unwrap();
     s.hierarchy.selected = Some("door".into());
     s.stagehand_action("selected").unwrap();
     assert!(shown(&s, 800., "Object"));
@@ -497,6 +509,133 @@ fn color_keeps_drivers_and_secondary_layers() {
         assert_eq!(&next.project.content[key], &expected);
     }
 }
+#[test]
+fn clear_temple_to_empty_is_one_undoable_approved_edit() {
+    let mut s = Studio::new();
+    s.load_temple(true).unwrap();
+    let original = s.doc.project.clone();
+    let mut actions = original
+        .scene
+        .nodes
+        .iter()
+        .filter(|(_, n)| n.fixture.is_none())
+        .map(|(id, _)| json!({"op":"removeObject","id":id}))
+        .collect::<Vec<_>>();
+    let mut helpers = vec![];
+    for f in &original.fixtures {
+        if f.pixel_positions.is_empty() {
+            helpers.push(&f.id)
+        } else {
+            actions.push(json!({"op":"removeLight","id":f.id}));
+        }
+    }
+    assert_eq!(helpers.len(), 6);
+    actions.push(json!({"op":"removeSources","sources":helpers}));
+    s.stagehand_finish(
+        "Clear scene completely".into(),
+        Scope::from_studio(&s),
+        Plan {
+            actions,
+            reply: "Clear scene".into(),
+        },
+    )
+    .unwrap();
+    assert_eq!(s.doc.project, original);
+    s.stagehand_action("once").unwrap();
+    let preview = s.stagehand_preview_doc().unwrap();
+    assert!(preview.project.fixtures.is_empty());
+    assert!(preview.project.scene.nodes.is_empty());
+    assert_eq!(preview.fixture, DIR);
+    s.stagehand_action("apply").unwrap();
+    assert!(s.doc.project.fixtures.is_empty());
+    let (new, _) = edits::candidate(
+        &s.doc,
+        &[json!({"op":"addLight"})],
+        &Scope {
+            lights: true,
+            ..permissions()
+        },
+    )
+    .unwrap();
+    assert_eq!(new.project.fixtures.len(), 1);
+    s.action("undo");
+    assert_eq!(s.doc.project, original);
+}
+
+#[test]
+fn unused_virtual_deletion_requires_scope_and_preserves_dependencies() {
+    let mut d = Doc::new(seed());
+    let id = d.project.fixtures[0].id.clone();
+    let other = d.project.fixtures[1].id.clone();
+    d.project.fixtures[0].pixel_positions.clear();
+    let remove = [json!({"op":"removeSources","sources":[id]})];
+    let mut scope = permissions();
+    assert!(edits::candidate(&d, &remove, &scope).is_ok());
+    scope.emitters = false;
+    assert!(edits::candidate(&d, &remove, &scope).is_err());
+    scope.emitters = true;
+    scope.selected_only = true;
+    assert!(edits::candidate(&d, &remove, &scope).is_err());
+    scope.fixtures.insert(id.clone());
+    assert!(edits::candidate(&d, &remove, &scope).is_ok());
+    assert!(
+        edits::candidate(
+            &d,
+            &[json!({"op":"removeSources","sources":[other]})],
+            &permissions()
+        )
+        .is_err()
+    );
+    let mut reference = scenic::new_node("Create.Reference.Fixture", 1).unwrap();
+    reference.properties.insert("Fixture".into(), json!(id));
+    d.project.content.get_mut(&other).unwrap()[0] = Some(Stack {
+        enabled: true,
+        name: "Dependency".into(),
+        root: reference,
+    });
+    assert!(
+        edits::candidate(&d, &remove, &scope)
+            .err()
+            .unwrap()
+            .contains("still uses")
+    );
+}
+
+#[test]
+fn virtual_removal_checks_implicit_receivers_and_switches() {
+    let mut d = Doc::new(seed());
+    let id = d.project.fixtures[0].id.clone();
+    let other = d.project.fixtures[1].id.clone();
+    d.project.fixtures[0].pixel_positions.clear();
+    let remove = [json!({"op":"removeSources","sources":[id]})];
+    let fixture_stack = |behavior: &str| Stack {
+        enabled: true,
+        name: behavior.into(),
+        root: scenic::new_node(behavior, 1).unwrap(),
+    };
+    d.project.content.get_mut(&id).unwrap()[0] = Some(fixture_stack("Light.Emitter"));
+    d.project.content.get_mut(&other).unwrap()[0] = Some(fixture_stack("Light.Receiver"));
+    assert!(
+        edits::candidate(&d, &remove, &permissions())
+            .err()
+            .unwrap()
+            .contains("still uses")
+    );
+    let mut switch = fixture_stack(select_block::SWITCH);
+    switch.root.properties.insert("Mode".into(), json!(2));
+    switch
+        .root
+        .properties
+        .insert("Cases".into(), json!([id, null]));
+    d.project.content.get_mut(&other).unwrap()[0] = Some(switch);
+    assert!(
+        edits::candidate(&d, &remove, &permissions())
+            .err()
+            .unwrap()
+            .contains("still uses")
+    );
+}
+
 #[test]
 fn protect_selected_and_disallow_implicit_receiver_cleanup() {
     let doc = Doc::new(seed());
@@ -1124,4 +1263,66 @@ fn review_only_exports_visible_finished_text() {
             ["Blue", "Done", "Applied"],
         ]
     );
+}
+
+#[test]
+fn phone_composer_grows_inside_each_sheet_and_leaves_tappable_review() {
+    let mut s = Studio::new();
+    s.size = p(360., 740.);
+    let paint = |s: &Studio, h: f32| {
+        let mut c = Canvas::default();
+        let pane = rect(0., 0., 335., h);
+        c.clip(pane);
+        s.stagehand_panel(&mut c, pane, 0.);
+        c.pop();
+        c
+    };
+    let hit = |c: &Canvas, key: &str| {
+        c.hits
+            .iter()
+            .find(|x| x.key == format!("stagehand:{key}"))
+            .unwrap()
+            .r
+    };
+    for height in [110., 325., 560.] {
+        let c = paint(&s, height);
+        let input = hit(&c, "prompt");
+        assert!(input.h >= 44.);
+        for key in ["local", "ai", "selected", "all"] {
+            let b = hit(&c, key);
+            assert!(b.y >= input.end().y && b.h >= 44. && b.w >= 44. && b.end().y <= height);
+        }
+        assert!(
+            !c.hits
+                .iter()
+                .any(|h| h.key == "stagehand:lighting" || h.key == "cloud:invite")
+        );
+    }
+    s.stagehand.ai = true;
+    let c = paint(&s, 560.);
+    assert!(
+        !c.ops
+            .iter()
+            .any(|op| matches!(op,Shape::Text(_,t,..) if t.contains("Invite")))
+    );
+    s.stagehand.ai = false;
+    s.stagehand
+        .set_prompt("First line\nSecond line\nThird line\n".repeat(8));
+    for height in [110., 192., 325., 560.] {
+        let c = paint(&s, height);
+        let input = hit(&c, "prompt");
+        let send = hit(&c, "send");
+        assert!(input.h >= 44. && send.h >= 44. && send.w >= 44. && send.x >= input.end().x);
+        if height >= 325. {
+            assert!(input.h >= 90. && s.stagehand_feed(rect(0., 0., 335., height)).h >= 90.);
+        }
+    }
+    s.stagehand_submit("Wash the lights in blue").unwrap();
+    for height in [110., 190., 325., 560.] {
+        let c = paint(&s, height);
+        for key in ["apply", "original", "cancel"] {
+            let b = hit(&c, key);
+            assert!(b.h >= 44. && b.y >= 0. && b.end().y <= hit(&c, "prompt").y);
+        }
+    }
 }

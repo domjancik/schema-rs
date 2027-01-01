@@ -6,6 +6,7 @@ use crate::ports::{Joint, Ports};
 use crate::*;
 mod destination;
 mod inline_layers;
+mod review;
 pub(crate) use inline_layers::{LayerBoard, layer_action};
 // The connector, destination and zoom tools share the space below the tree.
 // Pointer zoom must use the same pivot as layout, including in pinned panes.
@@ -52,6 +53,8 @@ fn origin(r: Box2, pan: P, w: f32, h: f32, unit: f32, rh: f32) -> P {
     pivot(r) + pan + p(-(w) * unit * 0.5, h * rh * 0.5 - rh)
 }
 struct Tree<'a> {
+    references: Vec<crate::saved_ui::Reference<'a>>,
+    review: Option<&'a review::Layer<'a>>,
     grid: &'a Grid,
     s: &'a Studio,
     pane: u32,
@@ -73,6 +76,9 @@ impl Tree<'_> {
     }
 
     fn selection(&self, n: &Node) -> Option<u32> {
+        if let Some(layer) = self.review {
+            return (layer.selected == n.id).then_some(MINT);
+        }
         let id = self.s.drag.as_ref().filter(|d| d.preview.is_some()).map_or(
             self.s.doc.selection,
             |d| {
@@ -171,10 +177,24 @@ impl Tree<'_> {
                     d.preview.is_some() && d.slot.as_ref().is_some_and(|t| t.replace)
                 });
             let live = self.s.output(n.id);
-            let label = crate::layers::source_number(n, self.s.doc.layer)
-                .map_or_else(|| title(&n.behavior), |l| format!("L{l} · Above"));
-            c.hit(body, format!("block:{}", n.id), &label);
-            let quick = focus && !self.drag && crate::inline::needs_float(n, body, self.s.inline);
+            let reference = self.references.iter().find(|link| link.root == n.id);
+            let label = if let Some(link) = reference {
+                format!("{} · ×{}", link.name, link.count)
+            } else {
+                crate::layers::source_number(n, self.s.doc.layer)
+                    .map_or_else(|| title(&n.behavior), |l| format!("L{l} · Above"))
+            };
+            let hint =
+                reference.map(|_| format!("Stack Reference · {label} · {}", title(&n.behavior)));
+            c.hit(
+                body,
+                format!("block:{}", n.id),
+                hint.as_ref().unwrap_or(&label),
+            );
+            let quick = self.review.is_none()
+                && focus
+                && !self.drag
+                && crate::inline::needs_float(n, body, self.s.inline);
             if quick && (c.quick_anchor.is_none() || self.s.quick.pane == Some(self.pane)) {
                 let anchor = c.clips.last().map_or(body, |r| r.crop(body));
                 if anchor.w > 12. && anchor.h > 12. {
@@ -190,7 +210,8 @@ impl Tree<'_> {
                 f,
                 changing,
                 live,
-                (!self.drag
+                (self.review.is_none()
+                    && !self.drag
                     && self.s.inline
                     && crate::inline::fits_first(n, body)
                     && !(quick && self.s.quick.enabled))
@@ -202,6 +223,21 @@ impl Tree<'_> {
             );
             c.ops.push(Shape::Pop);
             joint.rim(c, selection);
+            if let Some(link) = reference {
+                let color = if self.s.definition_edit.as_deref() == Some(link.id) {
+                    GOLD
+                } else {
+                    LILAC
+                };
+                c.fill(body.part(1., body.h * 0.2, 3., body.h * 0.6), 1.5, color);
+                if body.has(c.at) && !self.drag {
+                    c.port_hint = hint;
+                }
+            }
+            if let Some(layer) = self.review {
+                c.hits.truncate(first_hit);
+                layer.mark(self.s, c, body, n);
+            }
             motion.record(n.id, first..c.ops.len());
             if opacity < 0.15 {
                 c.hits.truncate(first_hit);
@@ -240,7 +276,8 @@ impl Tree<'_> {
         let mut x = a.x;
         let y = a.y - h;
         // Keep the pointer map on the original layout while the proposal moves.
-        let collect = self.targets_only || self.s.drag.as_ref().is_none_or(|d| d.preview.is_none());
+        let collect = self.review.is_none()
+            && (self.targets_only || self.s.drag.as_ref().is_none_or(|d| d.preview.is_none()));
         let len = if f { 0 } else { n.children.len() };
         let receiver = Ports::for_node(n);
         let room = n.behavior != LOOK_MODIFIER || n.children.is_empty();
@@ -253,7 +290,7 @@ impl Tree<'_> {
                 x += self.grid.span(ch).w * self.unit;
             }
         }
-        if self.s.inline_drivers {
+        if self.s.inline_drivers || self.review.is_some() {
             let mut dx = inputs.end().x;
             for (key, driver) in &n.drivers {
                 dx += GUTTER * self.unit;
@@ -265,6 +302,7 @@ impl Tree<'_> {
                         block_bounds(rect(start.x, start.y, span.w * self.unit, h), self.s.zoom)
                     });
                     let base = motion.position(n.id).unwrap_or(body);
+                    let first = c.hits.len();
                     let label = motion.attachment(c, driver.id, true, self.s.time, |c| {
                         let px = top.x - (body.x - r.x) - GUTTER * top.w / span.w * 0.5;
                         if px > base.x && top.y < base.y {
@@ -278,6 +316,9 @@ impl Tree<'_> {
                         self.s
                             .driver_link(c, n, key, driver, top, base, self.selection(n))
                     });
+                    if self.review.is_some() {
+                        c.hits.truncate(first);
+                    }
                     if let Some(label) = label
                         && !self.drag
                         && let Some(wrap) = self.targets.last_mut()
@@ -401,6 +442,15 @@ impl Studio {
         total + 10.
     }
     pub fn tree(&mut self, c: &mut Canvas, r: Box2, pane: u32) {
+        if self.reviewing_stack() {
+            let area = if self.layout.phone.handheld && phone::compact(self.size) {
+                r
+            } else {
+                self.layer_strip(c, r, pane)
+            };
+            self.review_stack(c, area, pane);
+            return;
+        }
         if self.layout.phone.handheld && phone::compact(self.size) {
             self.stack_content(c, r, pane);
             return;
@@ -558,6 +608,8 @@ impl Studio {
                 .and_then(|d| d.key.strip_prefix("block:")?.parse().ok())
                 .and_then(|id| root.find(id));
             let mut t = Tree {
+                references: self.doc.stack_references(self.doc.layer).collect(),
+                review: None,
                 grid: &grid,
                 carried,
                 folded: &self.folded,
@@ -621,6 +673,8 @@ impl Studio {
                     .max(r.at() + p(8., (h - 1.) * rh + 6.));
                 Tree {
                     grid: &proposal,
+                    references: Vec::new(),
+                    review: None,
                     s: self,
                     carried,
                     folded: &folded,
@@ -664,6 +718,8 @@ impl Studio {
                 );
                 Tree {
                     grid: &Grid::new(pre, &self.folded, self.inline_drivers),
+                    references: self.doc.stack_references(self.doc.layer).collect(),
+                    review: None,
                     s: self,
                     pane,
                     unit,

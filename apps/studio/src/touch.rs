@@ -378,6 +378,7 @@ impl Contacts {
             || key == "dial:turn"
             || key.starts_with("cube:")
             || key.starts_with("gizmo:")
+            || key.starts_with("spatial:")
             || key.starts_with("builder:axis:")
             || key.starts_with("builder:drag:")
             || (key.starts_with("builder:add:")

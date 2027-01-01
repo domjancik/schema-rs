@@ -301,6 +301,8 @@ pub struct Studio {
     pub(crate) builder: crate::builder::Builder,
     pub(crate) hierarchy: crate::hierarchy::Hierarchy,
     pub(crate) stagehand: crate::stagehand::Stagehand,
+    pub(crate) review_node: Option<(u64, String, usize, u64)>,
+    pub(crate) assistant_anchor: Option<u32>,
     pub(crate) construction: crate::construction::Geometry,
     pub(crate) classic_review: Option<crate::construction::ClassicReview>,
     pub(crate) cloud: crate::cloud::Cloud,
@@ -334,6 +336,10 @@ pub struct Studio {
     pub group: BTreeSet<String>,
     pub clipboard: Option<Node>,
     pub library: Vec<Stack>,
+    pub(crate) saved_shelf: crate::saved::Shelf,
+    pub(crate) definition_edit: Option<String>,
+    pub(crate) definition_owner: Option<(String, usize, u64)>,
+    pub(crate) reuse: saved_ui::Browser,
     pub slots: Vec<Target>,
     pub zoom: f32,
     pub inline: bool,
@@ -410,6 +416,7 @@ pub struct Studio {
     pub events: u32,
     pub preview: bool,
     pub stream: f32,
+    pub(crate) control_sample: Option<(u64, f64)>,
     pub map_art: crate::map_art::MapArt,
     pub placement: crate::map_add::Placement,
     pub map_selection: crate::map_selection::Selection,
@@ -445,6 +452,8 @@ impl Studio {
             hierarchy: Default::default(),
             providers: Default::default(),
             stagehand: Default::default(),
+            review_node: None,
+            assistant_anchor: None,
             construction: Default::default(),
             classic_review: None,
             cloud: Default::default(),
@@ -462,6 +471,10 @@ impl Studio {
             group: Default::default(),
             clipboard: None,
             library: vec![],
+            saved_shelf: Default::default(),
+            definition_edit: None,
+            definition_owner: None,
+            reuse: Default::default(),
             slots: vec![],
             zoom: 1.,
             inline: true,
@@ -539,6 +552,7 @@ impl Studio {
             events: 0,
             preview: false,
             stream: -1.,
+            control_sample: None,
             map_art: Default::default(),
             placement: Default::default(),
             map_selection: Default::default(),
@@ -627,16 +641,22 @@ impl Studio {
         &mut self,
         mut next: Doc,
         what: &str,
-        intent: Option<Command>,
+        mut intent: Option<Command>,
     ) -> Result<(), String> {
         if self.desk.open && self.desk.locked {
             return Err("Unlock Perform to edit the draft".into());
         }
         if crate::transport::replaces_project(what) {
             next.project.project_scene()?;
+            self.set_definition_edit(None);
         } else {
             next.reconcile_pose(&self.doc)?;
             self.guard_extension_links(&mut next)?;
+            if !what.starts_with("Stagehand") && self.publish_definition_edit(&mut next)? {
+                // A single-owner command cannot represent this whole transaction.
+                intent = None;
+            }
+            crate::saved::maintain(&self.doc, &mut next)?;
         }
         if let Err(e) = next.validate() {
             if !self.preview && what == "Updated DMX footprint" {
@@ -697,6 +717,9 @@ impl Studio {
             return Ok(());
         }
         self.record_edit(&next, what)?;
+        if what.starts_with("Stagehand · ") {
+            self.saved_shelf.remember(&self.doc, &next);
+        }
         if replace_identity || self.doc.extras != next.extras {
             self.invalidate_audio();
         }
@@ -727,6 +750,7 @@ impl Studio {
         self.commit(d, name)
     }
     pub fn history_step(&mut self, redo: bool) {
+        self.set_definition_edit(None);
         self.cancel_instrument();
         self.tools.surface.learn = None;
         self.desk.confirm = None;

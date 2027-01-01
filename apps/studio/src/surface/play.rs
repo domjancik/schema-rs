@@ -6,6 +6,8 @@ use schema_rs::{
 
 #[derive(Default)]
 pub(super) struct Pointer {
+    gain: Option<ParameterRef>,
+    definition: Option<surface::Shared>,
     serial: u64,
     consumed: bool,
     device: String,
@@ -77,6 +79,9 @@ impl Studio {
         }
     }
     pub(crate) fn cancel_instrument(&mut self) {
+        self.tools.surface.pointer.definition = None;
+        self.restore_control_sample();
+        self.tools.surface.pointer.gain = None;
         if let Some(id) = self.tools.surface.pointer.widget_button.take() {
             self.send_surface_button(id, false);
         }
@@ -99,6 +104,26 @@ impl Studio {
                 .root
                 .find(id.parse().map_err(|_| "Invalid widget")?)
                 .ok_or("Missing widget")?;
+            if node.behavior == "Slider"
+                && gain_ref(node).is_none()
+                && values::spec(node, &catalogue(&self.doc.project)).is_some()
+            {
+                self.check_controller_edit()?;
+                return Ok(());
+            }
+            if let Ok(spec) = surface::Shared::from_node(node)
+                && spec.definition.is_some()
+            {
+                self.check_controller_edit()?;
+                self.doc.definition_owners(&spec)?;
+                self.tools.surface.pointer.definition = Some(spec);
+                return Ok(());
+            }
+            if let Some(reference) = gain_ref(node) {
+                self.check_controller_edit()?;
+                self.tools.surface.pointer.gain = Some(reference);
+                return Ok(());
+            }
             if node.behavior == "Button" {
                 self.check_controller_edit()?;
                 self.tools.surface.pointer.widget_button = Some(node.id);
@@ -189,6 +214,8 @@ impl Studio {
     }
 
     pub(crate) fn release_instrument(&mut self, d: &Drag, q: P) -> Result<(), String> {
+        let definition = self.tools.surface.pointer.definition.take();
+        self.tools.surface.pointer.gain = None;
         if std::mem::take(&mut self.tools.surface.pointer.consumed) {
             return Ok(());
         }
@@ -221,6 +248,23 @@ impl Studio {
                 .ok_or("Missing widget")?;
             if node.behavior == "Button" {
                 return Ok(());
+            }
+            if values::spec(node, &items).is_some() {
+                if !d.r.has(q) || d.moved {
+                    return Ok(());
+                }
+                return self.activate_surface_value(node.id);
+            }
+            if let Some(spec) = definition {
+                self.check_controller_edit()?;
+                if json!(spec) != node.properties["Shared"] {
+                    return Err("Surface changed".into());
+                }
+                let next = self.doc.adjust_definition(&spec, position(d.r, q)[0])?;
+                return self.commit(next, "Adjust stack definition");
+            }
+            if let Some(reference) = gain_ref(node) {
+                return self.commit_gain(&reference, position(d.r, q)[0]);
             }
             let command = surface::edit(node, position(d.r, q), &items)?;
 
@@ -262,7 +306,7 @@ impl Studio {
                     let mut counts = std::collections::BTreeMap::new();
                     for widget in surface::layout(&stack, [1., 1.], |_| None)? {
                         let node = widget.node;
-                        if node.behavior != "Button" && !typed::numeric(&label) {
+                        if !values::accepts(node, &label) {
                             continue;
                         }
                         let idx = counts.entry(&node.behavior).or_insert(0);
@@ -289,7 +333,14 @@ impl Studio {
                                     node.id,
                                     json!(reference)
                                 ),
-                                format!("{} {idx} {axis} · {context}", node.behavior),
+                                format!(
+                                    "{} {idx} {axis} · {context}",
+                                    if node.behavior == "Slider" {
+                                        values::label(&label)
+                                    } else {
+                                        node.behavior.as_str()
+                                    }
+                                ),
                             ));
                         }
                     }
@@ -326,7 +377,7 @@ impl Studio {
                 }
                 if !items
                     .iter()
-                    .any(|d| d.reference == reference && typed::numeric(d))
+                    .any(|d| d.reference == reference && values::accepts(node, d))
                 {
                     return Err("Use a button for this parameter".into());
                 }
@@ -348,6 +399,83 @@ impl Studio {
             self.replica_packet("end", 0.);
         }
         Ok(())
+    }
+}
+
+fn gain_ref(node: &Node) -> Option<ParameterRef> {
+    if node.behavior != "Slider" {
+        return None;
+    }
+    let target: ParameterRef =
+        serde_json::from_value(node.properties.get("Target")?.clone()).ok()?;
+    surface::gains::is_gain(&target).then_some(target)
+}
+
+impl Studio {
+    pub(crate) fn surface_gain_position(&self) -> Option<f64> {
+        let state = &self.tools.surface.pointer;
+        if state.gain.is_none() && state.definition.is_none() {
+            return None;
+        }
+        let d = self.drag.as_ref()?;
+        (state.serial == self.serial && d.key.starts_with("instrument:widget:"))
+            .then(|| position(d.r, self.at)[0])
+    }
+    pub(super) fn preview_gain_level(&self, items: &mut [schema_rs::parameters::Descriptor]) {
+        if let Some(value) = self.surface_gain_position()
+            && let Some(reference) = &self.tools.surface.pointer.gain
+            && let Some(d) = items.iter_mut().find(|d| d.reference == *reference)
+        {
+            d.value = Some(value);
+            d.typed_value = Some(json!(value));
+        }
+    }
+    pub(crate) fn gain_sample_doc(&self, value: f64) -> Result<Doc, String> {
+        self.check_controller_edit()?;
+        if self.desk.play_requested
+            || self.rig.performance["show"]["active"] == true
+            || self.live_armed()
+            || self.output_state().busy()
+            || self.doc.project.output.enabled
+            || self.node.connected_or_connecting()
+            || self.rig.remote_preview
+            || self.stagehand_preview_doc().is_some()
+        {
+            return Err("Preview gains in local capture only".into());
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.sharing.busy() {
+            return Err("Local preview only".into());
+        }
+        if let Some(spec) = &self.tools.surface.pointer.definition {
+            return self.doc.adjust_definition(spec, value);
+        }
+        let target = self
+            .tools
+            .surface
+            .pointer
+            .gain
+            .as_ref()
+            .ok_or("Gain unavailable")?;
+        let command = surface::gains::command(&self.doc.authored()?, target, value)?;
+        let mut doc = self.doc.clone();
+        let mut host = schema_rs::runtime::EngineSession::new(doc.project)?;
+        host.command(command, Some(0))?;
+        doc.project = host.publication().project;
+        Ok(doc)
+    }
+
+    pub(super) fn commit_gain(
+        &mut self,
+        reference: &ParameterRef,
+        value: f64,
+    ) -> Result<(), String> {
+        self.check_controller_edit()?;
+        if self.desk.play_requested || self.rig.performance["show"]["active"] == true {
+            return Err("Release playback before editing brightness.".into());
+        }
+        let command = surface::gains::command(&self.doc.authored()?, reference, value)?;
+        self.command_edit(self.doc.clone(), "Brightness", command)
     }
 }
 
@@ -416,7 +544,7 @@ impl Studio {
                 && let Some(node) = stack.root.find(id.parse().unwrap_or_default())
             {
                 tone = MINT;
-                hint = if node.behavior != "Button" && !typed::numeric(&source) {
+                hint = if !values::accepts(node, &source) {
                     tone = GOLD;
                     "Use a button for this parameter".into()
                 } else if node.behavior == "XY Pad" {

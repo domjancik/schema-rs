@@ -38,34 +38,32 @@ fn marker_radius(px_per_m: f32, picked: bool) -> f32 {
     (0.132 * px_per_m).clamp(9., 11.) + if picked { 2. } else { 0. }
 }
 
-fn pixels_per_m(m: Mat4, world: V, r: Box2) -> f32 {
+pub(super) fn pixels_per_m(m: Mat4, world: V, r: Box2) -> f32 {
     let depth = (m * world.extend(1.)).w.max(0.001);
     0.5 * r.h * m.row(1).truncate().length() / depth
 }
 
 impl Studio {
-    pub(crate) fn light_guides(&self, c: &mut Canvas, r: Box2, m: Mat4) {
+    pub(crate) fn light_guides(&self, c: &mut Canvas, r: Box2, m: Mat4) -> Option<(P, f32)> {
         if !self.stage_layers.guides()
             || (self.builder_object_selected() && self.hierarchy.selected.is_some())
         {
-            return;
+            return None;
         }
-        let Some(j) = self.doc.fixture_index() else {
-            return;
-        };
+        let j = self.doc.fixture_index()?;
         let pose = self.pose(j);
         if pose.local.len() != 1 {
-            return;
+            return None;
         }
-        let angle = self.builder_light(&self.doc.fixture);
+        let angle = self
+            .beam_drag_angle(c.pane, r)
+            .or_else(|| self.builder_light(&self.doc.fixture));
         if angle.is_none() && !self.desk.transform && !self.builder_object_selected() {
-            return;
+            return None;
         }
         let source = pose.point(0);
         let to_screen = |v| project(m, v, r.size()).map(|a| a + r.at());
-        let Some(start) = to_screen(source).filter(|a| r.has(*a)) else {
-            return;
-        };
+        let start = to_screen(source).filter(|a| r.has(*a))?;
         let (dir, spread) = crate::gpu::beam_axis(pose.rotated, angle);
         // A schematic cone, never a claim about throw distance. Bound the
         // projected slant, so even very wide beams remain inspectable.
@@ -95,6 +93,17 @@ impl Studio {
             c.dot(target, 1.8, MINT);
         }
         c.pop();
+        let angle = angle?;
+        // Prefer a visible outer edge well clear of the pivot. The handle
+        // itself is painted after fixture markers and the transform gizmo.
+        let rim = (0..48)
+            .filter_map(point)
+            .filter(|pt| r.inset(12.).has(*pt))
+            .max_by(|a, b| {
+                a.distance_squared(start)
+                    .total_cmp(&b.distance_squared(start))
+            })?;
+        Some((rim, angle))
     }
 
     pub(crate) fn fixture_markers(&self, c: &mut Canvas, r: Box2, m: Mat4) {
@@ -106,16 +115,55 @@ impl Studio {
         let labels = self.stage_layers.labels();
         let guides = self.stage_layers.guides();
         c.clip(r);
+        let draft = self.stagehand_preview_doc();
+        let version = draft
+            .filter(|_| self.builder_object_selected())
+            .and_then(|_| self.stagehand_draft_version());
+        // Resolve by stable ID. Insertion and deletion can change every
+        // following capture index. Compute permission scope once per pane.
+        let linked: BTreeSet<_> = draft
+            .into_iter()
+            .flat_map(|d| d.project.scene.nodes.values())
+            .filter_map(|n| n.fixture.as_deref())
+            .collect();
+        let mut proposed: BTreeMap<_, _> = draft
+            .into_iter()
+            .flat_map(|d| d.project.fixtures.iter())
+            .map(|f| (f.id.as_str(), f))
+            .collect();
+        let draft_hit = |c: &mut Canvas, a: P, id: &str, name: &str, helper: bool| {
+            if let Some(v) = version
+                && linked.contains(id)
+                && self.stagehand_draft_fixture_allowed(id, helper)
+            {
+                c.hit(
+                    square(a, if self.touch_input { 22. } else { 13. }),
+                    format!("builder:drag:draft:{v}:light:{id}"),
+                    name,
+                );
+            }
+        };
         for j in 0..self.visible_count() {
             let f = &self.doc.project.fixtures[j];
+            let edited = proposed.remove(f.id.as_str());
             let helper = f.pixel_positions.is_empty();
             if (helper && !helpers) || (!helper && !lamps) {
                 continue;
             }
-            let setup = self.position(j);
+            let setup = edited.map_or_else(
+                || self.position(j),
+                |e| V::from_array(e.position.map(|x| x as f32)),
+            );
             let Some(a) = screen(setup).filter(|a| r.inset(14.).has(*a)) else {
                 continue;
             };
+            if draft.is_some() && edited.is_none() {
+                if guides {
+                    c.line(a - p(8., 8.), a + p(8., 8.), 2., ROSE);
+                    c.line(a - p(-8., 8.), a + p(-8., 8.), 2., ROSE);
+                }
+                continue;
+            }
             let picked = self.selection_ui.area.stage_preview(r).map_or_else(
                 || !object && (f.id == self.doc.fixture || self.group.contains(&f.id)),
                 |group| group.contains(&f.id),
@@ -191,7 +239,11 @@ impl Studio {
                     ink,
                 );
             }
-            c.hit(square(a, 13.), self.builder_fixture_key(&f.id), &f.name);
+            if draft.is_some() {
+                draft_hit(c, a, &f.id, &f.name, helper);
+            } else {
+                c.hit(square(a, 13.), self.builder_fixture_key(&f.id), &f.name);
+            }
             if hovered {
                 let state = if self.black {
                     "Blackout".to_owned()
@@ -206,6 +258,28 @@ impl Studio {
                 };
                 tip = Some((a, &f.name, state, tone));
             }
+        }
+        for f in proposed.into_values() {
+            if !lamps || f.pixel_positions.is_empty() {
+                continue;
+            }
+            let Some(j) = self
+                .stage_project()
+                .fixtures
+                .iter()
+                .position(|v| v.id == f.id)
+            else {
+                continue;
+            };
+            let pose = self.stage_pose(j);
+            let Some(a) = screen(pose.point(0)).filter(|a| r.inset(14.).has(*a)) else {
+                continue;
+            };
+            glow(c, a, 11., pose.color(0));
+            c.outline(square(a, 11.), 11., packed(pose.color(0)), GOLD);
+            c.line(a - p(5., 0.), a + p(5., 0.), 2., GOLD);
+            c.line(a - p(0., 5.), a + p(0., 5.), 2., GOLD);
+            draft_hit(c, a, &f.id, &f.name, false);
         }
         if let Some((a, name, state, tone)) =
             tip.filter(|_| r.w > 140. && r.h > 100. && self.drag.is_none())

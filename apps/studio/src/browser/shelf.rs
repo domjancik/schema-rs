@@ -141,6 +141,7 @@ impl Studio {
             }
         }
         if self.picker.is_none() {
+            rows.push(("reuse".into(), "Saved stacks…".into()));
             if self.browser.filter.group(&self.doc).is_some() {
                 rows.push(row("manage", "Edit this group…"))
             }

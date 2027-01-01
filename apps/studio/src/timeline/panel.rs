@@ -15,6 +15,9 @@ fn buttons(c: &mut Canvas, r: Box2, items: &[(&str, &str, u32)]) {
 
 impl Studio {
     pub(crate) fn sequence_panel(&mut self, c: &mut Canvas, r: Box2, offset: f32) -> f32 {
+        if self.stagehand_busy() {
+            return self.sequence_review_panel(c, r, offset);
+        }
         self.node.watch_timeline();
         if r.w < 144. {
             c.caption(r, "Widen Timeline", 11., DIM);

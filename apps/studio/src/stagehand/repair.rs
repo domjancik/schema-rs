@@ -84,7 +84,13 @@ impl Studio {
             .as_ref()
             .map(|d| &d.doc)
             .unwrap_or(&self.doc);
-        let allowed: BTreeSet<_> = pending.scope.targets(base).into_iter().collect();
+        let allowed: BTreeSet<_> = base
+            .project
+            .fixtures
+            .iter()
+            .filter(|f| pending.scope.stack_access(base, &f.id).is_ok())
+            .map(|f| f.id.clone())
+            .collect();
         let targets: Vec<_> = plan
             .actions
             .iter()

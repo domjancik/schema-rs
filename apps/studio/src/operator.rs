@@ -1,6 +1,7 @@
 //! Operator commands author ordinary Schéma graphs. No light evaluation runs here.
 use crate::*;
 pub(crate) mod controls;
+mod draft;
 mod eligibility;
 mod live;
 mod looks;
@@ -934,27 +935,11 @@ impl Studio {
                     return Err("Choose fixtures and attributes".into());
                 }
                 let p = &self.desk.settings;
-                let mut cue = Cue {
-                    controls: vec![],
-                    name: p["Look"].as_str().unwrap_or("").trim().to_string(),
-                    items: BTreeMap::new(),
-                    fade: p["Fade"].as_f64().unwrap_or(0.),
-                    follow: p["Follow"].as_f64().unwrap_or(0.),
-                    mask: if self.desk.attributes {
-                        self.desk.mask
-                    } else {
-                        15
-                    },
-                };
-                if cue.name.is_empty() {
-                    return Err("Give the look a name".into());
-                }
-                let source = self.capture_source(&ids, cue.mask)?;
-                for id in ids {
-                    let item = CueTarget::capture(&source, &id, self.desk.attributes)?;
-                    cue.items.insert(id, item);
-                }
-                cue.capture_controls(&source)?;
+                let mask = self.desk.attributes.then_some(self.desk.mask);
+                let source = self.capture_source(&ids, mask.unwrap_or(15))?;
+                let mut cue = source.snapshot_look(p["Look"].as_str().unwrap_or(""), &ids, mask)?;
+                cue.fade = p["Fade"].as_f64().unwrap_or(0.);
+                cue.follow = p["Follow"].as_f64().unwrap_or(0.);
                 self.edit("Captured independent look", |d| {
                     d.show.cues.push(cue);
                     Ok(())

@@ -15,6 +15,7 @@ pub mod project;
 pub mod recipes;
 #[cfg(feature = "remote")]
 pub mod remote;
+pub mod saved;
 pub mod scene;
 pub mod scenic;
 #[cfg(feature = "native")]

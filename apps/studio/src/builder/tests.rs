@@ -698,6 +698,60 @@ fn object_delete_never_removes_a_fixture_or_stack() {
 }
 
 #[test]
+fn draft_module_can_be_repositioned_and_stale_hits_cannot_write_after_apply() {
+    let mut s = Studio::new();
+    s.build_layout();
+    s.stagehand_action("scene").unwrap();
+    let before = s.doc.project.clone();
+    let count = s.undo.len();
+    s.stagehand_submit("Place a column").unwrap();
+    let draft = &s.stagehand_preview_doc().unwrap().project;
+    let id = draft
+        .scene
+        .nodes
+        .keys()
+        .find(|id| !before.scene.nodes.contains_key(*id))
+        .unwrap()
+        .clone();
+    let initial = draft.scene.nodes[&id].local;
+    let r = rect(0., 0., 800., 500.);
+    let mut c = Canvas::default();
+    c.hit(r, "orbit", "Stage");
+    s.builder_overlay(&mut c, r);
+    let key = c
+        .hits
+        .iter()
+        .find(|h| h.key.starts_with("builder:drag:draft:"))
+        .unwrap()
+        .key
+        .clone();
+    let start = r.center();
+    let end = start + p(85., 30.);
+    c.hit(r, key, "Column");
+    s.canvas = c;
+    s.down(start, false);
+    s.motion(end);
+    let (_, pose) = s.dragged_mesh().unwrap();
+    assert_ne!(pose.position, initial.position);
+    s.up(end);
+    assert_eq!(s.doc.project, before);
+    assert_eq!(
+        s.stagehand_preview_doc().unwrap().project.scene.nodes[&id].local,
+        pose
+    );
+    s.stagehand_action("apply").unwrap();
+    assert_eq!(s.doc.project.scene.nodes[&id].local, pose);
+    s.down(start, false);
+    s.up(end);
+    assert_eq!(s.doc.project.scene.nodes[&id].local, pose);
+    assert_eq!(s.undo.len(), count + 1);
+    s.stagehand_action("undo").unwrap();
+    assert_eq!(s.doc.project.content, before.content);
+    assert_eq!(s.doc.project.fixtures, before.fixtures);
+    assert_eq!(s.doc.project.scene.nodes, before.scene.nodes);
+}
+
+#[test]
 fn dropping_tiles_on_stage_uses_the_real_pointer_and_history_flow() {
     let mut s = Studio::new();
     s.build_layout();

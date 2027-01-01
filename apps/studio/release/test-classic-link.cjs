@@ -53,27 +53,22 @@ module.exports=async function classicLink(page,base,snap=async()=>{}){
   await page.goto(base+'?workspace=temple&inspect=motion')
   await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').scene?.triangles>500)
   const initial=(await state(page)).scene.triangles
-  // Old bookmarks must work directly, even without using the import picker.
-  // Each bookmark starts a fresh navigation, not a hash change in an open project.
-  for(const [path,pinned] of [['',false],['',true],['classic.html',false]]){
+  // Even if the archive contains this ID, project links stay in Studio.
+  for(const pinned of [false,true]){
     const direct=await context.newPage()
-    const start=calls.length
-    const fragment=new URLSearchParams({project:id,edit:secret,invite:secret})
-    if(pinned)fragment.set('version',rev)
-    await direct.goto(base+path+'?workspace=build&inspect=motion#'+fragment)
-    if(pinned)await tap(direct,'projects:classic:scene')
-    await direct.waitForFunction(n=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').scene?.triangles===n,pinned?10:12)
-    assert.equal(calls.length,start+1)
-    const {body,data}=calls[start]
-    if(path||pinned)assert.deepEqual(body,pinned?{action:'classic',id,revision:rev}:{action:'classic',id})
-    else assert.equal(body.classicFallback,true)
-    assert.deepEqual(Object.keys(data),['classic'])
-    assert.equal(await direct.evaluate(()=>location.hash), '')
-    assert.equal(await direct.evaluate(()=>sessionStorage.getItem('temple.invite')),null)
+    const fragment=new URLSearchParams({project:id})
+    if(pinned){fragment.set('version',rev);fragment.set('edit',secret)}
+    const response=direct.waitForResponse(r=>r.url().endsWith('/api/projects'))
+    await direct.goto(base+'?workspace=build&inspect=motion#'+fragment)
+    assert.equal((await response).status(),404)
+    await direct.waitForFunction(()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').notice?.includes('Project unavailable'))
+    assert.equal(new URL(direct.url()).pathname,'/')
+    assert.equal(new URL(direct.url()).hash,'')
+    assert.deepEqual(calls.map(c=>c.body),[{action:'open',id,transfer:1,studioFiles:1,...(pinned?{revision:rev}:{})}])
     assert.deepEqual(files.get(source),{etag:'original',bytes:original})
+    calls.length=0
     await direct.close()
   }
-  calls.length=0
   await tap(page,'builder:add:door')
   await page.waitForFunction(n=>JSON.parse(document.querySelector('#studio').dataset.state).scene.triangles>n,initial)
   await tap(page,'open:Share')

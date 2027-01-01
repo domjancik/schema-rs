@@ -41,6 +41,7 @@ body{overscroll-behavior:none}
 #typing{position:fixed;z-index:3;font:16px system-ui;border:0;outline:none;border-radius:4px;box-sizing:border-box;background:#0b1019;color:#fff;caret-color:#72dec2;padding:0 2px;resize:none}
 /* The canvas owns the hint, including its exact text and font at every UI scale. */
 #typing:placeholder-shown{background:transparent}
+#typing[data-chat]:not(:placeholder-shown){background:#0c1420}
 #typing::placeholder{color:transparent;opacity:0}
 #typing::selection{background:#275953;color:#fff}
 </style>
@@ -213,7 +214,8 @@ function fitScreen(){
  const top=window.visualViewport?.offsetTop||0
  document.documentElement.style.setProperty('--visible-height',h+'px')
  document.documentElement.style.setProperty('--visible-top',top+'px')
- lastField=''
+ // The empty string is a real close command. Do not skip it on keyboard resize.
+ lastField=null
 }
 fitScreen()
 window.visualViewport?.addEventListener('resize',fitScreen)
@@ -232,7 +234,7 @@ function bindEditor(){
    const list=textKey==='cmd:search'||textKey==='pick:search'
    const library=textKey==='field:query'
    const multiline=editor.tagName==='TEXTAREA'
-   if(k==='enter'&&multiline&&e.shiftKey)return
+   if(k==='enter'&&multiline&&(e.shiftKey||(textKey==='stagehand:prompt'&&editor.enterKeyHint==='enter'&&!ctrl)))return
    if(k==='tab'&&textKey.startsWith('edit:'))return
    if(!(['enter','escape','tab'].includes(k)||
       (library&&k==='arrowdown')||((library||textKey==='pick:search')&&(k==='f1'||(ctrl&&k==='/')))||
@@ -273,7 +275,7 @@ globalThis.phoneField=data=>{
    if(key==='stagehand:prompt'){
      next.style.lineHeight='1.5'
      next.style.overflowWrap='anywhere'
-     next.style.background='#0c1420'
+     next.dataset.chat=''
      next.style.scrollbarWidth='thin'
      next.style.touchAction='pan-y'
    }
@@ -289,7 +291,7 @@ globalThis.phoneField=data=>{
  if(open||((document.activeElement!==editor||color&&!commands.some(c=>c.startsWith('text:')))&&editor.value!==value))editor.value=value
  editor.setAttribute('aria-label',label)
  editor.placeholder=key==='edit:secret'?' ':key==='edit:text'?'Type a value…':label||' '
- editor.enterKeyHint=key==='stagehand:prompt'?'send':multi?'enter':key.startsWith('edit:')?'done':'search'
+ editor.enterKeyHint=key==='stagehand:prompt'?(compact?'enter':'send'):multi?'enter':key.startsWith('edit:')?'done':'search'
  if(!key.startsWith('edit:'))editor.maxLength=key==='stagehand:prompt'?2000:key==='cmd:search'?88:96
  if(open&&compact&&color){
    // Keep the touch keyboard closed until the user chooses text entry.

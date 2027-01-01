@@ -233,7 +233,32 @@ impl Studio {
         let source = n.and_then(|x| provider(x, k));
         let create =
             source.is_some() || matches!(k, "mapgroups" | "groupnames" | "op:Group" | "Channel");
-        if key == "dial-params" {
+        if matches!(key, "reuse-Fixture" | "reuse-Group") {
+            let current = self.reuse.initial.as_str().unwrap_or_default();
+            selected.push(current.to_owned());
+            if key == "reuse-Fixture" {
+                title = "Local fixture override".into();
+                choices.push(Choice::new("", "No fixture", "Clear the local reference"));
+                for f in &p.fixtures {
+                    choices.push(Choice::new(
+                        &f.id,
+                        &f.name,
+                        &format!("{} · {}", f.id, map_add::address(f)),
+                    ));
+                }
+            } else {
+                title = "Local group override".into();
+                choices.push(Choice::new("", "No group", "Clear the local reference"));
+                for group in p
+                    .fixtures
+                    .iter()
+                    .flat_map(|f| f.groups.iter())
+                    .collect::<BTreeSet<_>>()
+                {
+                    choices.push(Choice::new(group, group, "Fixture group"));
+                }
+            }
+        } else if key == "dial-params" {
             title = "Choose parameter".into();
             hint = "No matching parameters".into();
             if let Some(p) = self.hand_field() {
@@ -781,6 +806,7 @@ impl Studio {
         }
         let id = m.selected.first().cloned().unwrap_or_default();
         match m.key.as_str() {
+            "reuse-Fixture" | "reuse-Group" => self.reuse_submit(json!(id)),
             "dial-params" => self.choose_parameter(&id),
             "dial-options" => {
                 let field = self.hand_field().ok_or("Select a parameter")?;

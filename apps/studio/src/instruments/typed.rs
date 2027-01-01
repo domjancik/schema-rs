@@ -190,6 +190,11 @@ impl Studio {
         Ok(())
     }
     pub(crate) fn write_typed(&mut self, op: &str, key: &str, text: &str) -> Result<(), String> {
+        if op == "publiccolor"
+            && let Some(widget) = key.strip_prefix("widget:")
+        {
+            return self.set_surface_value(widget, json!(text));
+        }
         let (axis, key) = if op == "publicaxis" {
             let (i, key) = key.split_once(':').ok_or("Missing axis")?;
             (Some(i.parse::<usize>().map_err(|_| "Invalid axis")?), key)

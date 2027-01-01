@@ -152,6 +152,7 @@ impl LayerChange {
         for (owner, stack) in &mut d.show.manual {
             self.adjust(&mut stack.root, owner, 0, &aliases);
         }
+        crate::saved::remove_slot(d, &self.fixture, i, self.compact)?;
         if self.compact {
             d.layers_mut().remove(i);
         } else {

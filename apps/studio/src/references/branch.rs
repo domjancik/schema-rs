@@ -409,7 +409,74 @@ pub(crate) fn check_branch_removal(doc: &Doc, removed: &BTreeSet<String>) -> Res
         return Ok(());
     }
     let p = &doc.project;
+    // Receiver filters may match a virtual emitter by channel alone. Include
+    // driver subtrees, and only compare surviving receivers with deleted sources.
+    fn channels(n: &Node, out: &mut BTreeSet<String>) {
+        if n.behavior == "Light.Emitter" {
+            out.insert(
+                n.properties
+                    .get("Channel")
+                    .and_then(Value::as_str)
+                    .unwrap_or("default")
+                    .to_owned(),
+            );
+        }
+        for child in n.children.iter().chain(n.drivers.values()) {
+            channels(child, out);
+        }
+    }
+    let mut deleted_channels = BTreeSet::new();
+    for source in removed
+        .iter()
+        .filter_map(|id| p.content.get(id))
+        .flatten()
+        .flatten()
+    {
+        channels(&source.root, &mut deleted_channels);
+    }
+    fn implicit(n: &Node, channels: &BTreeSet<String>, removed: &BTreeSet<String>) -> bool {
+        if n.behavior == "Light.Receiver"
+            && n.properties
+                .get("Fixture")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .is_empty()
+            && !channels.is_empty()
+        {
+            let channel = n
+                .properties
+                .get("Channel")
+                .and_then(Value::as_str)
+                .unwrap_or("default");
+            if channel.is_empty() || channels.contains(channel) {
+                return true;
+            }
+        }
+        if select_block::selector(n) == Some("Fixture")
+            && n.properties
+                .get("Cases")
+                .and_then(Value::as_array)
+                .is_some_and(|cases| {
+                    cases
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .any(|v| removed.contains(v))
+                })
+        {
+            return true;
+        }
+        n.children
+            .iter()
+            .chain(n.drivers.values())
+            .any(|c| implicit(c, channels, removed))
+    }
     let check = |stack: &Stack| {
+        if implicit(&stack.root, &deleted_channels, removed) {
+            return Err(format!(
+                "{} still uses a removed fixture. Disconnect its receiver or switch first.",
+                stack.name
+            ));
+        }
         walk(&mut stack.root.clone(), &mut |key| {
             if let Some(target) = fixture(p, key)
                 && removed.contains(&target.id)

@@ -1,0 +1,60 @@
+[
+  {
+    "command": "look.capture",
+    "scope": "project",
+    "fields": ["name"],
+    "description": "Save the current animation and controls as a named Look before subsequent changes. Project master remains independent on recall. Use a descriptive name of 1–60 characters."
+  },
+  {
+    "command": "dimming.master",
+    "scope": "project",
+    "fields": ["value"],
+    "description": "Set global brightness and show its shared inline slider. Absolute value 0–1. Use context.master to show at current level or calculate relative changes. No stack edits."
+  },
+  {
+    "command": "control.group",
+    "scope": "physical",
+    "fields": ["name", "ids", "value"],
+    "description": "Shared layer-one brightness for a group of physical lights. Other layers remain untouched. Use exact fixture ids as an array and a 0–1 value. Reuse the same name and group to adjust."
+  },
+  {
+    "command": "parameter.show",
+    "slash": "/parameters",
+    "scope": "stack",
+    "fields": ["id", "layer", "node"],
+    "description": "Show inline parameters of an inspected block. Use fixture id, layer 1–3 and numeric node."
+  },
+  {
+    "command": "parameter.expose",
+    "slash": "/expose",
+    "scope": "stack",
+    "fields": ["id", "layer", "node", "property?"],
+    "description": "Expose eligible undriven parameters on an inspected block for inline control. Use fixture id, layer 1–3 and numeric node. Include exact property for a single parameter."
+  },
+  {
+    "command": "surface.shared",
+    "typedDescription": "Create one control inline and on Surface for 1–64 compatible targets [{id,layer,node,property}]. Inspect edits.controls. Studio chooses a real Boolean toggle for bool, a selector for enum, a color picker for color and a slider for float or integer. Omit states for those controls. Only numeric named switches use two states [{label:'Warm',value:0},{label:'Red',value:1}]. One exposed target on a Stack Reference controls all linked owners and preserves overrides.",
+    "scope": "stack",
+    "fields": ["name", "targets", "states?"],
+    "description": "Create ONE inline and Surface control. targets is an array of {id,layer,node,property} with inspected node IDs and exact property names. When saved.share is available, use parameter.expose on the source numeric selector BEFORE saved.share, then surface.shared with ONE target on that Stack Reference. One previously exposed property binds the whole definition, checks all linked owners, follows new instances and preserves local overrides. For independent stacks, bind 1–64 compatible numeric parameters together, automatically exposing undriven properties. For a switch include two states e.g. [{label:'Warm',value:0},{label:'Red',value:1}] using actual parameter values."
+  },
+  {
+    "command": "surface.generate",
+    "typedDescription": "Generate a Surface tab for exposed parameters, including Boolean toggles, enum selectors, color pickers and sliders. Supply a node to target one block and auto-expose its available properties if needed.",
+    "slash": "/generate",
+    "scope": "stack",
+    "fields": ["id", "layer", "node?"],
+    "description": "Generate a Surface tab for exposed numeric parameters of a fixture layer. Include the inspected node for automatic exposure when needed."
+  },
+  {"command":"saved.save","scope":"saved","fields":["name","targets"],"description":"Save one existing layer or subtree as a named definition."},
+  {"command":"saved.share","scope":"saved","fields":["name","targets"],"description":"Create one Stack Reference definition from the first target. Link that source too and replace the other targets with references in one action. Use at least two targets."},
+  {"command":"saved.set","scope":"saved","fields":["id","path","property","value"],"description":"Edit one inspected field on a shared stack definition across ALL linked uses. Preserve local overrides. Requires all owners in scope."},
+  {"command":"saved.copy","scope":"saved","fields":["id","targets"],"description":"Reuse a definition as independent copies, replacing target layers or subtrees."},
+  {"command":"saved.link","scope":"saved","fields":["id","targets"],"description":"Replace targets with linked uses of a saved definition."},
+  {"command":"saved.unique","scope":"saved","fields":["id","targets"],"description":"Detach linked targets and retain their current appearance as independent stacks."},
+  {"command":"saved.update","scope":"saved","fields":["id","targets"],"description":"Publish one source into the definition for ALL linked uses, retaining local overrides."},
+  {"command":"saved.override","scope":"saved","fields":["id","targets","path","property","value"],"description":"Override one field locally at linked targets."},
+  {"command":"saved.reset","scope":"saved","fields":["id","targets","path","property"],"description":"Reset one local override to the definition value."},
+  {"command":"saved.consolidate","scope":"saved","fields":["name","targets"],"description":"Consolidate at least two similar stacks into a linked definition retaining differences."},
+  {"command":"saved.delete","scope":"saved","fields":["id"],"description":"Delete an explicitly requested definition. Check all uses first."}
+]

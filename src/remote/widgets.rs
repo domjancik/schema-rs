@@ -66,6 +66,15 @@ fn inspect(
     rows: &[Descriptor],
     ids: &mut BTreeSet<ParameterRef>,
 ) -> Result<(), String> {
+    if n.properties.contains_key("Shared") {
+        let shared = surface::Shared::from_node(n)?;
+        for d in shared.resolve(rows)? {
+            if !parameters::remote_writable(p, d) {
+                return Err("Shared target unavailable remotely".into());
+            }
+            ids.insert(d.reference.clone());
+        }
+    }
     for key in ["Target", "X", "Y"] {
         if let Some(v) = n.properties.get(key) {
             let r = surface::target(v)?;

@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn info(n: &Node, key: &str) -> Option<(&'static str, Vec<String>, [f64; 2])> {
+pub fn info(n: &Node, key: &str) -> Option<(&'static str, Vec<String>, [f64; 2])> {
     let defaults = scenic::node_defaults(n).ok()?;
     let v = defaults.get(key)?;
     let spec = scenic::node_spec(n).ok()?;

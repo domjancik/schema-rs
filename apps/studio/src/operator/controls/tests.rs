@@ -1,6 +1,111 @@
 use super::*;
 
 #[test]
+fn authored_brightness_group_survives_reload_and_recall_without_touching_other_layers() {
+    let mut d = Studio::new().doc;
+    let mut ids: Vec<_> = d
+        .project
+        .fixtures
+        .iter()
+        .take(3)
+        .map(|f| f.id.clone())
+        .collect();
+    let excluded = ids.pop().unwrap();
+    let source = d.stack().unwrap().clone();
+    assert!(!source.root.drivers.is_empty());
+    for id in &ids {
+        d.project
+            .content
+            .insert(id.clone(), vec![Some(source.clone()); 3]);
+    }
+    let before = d.project.content.clone();
+    let group = d.group_brightness("Front", &ids, 0.12).unwrap();
+    d.capture_look("Underwater", &ids).unwrap();
+    let saved = d.show.cues[0].clone();
+    assert_eq!(saved.controls, d.show.controls);
+    assert_eq!(saved.items.len(), ids.len());
+    assert!(!saved.items.contains_key(&excluded));
+    d.set_master(0.4).unwrap();
+    let encoded = serde_json::to_string(&d.authored().unwrap()).unwrap();
+    let mut d = Doc::new(serde_json::from_str(&encoded).unwrap());
+    assert_eq!(d.project.dimming.master, 0.4);
+    assert_eq!(d.read_group_brightness(group), Some(0.12));
+    assert_eq!(d.show.cues[0], saved);
+    d.set_group_brightness(group, 0.65).unwrap();
+    assert_eq!(d.read_group_brightness(group), Some(0.65));
+    assert_eq!(d.show.cues[0], saved);
+    for id in &ids {
+        let stacks = &d.project.content[id];
+        let root = &stacks[0].as_ref().unwrap().root;
+        assert_eq!(root.children, [source.root.clone()]);
+        assert_eq!(&stacks[1..], &before[id][1..]);
+        assert_eq!(
+            d.show.controls[0]
+                .links
+                .iter()
+                .find(|l| &l.fixture == id)
+                .unwrap()
+                .value(&d),
+            Some(json!(0.65))
+        );
+    }
+    assert_eq!(d.project.content[&excluded], before[&excluded]);
+    let mut s = Studio::new();
+    s.commit(d, "Load saved group").unwrap();
+    s.recall(0).unwrap();
+    assert_eq!(s.doc.read_group_brightness(group), Some(0.12));
+    assert_eq!(s.doc.project.dimming.master, 0.4);
+}
+
+#[test]
+fn one_group_control_drives_eighteen_captured_lights_and_excludes_the_nineteenth() {
+    let mut p = seed();
+    let lamp = p.fixtures[0].clone();
+    let mut stack = p.content[&lamp.id][0].clone().unwrap();
+    stack.root = node("Create.Color", 1, json!({"Color":"#ff0000"}), vec![]).unwrap();
+    p.fixtures.clear();
+    p.content.clear();
+    let mut ids = Vec::new();
+    for i in 0..19 {
+        let mut f = lamp.clone();
+        f.id = format!("lamp-{i}");
+        f.address = 1 + i * 3;
+        ids.push(f.id.clone());
+        p.content.insert(f.id.clone(), vec![Some(stack.clone())]);
+        p.fixtures.push(f);
+    }
+    let mut d = Doc::new(p);
+    let group = d.group_brightness("Front", &ids[..18], 0.12).unwrap();
+    let verify = |d: &Doc, selected, other| {
+        assert!(!d.project.output.enabled);
+        let mut mixer = Mixer::new(d.authored().unwrap());
+        let snapshot = mixer.frame(None, 0.);
+        for (index, id) in ids.iter().enumerate() {
+            let lamp = snapshot.lights.iter().find(|l| &l.id == id).unwrap();
+            let red = if index < 18 { selected } else { other };
+            assert_eq!(lamp.rgb, [[red, 0, 0]], "fixture {id}");
+        }
+    };
+    verify(&d, 31, 255);
+    assert_eq!(d.group_brightness("Front", &ids[..18], 1.).unwrap(), group);
+    assert_eq!(d.show.controls.len(), 1);
+    verify(&d, 255, 255);
+    d.set_master(0.12).unwrap();
+    verify(&d, 31, 31);
+}
+
+#[test]
+fn malformed_draft_targets_never_partially_edit_the_document() {
+    let mut d = Studio::new().doc;
+    let ids = vec![d.fixture.clone(), "missing-fixture".into()];
+    let before = d.authored().unwrap();
+    assert!(d.group_brightness("Group", &ids, 0.4).is_err());
+    assert!(d.capture_look("Look", &ids).is_err());
+    assert!(d.set_master(1.1).is_err());
+    assert_eq!(before, d.authored().unwrap());
+}
+
+#[test]
 fn modifier_shortcut_is_one_edit_and_controls_rebind_on_interruption() {
     let mut s = Studio::new();
     let old = s.doc.project.clone();

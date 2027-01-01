@@ -30,6 +30,9 @@ fn codes(d: &Doc, library: &[Stack]) -> (u64, u64) {
     for key in d.modules.keys() {
         serde_json::to_writer(&mut hash, key).expect("module key");
     }
+    if let Some(saved) = d.source.as_ref().and_then(|a| a.extra.get("saved_stacks")) {
+        serde_json::to_writer(&mut hash, saved).expect("serializable saved stacks");
+    }
     let scene = hash.0;
     serde_json::to_writer(&mut hash, &(&d.show, &d.led)).expect("serializable program");
     if let Some(groups) = d.palette() {

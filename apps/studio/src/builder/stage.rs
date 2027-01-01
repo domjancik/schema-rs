@@ -145,7 +145,10 @@ impl Studio {
         if axis != "drag" && self.hierarchy.local {
             return Ok(pose);
         }
-        match self.stage_parent(&self.doc.project, target)? {
+        match self.stage_parent(
+            &self.stagehand_preview_doc().unwrap_or(&self.doc).project,
+            target,
+        )? {
             Some(parent) => parent.child_local(pose, matches!(target, Target::Light(_))),
             None => Ok(pose),
         }
@@ -240,7 +243,7 @@ impl Studio {
         r: Box2,
         q: P,
     ) -> Result<Transform, String> {
-        let project = &self.doc.project;
+        let project = &self.stagehand_preview_doc().unwrap_or(&self.doc).project;
         let world = self.builder_world(project, target)?;
         let mut t = world;
         if op == "drag" {
@@ -313,10 +316,29 @@ impl Studio {
         }
         Ok(t)
     }
+    // A draft hit carries its proposal revision through pointer-up. Never
+    // reinterpret a stale hit as an ordinary project edit after Apply/Discard.
+    fn drag_target(&self, key: &str) -> Result<(Target, Option<u64>), String> {
+        let stale = "The Stagehand preview changed. Pick the object again.";
+        if let Some(key) = key.strip_prefix("draft:") {
+            let (version, key) = key.split_once(':').ok_or(stale)?;
+            let version = version.parse::<u64>().map_err(|_| stale)?;
+            let t = Target::parse(key)?;
+            if self.stagehand_draft_version() != Some(version) || !self.stagehand_draft_can_move(&t)
+            {
+                return Err(stale.into());
+            }
+            Ok((t, Some(version)))
+        } else if self.stagehand_busy() {
+            Err("Apply or discard the Stagehand preview first".into())
+        } else {
+            Ok((Target::parse(key)?, None))
+        }
+    }
     // Render the pending pose without writing the project or recording intermediate edits.
     pub(crate) fn dragged_mesh(&self) -> Option<(String, Transform)> {
         let d = self.drag.as_ref().filter(|d| d.moved)?;
-        if self.hierarchy.parent_for.is_some() || self.stagehand_preview_doc().is_some() {
+        if self.hierarchy.parent_for.is_some() {
             return None;
         }
         let (axis, key) = if let Some(key) = d.key.strip_prefix("builder:drag:") {
@@ -324,7 +346,7 @@ impl Studio {
         } else {
             d.key.strip_prefix("builder:axis:")?.split_once(':')?
         };
-        let target = Target::parse(key).ok()?;
+        let (target, _) = self.drag_target(key).ok()?;
         let Target::Object(id) = &target else {
             return None;
         };
@@ -341,12 +363,12 @@ impl Studio {
         let s = d.key.strip_prefix("builder:").ok_or("Unknown action")?;
         let (op, arg) = s.split_once(':').unwrap_or((s, ""));
         if !d.moved {
-            if op != "axis" {
+            if op != "axis" && !arg.starts_with("draft:") {
                 self.do_builder(s)?
             }
             return Ok(());
         }
-        if self.stagehand_preview_doc().is_some() {
+        if op == "add" && self.stagehand_busy() {
             return Err("Apply or cancel the Stagehand preview first".into());
         }
         if !matches!(op, "add" | "drag" | "axis") {
@@ -379,7 +401,17 @@ impl Studio {
         } else {
             ("drag", arg)
         };
-        let t = Target::parse(key)?;
+        let (t, version) = self.drag_target(key)?;
+        if let Some(version) = version {
+            if self.hierarchy.parent_for.is_some() || self.camera != d.cam || !q.is_finite() {
+                return Err("Pick the object again.".into());
+            }
+            let pose = self.drag_pose(axis, &t, d, d.cam, r, q)?;
+            let pose = self.drag_local(&t, axis, pose)?;
+            return self.stagehand_edit_draft(version, "Transform scene object", |doc| {
+                t.update(&mut doc.project, true, pose)
+            });
+        }
         if self.hierarchy.parent_for.is_some() {
             return self.pick_target(t);
         }
@@ -401,6 +433,7 @@ impl Studio {
             return;
         }
         let draft = self.stagehand_preview_doc();
+        let version = draft.and_then(|_| self.stagehand_draft_version());
         let guides = self.stage_layers.guides();
         let gizmos = self.stage_layers.gizmos();
         let project = &draft.unwrap_or(&self.doc).project;
@@ -425,8 +458,11 @@ impl Studio {
         for (_, id, node, t, extent) in nodes {
             let corners = frame(cam, r, t, extent);
             let active = self.hierarchy.selected.as_ref() == Some(id);
-            let key = format!("builder:drag:object:{id}");
-            if draft.is_none() {
+            let editable = draft.is_none()
+                || version.is_some() && self.stagehand_draft_can_move(&Target::Object(id.clone()));
+            let prefix = version.map_or_else(String::new, |v| format!("draft:{v}:"));
+            let key = format!("builder:drag:{prefix}object:{id}");
+            if editable {
                 pick_box(c, &corners, &key, &node.name)
             }
             if node.kind == "group"
@@ -435,19 +471,35 @@ impl Studio {
                 if guides {
                     c.outline(rect(a.x - 7., a.y - 7., 14., 14.), 2., BG, MINT);
                 }
-                if draft.is_none() {
+                if editable {
                     c.hit(rect(a.x - 10., a.y - 10., 20., 20.), &key, &node.name);
                 }
             }
-            if guides && (active || draft.is_some()) {
+            if guides
+                && (active || draft.is_some() && self.doc.project.scene.nodes.get(id) != Some(node))
+            {
                 wire(c, &corners, if active { MINT } else { GOLD })
             }
         }
-        if draft.is_some() {
-            return;
+        if guides && draft.is_some() {
+            let old = &self.doc.project.scene;
+            for (id, node) in &old.nodes {
+                if node.fixture.is_none()
+                    && node.data["hidden"] != true
+                    && !project.scene.nodes.contains_key(id)
+                    && let Ok(t) = self.stage_world(old, id)
+                {
+                    wire(c, &frame(cam, r, t, dims(node)), ROSE);
+                    if let Some(a) = screen(cam, r, f3(t.position)) {
+                        c.line(a - p(7., 7.), a + p(7., 7.), 2., ROSE);
+                        c.line(a - p(-7., 7.), a + p(-7., 7.), 2., ROSE);
+                    }
+                }
+            }
         }
         if gizmos
             && let Some(target) = selected
+            && (draft.is_none() || version.is_some() && self.stagehand_draft_can_move(&target))
             && let Ok(t) = self.builder_world(project, &target)
             && let Some(a) = screen(cam, r, f3(t.position))
             && self.hierarchy.parent_for.is_none()
@@ -490,7 +542,8 @@ impl Studio {
                     12.,
                     tone,
                 );
-                let key = format!("builder:axis:{i}:{}", target.key());
+                let prefix = version.map_or_else(String::new, |v| format!("draft:{v}:"));
+                let key = format!("builder:axis:{i}:{prefix}{}", target.key());
                 let name = if tool == Tool::Scale && self.builder_is_box() {
                     "Stretch"
                 } else {
@@ -532,7 +585,7 @@ impl Studio {
             return;
         };
         let cam = self.camera;
-        let project = &self.doc.project;
+        let project = &self.stagehand_preview_doc().unwrap_or(&self.doc).project;
         let (pose, extent, label, kind, angle) = if op == "add" && r.has(self.at) {
             let Some(pos) = self.drop_position(arg, r, self.at) else {
                 c.caption(
@@ -556,7 +609,7 @@ impl Studio {
                 };
                 pair
             };
-            let Ok(target) = Target::parse(key) else {
+            let Ok((target, _)) = self.drag_target(key) else {
                 return;
             };
             let Ok(mut t) = self.drag_pose(axis, &target, d, cam, r, self.at) else {

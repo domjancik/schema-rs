@@ -17,6 +17,112 @@ function provider(...plans) {
   }}}
 }
 const requestData=call=>JSON.parse(call.input.slice(call.input.indexOf('{')))
+test('Studio discovery tracks selected owners and separates review from writable scope',async()=>{
+ const context={studioCommands:1,fixtures:[{id:'p'},{id:'v',virtual:true}],
+  permissions:{lighting:true,emitters:true,selected_only:true,fixtures:['v']},stackTargets:['p','v']}
+ const answer={reply:'Inspect',actions:[]}
+ const describe={workflow:'commands',kind:'describe',op:'parameter.show'}
+ const inspect=async c=>{
+  const {calls,options}=provider({inspect:[describe]},answer)
+  await plan({...input,context:c},options)
+  return requestData(calls[1]).inspection[0]
+ }
+ assert.equal((await inspect(context)).category,'emitters')
+ assert.deepEqual((await inspect({...context,permissions:{...context.permissions,selected_only:false}})).categories,['lighting','emitters'])
+ for(const stackTargets of [[],['v']]){
+  const {calls,options}=provider(answer)
+  await plan({...input,context:{...context,stackTargets}},options)
+  assert.doesNotMatch(calls[0].instructions,/control\.group|dimming\.master/)
+  if(!stackTargets.length)assert.doesNotMatch(calls[0].instructions,/parameter\.show/)
+ }
+ const c={...context,allowOnce:true,reviewTargets:['p','v'],permissions:{...context.permissions,lighting:false,emitters:false}}
+ const show={op:'studio',command:'parameter.show',id:'v',layer:1,node:1}
+ const {calls,options}=provider({...answer,actions:[show]})
+ await plan({...input,context:c},options)
+ assert.deepEqual(requestData(calls[0]).context.stackTargets,[])
+ assert.deepEqual(requestData(calls[0]).context.reviewTargets,['v'])
+ assert.match((await inspect(c)).summary,/approval/)
+ await assert.rejects(plan({...input,context:c},provider({...answer,actions:[{...show,id:'p'}]}).options),/Unsupported/)
+ const master={...answer,actions:[{op:'studio',command:'dimming.master',value:.4}]}
+ await plan({...input,context:{...c,permissions:{lighting:false}}},provider(master).options)
+ await assert.rejects(plan({...input,context:c},provider(master).options),/Unsupported/)
+})
+test('typed Studio advertises a native Boolean toggle and accepts one binding without numeric states',async()=>{
+ const context={studioCommands:1,sharedSurface:1,typedSurface:1,permissions:{lighting:true},fixtures:[{id:'spot'}]}
+ const target={id:'spot',layer:1,node:2,property:'Dim by incoming value'}
+ const action={op:'studio',command:'surface.shared',name:'Dim',targets:[target]}
+ const answer={reply:'Toggle',actions:[action]}
+ const ask={workflow:'commands',kind:'describe',op:'surface.shared'}
+ const scenario={context,history:[],prompt:'Make this an actual toggle'}
+ const {calls,options}=provider({inspect:[ask]},answer)
+ assert.deepEqual(await plan(scenario,options),answer)
+ assert.match(calls[0].instructions,/writable bool property directly/)
+ assert.match(requestData(calls[1]).inspection[0].summary,/Boolean toggle/)
+ const old=provider({inspect:[ask]},answer)
+ await plan({...scenario,context:{...context,typedSurface:undefined}},old.options)
+ assert.doesNotMatch(requestData(old.calls[1]).inspection[0].summary,/Boolean toggle/)
+ await assert.rejects(plan(scenario,provider({...answer,actions:[{...action,targets:[target,target]}]}).options),/Unsupported/)
+})
+test('one switch targets five inspected properties without widening the selection',async()=>{
+ const fixtures=Array.from({length:5},(_,i)=>({id:'L'+(i+1)}))
+ const context={studioCommands:1,sharedSurface:1,permissions:{lighting:true},fixtures}
+ const scenario={context,history:[],prompt:'Make one Warm / Red switch for these five lights'}
+ const targets=fixtures.map(({id})=>({id,layer:1,node:2,property:'Value'}))
+ const action={op:'studio',command:'surface.shared',name:'Palette',targets,states:[{label:'Warm',value:0},{label:'Red',value:1}]}
+ const answer={reply:'One switch',actions:[action]}
+ assert.deepEqual(await plan(scenario,provider(answer).options),answer)
+ for(const patch of [{sharedSurface:undefined},{permissions:{lighting:true,selected_only:true,fixtures:['L1']}}]){
+   await assert.rejects(plan({...scenario,context:{...context,...patch}},provider(answer).options),/Unsupported/)
+ }
+ for(const patch of [{targets:[]},{states:[action.states[0],action.states[0]]},{targets:[{...targets[0],node:-1}]}]){
+   await assert.rejects(plan(scenario,provider({...answer,actions:[{...action,...patch}]}).options),/Unsupported/)
+ }
+})
+test('Studio discovery and proposals share scoped command descriptors',async()=>{
+ const fixtures=Array.from({length:18},(_,i)=>({id:'L'+(i+1)}))
+ const context={studioCommands:1,master:1,permissions:{lighting:true,selected_only:false},fixtures}
+ const scenario={context,history:[],prompt:'way darker, expose a global parameter for me to tweak the brightness'}
+ const action={op:'studio',command:'dimming.master',value:0.12}
+ const answer={reply:'Adjust master brightness',actions:[action]}
+ const describe=op=>({workflow:'commands',kind:'describe',op})
+ const {calls,options}=provider({inspect:[describe('dimming.master'),describe('look.capture')]},answer)
+ assert.deepEqual(await plan(scenario,options),answer)
+ const data=requestData(calls[1])
+ assert.equal(data.inspection[0].args.command,action.command)
+ assert.equal(data.inspection[1].args.command,'look.capture')
+ assert.equal(data.context.master,1)
+ assert.match(calls[0].instructions,/never independent Dim/)
+ for(const patch of [{studioCommands:undefined},{permissions:{lighting:false}},{permissions:{lighting:true,selected_only:true,fixtures:['L1']}}]){
+   await assert.rejects(plan({...scenario,context:{...context,...patch}},provider(answer).options),/Unsupported/)
+ }
+ for(const patch of [{value:1.1},{command:'shell'},{id:'L2'}]){
+   await assert.rejects(plan(scenario,provider({...answer,actions:[{...action,...patch}]}).options),/Unsupported/)
+ }
+ const actions=[{op:'studio',command:'look.capture',name:'Before'},
+  {op:'studio',command:'control.group',ids:['L1','L2'],name:'Side',value:0.5},
+  ...['parameter.show','parameter.expose','surface.generate'].map(command=>({op:'studio',command,id:'L1',layer:1,node:2}))]
+ assert.deepEqual((await plan(scenario,provider({...answer,actions}).options)).actions,actions)
+})
+test('virtual stacks share block discovery without expanding all lights or selection',async()=>{
+ const id='motion-1'
+ const context={...input.context,stackTargets:[id],fixtures:[...input.context.fixtures,{id,virtual:true}],
+  permissions:{...input.context.permissions,lighting:false,fixtures:[id]}}
+ const node={id:1,behavior:'Light.Emitter',edits:{set:['Intensity','Falloff']}}
+ const ref={workflow:'commands',kind:'inspect',op:'block',id,layer:1,node:1}
+ const action={op:'block',action:'set',ids:[id],layer:1,node:1,behavior:node.behavior,property:'Intensity',value:0.25}
+ const request={...input,context,trees:[{id,layer:1,nodes:[node]}]}
+ const {calls,options}=provider({inspect:[ref]},{actions:[action],reply:'Dim'})
+ assert.deepEqual((await plan(request,options)).actions,[action])
+ const data=requestData(calls[1])
+ assert.deepEqual(data.context.lightingTargets,[])
+ assert.deepEqual(data.context.stackTargets,[id])
+ assert.deepEqual(data.inspection[0].edits,node.edits)
+ assert.equal(data.inspection[0].category,'emitters')
+ for(const deny of [{emitters:false},{fixtures:['wash-1']}]){
+  await assert.rejects(plan({...request,context:{...context,permissions:{...context.permissions,...deny}}},
+    provider({inspect:[ref]}).options),/scope|unavailable/)
+ }
+})
 test('Entire scene separates focus from edit scope and discovers live graph tools',async()=>{
  const context={...input.context,permissions:{...input.context.permissions,selected_only:false}}
  const blockCatalog={'Create.Value.Trigger':{defaults:{Interval:2}}}
@@ -488,9 +594,103 @@ test('deny unsupported commands, disabled categories, oversized pages and side e
  assert.equal(calls.length,3)
  await assert.rejects(plan(input,provider({actions:inspect,reply:'run'}).options),/Unsupported/)
 })
+test('empty scene and virtual deletion respect client version, fixture kind and selection',async()=>{
+ const context={...input.context,virtualRemoval:true,fixtures:[...input.context.fixtures,{id:'helper',virtual:true}]}
+ const draft={reply:'Delete unused helper',actions:[{op:'removeSources',sources:['helper']}]}
+ const request={...input,context}
+ await assert.rejects(plan(request,provider(draft).options),/virtual fixture/)
+ context.permissions={...context.permissions,selected_only:false}
+ const {calls,options}=provider(draft)
+ assert.deepEqual((await plan(request,options)).actions,draft.actions)
+ assert.match(calls[0].instructions,/including the last spotlight/)
+ assert.doesNotMatch(calls[0].instructions,/Only managed sources/)
+ const old=provider({reply:'Check',actions:[]})
+ await plan(input,old.options)
+ assert.match(old.calls[0].instructions,/Only managed sources/)
+ draft.actions[0].sources=['wash-1']
+ await assert.rejects(plan(request,provider(draft).options),/virtual fixture/)
+})
 test('discovery respects selected-only, Builder, scene and lighting restrictions',async()=>{
  const context={...input.context,permissions:{...input.context.permissions,builder:false,lighting:false,lights:true,scene:true}}
  const {calls,options}=provider({inspect:[{workflow:'commands',kind:'query'}]},{actions:[],reply:'Read'})
  await plan({...input,context},options)
  assert.deepEqual(requestData(calls[1]).inspection[0].items.map(e=>e.op),['removeSources','light','removeLight'])
+})
+
+test('editor hints remain data and never authorize a new stack',async()=>{
+ const focusHints={panel:'Inspector',block:{fixture:'wash-2',layer:1,node:3,behavior:'Create.Color'},property:{key:'Color'}}
+ const {calls,options}=provider({reply:'Select the fixture first',actions:[]})
+ await plan({...input,context:{...input.context,focusHints}},options)
+ const {context}=requestData(calls[0])
+ assert.deepEqual(context.focusHints,focusHints)
+ assert.deepEqual(context.stackTargets,['wash-1'])
+ assert.match(calls[0].instructions,/focusHints/)
+ assert.ok(!calls[0].instructions.includes('wash-2'))
+})
+
+function savedRig(selected=false){
+ const fixtures=Array.from({length:20},(_,i)=>({id:'lamp-'+i}))
+ const uses=fixtures.map(f=>({fixture:f.id,layer:1,node:1}))
+ const context={studioCommands:1,savedStacks:1,fixtures,permissions:{lighting:true,selected_only:selected,fixtures:fixtures.slice(0,4).map(f=>f.id)}}
+ const item={id:'wash',name:'Warm',behavior:'Modify.Color.Dim',uses,fields:[{path:'',property:'Value',value:0.3}]}
+ return {...input,context,savedCatalog:{items:[item]}}
+}
+test('prefer one definition for five lights and check every owner before a definition edit',async()=>{
+ const rig=savedRig(), restricted=savedRig(true)
+ rig.context.savedReferences=restricted.context.savedReferences=1
+ const targets=rig.context.fixtures.slice(0,5).map(f=>({fixture:f.id,layer:1}))
+ const share={op:'studio',command:'saved.share',name:'Pulse',targets}
+ const set={op:'studio',command:'saved.set',id:'wash',path:'',property:'Value',value:0.42}
+ const run=(data,action)=>plan(data,provider({actions:[action],reply:'Preview'}).options)
+ const {calls,options}=provider({actions:[share],reply:'Share'})
+ await plan(rig,options)
+ assert.match(calls[0].instructions,/Prefer one shared stack definition/)
+ await run(rig,set)
+ for(const action of [share,set]){
+  await assert.rejects(run(restricted,action))
+  await assert.rejects(run(savedRig(),action))
+ }
+ for(const bad of [{...share,targets:targets.slice(0,1)},{...set,path:'/private'},{...set,targets},{...set,value:{}}])await assert.rejects(run(rig,bad))
+})
+test('inspect saved definitions and field pages without sending the entire shelf to the model',async()=>{
+ const req=savedRig(true), ref={workflow:'commands',kind:'saved'}
+ const {calls,options}=provider({inspect:[ref]},{inspect:[{...ref,id:'wash',limit:2}]},{actions:[],reply:'Review'})
+ await plan(req,options)
+ assert.ok(!calls[0].input.includes('Warm'))
+ const summary=requestData(calls[1]).inspection[0].items[0]
+ assert.equal(summary.visibleUses,4)
+ assert.equal(summary.restricted,true)
+ const page=requestData(calls[2]).inspection[0]
+ assert.equal(page.uses.next,2)
+ assert.equal(page.fields.items[0].property,'Value')
+ assert.ok(!JSON.stringify(page).includes('lamp-5'))
+})
+test('review shared edits against every implicit use, with local override and detach scoped to one',async()=>{
+ const targets=[{fixture:'lamp-0',layer:1}]
+ const update={op:'studio',command:'saved.update',id:'wash',targets}
+ const run=(data,action)=>plan(data,provider({actions:[action],reply:'Preview'}).options)
+ await assert.rejects(run(savedRig(true),update))
+ await run(savedRig(),update)
+ const patch={...update,command:'saved.override',path:'',property:'Value',value:0.1}
+ await run(savedRig(true),patch)
+ await run(savedRig(true),{...update,command:'saved.unique'})
+ await run(savedRig(true),{op:'studio',command:'saved.consolidate',name:'Pair',targets:[...targets,{fixture:'lamp-1',layer:1}]})
+ for(const bad of [{...patch,path:'/private'},{...patch,extra:true},{...update,command:'saved.export'},{...update,targets:[{fixture:'lamp-0',layer:0}]},{...update,command:'saved.link',targets:[...targets,...targets]}])await assert.rejects(run(savedRig(),bad))
+ const old=savedRig();delete old.context.savedStacks
+ await assert.rejects(run(old,update))
+})
+
+test('saved catalogue passes the hosted payload filter, stays version gated, and supports discovery',async()=>{
+ const {draftPayload}=require('./access.cjs')
+ const rig=savedRig()
+ assert.throws(()=>draftPayload({...rig,savedCatalog:{items:[null]}}))
+ const input=draftPayload({...rig,personal:[{id:'not-in-project'}]})
+ assert.equal(input.personal,undefined)
+ assert.equal(input.savedCatalog.items[0].id,'wash')
+ const inspect=[{workflow:'commands',kind:'describe',op:'saved.update'}]
+ const {calls,options}=provider({inspect},{reply:'Review the source',actions:[]})
+ await plan(input,options)
+ assert.equal(requestData(calls[1]).inspection[0].args.command,'saved.update')
+ const off={...input,context:{...input.context,savedStacks:undefined}}
+ await assert.rejects(plan(off,provider({inspect}).options))
 })

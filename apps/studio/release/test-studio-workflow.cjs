@@ -30,6 +30,7 @@ module.exports=async function studioWorkflow(page,base){
  await page.route('**/api/stagehand',async route=>{
   try{
    const body=route.request().postDataJSON()
+   assert.match(route.request().headers()['x-stagehand-recording'],/^[a-f0-9-]{36}$/)
    requests++
    assert.equal(body.prompt,prompt)
    const {id,layer}=body.trees.find(t=>t.nodes[0]?.edits?.bypass)
@@ -76,13 +77,19 @@ module.exports=async function studioWorkflow(page,base){
  await page.goto(base+'?workspace=temple&inspect=motion')
  await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').hits?.some(h=>h.key==='stagehand:ai'))
  const before=(await state()).commands
+ await page.evaluate(()=>{document.querySelector('script[src="./sharing.js"]').dataset.recording='30'})
+ const cancelled=page.evaluate(()=>window.stagehandRecordingSession().then(()=>false,()=>true))
+ await page.getByRole('button',{name:'Cancel',exact:true}).click()
+ assert(await cancelled)
+ assert.equal(requests,0)
  await tap('stagehand:ai')
- assert((await state()).hits.some(h=>h.key==='cloud:invite'),'AI mode did not open')
+ assert(!(await state()).hits.some(h=>h.key==='cloud:invite'),'Invite controls leaked into conversation')
  await tap('stagehand:prompt')
  assert.equal((await state()).focus,'stagehand:prompt')
  await page.keyboard.type(prompt)
  await rendered()
  await page.keyboard.press('Enter')
+ await page.getByRole('button',{name:'Continue and send'}).click()
  try{
   await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).hits.some(h=>h.key==='stagehand:apply'))
  }catch(e){
