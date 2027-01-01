@@ -47,6 +47,21 @@ test('Studio discovery tracks selected owners and separates review from writable
  await plan({...input,context:{...c,permissions:{lighting:false}}},provider(master).options)
  await assert.rejects(plan({...input,context:c},provider(master).options),/Unsupported/)
 })
+test('one switch targets five inspected properties without widening the selection',async()=>{
+ const fixtures=Array.from({length:5},(_,i)=>({id:'L'+(i+1)}))
+ const context={studioCommands:1,sharedSurface:1,permissions:{lighting:true},fixtures}
+ const scenario={context,history:[],prompt:'Make one Warm / Red switch for these five lights'}
+ const targets=fixtures.map(({id})=>({id,layer:1,node:2,property:'Value'}))
+ const action={op:'studio',command:'surface.shared',name:'Palette',targets,states:[{label:'Warm',value:0},{label:'Red',value:1}]}
+ const answer={reply:'One switch',actions:[action]}
+ assert.deepEqual(await plan(scenario,provider(answer).options),answer)
+ for(const patch of [{sharedSurface:undefined},{permissions:{lighting:true,selected_only:true,fixtures:['L1']}}]){
+   await assert.rejects(plan({...scenario,context:{...context,...patch}},provider(answer).options),/Unsupported/)
+ }
+ for(const patch of [{targets:[]},{states:[action.states[0],action.states[0]]},{targets:[{...targets[0],node:-1}]}]){
+   await assert.rejects(plan(scenario,provider({...answer,actions:[{...action,...patch}]}).options),/Unsupported/)
+ }
+})
 test('Studio discovery and proposals share scoped command descriptors',async()=>{
  const fixtures=Array.from({length:18},(_,i)=>({id:'L'+(i+1)}))
  const context={studioCommands:1,master:1,permissions:{lighting:true,selected_only:false},fixtures}
@@ -562,6 +577,22 @@ test('deny unsupported commands, disabled categories, oversized pages and side e
  await assert.rejects(plan(input,options),/Inspection limit/)
  assert.equal(calls.length,3)
  await assert.rejects(plan(input,provider({actions:inspect,reply:'run'}).options),/Unsupported/)
+})
+test('empty scene and virtual deletion respect client version, fixture kind and selection',async()=>{
+ const context={...input.context,virtualRemoval:true,fixtures:[...input.context.fixtures,{id:'helper',virtual:true}]}
+ const draft={reply:'Delete unused helper',actions:[{op:'removeSources',sources:['helper']}]}
+ const request={...input,context}
+ await assert.rejects(plan(request,provider(draft).options),/virtual fixture/)
+ context.permissions={...context.permissions,selected_only:false}
+ const {calls,options}=provider(draft)
+ assert.deepEqual((await plan(request,options)).actions,draft.actions)
+ assert.match(calls[0].instructions,/including the last spotlight/)
+ assert.doesNotMatch(calls[0].instructions,/Only managed sources/)
+ const old=provider({reply:'Check',actions:[]})
+ await plan(input,old.options)
+ assert.match(old.calls[0].instructions,/Only managed sources/)
+ draft.actions[0].sources=['wash-1']
+ await assert.rejects(plan(request,provider(draft).options),/virtual fixture/)
 })
 test('discovery respects selected-only, Builder, scene and lighting restrictions',async()=>{
  const context={...input.context,permissions:{...input.context.permissions,builder:false,lighting:false,lights:true,scene:true}}

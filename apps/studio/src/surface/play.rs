@@ -6,6 +6,7 @@ use schema_rs::{
 
 #[derive(Default)]
 pub(super) struct Pointer {
+    gain: Option<ParameterRef>,
     serial: u64,
     consumed: bool,
     device: String,
@@ -77,6 +78,8 @@ impl Studio {
         }
     }
     pub(crate) fn cancel_instrument(&mut self) {
+        self.restore_control_sample();
+        self.tools.surface.pointer.gain = None;
         if let Some(id) = self.tools.surface.pointer.widget_button.take() {
             self.send_surface_button(id, false);
         }
@@ -99,8 +102,9 @@ impl Studio {
                 .root
                 .find(id.parse().map_err(|_| "Invalid widget")?)
                 .ok_or("Missing widget")?;
-            if gain_ref(node).is_some() {
+            if let Some(reference) = gain_ref(node) {
                 self.check_controller_edit()?;
+                self.tools.surface.pointer.gain = Some(reference);
                 return Ok(());
             }
             if node.behavior == "Button" {
@@ -193,6 +197,7 @@ impl Studio {
     }
 
     pub(crate) fn release_instrument(&mut self, d: &Drag, q: P) -> Result<(), String> {
+        self.tools.surface.pointer.gain = None;
         if std::mem::take(&mut self.tools.surface.pointer.consumed) {
             return Ok(());
         }
@@ -368,6 +373,54 @@ fn gain_ref(node: &Node) -> Option<ParameterRef> {
 }
 
 impl Studio {
+    pub(crate) fn surface_gain_position(&self) -> Option<f64> {
+        let state = &self.tools.surface.pointer;
+        state.gain.as_ref()?;
+        let d = self.drag.as_ref()?;
+        (state.serial == self.serial && d.key.starts_with("instrument:widget:"))
+            .then(|| position(d.r, self.at)[0])
+    }
+    pub(super) fn preview_gain_level(&self, items: &mut [schema_rs::parameters::Descriptor]) {
+        if let Some(value) = self.surface_gain_position()
+            && let Some(reference) = &self.tools.surface.pointer.gain
+            && let Some(d) = items.iter_mut().find(|d| d.reference == *reference)
+        {
+            d.value = Some(value);
+            d.typed_value = Some(json!(value));
+        }
+    }
+    pub(crate) fn gain_sample_doc(&self, value: f64) -> Result<Doc, String> {
+        self.check_controller_edit()?;
+        if self.desk.play_requested
+            || self.rig.performance["show"]["active"] == true
+            || self.live_armed()
+            || self.output_state().busy()
+            || self.doc.project.output.enabled
+            || self.node.connected_or_connecting()
+            || self.rig.remote_preview
+            || self.stagehand_preview_doc().is_some()
+        {
+            return Err("Preview gains in local capture only".into());
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.sharing.busy() {
+            return Err("Local preview only".into());
+        }
+        let target = self
+            .tools
+            .surface
+            .pointer
+            .gain
+            .as_ref()
+            .ok_or("Gain unavailable")?;
+        let command = surface::gains::command(&self.doc.authored()?, target, value)?;
+        let mut doc = self.doc.clone();
+        let mut host = schema_rs::runtime::EngineSession::new(doc.project)?;
+        host.command(command, Some(0))?;
+        doc.project = host.publication().project;
+        Ok(doc)
+    }
+
     pub(super) fn commit_gain(
         &mut self,
         reference: &ParameterRef,

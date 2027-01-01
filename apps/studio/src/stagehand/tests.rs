@@ -510,6 +510,133 @@ fn color_keeps_drivers_and_secondary_layers() {
     }
 }
 #[test]
+fn clear_temple_to_empty_is_one_undoable_approved_edit() {
+    let mut s = Studio::new();
+    s.load_temple(true).unwrap();
+    let original = s.doc.project.clone();
+    let mut actions = original
+        .scene
+        .nodes
+        .iter()
+        .filter(|(_, n)| n.fixture.is_none())
+        .map(|(id, _)| json!({"op":"removeObject","id":id}))
+        .collect::<Vec<_>>();
+    let mut helpers = vec![];
+    for f in &original.fixtures {
+        if f.pixel_positions.is_empty() {
+            helpers.push(&f.id)
+        } else {
+            actions.push(json!({"op":"removeLight","id":f.id}));
+        }
+    }
+    assert_eq!(helpers.len(), 6);
+    actions.push(json!({"op":"removeSources","sources":helpers}));
+    s.stagehand_finish(
+        "Clear scene completely".into(),
+        Scope::from_studio(&s),
+        Plan {
+            actions,
+            reply: "Clear scene".into(),
+        },
+    )
+    .unwrap();
+    assert_eq!(s.doc.project, original);
+    s.stagehand_action("once").unwrap();
+    let preview = s.stagehand_preview_doc().unwrap();
+    assert!(preview.project.fixtures.is_empty());
+    assert!(preview.project.scene.nodes.is_empty());
+    assert_eq!(preview.fixture, DIR);
+    s.stagehand_action("apply").unwrap();
+    assert!(s.doc.project.fixtures.is_empty());
+    let (new, _) = edits::candidate(
+        &s.doc,
+        &[json!({"op":"addLight"})],
+        &Scope {
+            lights: true,
+            ..permissions()
+        },
+    )
+    .unwrap();
+    assert_eq!(new.project.fixtures.len(), 1);
+    s.action("undo");
+    assert_eq!(s.doc.project, original);
+}
+
+#[test]
+fn unused_virtual_deletion_requires_scope_and_preserves_dependencies() {
+    let mut d = Doc::new(seed());
+    let id = d.project.fixtures[0].id.clone();
+    let other = d.project.fixtures[1].id.clone();
+    d.project.fixtures[0].pixel_positions.clear();
+    let remove = [json!({"op":"removeSources","sources":[id]})];
+    let mut scope = permissions();
+    assert!(edits::candidate(&d, &remove, &scope).is_ok());
+    scope.emitters = false;
+    assert!(edits::candidate(&d, &remove, &scope).is_err());
+    scope.emitters = true;
+    scope.selected_only = true;
+    assert!(edits::candidate(&d, &remove, &scope).is_err());
+    scope.fixtures.insert(id.clone());
+    assert!(edits::candidate(&d, &remove, &scope).is_ok());
+    assert!(
+        edits::candidate(
+            &d,
+            &[json!({"op":"removeSources","sources":[other]})],
+            &permissions()
+        )
+        .is_err()
+    );
+    let mut reference = scenic::new_node("Create.Reference.Fixture", 1).unwrap();
+    reference.properties.insert("Fixture".into(), json!(id));
+    d.project.content.get_mut(&other).unwrap()[0] = Some(Stack {
+        enabled: true,
+        name: "Dependency".into(),
+        root: reference,
+    });
+    assert!(
+        edits::candidate(&d, &remove, &scope)
+            .err()
+            .unwrap()
+            .contains("still uses")
+    );
+}
+
+#[test]
+fn virtual_removal_checks_implicit_receivers_and_switches() {
+    let mut d = Doc::new(seed());
+    let id = d.project.fixtures[0].id.clone();
+    let other = d.project.fixtures[1].id.clone();
+    d.project.fixtures[0].pixel_positions.clear();
+    let remove = [json!({"op":"removeSources","sources":[id]})];
+    let fixture_stack = |behavior: &str| Stack {
+        enabled: true,
+        name: behavior.into(),
+        root: scenic::new_node(behavior, 1).unwrap(),
+    };
+    d.project.content.get_mut(&id).unwrap()[0] = Some(fixture_stack("Light.Emitter"));
+    d.project.content.get_mut(&other).unwrap()[0] = Some(fixture_stack("Light.Receiver"));
+    assert!(
+        edits::candidate(&d, &remove, &permissions())
+            .err()
+            .unwrap()
+            .contains("still uses")
+    );
+    let mut switch = fixture_stack(select_block::SWITCH);
+    switch.root.properties.insert("Mode".into(), json!(2));
+    switch
+        .root
+        .properties
+        .insert("Cases".into(), json!([id, null]));
+    d.project.content.get_mut(&other).unwrap()[0] = Some(switch);
+    assert!(
+        edits::candidate(&d, &remove, &permissions())
+            .err()
+            .unwrap()
+            .contains("still uses")
+    );
+}
+
+#[test]
 fn protect_selected_and_disallow_implicit_receiver_cleanup() {
     let doc = Doc::new(seed());
     let mut perm = permissions();

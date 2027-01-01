@@ -48,6 +48,17 @@ module.exports=async function worldAim(page,base){
  await send('Aim four ground lights at a raised cube')
  await tap('stagehand:once')
  assert.equal((await state()).commands,before.commands)
+ const rendered=async n=>page.waitForFunction(({n,old})=>{
+  const {scene}=JSON.parse(document.querySelector('#studio').dataset.state)
+  const added=scene.fixtures.filter(f=>!old.includes(f.id))
+  return added.length===n&&added.every(f=>f.captured&&f.pixels.some(([,rgb])=>rgb.some(c=>c>0)))
+ },{n,old:before.scene.fixtures.map(f=>f.id)},{timeout:8000})
+ await rendered(4)
+ await tap('stagehand:original')
+ await rendered(0)
+ await tap('stagehand:preview')
+ await rendered(4)
+ assert.equal((await state()).commands,before.commands)
  await Promise.all([page.waitForResponse(response=>response.url().endsWith('/api/stagehand')),send('Narrow those four beams to 22 degrees')])
  const draft=requests[1]
  assert.equal(draft.pending,true)

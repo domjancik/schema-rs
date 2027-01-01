@@ -32,6 +32,12 @@
     "description": "Expose eligible undriven parameters on an inspected block for inline control. Use fixture id, layer 1–3 and numeric node. Include exact property for a single parameter."
   },
   {
+    "command": "surface.shared",
+    "scope": "stack",
+    "fields": ["name", "targets", "states?"],
+    "description": "Create ONE shared inline and Surface slider for 1–64 compatible numeric parameters. targets is an array of {id,layer,node,property} with inspected node IDs and exact property names. Automatically exposes undriven properties. For a switch or toggle include two states e.g. [{label:'Warm',value:0},{label:'Red',value:1}] using actual parameter values. Bind all requested selectors in one command."
+  },
+  {
     "command": "surface.generate",
     "slash": "/generate",
     "scope": "stack",

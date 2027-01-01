@@ -31,6 +31,18 @@ pub(super) fn impact(
                     && let Some(target) = widget.properties.get("Target")
                 {
                     let reference = schema_rs::surface::target(target)?;
+                    if widget.properties.contains_key("Shared") {
+                        let spec = schema_rs::surface::Shared::from_node(widget)?;
+                        for d in spec.resolve(&active)? {
+                            scope.stack_access(next, &d.fixture)?;
+                        }
+                        changes.push(history::Change {
+                            kind: history::Kind::Object,
+                            id: format!("surface:{}", tab.root.id),
+                            label: format!("Add {} · {} parameters", spec.name, spec.targets.len()),
+                        });
+                        continue;
+                    }
                     if schema_rs::surface::gains::is_gain(&reference) {
                         use schema_rs::surface::gains;
                         if widget
@@ -70,6 +82,9 @@ pub(super) fn impact(
                 }
                 let mut owner = None;
                 for widget in &tab.root.children {
+                    if widget.properties.contains_key("Shared") {
+                        return Err("Use a separate tab for a shared control.".into());
+                    }
                     let target = widget
                         .properties
                         .get("Target")
@@ -272,12 +287,22 @@ mod tests {
         assert_eq!(s.read(key), json!(0.12));
         let mut canvas = Canvas::default();
         s.stagehand_panel(&mut canvas, rect(0., 0., 360., 1040.), 0.);
-        assert!(
-            canvas
-                .hits
-                .iter()
-                .any(|h| h.key == "slider:stagehand:master")
-        );
+        let slider = canvas
+            .hits
+            .iter()
+            .find(|h| h.key == "slider:stagehand:master")
+            .unwrap()
+            .r;
+        s.canvas = canvas;
+        s.down(slider.center(), false);
+        s.motion(slider.end());
+        s.preview_control_drag();
+        assert_eq!(s.control_sample, Some((s.serial, 1.)));
+        assert_eq!(s.read(key), json!(0.12));
+        assert_eq!(s.undo.len(), history);
+        s.abort_drag();
+        assert!(s.control_sample.is_none());
+        assert_eq!(s.read(key), json!(0.12));
         assert!(s.write("stagehand:group", json!(0.9)).is_err());
         assert!(s.write(key, json!(1.01)).is_err());
         for level in [0.25, 0.42] {

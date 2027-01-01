@@ -7,6 +7,73 @@ fn append_controls(base: &Doc) -> Result<(Doc, String), String> {
     append_for(base, None)
 }
 
+fn targets(a: &Value) -> Result<&[Value], String> {
+    a["targets"]
+        .as_array()
+        .filter(|ts| (1..=64).contains(&ts.len()))
+        .map(Vec::as_slice)
+        .ok_or_else(|| "Choose 1–64 parameters.".into())
+}
+fn bound(t: &Value, d: &schema_rs::parameters::Descriptor) -> bool {
+    t["id"] == d.fixture
+        && t["layer"] == d.layer + 1
+        && d.node.is_some()
+        && d.node == t["node"].as_u64()
+        && t["property"] == d.key
+        && typed::numeric(d)
+        && d.writable
+}
+fn resolve_shared(doc: &Doc, a: &Value) -> Result<surface::Shared, String> {
+    let items = catalogue(&doc.project);
+    let mut refs = Vec::new();
+    for t in targets(a)? {
+        let d = items
+            .iter()
+            .find(|d| bound(t, d))
+            .ok_or("Choose a writable numeric property on each block.")?;
+        refs.push(d.reference.clone());
+    }
+    let spec: surface::Shared = serde_json::from_value(
+        json!({"name":a["name"].as_str().unwrap_or("").trim(),"targets":refs,"states":a["states"]}),
+    )
+    .map_err(|e| e.to_string())?;
+    spec.resolve(&items)?;
+    Ok(spec)
+}
+pub(super) fn share(base: &Doc, a: &Value, scope: &Scope) -> Result<Doc, String> {
+    let mut doc = base.clone();
+    let existing = catalogue(&base.project);
+    for t in targets(a)? {
+        scope.stack_access(&doc, t["id"].as_str().ok_or("Choose a fixture.")?)?;
+        t["property"].as_str().ok_or("Choose a property.")?;
+        if existing.iter().any(|d| bound(t, d)) {
+            continue;
+        }
+        let mut expose = t.clone();
+        expose["command"] = json!("parameter.expose");
+        doc = run_command(&doc, &expose)?.0;
+    }
+    let spec = resolve_shared(&doc, a)?;
+    Ok(append_widgets(
+        &doc,
+        std::iter::once(spec.targets[0].clone()),
+        spec.name.clone(),
+        Some(&spec),
+    )?
+    .0)
+}
+pub(super) fn find_shared(doc: &Doc, a: &Value) -> Option<surface::Shared> {
+    let spec = resolve_shared(doc, a).ok()?;
+    card_shared(doc, &json!({"shared":spec}))
+}
+pub(super) fn card_shared(doc: &Doc, card: &Value) -> Option<surface::Shared> {
+    let tabs = surface_tabs::load(doc.source.as_deref()).ok()?;
+    tabs.iter()
+        .flat_map(|page| page.root.children.iter())
+        .filter_map(|n| surface::Shared::from_node(n).ok())
+        .find(|spec| json!(spec) == card["shared"])
+}
+
 fn append_for(base: &Doc, node: Option<u64>) -> Result<(Doc, String), String> {
     let refs = catalogue(&base.project)
         .into_iter()
@@ -36,6 +103,14 @@ fn append_sliders(
     refs: impl Iterator<Item = schema_rs::parameters::ParameterRef>,
     name: String,
 ) -> Result<(Doc, String), String> {
+    append_widgets(base, refs, name, None)
+}
+fn append_widgets(
+    base: &Doc,
+    refs: impl Iterator<Item = schema_rs::parameters::ParameterRef>,
+    name: String,
+    shared: Option<&surface::Shared>,
+) -> Result<(Doc, String), String> {
     let mut pages = surface_tabs::load(base.source.as_deref())?;
     let mut page = surface::parse(surface::EXAMPLE)?;
     let template = page.root.find(4).ok_or("Missing slider")?.clone();
@@ -49,6 +124,10 @@ fn append_sliders(
             .ok_or("Missing slider read")?;
         read.properties.insert("Target".into(), target.clone());
         slider.properties.insert("Target".into(), target);
+        if let Some(s) = shared {
+            slider.properties.insert("Shared".into(), json!(s));
+            surface::Shared::from_node(&slider)?;
+        }
         page.root.children.push(slider);
     }
     let count = page.root.children.len();

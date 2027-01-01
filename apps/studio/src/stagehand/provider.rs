@@ -153,7 +153,7 @@ pub(super) fn context(
    "context":{"hierarchy":true,"draftRefs":true,"actionBatches":true,"batchRepair":true,"topSides":scope.builder,"allowOnce":true,"permissions":scope,"pending":pending,"fixtures":fixtures,"objects":scene,"effects":managed::cues(d),
    "selection":{"fixtures":scope.fixtures,"object":scope.object},
    "lightingTargets":if scope.lighting {scope.targets(d)} else {vec![]},
-   "stackTargets":stacks,
+   "stackTargets":stacks,"virtualRemoval":true,"sharedSurface":1,
    "sources":spatial::inspect_sources(d,scope),"active":{"fixture":d.fixture,"layer":d.layer+1,"node":d.selection}},
    "editorCommands":crate::commands::catalog().iter()
        .filter(|e|!stacks.is_empty() && matches!(e.id.as_str(),"keyinsert"|"keywrap"|"keymove"|"duplicate"|"bypass"|"remove:one"|"blockmenu"|"drivers"|"keystack"))

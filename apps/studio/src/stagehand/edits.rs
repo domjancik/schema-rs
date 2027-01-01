@@ -594,6 +594,7 @@ pub(super) fn candidate_checked(
                         | "copyStack"
                         | "addLight"
                         | "removeLight"
+                        | "removeSources"
                         | "duplicateObject"
                         | "mirrorObject"
                         | "removeBranch"

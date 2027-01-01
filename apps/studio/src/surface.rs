@@ -89,6 +89,7 @@ fn widget_height(n: &Node, compact: bool) -> f32 {
 }
 
 fn bind(n: &mut Node, key: &str, v: Value) {
+    n.properties.remove("Shared");
     if let Some(d) = n.drivers.get_mut("Level") {
         d.properties.insert("Target".into(), v.clone());
     }
@@ -488,6 +489,7 @@ impl Studio {
                 }
                 if let Some((_, gains)) = cache.as_ref() {
                     items.extend(gains.iter().cloned());
+                    self.preview_gain_level(&mut items);
                 }
             }
             view::paint_widgets(

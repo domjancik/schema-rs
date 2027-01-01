@@ -6,6 +6,9 @@ pub(super) fn binding(doc: &Doc, card: &Value) -> Result<(), String> {
     let stale = "This control changed. Request it again.";
     match card["command"].as_str() {
         Some("dimming.master") => Ok(()),
+        Some("surface.shared") => surfaces::card_shared(doc, card)
+            .map(|_| ())
+            .ok_or_else(|| stale.into()),
         Some("control.group") => {
             let group = doc
                 .show
@@ -54,6 +57,10 @@ impl Studio {
         let base = self.stagehand_preview_doc().unwrap_or(&self.doc);
         binding(base, card)?;
         let (doc, title) = match card["command"].as_str() {
+            Some("surface.shared") => {
+                self.say("Already on Surface");
+                return Ok(());
+            }
             Some("dimming.master" | "control.group") => {
                 let master = card["command"] == "dimming.master";
                 let key = if master {
@@ -184,7 +191,9 @@ impl Studio {
             }
             let label = match card["command"].as_str() {
                 Some("dimming.master") => "Master".into(),
-                Some("control.group") => card["name"].as_str().unwrap_or("Group").into(),
+                Some("control.group" | "surface.shared") => {
+                    card["name"].as_str().unwrap_or("Group").into()
+                }
                 _ => format!(
                     "{} · L{} · #{}",
                     card["id"].as_str().unwrap_or("Stack"),

@@ -27,6 +27,7 @@ pub(super) fn step_tools(actions: &[Value]) -> Vec<(&'static str, &'static str)>
                 "dimming.master" => ("sun", "Master brightness"),
                 "control.group" => ("sliders-horizontal", "Group brightness"),
                 "surface.generate" => ("sliders-horizontal", "Create control surface"),
+                "surface.shared" => ("sliders-horizontal", "Create shared control"),
                 "parameter.expose" => ("sliders-horizontal", "Expose parameters"),
                 _ => ("sliders-horizontal", "Show parameters"),
             },
@@ -320,6 +321,7 @@ impl Studio {
             .as_ref()
             .and_then(|a| match a["command"].as_str()? {
                 "dimming.master" => Some(("stagehand:master", "Master brightness")),
+                "surface.shared" => Some(("stagehand:shared", a["name"].as_str()?)),
                 "control.group" => Some((
                     "stagehand:group",
                     a["name"].as_str().unwrap_or("Group brightness"),
@@ -358,6 +360,10 @@ impl Studio {
                     card.part(card.w - 108., 5., 60., 24.),
                     &if mixed {
                         "Mixed".into()
+                    } else if let Some(label) = st.control_command.as_ref().and_then(|a| {
+                        a["shared"]["states"][usize::from(level >= 0.5)]["label"].as_str()
+                    }) {
+                        label.to_owned()
                     } else {
                         format!("{:.1}%", level * 100.)
                     },
@@ -381,13 +387,32 @@ impl Studio {
                     (card.w - 32.).max(1.),
                     if rows.mobile { 44. } else { 38. },
                 );
-                let width = track.w * level as f32;
-                c.fill(track.part(0., 16., track.w, 6.), 3., EDGE);
-                if !mixed {
-                    if width > 0. {
-                        c.fill(track.part(0., 16., width, 6.), 3., MINT);
+                if let Some(states) = st
+                    .control_command
+                    .as_ref()
+                    .and_then(|a| a["shared"]["states"].as_array())
+                {
+                    for (i, state) in states.iter().enumerate() {
+                        let half =
+                            track.part(i as f32 * track.w * 0.5, 2., track.w * 0.5, track.h - 4.);
+                        let on = !mixed && i == usize::from(level >= 0.5);
+                        c.fill(half.inset(1.), 5., if on { 0x20403e } else { EDGE });
+                        c.label(
+                            half,
+                            state["label"].as_str().unwrap_or_default(),
+                            13.,
+                            if on { MINT } else { WHITE },
+                        );
                     }
-                    c.fill(track.part(width - 7., 9., 14., 20.), 7., WHITE);
+                } else {
+                    let width = track.w * level as f32;
+                    c.fill(track.part(0., 16., track.w, 6.), 3., EDGE);
+                    if !mixed {
+                        if width > 0. {
+                            c.fill(track.part(0., 16., width, 6.), 3., MINT);
+                        }
+                        c.fill(track.part(width - 7., 9., 14., 20.), 7., WHITE);
+                    }
                 }
                 if let Some((n, _)) = group {
                     c.label(

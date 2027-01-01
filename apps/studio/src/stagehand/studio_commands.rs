@@ -63,6 +63,10 @@ pub(super) fn execute(d: &mut Doc, a: &Value, scope: &Scope, new: &[String]) -> 
             let ids = edits::ids(a, scope, d, new)?;
             d.group_brightness(name()?, &ids, level()?)?;
         }
+        "surface.shared" => {
+            name()?;
+            *d = surfaces::share(d, a, scope)?;
+        }
         "parameter.expose" | "parameter.show" | "surface.generate" => {
             scope.stack_access(d, a["id"].as_str().ok_or("Choose a fixture.")?)?;
             *d = surfaces::run_command(d, a)?.0;
@@ -82,6 +86,7 @@ pub(super) fn can_present(actions: &[Value]) -> bool {
                         "parameter.show"
                             | "parameter.expose"
                             | "surface.generate"
+                            | "surface.shared"
                             | "dimming.master"
                             | "control.group"
                     )
@@ -100,6 +105,7 @@ pub(super) fn cards(actions: &[Value], doc: &Doc) -> Vec<Value> {
             }
             Some(match a["command"].as_str()? {
                 "dimming.master" => json!({"command":"dimming.master"}),
+                "surface.shared"=>{let shared=surfaces::find_shared(doc,a)?;json!({"command":"surface.shared","name":shared.name,"shared":shared})}
                 "control.group" => {
                     let name = a["name"].as_str()?.trim();
                     let c = doc.show.controls.iter().find(|c| c.name == name)?;
@@ -121,6 +127,7 @@ pub(super) fn cards(actions: &[Value], doc: &Doc) -> Vec<Value> {
 
 pub(super) fn same_card(a: &Value, b: &Value) -> bool {
     match a["command"].as_str() {
+        Some("surface.shared") => a["shared"] == b["shared"],
         Some("control.group") => a["macroId"] == b["macroId"],
         Some("dimming.master") => a["command"] == b["command"],
         _ => a["id"] == b["id"] && a["layer"] == b["layer"] && a["node"] == b["node"],

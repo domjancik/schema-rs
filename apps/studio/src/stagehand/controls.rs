@@ -178,7 +178,9 @@ impl Studio {
             .as_ref()
             .map(|d| scope.approved(&d.once))
             .unwrap_or(scope);
-        scope.allow("Lighting").ok()?;
+        if key != "stagehand:shared" {
+            scope.allow("Lighting").ok()?;
+        }
         let doc = match &st.draft {
             Some(d) if d.visible && !d.awaiting && d.revision == self.serial => &d.doc,
             Some(_) => return None,
@@ -186,6 +188,15 @@ impl Studio {
         };
         super::deck::binding(doc, action).ok()?;
         match (key, action["command"].as_str()?) {
+            ("stagehand:shared", "surface.shared") => {
+                let spec = surfaces::card_shared(doc, action)?;
+                let items = schema_rs::parameters::catalogue(&doc.project);
+                let targets = spec.resolve(&items).ok()?;
+                for d in &targets {
+                    scope.stack_access(doc, &d.fixture).ok()?;
+                }
+                spec.position(targets[0])
+            }
             ("stagehand:master", "dimming.master") if !scope.selected_only => {
                 Some(doc.project.dimming.master)
             }
@@ -205,13 +216,36 @@ impl Studio {
         }
     }
 
+    pub(crate) fn shared_level_doc(&self, value: f64) -> Result<Doc, String> {
+        self.stagehand_level("stagehand:shared")
+            .ok_or("Refresh this shared control.")?;
+        let mut doc = self.stagehand_preview_doc().unwrap_or(&self.doc).clone();
+        let spec = surfaces::card_shared(
+            &doc,
+            self.stagehand
+                .control_command
+                .as_ref()
+                .ok_or("Choose a control.")?,
+        )
+        .ok_or("Refresh this shared control.")?;
+        let edit = spec.edit(value, &schema_rs::parameters::catalogue(&doc.project))?;
+        let mut host = schema_rs::runtime::EngineSession::new(doc.project.clone())?;
+        host.command(edit, Some(0))?;
+        doc.project = host.publication().project;
+        Ok(doc)
+    }
     pub(crate) fn stagehand_set_level(&mut self, key: &str, value: f64) -> Result<(), String> {
         self.stagehand_check()?;
         self.check_show_access()?;
         self.stagehand_validate_context()?;
-        let old = self
-            .stagehand_level(key)
-            .ok_or("Reopen this brightness control.")?;
+        let old = self.stagehand_level(key).ok_or("Reopen this control.")?;
+        if key == "stagehand:shared" {
+            let doc = self.shared_level_doc(value)?;
+            if doc.project == self.stagehand_preview_doc().unwrap_or(&self.doc).project {
+                return Ok(());
+            }
+            return self.stagehand_control_update(doc, "Adjust shared control".into());
+        }
         if !(0.0..=1.0).contains(&value) {
             return Err("Brightness must be between 0% and 100%.".into());
         }
@@ -262,11 +296,133 @@ impl Studio {
     }
 }
 
+impl Studio {
+    /// Coalesce pointer events at render cadence. Only the capture mixer sees
+    /// this projection. Parameter keys, approved proposal and undo stay stable.
+    pub(crate) fn preview_control_drag(&mut self) {
+        let Some(drag) = self.drag.as_ref() else {
+            self.restore_control_sample();
+            return;
+        };
+        let slider = drag
+            .key
+            .strip_prefix("slider:stagehand:")
+            .filter(|_| drag.moved);
+        let gain = self.surface_gain_position();
+        let Some(value) = slider.map(|_| drag.change).or(gain) else {
+            return;
+        };
+        if let Some((revision, previous)) = self.control_sample
+            && (self.serial != revision || previous == value)
+        {
+            return;
+        }
+        let next = if let Some(key) = slider {
+            self.stagehand_sample_doc(&format!("stagehand:{key}"), value)
+        } else {
+            self.gain_sample_doc(value)
+        };
+        if let Ok(doc) = next {
+            self.send_control_sample(&doc);
+            self.control_sample = Some((self.serial, value));
+        } else {
+            self.restore_control_sample()
+        }
+    }
+
+    fn send_control_sample(&self, doc: &Doc) {
+        self.link.send(crate::Job {
+            ack: self.synced,
+            extras: doc.extras.clone(),
+            debug: self.debug,
+            project: Some(doc.playback_project()),
+            watch: doc.watch(),
+            views: self.view_sources(),
+            paused: self.paused,
+            black: self.black,
+            serial: self.serial,
+            ..Default::default()
+        });
+    }
+    pub(crate) fn restore_control_sample(&mut self) {
+        if let Some((revision, _)) = self.control_sample.take()
+            && revision == self.serial
+        {
+            self.send_control_sample(self.stagehand_preview_doc().unwrap_or(&self.doc));
+        }
+    }
+
+    fn stagehand_sample_doc(&self, key: &str, value: f64) -> Result<Doc, String> {
+        self.stagehand_level(key).ok_or("Control unavailable")?;
+        if !(0.0..=1.0).contains(&value) {
+            return Err("Control outside its range".into());
+        }
+        if key == "stagehand:shared" {
+            return self.shared_level_doc(value);
+        }
+        let mut doc = self.stagehand_preview_doc().unwrap_or(&self.doc).clone();
+        if let Some(payload) = key.strip_prefix("stagehand:param:") {
+            let d = self.inline_slider(payload).ok_or("Parameter unavailable")?;
+            let value = slider_value(&d, value).ok_or("Invalid value")?;
+            if d.value != Some(value) {
+                let mut host = EngineSession::new(doc.project)?;
+                host.edit_parameter(
+                    ParameterEdit::Set {
+                        reference: d.reference,
+                        value,
+                    },
+                    0,
+                )?;
+                doc.project = host.publication().project;
+            }
+        } else if key == "stagehand:master" {
+            doc.set_master(value)?;
+        } else {
+            let id = self
+                .stagehand
+                .control_command
+                .as_ref()
+                .and_then(|a| a["macroId"].as_u64())
+                .ok_or("Missing group")?;
+            doc.set_group_brightness(id, value)?;
+        }
+        Ok(doc)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     use schema_rs::{model::Project, parameters::Definition};
+
+    #[test]
+    fn transient_slider_projects_the_approved_draft_without_rewriting_it() {
+        let mut s = Studio::new();
+        s.stagehand_finish(
+            "Dim".into(),
+            Scope::from_studio(&s),
+            super::super::Plan {
+                actions: vec![json!({"op":"studio","command":"dimming.master","value":0.12})],
+                reply: "Master".into(),
+            },
+        )
+        .unwrap();
+        let history = s.undo.len();
+        let turns = s.stagehand.transcript.len();
+        let doc = s.stagehand_sample_doc("stagehand:master", 0.64).unwrap();
+        assert_eq!(doc.project.dimming.master, 0.64);
+        assert_eq!(
+            s.stagehand_preview_doc().unwrap().project.dimming.master,
+            0.12
+        );
+        assert_eq!(s.stagehand.transcript.len(), turns);
+        assert_eq!(s.undo.len(), history);
+        s.stagehand_set_level("stagehand:master", 0.51).unwrap();
+        s.stagehand_action("apply").unwrap();
+        assert_eq!(s.undo.len(), history + 1);
+        assert_eq!(s.doc.project.dimming.master, 0.51);
+    }
 
     fn example() -> (Doc, Descriptor) {
         let p = Project::demo();

@@ -291,7 +291,7 @@ impl Atlas {
         }
         .to_array();
         self.slots.clear();
-        self.slots.resize(s.visible_count(), None);
+        self.slots.resize(beams.len(), None);
         self.dirty.clear();
         // Dark fixtures retain their tile so color animation never moves neighbours.
         let count = beams.iter().flatten().count();
@@ -307,7 +307,7 @@ impl Atlas {
                 break;
             }
             let Some((dir, slope)) = beam else { continue };
-            let pose = s.pose(j);
+            let pose = s.stage_pose(j);
             let slot = if count > CAPACITY { lights } else { ordinal };
             ordinal += 1;
             let rgb = pose.color(0);

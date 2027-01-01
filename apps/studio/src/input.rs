@@ -151,7 +151,10 @@ impl Studio {
         }
     }
     pub fn range(&self, k: &str, x: f64) -> [f64; 2] {
-        if matches!(k, "stagehand:master" | "stagehand:group") || k.starts_with("stagehand:param:")
+        if matches!(
+            k,
+            "stagehand:master" | "stagehand:group" | "stagehand:shared"
+        ) || k.starts_with("stagehand:param:")
         {
             return [0., 1.];
         }
@@ -266,7 +269,10 @@ impl Studio {
         if let Some(data) = k.strip_prefix("reviewvalue:") {
             return self.read_review_value(data);
         }
-        if matches!(k, "stagehand:master" | "stagehand:group") || k.starts_with("stagehand:param:")
+        if matches!(
+            k,
+            "stagehand:master" | "stagehand:group" | "stagehand:shared"
+        ) || k.starts_with("stagehand:param:")
         {
             return json!(self.stagehand_level(k));
         }
@@ -382,7 +388,10 @@ impl Studio {
         if let Some(data) = k.strip_prefix("reviewvalue:") {
             return self.write_review_value(data, v);
         }
-        if matches!(k, "stagehand:master" | "stagehand:group") || k.starts_with("stagehand:param:")
+        if matches!(
+            k,
+            "stagehand:master" | "stagehand:group" | "stagehand:shared"
+        ) || k.starts_with("stagehand:param:")
         {
             return self.stagehand_set_level(k, v.as_f64().ok_or("Enter a brightness level")?);
         }
@@ -1271,19 +1280,10 @@ impl Studio {
                 Ok(())
             })?,
             "deletefixture" => self.edit("Fixture removed", |d| {
-                let i = d.fixture_index().ok_or("Select a fixture")?;
-                d.project.fixtures.remove(i);
-                d.project.content.remove(&d.fixture);
-                d.show.original.remove(&d.fixture);
-                d.show.keep.remove(&d.fixture);
-                d.show.managed.remove(&d.fixture);
-                d.show.manual.remove(&d.fixture);
-                d.show.gains.remove(&d.fixture);
-                operator::controls::Control::without(&mut d.show.controls, &d.fixture);
-                for cue in &mut d.show.cues {
-                    operator::controls::Control::without(&mut cue.controls, &d.fixture);
-                    cue.items.remove(&d.fixture);
-                }
+                d.fixture_index().ok_or("Select a fixture")?;
+                let id = d.fixture.clone();
+                crate::references::check_branch_removal(d, &BTreeSet::from([id.clone()]))?;
+                crate::hierarchy::branches::forget_fixture(d, &id);
                 Ok(())
             })?,
             "align" => {
@@ -2550,8 +2550,10 @@ impl Studio {
             "slider" => {
                 let [lo, hi] = d.bounds;
                 let range = hi - lo;
-                d.change = if matches!(x, "seq:seek" | "stagehand:master" | "stagehand:group")
-                    || x.starts_with("stagehand:param:")
+                d.change = if matches!(
+                    x,
+                    "seq:seek" | "stagehand:master" | "stagehand:group" | "stagehand:shared"
+                ) || x.starts_with("stagehand:param:")
                 {
                     lo + ((q.x - d.r.x) / d.r.w.max(1.)).clamp(0., 1.) as f64 * range
                 } else if let Some(encoder) = &mut d.encoder {
@@ -2587,8 +2589,7 @@ impl Studio {
                 {
                     d.change = block::snap_number(d.change).clamp(lo, hi);
                 }
-                // Stagehand paints the drag directly. Validate a single draft edit
-                // on release, keeping cancellation and the transcript untouched.
+                // The heartbeat samples only the latest pointer position per frame.
                 if x.starts_with("stagehand:") {
                     return;
                 }
@@ -2705,6 +2706,7 @@ impl Studio {
         self.stop_color_drag();
         self.text_drag = None;
         let Some(d) = self.drag.take() else { return };
+        self.restore_control_sample();
         if d.key.starts_with("spatial:") {
             if d.moved
                 && let Err(e) = self.release_spatial(&d, q)

@@ -263,12 +263,20 @@ impl Studio {
             if !lamps || f.pixel_positions.is_empty() {
                 continue;
             }
-            let Some(a) = screen(V::from_array(f.position.map(|x| x as f32)))
-                .filter(|a| r.inset(14.).has(*a))
+            let Some(j) = self
+                .stage_project()
+                .fixtures
+                .iter()
+                .position(|v| v.id == f.id)
             else {
                 continue;
             };
-            c.outline(square(a, 11.), 11., BASE, GOLD);
+            let pose = self.stage_pose(j);
+            let Some(a) = screen(pose.point(0)).filter(|a| r.inset(14.).has(*a)) else {
+                continue;
+            };
+            glow(c, a, 11., pose.color(0));
+            c.outline(square(a, 11.), 11., packed(pose.color(0)), GOLD);
             c.line(a - p(5., 0.), a + p(5., 0.), 2., GOLD);
             c.line(a - p(0., 5.), a + p(0., 5.), 2., GOLD);
             draft_hit(c, a, &f.id, &f.name, false);

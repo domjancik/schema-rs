@@ -1,5 +1,68 @@
 use super::*;
 
+#[test]
+fn shared_switch_checks_every_owner_and_previews_all_parameters_as_one_undo() {
+    use schema_rs::parameters::catalogue;
+    let mut s = Studio::new();
+    s.write(
+        "bundle",
+        json!(schema_rs::instrument_package::breathing_demo().unwrap()),
+    )
+    .unwrap();
+    let before = s.doc.clone();
+    let rows: Vec<_> = catalogue(&before.project)
+        .into_iter()
+        .filter(|d| d.reference.parameter == "speed")
+        .collect();
+    assert!(rows.len() >= 2);
+    let targets: Vec<_> = rows
+        .iter()
+        .map(|d| json!({"id":d.fixture,"layer":d.layer+1,"node":d.node,"property":d.key}))
+        .collect();
+    let action = json!({"op":"studio","command":"surface.shared","name":"Palette","targets":targets,
+        "states":[{"label":"Warm","value":rows[0].min},{"label":"Red","value":rows[0].max}]});
+    let mut restricted = Scope::from_studio(&s);
+    restricted.selected_only = true;
+    restricted.fixtures = [rows[0].fixture.clone()].into_iter().collect();
+    assert!(surfaces::share(&before, &action, &restricted).is_err());
+    let history = s.undo.len();
+    propose(
+        &mut s,
+        "Give me one Warm / Red switch",
+        vec![action.clone()],
+    )
+    .unwrap();
+    let preview = s.stagehand_preview_doc().unwrap();
+    assert!(control_preview::impact(&before, preview, &restricted).is_err());
+    assert!(surfaces::find_shared(preview, &action).is_some());
+    assert_eq!(
+        surfaces::share(preview, &action, &Scope::from_studio(&s))
+            .unwrap()
+            .source,
+        preview.source
+    );
+    for (level, expected) in [(0.49, rows[0].min), (0.51, rows[0].max)] {
+        s.stagehand_set_level("stagehand:shared", level).unwrap();
+        let items = catalogue(&s.stagehand_preview_doc().unwrap().project);
+        for row in &rows {
+            assert_eq!(
+                items
+                    .iter()
+                    .find(|d| d.reference == row.reference)
+                    .unwrap()
+                    .value,
+                Some(expected)
+            );
+        }
+        assert_eq!(s.doc.project, before.project);
+    }
+    s.stagehand_action("apply").unwrap();
+    assert_eq!(s.undo.len(), history + 1);
+    s.stagehand_action("undo").unwrap();
+    assert_eq!(s.doc.project, before.project);
+    assert_eq!(s.doc.source, before.source);
+}
+
 fn propose(s: &mut Studio, prompt: &str, actions: Vec<Value>) -> Result<(), String> {
     s.stagehand_finish(
         prompt.into(),

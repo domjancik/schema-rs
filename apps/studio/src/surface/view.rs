@@ -56,6 +56,61 @@ pub(super) fn paint_widgets(
         );
         let inner = q.inset(6.);
         let target = field("Target");
+        if n.properties.contains_key("Shared") {
+            if let Ok(spec) = surface::Shared::from_node(n)
+                && let Ok(rows) = spec.resolve(items)
+            {
+                let mixed = rows.iter().any(|d| d.value != rows[0].value);
+                let value = spec.position(rows[0]).unwrap_or_default();
+                let title = format!("{} · {}", spec.name, rows.len());
+                c.caption(
+                    inner.part(4., 0., (inner.w - 80.).max(1.), 19.),
+                    &title,
+                    13.,
+                    WHITE,
+                );
+                let status = if mixed {
+                    "Mixed".into()
+                } else if let Some(states) = &spec.states {
+                    states[usize::from(value >= 0.5)].label.clone()
+                } else {
+                    format!("{:.2} {}", rows[0].value.unwrap_or_default(), rows[0].unit)
+                };
+                c.caption(
+                    inner.part((inner.w - 76.).max(1.), 0., 76., 19.),
+                    &status,
+                    12.,
+                    MINT,
+                );
+                if let Some(states) = &spec.states {
+                    for (i, state) in states.iter().enumerate() {
+                        let q = inner.part(
+                            i as f32 * inner.w * 0.5,
+                            inner.h * 0.5,
+                            inner.w * 0.5,
+                            inner.h * 0.5,
+                        );
+                        let on = !mixed && value == i as f64;
+                        c.fill(q.inset(1.), 4., if on { 0x20403e } else { EDGE });
+                        c.label(q, &state.label, 12., if on { MINT } else { WHITE });
+                    }
+                } else {
+                    let start = inner.at() + p(0., inner.h * 0.73);
+                    c.line(start, start + p(inner.w, 0.), 4., EDGE);
+                    if !mixed {
+                        let end = start + p(inner.w * value as f32, 0.);
+                        c.line(start, end, 4., BLUE);
+                        c.dot(end, 6., MINT);
+                    }
+                }
+                c.pop();
+                c.hit(q, key, title);
+            } else {
+                c.caption(inner, "Shared target unavailable", 12., GOLD);
+                c.pop();
+            }
+            continue;
+        }
         if inner.h >= 56.
             && n.behavior != "Button"
             && let Some(d) = target

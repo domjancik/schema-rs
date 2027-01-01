@@ -23,11 +23,11 @@ fn color(c: V, a: f32) -> [f32; 4] {
 impl Mesh {
     fn optics(&mut self, s: &Studio) {
         self.beams.clear();
-        self.beams.extend((0..s.visible_count()).map(|j| {
-            let pose = s.pose(j);
-            (pose.local.len() == 1)
-                .then(|| beam_axis(pose.rotated, s.builder_light(&s.doc.project.fixtures[j].id)))
-        }));
+        self.beams
+            .extend(s.stage_project().fixtures.iter().enumerate().map(|(j, f)| {
+                let pose = s.stage_pose(j);
+                (pose.local.len() == 1).then(|| beam_axis(pose.rotated, s.builder_light(&f.id)))
+            }));
     }
     fn haze(&mut self, world: bool, slot: Option<u32>, point: V, c: V, intensity: f32) {
         if world {
@@ -160,8 +160,8 @@ impl Mesh {
             0
         };
         self.m = mat;
-        for j in 0..s.visible_count() {
-            let pose = s.pose(j);
+        for j in 0..self.beams.len() {
+            let pose = s.stage_pose(j);
             let single = pose.local.len() == 1;
             if single && !s.stage_layers.lamps() {
                 continue;
@@ -215,8 +215,8 @@ impl Mesh {
         if !s.stage_layers.lit() {
             return (ground, solid);
         }
-        for j in 0..s.visible_count().min(4096) {
-            let pose = s.pose(j);
+        for j in 0..self.beams.len().min(4096) {
+            let pose = s.stage_pose(j);
             let Some((dir, slope)) = self.beams[j] else {
                 continue;
             };

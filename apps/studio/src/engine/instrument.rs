@@ -16,7 +16,17 @@ fn samples(c: &Command) -> Result<Vec<(ParameterRef, f64)>, String> {
         _ => Err("Expected a numeric parameter".to_owned()),
     };
     match c {
-        Command::Batch { commands } if commands.len() == 2 => commands.iter().map(one).collect(),
+        Command::Batch { commands } if (1..=64).contains(&commands.len()) => {
+            let values = commands.iter().map(one).collect::<Result<Vec<_>, _>>()?;
+            if values
+                .iter()
+                .enumerate()
+                .any(|(i, (target, _))| values[..i].iter().any(|(other, _)| target == other))
+            {
+                return Err("Repeated parameter in Surface control".into());
+            }
+            Ok(values)
+        }
         _ => Ok(vec![one(c)?]),
     }
 }
@@ -84,13 +94,13 @@ impl Mixer {
             return Err("Target changed during gesture".into());
         }
         stroke.sequence += 1;
-        if phase == "end" && values.len() == 2 {
+        if phase == "end" && values.len() > 1 {
             if !stroke
                 .targets
                 .iter()
                 .all(|r| self.session.parameter_gesture_active(OWNER, r))
             {
-                return Err("XY control lost ownership".into());
+                return Err("Surface control lost ownership".into());
             }
             self.cancel_stroke();
             let base = self.session.parameter_catalogue();
@@ -212,6 +222,7 @@ impl Studio {
         Ok(())
     }
     pub(super) fn instrument_heartbeat(&mut self) {
+        self.preview_control_drag();
         if let Some((c, t, serial)) = &self.tools.surface.stroke {
             if self.drag.is_none() || *serial != self.serial {
                 self.cancel_play()

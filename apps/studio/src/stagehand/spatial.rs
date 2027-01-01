@@ -208,44 +208,26 @@ pub(super) fn remove(d: &mut Doc, v: &Value) -> Result<(), String> {
     if ids.is_empty() {
         return Err("Choose sources to delete".into());
     }
-    for id in ids {
+    let removed: BTreeSet<_> = ids.iter().cloned().collect();
+    if removed.len() != ids.len() {
+        return Err("Duplicate virtual fixture".into());
+    }
+    for id in &ids {
         let f = d
             .project
             .fixtures
             .iter()
-            .find(|f| f.id == id && managed(f))
-            .ok_or("Unknown Stagehand source")?;
-        let name = f.name.clone();
-        check_source_removal(d, &id)?;
-        unlink(d, &id, &[])?;
-        if d.project
-            .director
-            .iter()
-            .flatten()
-            .any(|s| references(&s.root, &id, &name))
-            || d.project.content.iter().any(|(key, layers)| {
-                key != &id
-                    && layers
-                        .iter()
-                        .flatten()
-                        .any(|s| references(&s.root, &id, &name))
-            })
-        {
-            return Err(format!(
-                "Another stack still uses {id}. Disconnect it first."
-            ));
+            .find(|f| f.id == *id && f.pixel_positions.is_empty())
+            .ok_or("Choose an existing virtual fixture")?;
+        if managed(f) {
+            check_source_removal(d, id)?;
+            unlink(d, id, &ids)?;
         }
-        d.project.fixtures.retain(|f| f.id != id);
-        d.project.content.remove(&id);
-        if d.fixture == id {
-            let lamp = d
-                .project
-                .fixtures
-                .iter()
-                .find(|f| !f.pixel_positions.is_empty())
-                .ok_or("No remaining lamp")?;
-            d.switch(lamp.id.clone(), 0);
-        }
+    }
+    crate::references::check_branch_removal(d, &removed)?;
+    for id in ids {
+        crate::hierarchy::branches::forget_fixture(d, &id);
+        managed::clear(d, &id);
     }
     Ok(())
 }

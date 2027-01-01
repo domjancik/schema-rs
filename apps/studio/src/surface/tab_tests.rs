@@ -13,14 +13,23 @@ fn brightness_tab_keeps_other_tabs_and_commits_a_single_master_change() {
     assert_eq!(&pages[..before.len()], before.as_slice());
     let tab = s.surface_stack().unwrap().unwrap();
     let reference = surface::gains::master();
-    assert!(
-        tab.root
-            .children
-            .iter()
-            .any(|n| n.properties.get("Target") == Some(&json!(reference)))
-    );
     let prior = s.doc.project.dimming.master;
     let count = s.undo.len();
+    let master = tab
+        .root
+        .children
+        .iter()
+        .find(|n| n.properties.get("Target") == Some(&json!(reference)))
+        .unwrap();
+    let r = rect(0., 0., 200., 40.);
+    s.start_instrument(&format!("instrument:widget:{}", master.id), r, r.center())
+        .unwrap();
+    let projected = s.gain_sample_doc(0.35).unwrap();
+    assert_eq!(projected.project.dimming.master, 0.35);
+    assert_eq!(s.doc.project.dimming.master, prior);
+    assert_eq!(s.undo.len(), count);
+    s.cancel_instrument();
+    assert!(s.gain_sample_doc(0.4).is_err());
     s.commit_gain(&reference, 0.235).unwrap();
     assert_eq!(s.doc.project.dimming.master, 0.235);
     assert_eq!(s.undo.len(), count + 1);
