@@ -110,6 +110,99 @@ fn capacity(size: P) -> usize {
     ((size.y - 92.) / step(size)).floor().clamp(3., 12.) as usize
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct Reference<'a> {
+    pub id: &'a str,
+    pub root: u64,
+    pub name: &'a str,
+    pub count: usize,
+}
+
+impl Doc {
+    // Read just the link index while painting. Building the full edit catalogue
+    // here would clone graphs and verify every linked use on each frame.
+    pub(crate) fn stack_references(&self, layer: usize) -> impl Iterator<Item = Reference<'_>> {
+        self.source
+            .as_deref()
+            .and_then(|a| a.extra.get("saved_stacks"))
+            .or_else(|| self.project.authoring.as_ref()?.extra.get("saved_stacks"))
+            .and_then(|lib| lib.get("items")?.as_object())
+            .into_iter()
+            .flatten()
+            .flat_map(move |(id, item)| {
+                let uses = items(item, "uses");
+                uses.iter().filter_map(move |link| {
+                    let t = &link["target"];
+                    if t["fixture"] != self.fixture || t["layer"] != layer {
+                        return None;
+                    }
+                    Some(Reference {
+                        id,
+                        root: link["ids"].get(0)?.as_u64()?,
+                        name: item["stack"]["name"].as_str().unwrap_or(id),
+                        count: uses.len(),
+                    })
+                })
+            })
+    }
+
+    pub(crate) fn stack_reference(&self, node: u64) -> Option<Reference<'_>> {
+        self.stack_references(self.layer).find(|link| {
+            self.stack()
+                .and_then(|s| s.root.find(link.root))
+                .and_then(|n| n.find(node))
+                .is_some()
+        })
+    }
+}
+
+impl Studio {
+    pub(crate) fn stack_reference_key(&self, op: &str) -> String {
+        format!(
+            "reuse:{op}:{}:{}:{}:{}",
+            self.serial, self.doc.selection, self.doc.layer, self.doc.fixture
+        )
+    }
+
+    fn stack_reference_action(&mut self, op: &str, arg: &str) -> Result<(), String> {
+        if self.stack_reference_key(op).strip_prefix("reuse:") != Some(arg) {
+            return Err("Choose the current stack reference again".into());
+        }
+        let link = self
+            .doc
+            .stack_reference(self.doc.selection)
+            .ok_or("This link has changed")?;
+        let id = link.id.to_owned();
+        let root = link.root;
+        let def = self.reuse_definition(&id)?;
+        let usage = uses_here(&self.doc, &def)
+            .find(|t| t["node"] == root)
+            .ok_or("Reference is unavailable")?;
+        if op == "reference" {
+            let target = address(usage);
+            self.reuse_begin_session();
+            return self.reuse_local(&id, &target);
+        }
+        if self.definition_edit.as_deref() == Some(id.as_str()) {
+            self.set_definition_edit(None);
+            self.say("Editing this instance");
+        } else {
+            if self.desk.locked {
+                return Err("Unlock Perform to edit stacks".into());
+            }
+            if items(&def, "uses").iter().any(|t| t["diverged"] == true) {
+                return Err(
+                    "Publish or detach modified instances before editing the definition".into(),
+                );
+            }
+            let message = format!("Editing {} · {} linked uses", name(&def), link.count);
+            self.set_definition_edit(Some(id));
+            self.say(message);
+        }
+        Ok(())
+    }
+}
+
 impl Studio {
     pub(crate) fn reuse_button(&self, c: &mut Canvas, r: Box2) {
         c.action(
@@ -120,10 +213,10 @@ impl Studio {
             MINT,
         );
         if let Some(hit) = c.hits.last_mut().filter(|h| h.key == "reuse") {
-            hit.label = "Saved stacks · Save, copy or link".into();
+            hit.label = "Saved stacks · Save, copy or insert a Stack Reference".into();
         }
         if r.has(c.at) {
-            c.port_hint = Some("Saved stacks · Save, copy or link".into());
+            c.port_hint = Some("Saved stacks · Save, copy or insert a Stack Reference".into());
         }
     }
 
@@ -362,7 +455,7 @@ impl Studio {
         let mut rows = vec![
             row("back", "Saved stacks", ""),
             row("copy", "Place independent copy…", id),
-            row("link", "Place linked stack…", id),
+            row("link", "Insert Stack Reference…", id),
         ];
         for target in uses_here(&self.doc, &def) {
             rows.push(row(
@@ -588,17 +681,23 @@ impl Studio {
         self.reuse.pending = None;
         Ok(())
     }
+    fn reuse_begin_session(&mut self) {
+        self.reuse = Browser {
+            revision: self.serial,
+            fixture: self.doc.fixture.clone(),
+            layer: self.doc.layer,
+            node: self.doc.selection,
+            selected: self.group.clone(),
+            generation: self.reuse.generation,
+            ..Default::default()
+        };
+    }
     pub(crate) fn reuse_action(&mut self, arg: &str) -> Result<(), String> {
+        if let Some((op @ ("reference" | "definition"), _)) = arg.split_once(':') {
+            return self.stack_reference_action(op, arg);
+        }
         if arg.is_empty() {
-            self.reuse = Browser {
-                revision: self.serial,
-                fixture: self.doc.fixture.clone(),
-                layer: self.doc.layer,
-                node: self.doc.selection,
-                selected: self.group.clone(),
-                generation: self.reuse.generation,
-                ..Default::default()
-            };
+            self.reuse_begin_session();
             self.reuse_home();
             return Ok(());
         }

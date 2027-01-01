@@ -337,6 +337,8 @@ pub struct Studio {
     pub clipboard: Option<Node>,
     pub library: Vec<Stack>,
     pub(crate) saved_shelf: crate::saved::Shelf,
+    pub(crate) definition_edit: Option<String>,
+    pub(crate) definition_owner: Option<(String, usize, u64)>,
     pub(crate) reuse: saved_ui::Browser,
     pub slots: Vec<Target>,
     pub zoom: f32,
@@ -470,6 +472,8 @@ impl Studio {
             clipboard: None,
             library: vec![],
             saved_shelf: Default::default(),
+            definition_edit: None,
+            definition_owner: None,
             reuse: Default::default(),
             slots: vec![],
             zoom: 1.,
@@ -637,16 +641,21 @@ impl Studio {
         &mut self,
         mut next: Doc,
         what: &str,
-        intent: Option<Command>,
+        mut intent: Option<Command>,
     ) -> Result<(), String> {
         if self.desk.open && self.desk.locked {
             return Err("Unlock Perform to edit the draft".into());
         }
         if crate::transport::replaces_project(what) {
             next.project.project_scene()?;
+            self.set_definition_edit(None);
         } else {
             next.reconcile_pose(&self.doc)?;
             self.guard_extension_links(&mut next)?;
+            if !what.starts_with("Stagehand") && self.publish_definition_edit(&mut next)? {
+                // A single-owner command cannot represent this whole transaction.
+                intent = None;
+            }
             crate::saved::maintain(&self.doc, &mut next)?;
         }
         if let Err(e) = next.validate() {
@@ -741,6 +750,7 @@ impl Studio {
         self.commit(d, name)
     }
     pub fn history_step(&mut self, redo: bool) {
+        self.set_definition_edit(None);
         self.cancel_instrument();
         self.tools.surface.learn = None;
         self.desk.confirm = None;

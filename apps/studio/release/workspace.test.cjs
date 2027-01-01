@@ -114,6 +114,7 @@ exercise('Stagehand inspects and edits a late branch of a large mix',
   (page,base)=>require('./test-driver-replacement.cjs')(page,base,{deep:true}))
 exercise('Stagehand drafts stay private until Apply',require('./test-preview-isolation.cjs'))
 exercise('Stagehand renders new lights and a shared fade during drag before Apply',require('./test-live-draft.cjs'))
+exercise('Stagehand switches five linked spots between warm and red in one definition',(page,base)=>require('./test-live-draft.cjs')(page,base,true))
 exercise('Stagehand saves, links four lights and undoes the shared edit',require('./test-saved-stagehand.cjs'))
 exercise('Saved stacks export, undo, restore from device, import, link and detach',require('./test-saved-transfer.cjs'))
 exercise('Stagehand workspace overlay compares and discards a draft without docking',async(page,base)=>{

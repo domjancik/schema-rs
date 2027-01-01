@@ -1,6 +1,63 @@
 use super::*;
 
 #[test]
+fn palette_reference_switch_drives_five_then_six_with_one_binding() {
+    let mut s = Studio::new();
+    let mut p = Project::demo();
+    p.content.get_mut("fixture-1").unwrap()[0]
+        .as_mut()
+        .unwrap()
+        .root = serde_json::from_value(json!({
+    "id":1,"behavior":"Combine.Crossfade","properties":{"Fader":0.0},
+    "children":[{"id":2,"behavior":"Create.Color","properties":{"Color":"#ffb466"}},
+    {"id":3,"behavior":"Create.Color","properties":{"Color":"#ff0000"}}]
+    }))
+    .unwrap();
+    s.doc = Doc::new(p);
+    let targets: Vec<_> = (1..=5)
+        .map(|i| json!({"fixture":format!("fixture-{i}"),"layer":1}))
+        .collect();
+    let anchor = json!({"id":"fixture-1","layer":1,"node":1,"property":"Fader"});
+    let action = json!({"op":"studio","command":"surface.shared","name":"Palette","targets":[anchor],
+ "states":[{"label":"Warm","value":0},{"label":"Red","value":1}]});
+    propose(&mut s,"Give five lights one shared Warm or Red palette",vec![
+ json!({"op":"studio","command":"parameter.expose","id":"fixture-1","layer":1,"node":1,"property":"Fader"}),
+ json!({"op":"studio","command":"saved.share","name":"Palette","targets":targets}),
+ action.clone()]).unwrap();
+    let spec = surfaces::find_shared(s.stagehand_preview_doc().unwrap(), &action).unwrap();
+    let id = spec.definition.as_ref().unwrap()[0].clone();
+    assert_eq!(spec.targets.len(), 1);
+    s.stagehand_set_level("stagehand:shared", 1.).unwrap();
+    let draft = s.stagehand_preview_doc().unwrap();
+    let check = |doc: &Doc, count: usize, v: f64| {
+        for i in 1..=count {
+            assert_eq!(
+                doc.project.content[&format!("fixture-{i}")][0]
+                    .as_ref()
+                    .unwrap()
+                    .root
+                    .properties["Fader"]
+                    .as_f64(),
+                Some(v)
+            );
+        }
+    };
+    check(draft, 5, 1.);
+    let mut scope = Scope::from_studio(&s);
+    scope.selected_only = true;
+    scope.fixtures = ["fixture-1".into()].into_iter().collect();
+    assert!(surfaces::share(draft, &action, &scope).is_err());
+    s.stagehand_action("apply").unwrap();
+    let mut next = s.doc.clone();
+    next.saved_edit(
+        &json!({"action":"link","id":id,"targets":[{"fixture":"fixture-6","layer":0}]}),
+    )
+    .unwrap();
+    check(&next, 6, 1.);
+    check(&next.adjust_definition(&spec, 0.).unwrap(), 6, 0.);
+}
+
+#[test]
 fn shared_switch_checks_every_owner_and_previews_all_parameters_as_one_undo() {
     use schema_rs::parameters::catalogue;
     let mut s = Studio::new();

@@ -33,11 +33,21 @@ fn resolve_shared(doc: &Doc, a: &Value) -> Result<surface::Shared, String> {
             .ok_or("Choose a writable numeric property on each block.")?;
         refs.push(d.reference.clone());
     }
-    let spec: surface::Shared = serde_json::from_value(
+    let mut spec: surface::Shared = serde_json::from_value(
         json!({"name":a["name"].as_str().unwrap_or("").trim(),"targets":refs,"states":a["states"]}),
     )
     .map_err(|e| e.to_string())?;
     spec.resolve(&items)?;
+    if spec.targets.len() == 1
+        && doc
+            .source
+            .as_ref()
+            .is_some_and(|a| a.extra.contains_key("saved_stacks"))
+        && let Some((id, path, key)) =
+            schema_rs::saved::linked_parameter(&doc.authored()?, &spec.targets[0])?
+    {
+        spec.definition = Some([id, path, key]);
+    }
     Ok(spec)
 }
 pub(super) fn share(base: &Doc, a: &Value, scope: &Scope) -> Result<Doc, String> {
@@ -54,6 +64,9 @@ pub(super) fn share(base: &Doc, a: &Value, scope: &Scope) -> Result<Doc, String>
         doc = run_command(&doc, &expose)?.0;
     }
     let spec = resolve_shared(&doc, a)?;
+    for owner in doc.definition_owners(&spec)? {
+        scope.stack_access(&doc, &owner)?;
+    }
     Ok(append_widgets(
         &doc,
         std::iter::once(spec.targets[0].clone()),

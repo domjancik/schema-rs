@@ -190,6 +190,9 @@ impl Studio {
         match (key, action["command"].as_str()?) {
             ("stagehand:shared", "surface.shared") => {
                 let spec = surfaces::card_shared(doc, action)?;
+                for owner in doc.definition_owners(&spec).ok()? {
+                    scope.stack_access(doc, &owner).ok()?;
+                }
                 let items = schema_rs::parameters::catalogue(&doc.project);
                 let targets = spec.resolve(&items).ok()?;
                 for d in &targets {
@@ -228,6 +231,9 @@ impl Studio {
                 .ok_or("Choose a control.")?,
         )
         .ok_or("Refresh this shared control.")?;
+        if spec.definition.is_some() {
+            return doc.adjust_definition(&spec, value);
+        }
         let edit = spec.edit(value, &schema_rs::parameters::catalogue(&doc.project))?;
         let mut host = schema_rs::runtime::EngineSession::new(doc.project.clone())?;
         host.command(edit, Some(0))?;

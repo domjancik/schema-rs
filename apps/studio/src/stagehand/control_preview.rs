@@ -33,6 +33,9 @@ pub(super) fn impact(
                     let reference = schema_rs::surface::target(target)?;
                     if widget.properties.contains_key("Shared") {
                         let spec = schema_rs::surface::Shared::from_node(widget)?;
+                        for owner in next.definition_owners(&spec)? {
+                            scope.stack_access(next, &owner)?;
+                        }
                         for d in spec.resolve(&active)? {
                             scope.stack_access(next, &d.fixture)?;
                         }

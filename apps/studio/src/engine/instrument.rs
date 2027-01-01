@@ -222,6 +222,7 @@ impl Studio {
         Ok(())
     }
     pub(super) fn instrument_heartbeat(&mut self) {
+        self.check_definition_focus();
         self.preview_control_drag();
         if let Some((c, t, serial)) = &self.tools.surface.stroke {
             if self.drag.is_none() || *serial != self.serial {

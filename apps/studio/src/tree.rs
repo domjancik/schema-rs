@@ -53,6 +53,7 @@ fn origin(r: Box2, pan: P, w: f32, h: f32, unit: f32, rh: f32) -> P {
     pivot(r) + pan + p(-(w) * unit * 0.5, h * rh * 0.5 - rh)
 }
 struct Tree<'a> {
+    references: Vec<crate::saved_ui::Reference<'a>>,
     review: Option<&'a review::Layer<'a>>,
     grid: &'a Grid,
     s: &'a Studio,
@@ -176,9 +177,20 @@ impl Tree<'_> {
                     d.preview.is_some() && d.slot.as_ref().is_some_and(|t| t.replace)
                 });
             let live = self.s.output(n.id);
-            let label = crate::layers::source_number(n, self.s.doc.layer)
-                .map_or_else(|| title(&n.behavior), |l| format!("L{l} · Above"));
-            c.hit(body, format!("block:{}", n.id), &label);
+            let reference = self.references.iter().find(|link| link.root == n.id);
+            let label = if let Some(link) = reference {
+                format!("{} · ×{}", link.name, link.count)
+            } else {
+                crate::layers::source_number(n, self.s.doc.layer)
+                    .map_or_else(|| title(&n.behavior), |l| format!("L{l} · Above"))
+            };
+            let hint =
+                reference.map(|_| format!("Stack Reference · {label} · {}", title(&n.behavior)));
+            c.hit(
+                body,
+                format!("block:{}", n.id),
+                hint.as_ref().unwrap_or(&label),
+            );
             let quick = self.review.is_none()
                 && focus
                 && !self.drag
@@ -211,6 +223,17 @@ impl Tree<'_> {
             );
             c.ops.push(Shape::Pop);
             joint.rim(c, selection);
+            if let Some(link) = reference {
+                let color = if self.s.definition_edit.as_deref() == Some(link.id) {
+                    GOLD
+                } else {
+                    LILAC
+                };
+                c.fill(body.part(1., body.h * 0.2, 3., body.h * 0.6), 1.5, color);
+                if body.has(c.at) && !self.drag {
+                    c.port_hint = hint;
+                }
+            }
             if let Some(layer) = self.review {
                 c.hits.truncate(first_hit);
                 layer.mark(self.s, c, body, n);
@@ -585,6 +608,7 @@ impl Studio {
                 .and_then(|d| d.key.strip_prefix("block:")?.parse().ok())
                 .and_then(|id| root.find(id));
             let mut t = Tree {
+                references: self.doc.stack_references(self.doc.layer).collect(),
                 review: None,
                 grid: &grid,
                 carried,
@@ -649,6 +673,7 @@ impl Studio {
                     .max(r.at() + p(8., (h - 1.) * rh + 6.));
                 Tree {
                     grid: &proposal,
+                    references: Vec::new(),
                     review: None,
                     s: self,
                     carried,
@@ -693,6 +718,7 @@ impl Studio {
                 );
                 Tree {
                     grid: &Grid::new(pre, &self.folded, self.inline_drivers),
+                    references: self.doc.stack_references(self.doc.layer).collect(),
                     review: None,
                     s: self,
                     pane,

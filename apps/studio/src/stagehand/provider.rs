@@ -173,6 +173,7 @@ pub(super) fn context(
     request["context"]["localCommands"] = Value::Array(commands);
     request["context"]["studioCommands"] = json!(1);
     request["context"]["savedStacks"] = json!(1);
+    request["context"]["savedReferences"] = json!(1);
     request["savedCatalog"] = saved_stacks::context(d, scope);
     // Review targets can be proposed, but never count as writable targets.
     if !scope.lighting || !scope.emitters {

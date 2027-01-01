@@ -222,10 +222,23 @@ fn rebind(n: &mut Node, names: &[String]) -> Result<()> {
     })
 }
 impl Link {
-    fn matches(&self, t: &Target) -> bool {
+    fn path(&self, p: &Project, node: u64) -> Result<String> {
+        let mut result = None;
+        walk(&mut self.target.root(p)?.clone(), "", &mut |n, path| {
+            if n.id == node {
+                result = Some(path.to_owned());
+            }
+            Ok(())
+        })?;
+        result.ok_or_else(|| "Missing linked block".into())
+    }
+    fn matches(&self, p: &Project, t: &Target) -> bool {
         self.target.same_layer(t)
             && (self.target.node == t.node
-                || t.node.is_some() && self.ids.first() == t.node.as_ref())
+                || t.node.is_some() && self.ids.first() == t.node.as_ref()
+                || t.node.is_none()
+                    && t.root(p)
+                        .is_ok_and(|root| self.ids.first() == Some(&root.id)))
     }
     fn render(&self, s: &Stack) -> Result<Stack> {
         let mut s = s.clone();
@@ -255,6 +268,58 @@ impl Link {
         Ok(())
     }
 }
+/// Resolve a block in a materialized fixture graph to its definition-relative path.
+pub fn node_path(p: &Project, id: &str, fixture: &str, layer: usize, node: u64) -> Result<String> {
+    let lib = load(p)?;
+    let item = lib.items.get(id).ok_or("Missing definition")?;
+    let link = item
+        .uses
+        .iter()
+        .find(|u| u.target.fixture == fixture && u.target.layer == layer && u.ids.contains(&node))
+        .ok_or("Block is not linked to this definition")?;
+    link.verify(p, &item.stack)?;
+    link.path(p, node)
+}
+
+/// Return (definition ID, path, raw property). Numeric controls with units
+/// must convert through ParameterEdit before writing the raw property.
+pub fn linked_parameter(
+    p: &Project,
+    reference: &crate::parameters::ParameterRef,
+) -> Result<Option<(String, String, String)>> {
+    let d = crate::parameters::catalogue(p)
+        .into_iter()
+        .find(|d| &d.reference == reference)
+        .ok_or("Unknown public parameter")?;
+    let node = d.node.ok_or("Missing public parameter target")?;
+    for (id, item) in load(p)?.items {
+        if let Some(link) = item.uses.iter().find(|u| {
+            u.target.fixture == d.fixture && u.target.layer == d.layer && u.ids.contains(&node)
+        }) {
+            link.verify(p, &item.stack)?;
+            return Ok(Some((id, link.path(p, node)?, d.key)));
+        }
+    }
+    Ok(None)
+}
+
+/// Write through a particular linked block without promoting its local overrides.
+pub fn set_node_property(
+    p: &mut Project,
+    id: &str,
+    fixture: &str,
+    layer: usize,
+    node: u64,
+    property: &str,
+    value: Value,
+) -> Result<()> {
+    let path = node_path(p, id, fixture, layer, node)?;
+    edit(
+        p,
+        &json!({"action":"set","id":id,"path":path,"property":property,"value":value,"targets":[]}),
+    )
+}
+
 pub fn catalog(p: &Project) -> Value {
     let lib = match load(p) {
         Ok(v) => v,
@@ -312,6 +377,39 @@ fn available(p: &Project, t: &Target, lib: &Library) -> Result<()> {
     }
     Ok(())
 }
+// Preserve existing per-owner namespaces by graph path, allowing a definition
+// to acquire more controls (including a new owner before an existing one).
+fn owner_paths(root: &Node) -> Result<BTreeMap<String, String>> {
+    let mut owners = BTreeMap::new();
+    walk(&mut root.clone(), "", &mut |node, path| {
+        if let Some(e) = node.instrument.as_ref().and_then(|i| i.parameters.first()) {
+            owners.insert(path.to_owned(), e.reference.instance.clone());
+        }
+        Ok(())
+    })?;
+    Ok(owners)
+}
+fn check_bindings(old: &Node, new: &Node) -> Result<()> {
+    let mut anchors = BTreeMap::new();
+    walk(&mut new.clone(), "", &mut |n, path| {
+        if let Some(i) = &n.instrument {
+            anchors.insert(path.to_owned(), (n.behavior.clone(), i.clone()));
+        }
+        Ok(())
+    })?;
+    walk(&mut old.clone(), "", &mut |n, path| {
+        if let Some(i) = &n.instrument {
+            if !anchors.get(path).is_some_and(|(behavior, meta)| {
+                behavior == &n.behavior
+                    && i.parameters.iter().all(|e| meta.parameters.contains(e))
+                    && i.anchors.iter().all(|a| meta.anchors.contains(a))
+            }) {
+                return Err("Replacement would change an exposed parameter binding".into());
+            }
+        }
+        Ok(())
+    })
+}
 fn instantiate(p: &Project, t: &Target, s: &Stack, counter: &mut u64) -> Result<Link> {
     let layer = t.slot(p)?.as_ref();
     let old = if t.node.is_some() {
@@ -339,43 +437,39 @@ fn instantiate(p: &Project, t: &Target, s: &Stack, counter: &mut u64) -> Result<
         ids.push(id);
         Ok(())
     })?;
-    let mut names = old.map(instances).unwrap_or_default();
-    if !names.is_empty() {
-        let mut incoming = s.root.clone();
-        rebind(&mut incoming, &names)?;
-        let mut anchors = BTreeMap::new();
-        walk(&mut incoming, "", &mut |n, path| {
-            if let Some(i) = &n.instrument {
-                anchors.insert(path.to_string(), (n.behavior.clone(), i.clone()));
-            }
-            Ok(())
-        })?;
-        walk(&mut old.unwrap().clone(), "", &mut |n, path| {
-            if let Some(i) = &n.instrument {
-                if anchors.remove(path) != Some((n.behavior.clone(), i.clone())) {
-                    return Err("Replacement would change an exposed parameter binding".into());
-                }
-            }
-            Ok(())
-        })?;
-        if !anchors.is_empty() {
-            return Err("Incompatible exposed controls".into());
-        }
-    } else if !instances(&s.root).is_empty() {
+    let mut names = Vec::new();
+    if !instances(&s.root).is_empty() {
+        let owners = old.map(owner_paths).transpose()?.unwrap_or_default();
         let used: BTreeSet<_> = crate::parameters::catalogue(p)
             .into_iter()
             .map(|d| d.reference.instance)
             .chain(instances(&s.root))
             .collect();
-        for _ in instances(&s.root) {
+        walk(&mut s.root.clone(), "", &mut |n, path| {
+            if !n
+                .instrument
+                .as_ref()
+                .is_some_and(|i| !i.parameters.is_empty())
+            {
+                return Ok(());
+            }
+            if let Some(name) = owners.get(path) {
+                names.push(name.clone());
+                return Ok(());
+            }
             loop {
                 let name = mint(counter, "saved-owner")?;
                 if !used.contains(&name) {
                     names.push(name);
-                    break;
+                    return Ok(());
                 }
             }
-        }
+        })?;
+    }
+    if let Some(old) = old {
+        let mut incoming = s.root.clone();
+        rebind(&mut incoming, &names)?;
+        check_bindings(old, &incoming)?;
     }
     Ok(Link {
         target: t.clone(),
@@ -413,7 +507,7 @@ fn publish(p: &mut Project, item: &mut Item, t: &Target, counter: &mut u64) -> R
     s.name = item.stack.name.clone();
     s.enabled = item.stack.enabled;
     for u in &item.uses {
-        if u.matches(t) {
+        if u.matches(p, t) {
             // A local exception must never become every fixture's default
             // simply because its owner was chosen as the publishing source.
             let mut defaults = BTreeMap::new();
@@ -440,7 +534,28 @@ fn publish(p: &mut Project, item: &mut Item, t: &Target, counter: &mut u64) -> R
                 }
                 Ok(())
             })?;
-            rebind(&mut s.root, &instances(&item.stack.root))?;
+            let old = u.render(&item.stack)?;
+            check_bindings(&old.root, &s.root)?;
+            // Position alone cannot distinguish reordered siblings of the
+            // same behavior. Keep every overridden or anchored node in place.
+            let mut protected = BTreeMap::new();
+            walk(&mut old.root.clone(), "", &mut |n, path| {
+                if n.instrument.is_some()
+                    || item.uses.iter().any(|other| other.local.contains_key(path))
+                {
+                    protected.insert(path.to_owned(), n.id);
+                }
+                Ok(())
+            })?;
+            walk(&mut s.root, "", &mut |n, path| {
+                if protected.remove(path).is_some_and(|id| id != n.id) {
+                    return Err("Reordered a linked override or parameter binding".into());
+                }
+                Ok(())
+            })?;
+            if !protected.is_empty() {
+                return Err("Missing linked override or parameter binding".into());
+            }
         } else {
             u.verify(p, &item.stack)?;
         }
@@ -448,7 +563,6 @@ fn publish(p: &mut Project, item: &mut Item, t: &Target, counter: &mut u64) -> R
     check(&s)?;
     for u in &mut item.uses {
         let mut replacement = instantiate(p, &u.target, &s, counter)?;
-        replacement.names = u.names.clone();
         replacement.local = u.local.clone();
         if !u.local.is_empty() {
             let mut old = BTreeMap::new();
@@ -486,7 +600,10 @@ pub fn edit(project: &mut Project, r: &Value) -> Result<()> {
         Some(v) => decode(v)?,
         None => vec![],
     };
-    if ts.len() > 512 || (action != "delete" && ts.is_empty()) {
+    if action == "set" && !ts.is_empty() {
+        return Err("Edit the definition without selecting individual targets".into());
+    }
+    if ts.len() > 512 || (!matches!(action, "delete" | "set") && ts.is_empty()) {
         return Err("Select 1 to 512 targets".into());
     }
     let mut seen = BTreeSet::new();
@@ -495,7 +612,7 @@ pub fn edit(project: &mut Project, r: &Value) -> Result<()> {
             return Err("Duplicate target".into());
         }
     }
-    let create = matches!(action, "save" | "consolidate");
+    let create = matches!(action, "save" | "consolidate" | "share");
     let id = match r.get("id") {
         Some(Value::String(id)) if valid_id(id) => id.clone(),
         None if create => loop {
@@ -526,7 +643,7 @@ pub fn edit(project: &mut Project, r: &Value) -> Result<()> {
     }
     match action {
         "save" => {}
-        "link" | "copy" | "consolidate" => {
+        "link" | "copy" | "consolidate" | "share" => {
             for t in &ts {
                 available(&p, t, &lib)?;
                 let item = lib.items.get_mut(&id).ok_or("Unknown definition")?;
@@ -535,10 +652,44 @@ pub fn edit(project: &mut Project, r: &Value) -> Result<()> {
                 } else {
                     let u = instantiate(&p, t, &item.stack, &mut lib.next)?;
                     t.put(&mut p, u.render(&item.stack)?, true)?;
-                    if action == "link" {
+                    if matches!(action, "link" | "share") {
                         item.uses.push(u)
                     }
                 }
+            }
+        }
+        "set" => {
+            let item = lib.items.get_mut(&id).ok_or("Unknown definition")?;
+            let path = r["path"].as_str().ok_or("Missing definition path")?;
+            let key = r["property"]
+                .as_str()
+                .ok_or("Missing definition property")?;
+            let value = r.get("value").ok_or("Missing definition value")?;
+            for u in &item.uses {
+                u.verify(&p, &item.stack)?;
+            }
+            let mut changed = false;
+            walk(&mut item.stack.root, "", &mut |n, at| {
+                if at == path {
+                    if !crate::scenic::node_defaults(n)?.contains_key(key) {
+                        return Err("Unknown saved property".into());
+                    }
+                    if n.drivers.contains_key(key)
+                        || n.drivers.keys().any(|k| k.starts_with(&format!("{key}.")))
+                    {
+                        return Err("Edit the driver of this property instead".into());
+                    }
+                    n.properties.insert(key.into(), value.clone());
+                    changed = true;
+                }
+                Ok(())
+            })?;
+            if !changed {
+                return Err("Unknown definition path".into());
+            }
+            check(&item.stack)?;
+            for u in &item.uses {
+                u.target.put(&mut p, u.render(&item.stack)?, false)?;
             }
         }
         "update" => publish(
@@ -553,7 +704,7 @@ pub fn edit(project: &mut Project, r: &Value) -> Result<()> {
                 let index = item
                     .uses
                     .iter()
-                    .position(|u| u.matches(&t))
+                    .position(|u| u.matches(&p, &t))
                     .ok_or("Not linked to this definition")?;
                 if action == "unique" {
                     item.uses.remove(index);
@@ -623,6 +774,70 @@ mod tests {
     }
     fn period(p: &mut Project, i: usize) -> Value {
         root(p, i).drivers["Value"].children[0].children[0].properties["Period"].clone()
+    }
+    #[test]
+    fn five_linked_lights_one_definition() {
+        let mut p = Project::demo();
+        edit(&mut p, &request("share", (1..=5).map(target).collect())).unwrap();
+        let path = "/drivers/Value/children/0/children/0";
+        let mut local = request("override", vec![target(3)]);
+        local["path"] = json!(path);
+        local["property"] = json!("Period");
+        local["value"] = json!(3.);
+        edit(&mut p, &local).unwrap();
+        let mut p: Project = decode(&json!(p)).unwrap();
+        let id = root(&mut p, 3).drivers["Value"].children[0].children[0].id;
+        assert_eq!(node_path(&p, "wash", "fixture-3", 0, id).unwrap(), path);
+        set_node_property(&mut p, "wash", "fixture-3", 0, id, "Period", json!(6.)).unwrap();
+        for i in 1..=5 {
+            assert_eq!(
+                period(&mut p, i),
+                if i == 3 { json!(3.) } else { json!(6.) }
+            );
+        }
+        edit(&mut p, &request("link", vec![target(6)])).unwrap();
+        assert_eq!(period(&mut p, 6), json!(6.));
+        let before = p.clone();
+        assert!(
+            set_node_property(&mut p, "wash", "fixture-3", 0, id, "Period", json!("bad")).is_err()
+        );
+        assert_eq!(p, before);
+        set(&mut p, 5, 7.);
+        let before = p.clone();
+        assert!(
+            set_node_property(&mut p, "wash", "fixture-1", 0, id, "Period", json!(2.)).is_err()
+        );
+        assert_eq!(p, before);
+    }
+    #[test]
+    fn publish_first_exposure_to_five_lights() {
+        use crate::parameters::{catalogue, promote, Definition, ParameterRef};
+        let mut p = Project::demo();
+        edit(&mut p, &request("share", (1..=5).map(target).collect())).unwrap();
+        let owner = root(&mut p, 1);
+        let id = owner.drivers["Value"].children[0].children[0].id;
+        let r = ParameterRef {
+            instance: "lamp".into(),
+            parameter: "speed".into(),
+        };
+        promote(owner, id, r.clone(), Definition::breathing_speed()).unwrap();
+        edit(&mut p, &request("update", vec![target(1)])).unwrap();
+        let refs = |p: &Project| {
+            catalogue(p)
+                .into_iter()
+                .map(|d| d.reference)
+                .collect::<BTreeSet<_>>()
+        };
+        let before = refs(&p);
+        assert_eq!(before.len(), 5);
+        assert!(before.contains(&r));
+        for reference in &before {
+            let (name, _, property) = linked_parameter(&p, reference).unwrap().unwrap();
+            assert_eq!(name, "wash");
+            assert_eq!(property, "Period");
+        }
+        edit(&mut p, &request("update", vec![target(4)])).unwrap();
+        assert_eq!(refs(&p), before);
     }
     #[test]
     fn twenty_lamps() {

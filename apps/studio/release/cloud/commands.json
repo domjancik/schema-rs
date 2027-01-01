@@ -35,7 +35,7 @@
     "command": "surface.shared",
     "scope": "stack",
     "fields": ["name", "targets", "states?"],
-    "description": "Create ONE shared inline and Surface slider for 1–64 compatible numeric parameters. targets is an array of {id,layer,node,property} with inspected node IDs and exact property names. Automatically exposes undriven properties. For a switch or toggle include two states e.g. [{label:'Warm',value:0},{label:'Red',value:1}] using actual parameter values. Bind all requested selectors in one command."
+    "description": "Create ONE inline and Surface control. targets is an array of {id,layer,node,property} with inspected node IDs and exact property names. When saved.share is available, use parameter.expose on the source numeric selector BEFORE saved.share, then surface.shared with ONE target on that Stack Reference. One previously exposed property binds the whole definition, checks all linked owners, follows new instances and preserves local overrides. For independent stacks, bind 1–64 compatible numeric parameters together, automatically exposing undriven properties. For a switch include two states e.g. [{label:'Warm',value:0},{label:'Red',value:1}] using actual parameter values."
   },
   {
     "command": "surface.generate",
@@ -45,6 +45,8 @@
     "description": "Generate a Surface tab for exposed numeric parameters of a fixture layer. Include the inspected node for automatic exposure when needed."
   },
   {"command":"saved.save","scope":"saved","fields":["name","targets"],"description":"Save one existing layer or subtree as a named definition."},
+  {"command":"saved.share","scope":"saved","fields":["name","targets"],"description":"Create one Stack Reference definition from the first target. Link that source too and replace the other targets with references in one action. Use at least two targets."},
+  {"command":"saved.set","scope":"saved","fields":["id","path","property","value"],"description":"Edit one inspected field on a shared stack definition across ALL linked uses. Preserve local overrides. Requires all owners in scope."},
   {"command":"saved.copy","scope":"saved","fields":["id","targets"],"description":"Reuse a definition as independent copies, replacing target layers or subtrees."},
   {"command":"saved.link","scope":"saved","fields":["id","targets"],"description":"Replace targets with linked uses of a saved definition."},
   {"command":"saved.unique","scope":"saved","fields":["id","targets"],"description":"Detach linked targets and retain their current appearance as independent stacks."},

@@ -619,6 +619,23 @@ function savedRig(selected=false){
  const item={id:'wash',name:'Warm',behavior:'Modify.Color.Dim',uses,fields:[{path:'',property:'Value',value:0.3}]}
  return {...input,context,savedCatalog:{items:[item]}}
 }
+test('prefer one definition for five lights and check every owner before a definition edit',async()=>{
+ const rig=savedRig(), restricted=savedRig(true)
+ rig.context.savedReferences=restricted.context.savedReferences=1
+ const targets=rig.context.fixtures.slice(0,5).map(f=>({fixture:f.id,layer:1}))
+ const share={op:'studio',command:'saved.share',name:'Pulse',targets}
+ const set={op:'studio',command:'saved.set',id:'wash',path:'',property:'Value',value:0.42}
+ const run=(data,action)=>plan(data,provider({actions:[action],reply:'Preview'}).options)
+ const {calls,options}=provider({actions:[share],reply:'Share'})
+ await plan(rig,options)
+ assert.match(calls[0].instructions,/Prefer one shared stack definition/)
+ await run(rig,set)
+ for(const action of [share,set]){
+  await assert.rejects(run(restricted,action))
+  await assert.rejects(run(savedRig(),action))
+ }
+ for(const bad of [{...share,targets:targets.slice(0,1)},{...set,path:'/private'},{...set,targets},{...set,value:{}}])await assert.rejects(run(rig,bad))
+})
 test('inspect saved definitions and field pages without sending the entire shelf to the model',async()=>{
  const req=savedRig(true), ref={workflow:'commands',kind:'saved'}
  const {calls,options}=provider({inspect:[ref]},{inspect:[{...ref,id:'wash',limit:2}]},{actions:[],reply:'Review'})

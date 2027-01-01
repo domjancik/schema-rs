@@ -15,6 +15,8 @@ pub(super) fn step_tools(actions: &[Value]) -> Vec<(&'static str, &'static str)>
         let tool = match action["op"].as_str().unwrap_or_default() {
             "studio" => match action["command"].as_str().unwrap_or_default() {
                 "saved.save" => ("layers", "Save stack"),
+                "saved.share" => ("layers", "Share stack across lights"),
+                "saved.set" => ("sliders-horizontal", "Edit shared definition"),
                 "saved.copy" => ("layers", "Copy saved stack"),
                 "saved.link" => ("layers", "Link saved stack"),
                 "saved.unique" => ("layers", "Detach stack"),

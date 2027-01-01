@@ -2609,7 +2609,8 @@ impl Studio {
                         return;
                     } else if let Some(local) = key.strip_prefix("sample:") {
                         let _ = self.nav.guide.host.write(local, json!(val));
-                    } else if !self.node.previewing()
+                    } else if self.definition_edit.is_none()
+                        && !self.node.previewing()
                         && let Some(b) = self.binding(&key)
                     {
                         self.serial += 1;

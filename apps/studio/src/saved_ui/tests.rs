@@ -1,5 +1,91 @@
 use super::*;
 
+#[test]
+fn editing_a_driver_inside_a_reference_updates_five_instances_in_one_step() {
+    let mut s = start();
+    s.group = (1..=5).map(|i| format!("fixture-{i}")).collect();
+    s.action("reuse");
+    pick(&mut s, "consolidate");
+    name_field(&mut s, "Five spots");
+    s.group.clear();
+    let root = &s.doc.stack().unwrap().root;
+    let dest = root.drivers["Value"].children[0].children[0].id;
+    s.doc.navigate(dest);
+    assert!(!s.doc.route.is_empty());
+    s.action(&s.stack_reference_key("definition"));
+    let before = s.doc.project.content.clone();
+    let undo = s.undo.len();
+    s.edit("Change period", |d| {
+        d.selected()
+            .unwrap()
+            .properties
+            .insert("Period".into(), json!(7.0));
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(s.undo.len(), undo + 1);
+    for i in 1..=5 {
+        assert_eq!(period(&s, i), json!(7.0));
+    }
+    assert_eq!(s.doc.project.content["fixture-6"], before["fixture-6"]);
+    s.action("undo");
+    assert_eq!(s.doc.project.content, before);
+}
+
+#[test]
+fn reference_mode_works_from_a_driver_and_rechecks_the_selected_owner() {
+    let mut s = start();
+    s.group = (1..=5).map(|i| format!("fixture-{i}")).collect();
+    s.action("reuse");
+    pick(&mut s, "consolidate");
+    name_field(&mut s, "Five spots");
+    let root = &s.doc.stack().unwrap().root;
+    let dest = root.drivers["Value"].children[0].children[0].id;
+    let reference = s.doc.stack_reference(dest).unwrap();
+    assert_eq!(reference.root, root.id);
+    assert_eq!(reference.count, 5);
+    assert_eq!(reference.name, "Five spots");
+    let id = reference.id.to_owned();
+    s.doc.navigate(dest);
+    let mut c = Canvas::default();
+    s.inspector_panel(&mut c, 0, rect(0., 0., 250., 600.), "Inspector", 0.);
+    let key = |k: &str| {
+        c.hits
+            .iter()
+            .find(|h| h.key.starts_with(k))
+            .unwrap()
+            .key
+            .clone()
+    };
+    let toggle = key("reuse:definition:");
+    let open = key("reuse:reference:");
+    let undo = s.undo.len();
+    s.action(&toggle);
+    assert_eq!(
+        s.definition_edit.as_deref(),
+        Some(id.as_str()),
+        "{}",
+        s.info
+    );
+    s.action(&toggle);
+    assert_eq!(s.definition_edit, None);
+    assert_eq!(s.undo.len(), undo);
+    s.action(&open);
+    pick(&mut s, "unique");
+    pick(&mut s, "confirm");
+    assert!(s.doc.stack_reference(dest).is_none());
+    s.doc.switch("fixture-2".into(), 0);
+    s.action(&toggle);
+    assert_eq!(s.definition_edit, None);
+    assert_eq!(
+        s.doc
+            .stack_reference(s.doc.stack().unwrap().root.id)
+            .unwrap()
+            .count,
+        4
+    );
+}
+
 fn choose(s: &mut Studio, prefix: &str, label: &str) {
     for _ in 0..64 {
         let m = s

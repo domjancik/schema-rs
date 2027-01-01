@@ -223,6 +223,7 @@ impl Studio {
             let first = c.hits.len();
             c.clip(area);
             let mut tree = Tree {
+                references: self.doc.stack_references(i).collect(),
                 review: None,
                 grid: &grid,
                 carried: None,

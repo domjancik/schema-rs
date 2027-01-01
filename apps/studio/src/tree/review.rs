@@ -265,6 +265,7 @@ impl Studio {
             let mut motion = crate::motion::Motion::default();
             motion.begin(self, r);
             Tree {
+                references: Vec::new(),
                 review: Some(&view),
                 grid: &grid,
                 s: self,

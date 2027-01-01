@@ -74,7 +74,8 @@ fn request(doc: &Doc, scope: &Scope, a: &Value, catalog: &Value) -> Result<Value
         .strip_prefix("saved.")
         .ok_or("Missing saved stack command.")?;
     let fields: &[&str] = match op {
-        "save" | "consolidate" => &["name", "targets"],
+        "save" | "share" | "consolidate" => &["name", "targets"],
+        "set" => &["id", "path", "property", "value"],
         "copy" | "link" | "update" => &["id", "targets"],
         "unique" => &["id", "targets"],
         "override" => &["id", "targets", "path", "property", "value"],
@@ -100,7 +101,7 @@ fn request(doc: &Doc, scope: &Scope, a: &Value, catalog: &Value) -> Result<Value
         let ts = a["targets"].as_array().ok_or("Choose stack targets.")?;
         if !(1..=MAX_TARGETS).contains(&ts.len())
             || matches!(op, "save" | "update") && ts.len() != 1
-            || op == "consolidate" && ts.len() < 2
+            || matches!(op, "consolidate" | "share") && ts.len() < 2
         {
             return Err("Invalid saved stack target count.".into());
         }
@@ -137,7 +138,10 @@ fn request(doc: &Doc, scope: &Scope, a: &Value, catalog: &Value) -> Result<Value
             .find(|i| i["id"] == id)
             .ok_or("Saved definition changed. Inspect again.")?;
         out["id"] = json!(id);
-        if matches!(op, "update" | "delete") {
+        if matches!(op, "update" | "delete" | "set") {
+            if op == "set" && uses(item)?.is_empty() {
+                return Err("Link a fixture before editing this definition.".into());
+            }
             if op == "delete" {
                 if scope.selected_only {
                     return Err("Choose Entire scene before deleting a definition.".into());
@@ -150,7 +154,7 @@ fn request(doc: &Doc, scope: &Scope, a: &Value, catalog: &Value) -> Result<Value
                 owner(doc, scope, link)?;
             }
         }
-        if matches!(op, "override" | "reset") {
+        if matches!(op, "override" | "reset" | "set") {
             let prop = text(a, "property")?;
             let path = a["path"]
                 .as_str()
@@ -163,7 +167,7 @@ fn request(doc: &Doc, scope: &Scope, a: &Value, catalog: &Value) -> Result<Value
             }
             out["path"] = json!(path);
             out["property"] = json!(prop);
-            if op == "override" {
+            if matches!(op, "override" | "set") {
                 let v = &a["value"];
                 if !(v.is_boolean()
                     || v.is_number()
@@ -171,7 +175,7 @@ fn request(doc: &Doc, scope: &Scope, a: &Value, catalog: &Value) -> Result<Value
                     || v.as_array()
                         .is_some_and(|a| a.len() <= 4 && a.iter().all(Value::is_number)))
                 {
-                    return Err("Unsupported override value.".into());
+                    return Err("Unsupported saved field value.".into());
                 }
                 out["value"] = v.clone();
             }
@@ -318,6 +322,45 @@ mod tests {
             },
         )
     }
+    #[test]
+    fn five_references_share_one_source_and_preserve_a_local_exception() {
+        let mut s = rig();
+        let targets = (1..=5).map(target).collect::<Vec<_>>();
+        let share = json!({"op":"studio","command":"saved.share","name":"Pulse","targets":targets});
+        let mut restricted = Scope::from_studio(&s);
+        restricted.selected_only = true;
+        restricted.fixtures = (1..=4).map(|i| format!("fixture-{i}")).collect();
+        assert!(edits::candidate(&s.doc, std::slice::from_ref(&share), &restricted).is_err());
+        propose(&mut s, vec![share]).unwrap();
+        assert_eq!(
+            s.stagehand_preview_doc().unwrap().saved_catalog()["items"][0]["uses"]
+                .as_array()
+                .unwrap()
+                .len(),
+            5
+        );
+        s.stagehand_action("apply").unwrap();
+        let id = s.doc.saved_catalog()["items"][0]["id"].clone();
+        let path = "/drivers/Value/children/0/children/0";
+        apply(
+            &mut s.doc,
+            json!({"op":"studio","command":"saved.override","id":id,"targets":[target(2)],"path":path,"property":"Period","value":3.}),
+        );
+        let before = s.doc.clone();
+        let set = json!({"op":"studio","command":"saved.set","id":id,"path":path,"property":"Period","value":7.});
+        assert!(edits::candidate(&s.doc, std::slice::from_ref(&set), &restricted).is_err());
+        propose(&mut s, vec![set]).unwrap();
+        let draft = s.stagehand_preview_doc().unwrap();
+        for i in 1..=5 {
+            assert_eq!(period(draft, i), if i == 2 { 3. } else { 7. });
+        }
+        assert_eq!(s.doc.project, before.project);
+        s.stagehand_action("apply").unwrap();
+        s.stagehand_action("undo").unwrap();
+        assert_eq!(s.doc.project, before.project);
+        assert_eq!(s.doc.saved_catalog(), before.saved_catalog());
+    }
+
     #[test]
     fn four_of_twenty_cannot_publish_and_a_local_override_survives_one_undo() {
         let mut s = rig();

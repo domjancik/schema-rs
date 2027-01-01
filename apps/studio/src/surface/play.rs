@@ -7,6 +7,7 @@ use schema_rs::{
 #[derive(Default)]
 pub(super) struct Pointer {
     gain: Option<ParameterRef>,
+    definition: Option<surface::Shared>,
     serial: u64,
     consumed: bool,
     device: String,
@@ -78,6 +79,7 @@ impl Studio {
         }
     }
     pub(crate) fn cancel_instrument(&mut self) {
+        self.tools.surface.pointer.definition = None;
         self.restore_control_sample();
         self.tools.surface.pointer.gain = None;
         if let Some(id) = self.tools.surface.pointer.widget_button.take() {
@@ -102,6 +104,14 @@ impl Studio {
                 .root
                 .find(id.parse().map_err(|_| "Invalid widget")?)
                 .ok_or("Missing widget")?;
+            if let Ok(spec) = surface::Shared::from_node(node)
+                && spec.definition.is_some()
+            {
+                self.check_controller_edit()?;
+                self.doc.definition_owners(&spec)?;
+                self.tools.surface.pointer.definition = Some(spec);
+                return Ok(());
+            }
             if let Some(reference) = gain_ref(node) {
                 self.check_controller_edit()?;
                 self.tools.surface.pointer.gain = Some(reference);
@@ -197,6 +207,7 @@ impl Studio {
     }
 
     pub(crate) fn release_instrument(&mut self, d: &Drag, q: P) -> Result<(), String> {
+        let definition = self.tools.surface.pointer.definition.take();
         self.tools.surface.pointer.gain = None;
         if std::mem::take(&mut self.tools.surface.pointer.consumed) {
             return Ok(());
@@ -230,6 +241,14 @@ impl Studio {
                 .ok_or("Missing widget")?;
             if node.behavior == "Button" {
                 return Ok(());
+            }
+            if let Some(spec) = definition {
+                self.check_controller_edit()?;
+                if json!(spec) != node.properties["Shared"] {
+                    return Err("Surface changed".into());
+                }
+                let next = self.doc.adjust_definition(&spec, position(d.r, q)[0])?;
+                return self.commit(next, "Adjust stack definition");
             }
             if let Some(reference) = gain_ref(node) {
                 return self.commit_gain(&reference, position(d.r, q)[0]);
@@ -375,7 +394,9 @@ fn gain_ref(node: &Node) -> Option<ParameterRef> {
 impl Studio {
     pub(crate) fn surface_gain_position(&self) -> Option<f64> {
         let state = &self.tools.surface.pointer;
-        state.gain.as_ref()?;
+        if state.gain.is_none() && state.definition.is_none() {
+            return None;
+        }
         let d = self.drag.as_ref()?;
         (state.serial == self.serial && d.key.starts_with("instrument:widget:"))
             .then(|| position(d.r, self.at)[0])
@@ -405,6 +426,9 @@ impl Studio {
         #[cfg(not(target_arch = "wasm32"))]
         if self.sharing.busy() {
             return Err("Local preview only".into());
+        }
+        if let Some(spec) = &self.tools.surface.pointer.definition {
+            return self.doc.adjust_definition(spec, value);
         }
         let target = self
             .tools

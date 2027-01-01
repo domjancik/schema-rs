@@ -1,6 +1,6 @@
 // Only the provider response is scripted. Studio evaluates the real proposed lamps.
 const assert=require('node:assert/strict')
-module.exports=async function liveDraft(page,base){
+module.exports=async function liveDraft(page,base,palette=false){
  const read=()=>page.evaluate(()=>JSON.parse(document.querySelector('#studio').dataset.state))
  const hit=async key=>(await (await page.waitForFunction(k=>JSON.parse(document.querySelector('#studio')?.dataset.state||'{}').hits?.find(h=>h.key===k),key,{timeout:7000})).jsonValue()).r
  async function tap(key){
@@ -49,6 +49,40 @@ module.exports=async function liveDraft(page,base){
  await levels(.01,1)
  assert.equal((await read()).commands,before.commands)
  await tap('apply')
+ if(palette){
+  const id=ids[0], layer=1
+  const anchor={id,layer,node:1,property:'Fader'}
+  const tree={behavior:'Combine.Select',properties:{Mode:10,Fader:0},inputs:
+   ['#ffb466','#ff0000'].map(Color=>({behavior:'Create.Color',properties:{Color}}))}
+  actions=[
+   {op:'block',action:'remove',ids:[id],layer,node:1,behavior:'Modify.Color.Dim'},
+   {op:'block',action:'createTree',ids:[id],layer,tree},
+   {op:'studio',command:'parameter.expose',...anchor},
+   {op:'studio',command:'saved.share',name:'Festival palette',targets:ids.map(fixture=>({fixture,layer}))},
+   {op:'studio',command:'surface.shared',name:'Palette',targets:[anchor],states:[{label:'Warm',value:0},{label:'Red',value:1}]}
+  ]
+  await send('Give the five spots a single linked Warm or Red switch')
+  const track=await hit('slider:stagehand:shared')
+  const check=red=>page.waitForFunction(({ids,red})=>{
+   const scene=JSON.parse(document.querySelector('#studio').dataset.state).scene
+   return ids.every(id=>{
+    const [r,g,b]=scene.fixtures.find(f=>f.id===id).pixels[0][1]
+    return r>.5&&(red?g<.03&&b<.03:g>.2&&b>.04)
+   })
+  },{ids,red},{timeout:6000})
+  await check(false)
+  for(const red of [true,false,true]){
+   await page.mouse.click(track.x+track.w*(red?.8:.2),track.y+track.h/2,{delay:70})
+   await check(red)
+  }
+  assert.equal((await read()).commands,before.commands+1)
+  await tap('apply')
+  await check(true)
+  assert.equal((await read()).commands,before.commands+2)
+  await tap('undo')
+  await levels(.5,1)
+  return
+ }
  const targets=ids.map(id=>({id,layer:1,node:1,property:'Value'}))
  actions=[{op:'studio',command:'surface.shared',name:'Five spots',targets}]
  await send('Give me one shared fade control for these five lamps')

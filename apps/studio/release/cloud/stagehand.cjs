@@ -36,16 +36,17 @@ function validSaved(a,entry,c,items){
     Object.keys(t).some(k=>!['fixture','layer','node'].includes(k))||
     ('node' in t&&(!Number.isSafeInteger(t.node)||t.node<0)))||
    new Set(ts.map(t=>JSON.stringify([t.fixture,t.layer,t.node]))).size!==ts.length))return false
- if(['save','update'].includes(op)&&ts.length!==1||op==='consolidate'&&ts.length<2)return false
+ if(['save','update'].includes(op)&&ts.length!==1||['consolidate','share'].includes(op)&&ts.length<2)return false
  if('name' in a&&(typeof a.name!=='string'||!a.name.trim()||Array.from(a.name).length>60||/[\x00-\x1f]/.test(a.name)))return false
  if(!('id' in a))return true
  const item=items.find(x=>x.id===a.id)
  if(!item||typeof a.id!=='string'||!a.id)return false
- if(['update','delete'].includes(op)&&item.restricted)return false
+ if(['update','delete','set'].includes(op)&&item.restricted)return false
+ if(op==='set'&&!item.uses.length)return false
  if(op==='delete'&&(c.permissions.selected_only||item.uses.length))return false
- if(op==='override'||op==='reset'){
+ if(['override','reset','set'].includes(op)){
   if(!item.fields.some(f=>f.path===a.path&&f.property===a.property))return false
-  if(op==='override'&&!(typeof a.value==='string'||typeof a.value==='boolean'||Number.isFinite(a.value)||
+  if(op!=='reset'&&!(typeof a.value==='string'||typeof a.value==='boolean'||Number.isFinite(a.value)||
     Array.isArray(a.value)&&a.value.length<=4&&a.value.every(Number.isFinite)))return false
  }
  return true
@@ -53,7 +54,9 @@ function validSaved(a,entry,c,items){
 function available(context){
  if(context.studioCommands!==1)return []
  const p=context.permissions
- return registry.filter(({scope,command})=>scope==='saved'?context.savedStacks===1&&context.stackOwners.length>0&&(command!=='saved.delete'||!p.selected_only):scope==='project'?!p.selected_only&&(p.lighting||context.allowOnce===true):
+ return registry.filter(({scope,command})=>scope==='saved'?context.savedStacks===1&&context.stackOwners.length>0&&
+   (context.savedReferences===1||!['saved.share','saved.set'].includes(command))&&
+   (command!=='saved.delete'||!p.selected_only):scope==='project'?!p.selected_only&&(p.lighting||context.allowOnce===true):
    scope==='physical'?context.groupOwners.length:context.stackOwners.length&&(command!=='surface.shared'||context.sharedSurface===1))
 }
 function commandGuide(context){
@@ -63,6 +66,7 @@ function commandGuide(context){
 Use structured Studio actions {"op":"studio","command":"<command>",...fields} for the following capabilities. Fields ending in ? are optional (omit the ? in JSON). Use only these fields. These are executable proposals even when a corresponding local shortcut exists. Never send raw slash text.
 ${commands.map(c=>c.command+'('+c.fields.join(', ')+') '+c.description).join('\n')}
 Only listed commands are available. Project commands require Lighting and Entire scene. groupOwners and stackOwners include reviewTargets that require one-time approval for their disabled permission. Never claim these are writable. Stack controls require Emitters for virtual owners and Lighting for physical owners. Inspect the exact owner and node first. Use a single proposal in request order.
+${commands.some(c=>c.command==='saved.share')?'Prefer one shared stack definition when multiple lights should use the same behavior. Inspect saved definitions first. Reuse with saved.link, or author the behavior on one source only and then saved.share with that source FIRST and all destinations in one proposal. For a requested control, parameter.expose the numeric selector on the source before sharing, then surface.shared with just that one source target. Preserve unrelated layers. Prefer saved.consolidate to keep existing compatible variations. For subsequent shared field changes use saved.set once, never per-light edits. Use saved.override for a local difference. Never publish to restricted definitions. Fixture Reference is a different input, not a shared stack.':''}
 ${commands.some(c=>c.command==='dimming.master')?'For saving an animation use look.capture. For global brightness use dimming.master once, never independent Dim blocks or layer constants.':'Ask for Entire scene for global changes.'}
 `
 }

@@ -3,6 +3,7 @@
 use crate::*;
 use schema_rs::saved;
 use std::cell::OnceCell;
+mod definition;
 mod maintenance;
 mod matches;
 pub(crate) use maintenance::{maintain, remove_slot};

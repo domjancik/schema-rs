@@ -11,6 +11,9 @@ pub struct State {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Shared {
+    /// Saved stack, definition-relative node path and property.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub definition: Option<[String; 3]>,
     pub name: String,
     pub targets: Vec<ParameterRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -101,6 +104,24 @@ impl Shared {
         level(d)
     }
     pub fn edit(&self, x: f64, items: &[Descriptor]) -> Result<Command> {
+        if self.definition.is_some() {
+            return Err("Edit this reference through its saved definition".into());
+        }
+        let value = self.value(x, items)?;
+        Ok(Command::Batch {
+            commands: self
+                .targets
+                .iter()
+                .map(|r| Command::Parameter {
+                    edit: ParameterEdit::Set {
+                        reference: r.clone(),
+                        value,
+                    },
+                })
+                .collect(),
+        })
+    }
+    pub fn value(&self, x: f64, items: &[Descriptor]) -> Result<f64> {
         if !(0.0..=1.).contains(&x) {
             return Err("Invalid control position".into());
         }
@@ -120,18 +141,7 @@ impl Shared {
                 v
             }
         };
-        Ok(Command::Batch {
-            commands: self
-                .targets
-                .iter()
-                .map(|r| Command::Parameter {
-                    edit: ParameterEdit::Set {
-                        reference: r.clone(),
-                        value,
-                    },
-                })
-                .collect(),
-        })
+        Ok(value)
     }
 }
 fn good_id(r: &ParameterRef) -> bool {
