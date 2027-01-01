@@ -1788,7 +1788,7 @@ impl Studio {
                 } else if let Some(key) = d.key.strip_prefix("slider:sample:") {
                     let _ = self.nav.guide.host.write(key, json!(d.value));
                 } else if !(d.key.starts_with("slider:stagehand:")
-                    || d.key.starts_with("slider:public:")
+                    || d.key.starts_with("slider:public:") && self.definition_edit.is_none()
                     || d.key.starts_with("slider:pad:")
                     || self.live_mode()
                         && (d.key.starts_with("slider:op:")
@@ -2597,7 +2597,9 @@ impl Studio {
                     let key = x.to_owned();
                     let val = d.change;
                     self.stream = self.time;
-                    if let Some(id) = key.strip_prefix("public:") {
+                    if self.definition_edit.is_none()
+                        && let Some(id) = key.strip_prefix("public:")
+                    {
                         if let Err(e) = self.play_public(id, val as f64, false) {
                             self.say(e)
                         }
@@ -2872,7 +2874,9 @@ impl Studio {
                     .place(id as u32, t, rect(pos.x, pos.y, wh.x, wh.y))
             }
             "slider" => {
-                if let Some(id) = x.strip_prefix("public:") {
+                if self.definition_edit.is_none()
+                    && let Some(id) = x.strip_prefix("public:")
+                {
                     if let Err(e) = self.play_public(id, d.change as f64, true) {
                         self.say(e)
                     }

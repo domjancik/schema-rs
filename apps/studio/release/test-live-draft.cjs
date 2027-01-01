@@ -19,8 +19,9 @@ module.exports=async function liveDraft(page,base,palette=false){
  },{ids,lo,hi},{timeout:5000})
  let actions=[]
  await page.addInitScript(()=>sessionStorage.setItem('temple.invite','offline'.padEnd(32,'0')))
- await page.route('**/api/stagehand',route=>{
-  const {context}=route.request().postDataJSON()
+ await page.route('**/api/stagehand',async route=>{
+  const body=route.request().postDataJSON()
+  const {context}=body
   if(actions==='clear'){
    const physical=context.fixtures.filter(f=>!f.virtual)
    const helpers=context.fixtures.filter(f=>f.virtual)
@@ -28,7 +29,14 @@ module.exports=async function liveDraft(page,base,palette=false){
     ...physical.map(f=>({op:'removeLight',id:f.id})),
     {op:'removeSources',sources:helpers.map(f=>f.id)}]
   }
-  return route.fulfill({json:{reply:'Review',actions}})
+  const answer={reply:'Review',actions}
+  if(palette&&actions.some(a=>a.command==='saved.share')){
+   const json=await require('./cloud/stagehand.cjs').plan(body,{apiKey:'dummy',model:'unit',fetchImpl:async()=>({ok:true,json:async()=>({
+    status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(answer)}]}]
+   })})})
+   return route.fulfill({json})
+  }
+  return route.fulfill({json:answer})
  })
  await page.goto(base+'?workspace=temple&inspect=motion')
  await tap('ai')
@@ -55,7 +63,9 @@ module.exports=async function liveDraft(page,base,palette=false){
   const tree={behavior:'Combine.Select',properties:{Mode:10,Fader:0},inputs:
    ['#ffb466','#ff0000'].map(Color=>({behavior:'Create.Color',properties:{Color}}))}
   actions=[
-   {op:'block',action:'remove',ids:[id],layer,node:1,behavior:'Modify.Color.Dim'},
+   {op:'block',action:'remove',ids:[id],layer:1,node:1,behavior:'Modify.Color.Dim'},
+   {op:'block',action:'remove',ids:[id],layer:1,node:2,behavior:'Create.Color'},
+   {op:'block',action:'remove',ids:[id],layer:1,node:3,behavior:'Create.Position'},
    {op:'block',action:'createTree',ids:[id],layer,tree},
    {op:'studio',command:'parameter.expose',...anchor},
    {op:'studio',command:'saved.share',name:'Festival palette',targets:ids.map(fixture=>({fixture,layer}))},
@@ -66,8 +76,8 @@ module.exports=async function liveDraft(page,base,palette=false){
   const check=red=>page.waitForFunction(({ids,red})=>{
    const scene=JSON.parse(document.querySelector('#studio').dataset.state).scene
    return ids.every(id=>{
-    const [r,g,b]=scene.fixtures.find(f=>f.id===id).pixels[0][1]
-    return r>.5&&(red?g<.03&&b<.03:g>.2&&b>.04)
+    const [point,[r,g,b]]=scene.fixtures.find(f=>f.id===id).pixels[0]
+    return Math.abs(point[0]-(ids.indexOf(id)-2))<.01&&r>.5&&(red?g<.03&&b<.03:g>.2&&g<.9&&b>.04&&b<.55)
    })
   },{ids,red},{timeout:6000})
   await check(false)
@@ -79,6 +89,18 @@ module.exports=async function liveDraft(page,base,palette=false){
   await tap('apply')
   await check(true)
   assert.equal((await read()).commands,before.commands+2)
+  const toggle=(await read()).hits.find(h=>h.key.startsWith('reuse:definition:'))
+  assert(toggle,'Inspector offers Edit definition')
+  await page.mouse.click(toggle.r.x+toggle.r.w/2,toggle.r.y+toggle.r.h/2,{delay:65})
+  const fader=(await read()).hits.find(h=>h.key.startsWith('slider:public:')).r
+  await page.mouse.move(fader.x+fader.w*.94,fader.y+fader.h/2)
+  await page.mouse.down()
+  await page.mouse.move(fader.x+1,fader.y+fader.h/2,{steps:9})
+  await check(false)
+  await page.mouse.up()
+  await page.waitForFunction(n=>JSON.parse(document.querySelector('#studio').dataset.state).commands===n,before.commands+3,{timeout:4000})
+  await tap('undo')
+  await check(true)
   await tap('undo')
   await levels(.5,1)
   return

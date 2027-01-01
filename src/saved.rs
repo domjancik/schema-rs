@@ -446,10 +446,10 @@ fn instantiate(p: &Project, t: &Target, s: &Stack, counter: &mut u64) -> Result<
             .chain(instances(&s.root))
             .collect();
         walk(&mut s.root.clone(), "", &mut |n, path| {
-            if !n
+            if n
                 .instrument
                 .as_ref()
-                .is_some_and(|i| !i.parameters.is_empty())
+                .is_none_or(|i| i.parameters.is_empty())
             {
                 return Ok(());
             }
