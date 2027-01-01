@@ -1,5 +1,9 @@
 # Implementation developments for scene lab
 
+## Typed controls · Temple dd7d5a9
+
+Retest a five-light Stack Reference using Create.Color with a 0.1 Create.Value input. Check the Boolean Dim by incoming value from Stagehand, Inspector and Surface, then reopen the bundle and Undo on a disposable copy. Keep physical output disabled.
+
 ## Temple Stack References · 7fe1d69
 
 Retest Midburn Temple Apex with five unpatched spots. Expose a palette selector, link the layer with independent fixture positions and compare Warm and Red before applying. Test a local override, a sixth linked fixture, Edit definition and Undo. Shared controls require an intact source anchor. Only Temple web is targeted. No hardware output or installation changes.

@@ -1,5 +1,15 @@
 # Saved Stacks
 
+## Typed parameter controls · dd7d5a9
+
+Verified on Temple Preview and production, commit dd7d5a9234aef324f2befb329d7b74ad45863e65, artifact 3400a1a7737b. Both public checks exercised the actual five-light toggle in Stagehand, Inspector and Surface with scripted provider replies. The extra Surface and undo assertions were added to the browser test after packaging. No real prompts or hardware were used. Passed 698 Studio tests (six ignored), 80 portable engine tests, 93 cloud tests and 40 Chrome journeys. Formatting and portable strict Clippy passed. Full Clippy stops on the existing schema-audio type complexity lint.
+
+Studio, Surface and Stagehand choose editors from public parameter descriptors. Floats and integers use sliders, a Boolean uses a toggle, an enum presents its declared choices, and a color opens a picker. Two named numeric states remain a separate option for an existing numeric selector. A Boolean stores JSON true or false. It never needs numeric states.
+
+For a single toggle on five linked lights, expose `Dim by incoming value` on one Create.Color with a Create.Value input of 0.1. Use `saved.share` with the source first and all five destinations, then `surface.shared` with only the exposed source reference and no states. The switch reads the definition value even when its source has a local override. Each draft rechecks all affected owners. In capture mode the lights show 100% when off and 10% when on. Without the incoming value both states give full color.
+
+The planner advertises typed controls via `typedSurface:1`. Existing numeric controls stay compatible. Mixed explicit groups require matching kinds and enum options. Read-only, stale and incompatible targets fail as a unit. Use the integrated Surface for typed edits. The separate remote player does not offer these typed controls.
+
 ## Stack Reference editing · 7fe1d69
 
 Temple Preview and production verified on 7fe1d693d425858ead4f52d095332e09fb57738f, artifact a7f732a3da3b. Both public Chrome runs exercised the linked palette and direct definition edits. Cold WASM transfers took several minutes on the verification connection. Local checks passed for 695 Studio tests (six ignored), 78 portable engine tests, 92 cloud tests and 25 Stagehand Chrome journeys. Portable strict Clippy passed. Workspace strict Clippy remains blocked by schema-audio type complexity.

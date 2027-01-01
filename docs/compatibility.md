@@ -1,5 +1,7 @@
 # ScenicScript compatibility
 
+Integrated Studio supports typed Surface controls for writable Boolean, enum, color, float and integer parameters. Numeric named states are preserved. Use the project bundle to retain control bindings. The separate remote player does not edit the new typed Surface controls.
+
 Stack Reference is an authoring link in the project bundle. The resolved native graph runs independently at each use. A plain ScenicScript export of one graph does not transfer project library links, local override metadata or shared Surface controls. Keep the bundle for round trips. See [Saved Stacks](coordination/saved-stacks.md).
 
 ## Studio workspace transition
