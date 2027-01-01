@@ -24,7 +24,7 @@ module.exports=async function liveDraft(page,base){
   if(actions==='clear'){
    const physical=context.fixtures.filter(f=>!f.virtual)
    const helpers=context.fixtures.filter(f=>f.virtual)
-   actions=[...context.objects.map(o=>({op:'removeObject',id:o.id})),
+   actions=[...context.objects.filter(o=>!o.fixture).map(o=>({op:'removeObject',id:o.id})),
     ...physical.map(f=>({op:'removeLight',id:f.id})),
     {op:'removeSources',sources:helpers.map(f=>f.id)}]
   }
