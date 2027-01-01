@@ -71,6 +71,9 @@ impl Ports {
             _ => Bank,
         };
         let input = match desc("inputs") {
+            // Color reads the incoming scalar for dimming and carries through
+            // the other channels, including a spotlight's local position.
+            "Optional child channels" if key == "Create.Color" => Some(Bank),
             s if s.starts_with("Value") || s == "Optional Value progress" => Some(Value),
             s if s.starts_with("Colors")
                 || s == "Row-major Colors"
@@ -342,6 +345,9 @@ mod tests {
         let mix = Ports::get("Combine.Multiply");
         assert_eq!(osc.input, None);
         assert_eq!(osc.output, Value);
+        assert_eq!(color.input, Some(Bank));
+        assert!(color.accepts(Value));
+        assert!(color.accepts(Position));
         assert_eq!(convert.input, Some(Value));
         assert_eq!(convert.output, Colors);
         assert!(dim.warning(osc).is_some());

@@ -679,6 +679,7 @@ test('Stagehand batches 65 operations as a single preview and undo',{timeout:120
   const {page,state,find,tap,errors}=await session(t,false,false,true,planner)
   await page.evaluate(token=>sessionStorage.setItem('temple.invite',token),env.STAGEHAND_INVITE)
   await tap('stagehand:ai')
+  await require('./accept-test-recording.cjs')(page)
   const count=(await state()).commands
   await tap('stagehand:prompt')
   await page.keyboard.type('Test a long wash')
@@ -727,6 +728,7 @@ test('Stagehand investigates a long interval then zooms in before answering',{ti
   const {page,state,find,tap,errors}=await session(t,false,false,true,planner)
   await page.evaluate(token=>sessionStorage.setItem('temple.invite',token),env.STAGEHAND_INVITE)
   await tap('stagehand:ai')
+  await require('./accept-test-recording.cjs')(page)
   const before=(await state()).commands
   await tap('stagehand:prompt')
   await page.keyboard.type('Where is the fastest transition?')
