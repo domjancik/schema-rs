@@ -1,5 +1,17 @@
 # Saved Stacks
 
+## Stack Reference editing · 7fe1d69
+
+Temple Preview and production verified on 7fe1d693d425858ead4f52d095332e09fb57738f, artifact a7f732a3da3b. Both public Chrome runs exercised the linked palette and direct definition edits. Cold WASM transfers took several minutes on the verification connection. Local checks passed for 695 Studio tests (six ignored), 78 portable engine tests, 92 cloud tests and 25 Stagehand Chrome journeys. Portable strict Clippy passed. Workspace strict Clippy remains blocked by schema-audio type complexity.
+
+In Stack, open Saved, select a definition and use **Insert Stack Reference** on a layer or branch. The linked root shows its name and use count. Select it or a descendant and choose **Edit definition** in Inspector. Changes now publish to all clean uses. Drag an exposed control for a live preview. Release to commit one edit. Done leaves the shared editing mode. The reference menu also offers local overrides, reset and Make unique. Resolve diverged links before entering definition mode.
+
+Studio represents the reference as a saved link at the graph root. Each light still evaluates a native graph with its own inputs and clock. Keep fixture-specific transforms outside a shared branch or use explicit overrides. A Fixture Reference remains a separate input.
+
+Stagehand should inspect the library before duplicating behavior. The preferred sequence for a new palette is to build one selector, expose its numeric Fader, use `saved.share` with the source first and four destinations, then `surface.shared` targeting the single exposed source field. A binding stores the definition ID, relative path, property and source parameter. A new link inherits changes. If the source is detached or the binding changes, recreate the control. Use `saved.set` to change one field for all uses and `saved.override` for exceptions. Stagehand must have edit access to every affected owner, including new uses. A local exception keeps its value.
+
+Regression coverage includes a five-light Warm/Red proposal, sixth link, scoped denial, driver edits, publication of exposed fields, independent positions, undo, and the Inspector drag before release. Browser journeys use a simulated model response through the hosted planner and Studio in capture mode.
+
 Released 2027-01-01. Baseline b3faf9e. Previous public build 00e9968.
 
 ## Shared design for R1–R4

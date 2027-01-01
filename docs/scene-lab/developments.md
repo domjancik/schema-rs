@@ -1,5 +1,9 @@
 # Implementation developments for scene lab
 
+## Temple Stack References · 7fe1d69
+
+Retest Midburn Temple Apex with five unpatched spots. Expose a palette selector, link the layer with independent fixture positions and compare Warm and Red before applying. Test a local override, a sixth linked fixture, Edit definition and Undo. Shared controls require an intact source anchor. Only Temple web is targeted. No hardware output or installation changes.
+
 ## Reusable Studio stacks · Temple release 8367212
 
 Temple Preview and production activated the integrated package on 2027-01-01. See [Saved Stacks](../coordination/saved-stacks.md) for coverage, scope and release notes.

@@ -1,5 +1,7 @@
 # ScenicScript compatibility
 
+Stack Reference is an authoring link in the project bundle. The resolved native graph runs independently at each use. A plain ScenicScript export of one graph does not transfer project library links, local override metadata or shared Surface controls. Keep the bundle for round trips. See [Saved Stacks](coordination/saved-stacks.md).
+
 ## Studio workspace transition
 
 Studio and the headless engine share fixture patch validation, channel allocation and repatch planning. A fixture with `output` set to `:none` must use universe 0 and address 1. Its model is validated and its stack is evaluated. Encoded preview bytes remain in process and never occupy default or named destination slots. An empty output string still means the default destination. Older engines reject the reserved name. Never replace it with an empty string during migration.
