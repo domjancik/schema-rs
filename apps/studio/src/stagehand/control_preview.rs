@@ -85,9 +85,6 @@ pub(super) fn impact(
                 }
                 let mut owner = None;
                 for widget in &tab.root.children {
-                    if widget.properties.contains_key("Shared") {
-                        return Err("Use a separate tab for a shared control.".into());
-                    }
                     let target = widget
                         .properties
                         .get("Target")
@@ -101,14 +98,25 @@ pub(super) fn impact(
                     {
                         return Err("Slider read and write targets differ.".into());
                     }
-                    let d = active
-                        .iter()
-                        .find(|d| {
-                            d.reference == reference
-                                && d.writable
-                                && crate::instruments::typed::numeric(d)
-                        })
-                        .ok_or("The control target changed. Regenerate the surface.")?;
+                    let d = if widget.properties.contains_key("Shared") {
+                        let spec = schema_rs::surface::Shared::from_node(widget)?;
+                        if spec.targets.len() != 1 {
+                            return Err("Use a separate tab for a multi-target control.".into());
+                        }
+                        for linked in next.definition_owners(&spec)? {
+                            scope.stack_access(next, &linked)?
+                        }
+                        spec.resolve(&active)?[0]
+                    } else {
+                        active
+                            .iter()
+                            .find(|d| {
+                                d.reference == reference
+                                    && d.writable
+                                    && crate::instruments::typed::numeric(d)
+                            })
+                            .ok_or("The control target changed. Regenerate the surface.")?
+                    };
                     let stack = (d.fixture.as_str(), d.layer);
                     if owner.is_some_and(|first| first != stack) {
                         return Err("A generated tab must belong to a single stack.".into());

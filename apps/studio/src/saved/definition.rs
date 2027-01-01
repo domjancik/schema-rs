@@ -1,6 +1,63 @@
 use super::*;
 
 impl Doc {
+    pub(crate) fn shared_typed_current(
+        &self,
+        spec: &schema_rs::surface::Shared,
+    ) -> Result<Value, String> {
+        let items = schema_rs::parameters::catalogue(&self.project);
+        let rows = spec.resolve(&items)?;
+        if let Some([id, path, property]) = &spec.definition {
+            self.definition_owners(spec)?;
+            let catalog = self.saved_catalog();
+            return catalog["items"]
+                .as_array()
+                .and_then(|a| a.iter().find(|v| v["id"] == *id))
+                .and_then(|i| i["fields"].as_array())
+                .and_then(|a| {
+                    a.iter()
+                        .find(|f| f["path"] == *path && f["property"] == *property)
+                })
+                .and_then(|v| v.get("value"))
+                .cloned()
+                .ok_or_else(|| "Missing definition field".into());
+        }
+        let first = rows[0].typed_value.clone().ok_or("Missing parameter")?;
+        Ok(
+            if rows.iter().all(|r| r.typed_value.as_ref() == Some(&first)) {
+                first
+            } else {
+                Value::Null
+            },
+        )
+    }
+
+    pub(crate) fn adjust_shared_typed(
+        &self,
+        spec: &schema_rs::surface::Shared,
+        value: Value,
+    ) -> Result<Doc, String> {
+        let items = schema_rs::parameters::catalogue(&self.project);
+        if spec.definition.is_some() {
+            self.definition_owners(spec)?;
+            let value = spec.typed_value(value, &items)?;
+            let d = spec.resolve(&items)?[0];
+            return self.write_definition_value(
+                spec,
+                d,
+                schema_rs::parameters::ParameterEdit::SetTyped {
+                    reference: d.reference.clone(),
+                    value,
+                },
+            );
+        }
+        let edit = spec.typed_edit(value, &items)?;
+        let mut host = schema_rs::runtime::EngineSession::new(self.project.clone())?;
+        host.command(edit, Some(0))?;
+        let mut next = self.clone();
+        next.project = host.publication().project;
+        Ok(next)
+    }
     pub(crate) fn definition_owners(
         &self,
         spec: &schema_rs::surface::Shared,
@@ -39,18 +96,28 @@ impl Doc {
         level: f64,
     ) -> Result<Doc, String> {
         self.definition_owners(spec)?;
-        let [id, path, property] = spec.definition.as_ref().ok_or("Missing definition")?;
         let items = schema_rs::parameters::catalogue(&self.project);
         let value = spec.value(level, &items)?;
         let d = spec.resolve(&items)?[0];
-        let mut host = schema_rs::runtime::EngineSession::new(self.project.clone())?;
-        host.edit_parameter(
+        self.write_definition_value(
+            spec,
+            d,
             schema_rs::parameters::ParameterEdit::Set {
                 reference: d.reference.clone(),
                 value,
             },
-            0,
-        )?;
+        )
+    }
+
+    fn write_definition_value(
+        &self,
+        spec: &schema_rs::surface::Shared,
+        d: &schema_rs::parameters::Descriptor,
+        edit: schema_rs::parameters::ParameterEdit,
+    ) -> Result<Doc, String> {
+        let [id, path, property] = spec.definition.as_ref().ok_or("Missing definition")?;
+        let mut host = schema_rs::runtime::EngineSession::new(self.project.clone())?;
+        host.edit_parameter(edit, 0)?;
         let published = host.publication();
         let value = published
             .project

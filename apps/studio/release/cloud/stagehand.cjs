@@ -58,6 +58,7 @@ function available(context){
    (context.savedReferences===1||!['saved.share','saved.set'].includes(command))&&
    (command!=='saved.delete'||!p.selected_only):scope==='project'?!p.selected_only&&(p.lighting||context.allowOnce===true):
    scope==='physical'?context.groupOwners.length:context.stackOwners.length&&(command!=='surface.shared'||context.sharedSurface===1))
+   .map(c=>context.typedSurface===1&&c.typedDescription?{...c,description:c.typedDescription}:c)
 }
 function commandGuide(context){
  const commands=available(context)
@@ -66,7 +67,8 @@ function commandGuide(context){
 Use structured Studio actions {"op":"studio","command":"<command>",...fields} for the following capabilities. Fields ending in ? are optional (omit the ? in JSON). Use only these fields. These are executable proposals even when a corresponding local shortcut exists. Never send raw slash text.
 ${commands.map(c=>c.command+'('+c.fields.join(', ')+') '+c.description).join('\n')}
 Only listed commands are available. Project commands require Lighting and Entire scene. groupOwners and stackOwners include reviewTargets that require one-time approval for their disabled permission. Never claim these are writable. Stack controls require Emitters for virtual owners and Lighting for physical owners. Inspect the exact owner and node first. Use a single proposal in request order.
-${commands.some(c=>c.command==='saved.share')?'Prefer one shared stack definition when multiple lights should use the same behavior. Inspect saved definitions first. Reuse with saved.link, or author the behavior on one source only and then saved.share with that source FIRST and all destinations in one proposal. For a requested control, parameter.expose the numeric selector on the source before sharing, then surface.shared with just that one source target. Preserve unrelated layers. Prefer saved.consolidate to keep existing compatible variations. For subsequent shared field changes use saved.set once, never per-light edits. Use saved.override for a local difference. Never publish to restricted definitions. Fixture Reference is a different input, not a shared stack.':''}
+${commands.some(c=>c.command==='saved.share')?'Prefer one shared stack definition when multiple lights should use the same behavior. Inspect saved definitions first. Reuse with saved.link, or author the behavior on one source only and then saved.share with that source FIRST and all destinations in one proposal. For a requested control, parameter.expose the desired property on the source before sharing, then surface.shared with just that one source target. Preserve unrelated layers. Prefer saved.consolidate to keep existing compatible variations. For subsequent shared field changes use saved.set once, never per-light edits. Use saved.override for a local difference. Never publish to restricted definitions. Fixture Reference is a different input, not a shared stack.':''}
+${context.typedSurface===1&&commands.some(c=>c.command==='surface.shared')?'For a toggle use a writable bool property directly. No numeric proxy or states. edits.controls gives kind, writable, optional enum options and any unavailable reason. numericTargets only concerns driver animations. Never expose driven fields.':''}
 ${commands.some(c=>c.command==='dimming.master')?'For saving an animation use look.capture. For global brightness use dimming.master once, never independent Dim blocks or layer constants.':'Ask for Entire scene for global changes.'}
 `
 }
@@ -84,7 +86,7 @@ function validCommand(action,context,items){
     case 'name':return typeof v==='string'&&!!v.trim()&&Array.from(v.trim()).length<=60
     case 'property':return typeof v==='string'&&!!v.trim()
     case 'id':return context.stackOwners.includes(v)
-    case 'targets':return Array.isArray(v)&&v.length>0&&v.length<=64&&v.every(t=>t&&Object.keys(t).length===4&&context.stackOwners.includes(t.id)&&[1,2,3].includes(t.layer)&&Number.isSafeInteger(t.node)&&t.node>=0&&typeof t.property==='string'&&!!t.property.trim())
+    case 'targets':return Array.isArray(v)&&v.length>0&&v.length<=64&&v.every(t=>t&&Object.keys(t).length===4&&context.stackOwners.includes(t.id)&&[1,2,3].includes(t.layer)&&Number.isSafeInteger(t.node)&&t.node>=0&&typeof t.property==='string'&&!!t.property.trim())&&new Set(v.map(t=>JSON.stringify([t.id,t.layer,t.node,t.property]))).size===v.length
     case 'states':return Array.isArray(v)&&v.length===2&&v.every(s=>s&&Object.keys(s).length===2&&Number.isFinite(s.value)&&typeof s.label==='string'&&!!s.label.trim()&&Array.from(s.label).length<=60)&&v[0].label!==v[1].label&&v[0].value!==v[1].value
     case 'ids':return Array.isArray(v)&&v.length>0&&v.every(id=>context.groupOwners.includes(id))
     case 'layer':return [1,2,3].includes(v)

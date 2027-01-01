@@ -44,6 +44,7 @@ pub(super) fn frame(
         .min(3000.);
     let key = pressed.map(|id| format!("instrument:widget:{id}"));
     view::paint_widgets(
+        None,
         key.as_deref(),
         |d| d.reference.instance.clone(),
         &mut canvas,
@@ -112,6 +113,7 @@ fn instrument_surface_shares_draw_ops_hit_bounds_and_axes() {
     for width in [320., 700.] {
         let mut local = Canvas::default();
         view::paint_widgets(
+            None,
             None,
             |d| d.reference.instance.clone(),
             &mut local,

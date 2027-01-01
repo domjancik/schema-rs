@@ -104,6 +104,13 @@ impl Studio {
                 .root
                 .find(id.parse().map_err(|_| "Invalid widget")?)
                 .ok_or("Missing widget")?;
+            if node.behavior == "Slider"
+                && gain_ref(node).is_none()
+                && values::spec(node, &catalogue(&self.doc.project)).is_some()
+            {
+                self.check_controller_edit()?;
+                return Ok(());
+            }
             if let Ok(spec) = surface::Shared::from_node(node)
                 && spec.definition.is_some()
             {
@@ -242,6 +249,12 @@ impl Studio {
             if node.behavior == "Button" {
                 return Ok(());
             }
+            if values::spec(node, &items).is_some() {
+                if !d.r.has(q) || d.moved {
+                    return Ok(());
+                }
+                return self.activate_surface_value(node.id);
+            }
             if let Some(spec) = definition {
                 self.check_controller_edit()?;
                 if json!(spec) != node.properties["Shared"] {
@@ -293,7 +306,7 @@ impl Studio {
                     let mut counts = std::collections::BTreeMap::new();
                     for widget in surface::layout(&stack, [1., 1.], |_| None)? {
                         let node = widget.node;
-                        if node.behavior != "Button" && !typed::numeric(&label) {
+                        if !values::accepts(node, &label) {
                             continue;
                         }
                         let idx = counts.entry(&node.behavior).or_insert(0);
@@ -320,7 +333,14 @@ impl Studio {
                                     node.id,
                                     json!(reference)
                                 ),
-                                format!("{} {idx} {axis} · {context}", node.behavior),
+                                format!(
+                                    "{} {idx} {axis} · {context}",
+                                    if node.behavior == "Slider" {
+                                        values::label(&label)
+                                    } else {
+                                        node.behavior.as_str()
+                                    }
+                                ),
                             ));
                         }
                     }
@@ -357,7 +377,7 @@ impl Studio {
                 }
                 if !items
                     .iter()
-                    .any(|d| d.reference == reference && typed::numeric(d))
+                    .any(|d| d.reference == reference && values::accepts(node, d))
                 {
                     return Err("Use a button for this parameter".into());
                 }
@@ -524,7 +544,7 @@ impl Studio {
                 && let Some(node) = stack.root.find(id.parse().unwrap_or_default())
             {
                 tone = MINT;
-                hint = if node.behavior != "Button" && !typed::numeric(&source) {
+                hint = if !values::accepts(node, &source) {
                     tone = GOLD;
                     "Use a button for this parameter".into()
                 } else if node.behavior == "XY Pad" {

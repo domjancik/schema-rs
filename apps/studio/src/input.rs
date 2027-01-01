@@ -429,6 +429,21 @@ impl Studio {
         }
         let (op, x) = k.split_once(':').unwrap_or((k, ""));
         match op {
+            "publiccolor" if x.starts_with("stage-param:") || x.starts_with("stage-shared:") => {
+                let (kind, data) = x.split_once(':').ok_or("Missing color target")?;
+                let mut payload: Value =
+                    serde_json::from_str(data).map_err(|_| "Invalid color target")?;
+                let shared = kind == "stage-shared";
+                let slot = if shared { 3 } else { 1 };
+                if payload[slot] != "@picker" {
+                    return Err("Refresh the color control".into());
+                }
+                payload[slot] = v;
+                return self.stagehand_action(&format!(
+                    "{}:{payload}",
+                    if shared { "shared-typed" } else { "typed" }
+                ));
+            }
             "publiccolor" | "publictext" | "publicjson" | "publicaxis" => {
                 return self.write_typed(op, x, v.as_str().ok_or("Expected parameter text")?);
             }

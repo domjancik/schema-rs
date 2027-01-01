@@ -51,6 +51,74 @@ fn parse(d: &Descriptor, s: &str) -> Result<Value, String> {
     })
 }
 impl Studio {
+    pub(super) fn shared_typed_card(
+        &self,
+    ) -> Option<(schema_rs::surface::Shared, Descriptor, Value)> {
+        let st = &self.stagehand;
+        if !st.parameters_open || st.pending.is_some() {
+            return None;
+        }
+        self.stagehand_check().ok()?;
+        self.check_show_access().ok()?;
+        let doc = if st.draft.is_some() {
+            self.stagehand_preview_doc()?
+        } else {
+            &self.doc
+        };
+        let action = st.control_command.as_ref()?;
+        if action["command"] != "surface.shared" {
+            return None;
+        }
+        let spec = surfaces::card_shared(doc, action)?;
+        let items = parameters::catalogue(&doc.project);
+        let targets = spec.resolve(&items).ok()?;
+        if typed::numeric(targets[0]) {
+            return None;
+        }
+        let mut scope = Scope::from_studio(self);
+        if let Some(draft) = &st.draft {
+            scope = scope.approved(&draft.once)
+        }
+        for d in &targets {
+            scope.stack_access(doc, &d.fixture).ok()?
+        }
+        for id in doc.definition_owners(&spec).ok()? {
+            scope.stack_access(doc, &id).ok()?
+        }
+        let current = doc.shared_typed_current(&spec).ok()?;
+        Some((spec, targets[0].clone(), current))
+    }
+
+    pub(crate) fn stagehand_typed_set(&mut self, payload: &str) -> Result<(), String> {
+        self.stagehand_validate_context()?;
+        let (serial, binding, old, text): (u64, Value, Value, String) =
+            serde_json::from_str(payload).map_err(|_| "Invalid shared control")?;
+        let (spec, d, current) = self
+            .shared_typed_card()
+            .ok_or("Refresh the control or check access to all linked lights.")?;
+        if self.serial != serial || json!(spec) != binding || current != old {
+            return Err("This control changed. Refresh it.".into());
+        }
+        if d.kind == "color" && text == "@picker" {
+            self.begin(
+                &format!("publiccolor:stage-shared:{payload}"),
+                &spec.name,
+                current.as_str().unwrap_or("#ffffff").into(),
+            );
+            return Ok(());
+        }
+        let value = parse(&d, &text)?;
+        if current == value {
+            return Ok(());
+        }
+        let title = format!("Set {} to {}", spec.name, typed::display(&d, &value));
+        let next = self
+            .stagehand_preview_doc()
+            .unwrap_or(&self.doc)
+            .adjust_shared_typed(&spec, value)?;
+        self.stagehand_control_update(next, title)
+    }
+
     fn current_controls(&self) -> Result<Vec<Descriptor>, String> {
         let doc = self.stagehand_preview_doc().unwrap_or(&self.doc);
         let stack = doc.stack().ok_or("Choose a fixture stack.")?;
@@ -124,6 +192,14 @@ impl Studio {
             }
             (d, text.trim().to_owned())
         };
+        if d.kind == "color" && value == "@picker" && click {
+            self.begin(
+                &format!("publiccolor:stage-param:{args}"),
+                &d.label,
+                typed::current(d).as_str().unwrap_or("#ffffff").into(),
+            );
+            return Ok(());
+        }
         let value = parse(d, &value)?;
         if typed::current(d) == value {
             return Err("That value is already set.".into());

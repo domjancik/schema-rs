@@ -33,12 +33,14 @@
   },
   {
     "command": "surface.shared",
+    "typedDescription": "Create one control inline and on Surface for 1–64 compatible targets [{id,layer,node,property}]. Inspect edits.controls. Studio chooses a real Boolean toggle for bool, a selector for enum, a color picker for color and a slider for float or integer. Omit states for those controls. Only numeric named switches use two states [{label:'Warm',value:0},{label:'Red',value:1}]. One exposed target on a Stack Reference controls all linked owners and preserves overrides.",
     "scope": "stack",
     "fields": ["name", "targets", "states?"],
     "description": "Create ONE inline and Surface control. targets is an array of {id,layer,node,property} with inspected node IDs and exact property names. When saved.share is available, use parameter.expose on the source numeric selector BEFORE saved.share, then surface.shared with ONE target on that Stack Reference. One previously exposed property binds the whole definition, checks all linked owners, follows new instances and preserves local overrides. For independent stacks, bind 1–64 compatible numeric parameters together, automatically exposing undriven properties. For a switch include two states e.g. [{label:'Warm',value:0},{label:'Red',value:1}] using actual parameter values."
   },
   {
     "command": "surface.generate",
+    "typedDescription": "Generate a Surface tab for exposed parameters, including Boolean toggles, enum selectors, color pickers and sliders. Supply a node to target one block and auto-expose its available properties if needed.",
     "slash": "/generate",
     "scope": "stack",
     "fields": ["id", "layer", "node?"],

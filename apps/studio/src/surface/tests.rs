@@ -678,6 +678,59 @@ fn instrument_expose_untouched_default_from_each_editor_in_one_undo() {
     }
 }
 #[test]
+fn generated_surface_uses_boolean_enum_and_color_controls() {
+    for (block, property, expected) in [
+        ("Create.Color", "Dim by incoming value", json!(true)),
+        ("Create.Value.LFO", "Type", json!(2)),
+        ("Create.Color", "Color", json!("#551122")),
+    ] {
+        let mut s = Studio::new();
+        s.doc.switch("fixture-1".into(), 0);
+        s.doc
+            .set_root(Some(scenic::new_node(block, 1).unwrap()))
+            .unwrap();
+        s.doc.navigate(1);
+        s.publish(true);
+        s.instrument_action(&format!("expose:{property}")).unwrap();
+        let before = s.inspected_parameters().remove(0);
+        s.tools.surface.open = true;
+        s.surface_action("generate").unwrap();
+        render(&mut s, 390.);
+        let widget = s.surface_stack().unwrap().unwrap().root.children[0].id;
+        let point = hit(&s, &format!("instrument:widget:{widget}")).center();
+        let count = s.undo.len();
+        let serial = s.serial;
+        s.down(point, false);
+        assert_eq!(s.undo.len(), count);
+        s.up(point);
+        match before.kind.as_str() {
+            "bool" => {}
+            "enum" => {
+                assert!(s.popup.is_some());
+                s.surface_action(&format!("choice:{serial}:{widget}:2"))
+                    .unwrap()
+            }
+            "color" => {
+                let field = s.field.take().unwrap();
+                assert!(field.color.is_some());
+                s.write(&field.key, expected.clone()).unwrap()
+            }
+            _ => unreachable!(),
+        }
+        assert_eq!(s.undo.len(), count + 1);
+        assert_eq!(
+            s.inspected_parameters()[0].typed_value.as_ref(),
+            Some(&expected)
+        );
+        assert!(
+            s.surface_action(&format!("choice:{serial}:{widget}:0"))
+                .is_err()
+        );
+        s.history_step(false);
+        assert_eq!(s.inspected_parameters()[0].typed_value, before.typed_value);
+    }
+}
+#[test]
 fn instrument_typed_edit_roundtrips() {
     for (block, property, kind, expected) in [
         ("Create.Color", "Dim by incoming value", "bool", json!(true)),

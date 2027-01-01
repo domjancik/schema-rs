@@ -20,8 +20,7 @@ fn bound(t: &Value, d: &schema_rs::parameters::Descriptor) -> bool {
         && d.node.is_some()
         && d.node == t["node"].as_u64()
         && t["property"] == d.key
-        && typed::numeric(d)
-        && d.writable
+        && inline::editable(d)
 }
 fn resolve_shared(doc: &Doc, a: &Value) -> Result<surface::Shared, String> {
     let items = catalogue(&doc.project);
@@ -30,7 +29,7 @@ fn resolve_shared(doc: &Doc, a: &Value) -> Result<surface::Shared, String> {
         let d = items
             .iter()
             .find(|d| bound(t, d))
-            .ok_or("Choose a writable numeric property on each block.")?;
+            .ok_or("Choose a writable parameter on each block.")?;
         refs.push(d.reference.clone());
     }
     let mut spec: surface::Shared = serde_json::from_value(
@@ -93,8 +92,7 @@ fn append_for(base: &Doc, node: Option<u64>) -> Result<(Doc, String), String> {
         .filter(|d| {
             d.fixture == base.fixture
                 && d.layer == base.layer
-                && d.writable
-                && typed::numeric(d)
+                && inline::editable(d)
                 && (node.is_none() || d.node == node)
         })
         .map(|d| d.reference);
@@ -128,6 +126,7 @@ fn append_widgets(
     let mut page = surface::parse(surface::EXAMPLE)?;
     let template = page.root.find(4).ok_or("Missing slider")?.clone();
     page.root.children.clear();
+    let items = catalogue(&base.project);
     for reference in refs {
         let mut slider = template.clone();
         let target = json!(reference);
@@ -137,7 +136,31 @@ fn append_widgets(
             .ok_or("Missing slider read")?;
         read.properties.insert("Target".into(), target.clone());
         slider.properties.insert("Target".into(), target);
-        if let Some(s) = shared {
+        let mut binding = shared.cloned();
+        if binding.is_none()
+            && let Some(d) = items.iter().find(|d| d.reference == reference)
+        {
+            let definition = if base
+                .source
+                .as_ref()
+                .is_some_and(|a| a.extra.contains_key("saved_stacks"))
+            {
+                schema_rs::saved::linked_parameter(&base.authored()?, &reference)?
+                    .map(|(id, path, key)| [id, path, key])
+            } else {
+                None
+            };
+            if !typed::numeric(d) || definition.is_some() {
+                binding = Some(surface::Shared {
+                    definition,
+                    targets: vec![reference],
+                    states: None,
+                    name: d.label.chars().take(60).collect(),
+                });
+            }
+        }
+        if let Some(s) = binding {
+            s.resolve(&items)?;
             slider.properties.insert("Shared".into(), json!(s));
             surface::Shared::from_node(&slider)?;
         }
@@ -145,7 +168,7 @@ fn append_widgets(
     }
     let count = page.root.children.len();
     if count == 0 {
-        return Err("Expose a writable number in this stack first".into());
+        return Err("Expose a writable parameter in this stack first".into());
     }
     // Compare the generated layout and bindings independently of allocated IDs.
     // A hand-edited page with other settings is never overwritten.
@@ -180,7 +203,7 @@ fn append_widgets(
         page.name = format!("{name} {suffix}");
         suffix += 1;
     }
-    let unit = if count == 1 { "slider" } else { "sliders" };
+    let unit = if count == 1 { "control" } else { "controls" };
     let title = format!("Add {} · {count} {unit}", page.name);
     pages.push(page);
     let mut doc = base.clone();
@@ -192,16 +215,7 @@ fn append_widgets(
     Ok((doc, title))
 }
 
-#[cfg(test)]
-fn expose_selected(base: &Doc, numeric_only: bool) -> Result<(Doc, usize), String> {
-    expose_properties(base, numeric_only, None)
-}
-
-fn expose_properties(
-    base: &Doc,
-    numeric_only: bool,
-    property: Option<&str>,
-) -> Result<(Doc, usize), String> {
+fn expose_properties(base: &Doc, property: Option<&str>) -> Result<(Doc, usize), String> {
     use schema_rs::{
         parameters::{ParameterEdit, ParameterRef, stack_catalogue, suggest_definition},
         runtime::EngineSession,
@@ -267,9 +281,7 @@ fn expose_properties(
                 && d.node == Some(node.id)
                 && d.fixture == base.fixture
                 && d.layer == base.layer
-                && d.writable
-                && (typed::numeric(d)
-                    || (!numeric_only && matches!(d.kind.as_str(), "bool" | "enum" | "color")))
+                && inline::editable(d)
         })
     });
     let count = edits.len();
@@ -277,18 +289,13 @@ fn expose_properties(
         if existing.iter().any(|d| {
             d.node == Some(node.id)
                 && property.is_none_or(|key| key == d.key)
-                && d.writable
-                && (typed::numeric(d)
-                    || (!numeric_only && matches!(d.kind.as_str(), "bool" | "enum" | "color")))
+                && inline::editable(d)
         }) {
             return Ok((base.clone(), 0));
         }
-        return Err(if numeric_only {
-            "Select a block with an available numeric property to build sliders."
-        } else {
-            "No new writable controls on this block. For driven values, select the driver."
-        }
-        .into());
+        return Err(
+            "No new writable controls on this block. For driven values, select the driver.".into(),
+        );
     }
     // Replay only supported edits, so even materialized defaults from rejected
     // controls never leak into the proposal.
@@ -310,11 +317,11 @@ fn generate(base: &Doc) -> Result<(Doc, String), String> {
     let node = base.node().ok_or("Select a current block first.")?.id;
     if schema_rs::parameters::stack_catalogue(&base.fixture, base.layer, stack)
         .iter()
-        .any(|d| d.node == Some(node) && d.writable && typed::numeric(d))
+        .any(|d| d.node == Some(node) && inline::editable(d))
     {
         return append_for(base, Some(node));
     }
-    let (exposed, count) = expose_properties(base, true, None)?;
+    let (exposed, count) = expose_properties(base, None)?;
     let (doc, title) = append_for(&exposed, Some(node))?;
     Ok((doc, format!("Expose {count} · {title}")))
 }
@@ -360,7 +367,7 @@ pub(super) fn run_command(base: &Doc, action: &Value) -> Result<(Doc, String), S
     match cmd {
         "parameter.show" => Ok((doc, "Show block parameters".into())),
         "parameter.expose" => {
-            let (doc, count) = expose_properties(&doc, false, property)?;
+            let (doc, count) = expose_properties(&doc, property)?;
             if count == 0 {
                 return Ok((doc, "Show existing controls".into()));
             }
@@ -410,7 +417,7 @@ impl Studio {
             stack.root.id == base.selection
                 && schema_rs::parameters::stack_catalogue(&base.fixture, base.layer, stack)
                     .iter()
-                    .any(|d| d.writable && typed::numeric(d))
+                    .any(inline::editable)
         }) {
             action.as_object_mut().unwrap().remove("node");
         }
@@ -494,7 +501,7 @@ stack:
         let color = root.children[0].id;
         let lfo = root.drivers["Value"].children[0].children[0].id;
         doc.navigate(color);
-        let (mut exposed, _) = expose_selected(&doc, false).unwrap();
+        let (mut exposed, _) = expose_properties(&doc, None).unwrap();
         exposed.navigate(lfo);
         let (generated, _) = generate(&exposed).unwrap();
         let controls = catalogue(&generated.project);
@@ -509,7 +516,21 @@ stack:
                 .any(|d| d.node == Some(lfo) && d.key == "Period")
         );
         exposed.navigate(color);
-        assert!(generate(&exposed).is_err());
+        let (color_surface, _) = generate(&exposed).unwrap();
+        let tabs = surface_tabs::load(color_surface.source.as_deref()).unwrap();
+        let descriptors = catalogue(&color_surface.project);
+        let kinds = tabs
+            .last()
+            .unwrap()
+            .root
+            .children
+            .iter()
+            .map(|widget| {
+                let spec = surface::Shared::from_node(widget).unwrap();
+                spec.resolve(&descriptors).unwrap()[0].kind.as_str()
+            })
+            .collect::<Vec<_>>();
+        assert!(kinds.contains(&"color") && kinds.contains(&"bool"));
     }
 
     #[test]
@@ -547,28 +568,28 @@ stack:
         let owner = root.id;
         let color = root.children[0].id;
         base.selection = owner;
-        if let Ok((draft, _)) = expose_selected(&base, false) {
+        if let Ok((draft, _)) = expose_properties(&base, None) {
             assert!(!catalogue(&draft.project).iter().any(|d| d.key == "Value"));
         }
         base.selection = color;
-        let (draft, _) = expose_selected(&base, false).unwrap();
+        let (draft, _) = expose_properties(&base, None).unwrap();
         let items = catalogue(&draft.project);
         assert!(
             items
                 .iter()
                 .any(|d| d.kind == "color" && d.node == Some(color))
         );
-        let (again, count) = expose_selected(&draft, false).unwrap();
+        let (again, count) = expose_properties(&draft, None).unwrap();
         assert_eq!(count, 0);
         assert_eq!(again.project, draft.project);
         assert!(catalogue(&base.project).is_empty());
         base.selection = u64::MAX;
-        assert!(expose_selected(&base, false).is_err());
+        assert!(expose_properties(&base, None).is_err());
         assert!(generate(&base).is_err());
     }
 
     #[test]
-    fn generated_surface_exposes_numeric_controls_only_on_the_disposable_copy() {
+    fn generated_surface_exposes_typed_controls_only_on_the_disposable_copy() {
         let mut base = demo();
         let lfo = base.stack().unwrap().root.drivers["Value"].children[0].children[0].id;
         base.selection = lfo;
@@ -579,7 +600,7 @@ stack:
         assert!(
             items
                 .iter()
-                .all(|d| typed::numeric(d) && d.node == Some(lfo))
+                .all(|d| inline::editable(d) && d.node == Some(lfo))
         );
         let pages = surface_tabs::load(draft.source.as_deref()).unwrap();
         assert_eq!(pages.len(), 1);

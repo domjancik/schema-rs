@@ -1,6 +1,95 @@
 use super::*;
 
 #[test]
+fn boolean_stack_reference_writes_real_values_to_all_five_lights() {
+    let mut s = Studio::new();
+    let mut p = Project::demo();
+    let property = "Dim by incoming value";
+    p.content.get_mut("fixture-1").unwrap()[0]
+        .as_mut()
+        .unwrap()
+        .root = schema_rs::scenic::new_node("Create.Color", 1).unwrap();
+    s.doc = Doc::new(p);
+    let before = s.doc.clone();
+    let targets: Vec<_> = (1..=5)
+        .map(|i| json!({"fixture":format!("fixture-{i}"),"layer":1}))
+        .collect();
+    let anchor = json!({"id":"fixture-1","layer":1,"node":1,"property":property});
+    let action = json!({"op":"studio","command":"surface.shared","name":"Dim","targets":[anchor]});
+    propose(&mut s,"One real dim toggle on five lights",vec![
+        json!({"op":"studio","command":"parameter.expose","id":"fixture-1","layer":1,"node":1,"property":property}),
+        json!({"op":"studio","command":"saved.share","name":"Wash","targets":targets}),
+        action.clone()]).unwrap();
+    let draft = s.stagehand_preview_doc().unwrap();
+    let spec = surfaces::find_shared(draft, &action).unwrap();
+    assert!(spec.definition.is_some() && spec.states.is_none());
+    for on in [true, false, true] {
+        let click = format!(
+            "shared-typed:{}",
+            json!([s.serial, spec, !on, if on { "On" } else { "Off" }])
+        );
+        s.stagehand_action(&click).unwrap();
+        let next = s.stagehand_preview_doc().unwrap();
+        for i in 1..=5 {
+            assert_eq!(
+                next.project.content[&format!("fixture-{i}")][0]
+                    .as_ref()
+                    .unwrap()
+                    .root
+                    .properties[property],
+                json!(on)
+            );
+        }
+    }
+    let next = s.stagehand_preview_doc().unwrap();
+    assert!(next.adjust_shared_typed(&spec, json!(1)).is_err());
+    let mut restricted = Scope::from_studio(&s);
+    restricted.selected_only = true;
+    restricted.fixtures = ["fixture-1".into()].into_iter().collect();
+    assert!(control_preview::impact(&before, next, &restricted).is_err());
+    s.stagehand_action("apply").unwrap();
+    assert_eq!(
+        s.doc.project.content["fixture-5"][0]
+            .as_ref()
+            .unwrap()
+            .root
+            .properties[property],
+        true
+    );
+    let (reopened, _) = Studio::decode_portable(&s.portable_copy(false).unwrap()).unwrap();
+    let binding = surfaces::find_shared(&reopened, &action).unwrap();
+    assert_eq!(
+        reopened.shared_typed_current(&binding).unwrap(),
+        json!(true)
+    );
+    let mut local = reopened
+        .adjust_shared_typed(&binding, json!(false))
+        .unwrap();
+    let id = &binding.definition.as_ref().unwrap()[0];
+    local.saved_edit(&json!({"action":"override","id":id,"targets":[{"fixture":"fixture-1","layer":0}],"path":"","property":property,"value":true})).unwrap();
+    assert_eq!(local.shared_typed_current(&binding).unwrap(), json!(false));
+    assert_eq!(
+        local.project.content["fixture-1"][0]
+            .as_ref()
+            .unwrap()
+            .root
+            .properties[property],
+        true
+    );
+    assert_eq!(
+        local.project.content["fixture-5"][0]
+            .as_ref()
+            .unwrap()
+            .root
+            .properties[property],
+        false
+    );
+    s.stagehand_action("undo").unwrap();
+    assert_eq!(s.doc.project, before.project);
+    assert_eq!(s.doc.source, before.source);
+}
+
+#[test]
 fn palette_reference_switch_drives_five_then_six_with_one_binding() {
     let mut s = Studio::new();
     let mut p = Project::demo();

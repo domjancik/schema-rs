@@ -331,6 +331,32 @@ impl Studio {
                 _ => None,
             });
         if let Some((key, label)) = level_card {
+            if key == "stagehand:shared"
+                && let Some((spec, d, current)) = self.shared_typed_card()
+            {
+                let mut line = rows.button(32.);
+                line.w = line.w.min(500.);
+                c.caption(
+                    line.part(4., 0., line.w - line.h - 10., line.h),
+                    label,
+                    13.,
+                    WHITE,
+                );
+                c.action(
+                    line.part(line.w - line.h, 0., line.h, line.h),
+                    "stagehand:close-parameters",
+                    "x",
+                    "Close parameters",
+                    DIM,
+                );
+                rows.typed_options(c, &d, &current, |text| {
+                    format!(
+                        "stagehand:shared-typed:{}",
+                        json!([self.serial, spec, current, text])
+                    )
+                });
+                return;
+            }
             if let Some(value) = self.stagehand_level(key) {
                 let slider = format!("slider:{key}");
                 let level = self
@@ -1750,58 +1776,7 @@ impl Rows {
                 2,
             );
             if can_edit {
-                match d.kind.as_str() {
-                    "bool" => {
-                        let on = current.as_bool().unwrap_or_default();
-                        let line = self.button(30.);
-                        for (i, name) in ["Off", "On"].iter().enumerate() {
-                            c.btn(cell(line, i, 2), key(name), name, on == (i == 1));
-                        }
-                    }
-                    "enum" => {
-                        let cols = if self.r.w >= 320. { 3 } else { 2 };
-                        for group in d.options.chunks(cols) {
-                            let mut line = self.button(30.);
-                            line.w = line.w.min(500.);
-                            for (i, name) in group.iter().enumerate() {
-                                c.btn(
-                                    cell(line, i, group.len()),
-                                    key(name),
-                                    name,
-                                    typed::display(d, &current) == *name,
-                                );
-                            }
-                        }
-                    }
-                    "color" => {
-                        let colors = [
-                            0xffffffu32,
-                            0xffbc6e,
-                            0xff5454,
-                            0xf35cb6,
-                            0x9464ff,
-                            0x398bff,
-                            0x72dec2,
-                            0x43d163,
-                        ];
-                        let cols = if self.mobile {
-                            ((self.r.w + 5.) / 49.).floor().clamp(1., 4.) as usize
-                        } else {
-                            8
-                        };
-                        for group in colors.chunks(cols) {
-                            let mut line = self.button(34.);
-                            line.w = line.w.min(500.);
-                            for (i, rgb) in group.iter().enumerate() {
-                                let r = cell(line, i, group.len());
-                                let text = format!("#{rgb:06X}");
-                                c.outline(r, 6., *rgb, if r.has(c.at) { WHITE } else { EDGE });
-                                c.hit(r, key(&text), format!("{} · {text}", d.label));
-                            }
-                        }
-                    }
-                    _ => {}
-                }
+                self.typed_options(c, d, &current, key)
             }
         }
         let mut line = self.button(26.);
@@ -1820,6 +1795,115 @@ impl Rows {
                 "Enter value",
                 false,
             );
+        }
+    }
+
+    fn typed_options(
+        &mut self,
+        c: &mut Canvas,
+        d: &schema_rs::parameters::Descriptor,
+        current: &Value,
+        key: impl Fn(&str) -> String,
+    ) {
+        use crate::instruments::typed;
+        match d.kind.as_str() {
+            "bool" => {
+                let on = current.as_bool().unwrap_or_default();
+                let mut line = self.button(38.);
+                line.w = line.w.min(500.);
+                let name = if current.is_null() {
+                    "Mixed"
+                } else if on {
+                    "On"
+                } else {
+                    "Off"
+                };
+                c.fill(line, 6., BASE);
+                c.caption(
+                    line.part(12., 0., line.w - 68., line.h),
+                    name,
+                    13.,
+                    if on { MINT } else { WHITE },
+                );
+                let rail = line.part(line.w - 50., (line.h - 20.) / 2., 40., 20.);
+                c.fill(rail, 10., if on { MINT } else { EDGE });
+                c.dot(
+                    rail.at()
+                        + p(
+                            if current.is_null() {
+                                20.
+                            } else if on {
+                                30.
+                            } else {
+                                10.
+                            },
+                            10.,
+                        ),
+                    7.,
+                    if on { BG } else { WHITE },
+                );
+                c.hit(
+                    line,
+                    key(if on { "Off" } else { "On" }),
+                    format!("{} · {name}", d.label),
+                );
+            }
+            "enum" => {
+                let cols = if self.r.w >= 320. { 3 } else { 2 };
+                for group in d.options.chunks(cols) {
+                    let mut line = self.button(30.);
+                    line.w = line.w.min(500.);
+                    for (i, name) in group.iter().enumerate() {
+                        c.btn(
+                            cell(line, i, group.len()),
+                            key(name),
+                            name,
+                            typed::display(d, current) == *name,
+                        );
+                    }
+                }
+            }
+            "color" => {
+                let mut select = self.button(30.);
+                select.w = select.w.min(500.);
+                let label = if current.is_null() {
+                    "Mixed".into()
+                } else {
+                    typed::display(d, current)
+                };
+                c.btn(
+                    select,
+                    key("@picker"),
+                    &format!("Choose color · {label}"),
+                    false,
+                );
+                let colors = [
+                    0xffffffu32,
+                    0xffbc6e,
+                    0xff5454,
+                    0xf35cb6,
+                    0x9464ff,
+                    0x398bff,
+                    0x72dec2,
+                    0x43d163,
+                ];
+                let cols = if self.mobile {
+                    ((self.r.w + 5.) / 49.).floor().clamp(1., 4.) as usize
+                } else {
+                    8
+                };
+                for group in colors.chunks(cols) {
+                    let mut line = self.button(34.);
+                    line.w = line.w.min(500.);
+                    for (i, rgb) in group.iter().enumerate() {
+                        let r = cell(line, i, group.len());
+                        let text = format!("#{rgb:06X}");
+                        c.outline(r, 6., *rgb, if r.has(c.at) { WHITE } else { EDGE });
+                        c.hit(r, key(&text), format!("{} · {text}", d.label));
+                    }
+                }
+            }
+            _ => {}
         }
     }
 }

@@ -71,6 +71,35 @@ module.exports=async function liveDraft(page,base,palette=false){
    {op:'studio',command:'saved.share',name:'Festival palette',targets:ids.map(fixture=>({fixture,layer}))},
    {op:'studio',command:'surface.shared',name:'Palette',targets:[anchor],states:[{label:'Warm',value:0},{label:'Red',value:1}]}
   ]
+  if(palette==='bool'){
+   const property='Dim by incoming value'
+   actions[3].tree={behavior:'Create.Color',properties:{Color:'#ffffff',[property]:false},inputs:[{behavior:'Create.Value',properties:{Value:.1}}]}
+   actions[4].property=property
+   actions[6]={op:'studio',command:'surface.shared',name:'Dim',targets:[{...anchor,property}]}
+   await send('One actual dim toggle on all five linked lights')
+   const click=async prefix=>{
+    const h=await page.waitForFunction(k=>JSON.parse(document.querySelector('#studio').dataset.state).hits.find(h=>h.key.startsWith(k)),prefix,{timeout:8000})
+    const {x,y,w,h:height}=(await h.jsonValue()).r
+    await page.mouse.click(x+w/2,y+height/2,{delay:70})
+   }
+   await levels(.98,1)
+   for(const on of [true,false,true]){
+    await click('stagehand:shared-typed:')
+    await levels(...(on?[.09,.11]:[.98,1]))
+   }
+   assert.equal((await read()).commands,before.commands+1)
+   await tap('apply')
+   await levels(.09,.11)
+   assert.equal((await read()).commands,before.commands+2)
+   await click('reuse:definition:')
+   await click('instrument:value:')
+   await levels(.98,1)
+   await tap('undo')
+   await levels(.09,.11)
+   await tap('undo')
+   await levels(.74,.76)
+   return
+  }
   await send('Give the five spots a single linked Warm or Red switch')
   const track=await hit('slider:stagehand:shared')
   const check=red=>page.waitForFunction(({ids,red})=>{

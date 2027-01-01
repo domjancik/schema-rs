@@ -145,7 +145,7 @@ impl Studio {
                 rows.push((key("brightness"), "Master and group brightness".into()));
                 rows.push((key("duplicate"), format!("Duplicate {}", current.name)));
                 for d in catalogue(&self.doc.project).iter().filter(|d| d.writable) {
-                    let kind = if typed::numeric(d) { "Slider" } else { "Reset" };
+                    let kind = values::label(d);
                     rows.push((
                         key(&format!("start:{}", json!(d.reference))),
                         format!("{kind} · {}", self.parameter_name(d)),
@@ -166,7 +166,7 @@ impl Studio {
                     let template = surface::parse(surface::EXAMPLE)?;
                     let mut control = template
                         .root
-                        .find(if typed::numeric(d) { 4 } else { 6 })
+                        .find(if values::supported(d) { 4 } else { 6 })
                         .ok_or("Missing widget")?
                         .clone();
                     bind(&mut control, "Target", target);

@@ -18,6 +18,7 @@ mod portable;
 mod profiles;
 mod replica;
 mod tabs;
+mod values;
 mod view;
 
 #[derive(Default)]
@@ -157,6 +158,13 @@ impl Studio {
         Ok(())
     }
     pub(crate) fn surface_action(&mut self, op: &str) -> Result<(), String> {
+        if let Some(args) = op.strip_prefix("choice:") {
+            let (key, value) = args.rsplit_once(':').ok_or("Select an option")?;
+            return self.set_surface_value(
+                key,
+                json!(value.parse::<usize>().map_err(|_| "Unknown option")?),
+            );
+        }
         if let Some(action) = op.strip_prefix("tab:") {
             return self.tab_action(action);
         }
@@ -224,7 +232,7 @@ impl Studio {
             let mut next = self.next_surface_id(&s)?;
             for d in items
                 .iter()
-                .filter(|d| d.writable && typed::numeric(d))
+                .filter(|d| d.writable && values::supported(d))
                 .take(6)
             {
                 let mut slider = template.clone();
@@ -272,8 +280,8 @@ impl Studio {
                     return self
                         .setup_button(buttons::Destination::Widget(node.id), d.reference.clone());
                 }
-                if !typed::numeric(d) {
-                    return Err("Choose a numeric target for a slider or XY pad".into());
+                if !values::accepts(node, d) {
+                    return Err("Choose a compatible control for this parameter".into());
                 }
                 play::check_axis(node, key, &d.reference)?;
                 if node.properties.get(key) == Some(&v) {
@@ -282,14 +290,14 @@ impl Studio {
                 bind(node, key, v);
                 return self.save_surface(stack);
             }
-            let is_button = stack
+            let widget = stack
                 .root
                 .find(id.parse().map_err(|_| "Invalid widget")?)
-                .is_some_and(|n| n.behavior == "Button");
+                .ok_or("Missing widget")?;
             self.menu(
                 items
                     .iter()
-                    .filter(|d| d.writable && (is_button || typed::numeric(d)))
+                    .filter(|d| d.writable && values::accepts(widget, d))
                     .map(|d| {
                         (
                             format!("event:surface:bind:{id}:{key}:{}", json!(d.reference)),
@@ -315,8 +323,12 @@ impl Studio {
         }
         if let Some(kind) = op.strip_prefix("add:") {
             let items = catalogue(&self.doc.project);
-            let mut targets = items.iter().filter(|d| d.writable && typed::numeric(d));
-            let first = targets.next().ok_or("Expose a numeric parameter first")?;
+            let mut targets = items.iter().filter(|d| {
+                d.writable && (typed::numeric(d) || (kind == "slider" && values::supported(d)))
+            });
+            let first = targets
+                .next()
+                .ok_or("Expose a compatible parameter first")?;
             let example = surface::parse(surface::EXAMPLE)?;
             let mut widget = example
                 .root
@@ -493,6 +505,7 @@ impl Studio {
                 }
             }
             view::paint_widgets(
+                Some(&self.doc),
                 self.drag.as_ref().map(|d| d.key.as_str()),
                 |d| self.parameter_context(d),
                 c,
@@ -513,7 +526,7 @@ impl Studio {
                 "Master and group brightness",
                 true,
             );
-            if items.iter().any(|d| typed::numeric(d) && d.writable) {
+            if items.iter().any(|d| values::supported(d) && d.writable) {
                 c.btn(
                     row(36.),
                     "event:surface:generate",
@@ -521,7 +534,7 @@ impl Studio {
                     true,
                 );
             } else {
-                c.caption(row(28.), "Expose a number to build sliders", 12., DIM);
+                c.caption(row(28.), "Expose a parameter to build controls", 12., DIM);
             }
         }
 
@@ -642,7 +655,7 @@ impl Studio {
                 } else {
                     format!("event:surface:add:{op}")
                 },
-                ["+ Slider", "+ XY", "+ Button"][i],
+                ["+ Control", "+ XY", "+ Button"][i],
                 false,
             )
         }
@@ -704,7 +717,11 @@ impl Studio {
                             "{} · {}",
                             surface::button(n)
                                 .map(|b| buttons::label(d, &b))
-                                .unwrap_or_else(|_| n.behavior.clone()),
+                                .unwrap_or_else(|_| if n.behavior == "Slider" {
+                                    values::label(d).to_string()
+                                } else {
+                                    n.behavior.clone()
+                                }),
                             d.label
                         )
                     },

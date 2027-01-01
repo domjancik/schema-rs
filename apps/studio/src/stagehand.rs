@@ -669,6 +669,9 @@ impl Studio {
         if let Some(arg) = key.strip_prefix("context:") {
             return self.context_action(arg);
         }
+        if let Some(value) = key.strip_prefix("shared-typed:") {
+            return self.stagehand_typed_set(value);
+        }
         if let Some(value) = key.strip_prefix("typed:") {
             return self.set_control(value, true);
         }

@@ -47,6 +47,22 @@ test('Studio discovery tracks selected owners and separates review from writable
  await plan({...input,context:{...c,permissions:{lighting:false}}},provider(master).options)
  await assert.rejects(plan({...input,context:c},provider(master).options),/Unsupported/)
 })
+test('typed Studio advertises a native Boolean toggle and accepts one binding without numeric states',async()=>{
+ const context={studioCommands:1,sharedSurface:1,typedSurface:1,permissions:{lighting:true},fixtures:[{id:'spot'}]}
+ const target={id:'spot',layer:1,node:2,property:'Dim by incoming value'}
+ const action={op:'studio',command:'surface.shared',name:'Dim',targets:[target]}
+ const answer={reply:'Toggle',actions:[action]}
+ const ask={workflow:'commands',kind:'describe',op:'surface.shared'}
+ const scenario={context,history:[],prompt:'Make this an actual toggle'}
+ const {calls,options}=provider({inspect:[ask]},answer)
+ assert.deepEqual(await plan(scenario,options),answer)
+ assert.match(calls[0].instructions,/writable bool property directly/)
+ assert.match(requestData(calls[1]).inspection[0].summary,/Boolean toggle/)
+ const old=provider({inspect:[ask]},answer)
+ await plan({...scenario,context:{...context,typedSurface:undefined}},old.options)
+ assert.doesNotMatch(requestData(old.calls[1]).inspection[0].summary,/Boolean toggle/)
+ await assert.rejects(plan(scenario,provider({...answer,actions:[{...action,targets:[target,target]}]}).options),/Unsupported/)
+})
 test('one switch targets five inspected properties without widening the selection',async()=>{
  const fixtures=Array.from({length:5},(_,i)=>({id:'L'+(i+1)}))
  const context={studioCommands:1,sharedSurface:1,permissions:{lighting:true},fixtures}

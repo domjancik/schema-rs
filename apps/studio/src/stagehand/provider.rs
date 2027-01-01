@@ -46,7 +46,42 @@ pub(super) fn context(
             out.last_mut().unwrap()["vectorRanges"] = json!(node.vector_ranges);
         }
         if editable {
-            let edits = blocks::describe(node, in_stack, out.len() == 1);
+            let mut edits = blocks::describe(node, in_stack, out.len() == 1);
+            let mut controls = serde_json::Map::new();
+            for (key, _) in crate::select_block::parameters(node) {
+                let Some((kind, options, _)) = schema_rs::parameters::property_info(node, &key)
+                else {
+                    continue;
+                };
+                if !matches!(kind, "bool" | "integer" | "float" | "color" | "enum") {
+                    continue;
+                }
+                let reason = if node.drivers.contains_key(&key)
+                    || node
+                        .drivers
+                        .keys()
+                        .any(|k| k.starts_with(&format!("{key}.")))
+                {
+                    Some("driven")
+                } else if !crate::select_block::active(node, &key) {
+                    Some("inactive")
+                } else if schema_rs::parameters::suggest_definition(node, &key).is_none() {
+                    Some("unavailable")
+                } else {
+                    None
+                };
+                let mut meta = json!({"kind":kind,"writable":reason.is_none()});
+                if let Some(reason) = reason {
+                    meta["reason"] = json!(reason)
+                }
+                if !options.is_empty() {
+                    meta["options"] = json!(options)
+                }
+                controls.insert(key, meta);
+            }
+            if !controls.is_empty() {
+                edits["controls"] = Value::Object(controls);
+            }
             out.last_mut().unwrap()["edits"] = edits;
         }
         for n in &node.children {
@@ -153,7 +188,7 @@ pub(super) fn context(
    "context":{"hierarchy":true,"draftRefs":true,"actionBatches":true,"batchRepair":true,"topSides":scope.builder,"allowOnce":true,"permissions":scope,"pending":pending,"fixtures":fixtures,"objects":scene,"effects":managed::cues(d),
    "selection":{"fixtures":scope.fixtures,"object":scope.object},
    "lightingTargets":if scope.lighting {scope.targets(d)} else {vec![]},
-   "stackTargets":stacks,"virtualRemoval":true,"sharedSurface":1,
+   "stackTargets":stacks,"virtualRemoval":true,"sharedSurface":1,"typedSurface":1,
    "sources":spatial::inspect_sources(d,scope),"active":{"fixture":d.fixture,"layer":d.layer+1,"node":d.selection}},
    "editorCommands":crate::commands::catalog().iter()
        .filter(|e|!stacks.is_empty() && matches!(e.id.as_str(),"keyinsert"|"keywrap"|"keymove"|"duplicate"|"bypass"|"remove:one"|"blockmenu"|"drivers"|"keystack"))
@@ -251,6 +286,10 @@ mod inspection_tests {
             .find(|t| t["id"] == f && t["layer"] == 1)
             .unwrap();
         assert_eq!(tree["nodes"][127]["id"], 128);
+        assert_eq!(data["context"]["typedSurface"], 1);
+        let controls = &tree["nodes"][127]["edits"]["controls"];
+        assert_eq!(controls["Color"]["kind"], "color");
+        assert_eq!(controls["Dim by incoming value"]["kind"], "bool");
         assert_eq!(tree["nodes"].as_array().unwrap().len(), INSPECTION_NODES);
         assert_eq!(tree["truncated"], true);
     }
