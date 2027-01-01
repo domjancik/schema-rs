@@ -1,5 +1,14 @@
 # Stagehand in the workspace
 
+## Shared controls and live previews · 2027-01-01
+
+Temple Preview and production run `cfe444b8174d` (artifact `15cf8b54d518`). Browser regression correction `a4d92ff` only changes test input.
+
+- Use `surface.shared` for one inline and Surface control across 1–64 writable numeric targets. Resolve each fixture, layer, node and property within scope. Match type, unit, range and curve. Two labeled numeric states make a switch. A palette switch needs matching selectors in the stacks. The labels alone do not define colors.
+- Sample control motion during the gesture. Use the approved draft fixture list for Stage rendering, including shadows, and resolve capture by fixture ID. Original restores the committed view. Apply writes one undoable change.
+- To clear a scene, address fixture-linked nodes through their fixtures exactly once. Remove independent objects separately. Check virtual dependencies before removal. Zero fixtures is valid.
+- 691 Studio, 85 engine and 91 cloud tests passed. Six Studio tests ignored. All 24 Stagehand Chrome checks passed across the suite and corrected single rerun. Both public aliases passed the five-light drag, empty scene, undo and four-light aiming journeys with scripted planner replies and disposable projects. No hardware or live AI exercised.
+
 Baseline ea68064. The deployed fallback at kickoff is 67fd19a. This plan extends [shared commands](shared-studio-commands.md). The same Studio document, conversation and pending proposal serve every entry point. Selection refers to stable owner IDs. Access remains scoped and the hosted recording notice precedes transmission.
 
 | Milestone | Owner | Acceptance |
